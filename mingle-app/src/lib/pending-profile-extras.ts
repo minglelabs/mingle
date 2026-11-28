@@ -12,6 +12,8 @@ const FACE_KEY = "mingle.pending.faceSimilarity.v1";
 const BIO_KEY = "mingle.pending.bio.v1";
 // The account the pending photo was already uploaded to (its check not yet confirmed).
 const PHOTO_UPLOADED_KEY = "mingle.pending.photoUploadedFor.v1";
+// "Don't get new chats from men", switched on during onboarding (owner, 2026-11-29).
+const BLOCK_MALE_DMS_KEY = "mingle.pending.blockMaleDms.v1";
 // The account that must add another photo and pass the selfie check.
 const PHOTO_REQUIRED_KEY = "mingle.photoRequired.v1";
 
@@ -47,6 +49,31 @@ export function clearPendingBio(): void {
     storage()?.removeItem(BIO_KEY);
   } catch {
     // Harmless: the profile already has one.
+  }
+}
+
+export function writePendingBlockMaleDms(on: boolean): void {
+  try {
+    if (on) storage()?.setItem(BLOCK_MALE_DMS_KEY, "1");
+    else storage()?.removeItem(BLOCK_MALE_DMS_KEY);
+  } catch {
+    // Can be switched on My page.
+  }
+}
+
+export function readPendingBlockMaleDms(): boolean {
+  try {
+    return storage()?.getItem(BLOCK_MALE_DMS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function clearPendingBlockMaleDms(): void {
+  try {
+    storage()?.removeItem(BLOCK_MALE_DMS_KEY);
+  } catch {
+    // Harmless.
   }
 }
 

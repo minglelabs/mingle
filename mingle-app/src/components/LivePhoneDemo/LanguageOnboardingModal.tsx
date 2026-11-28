@@ -36,13 +36,16 @@ import {
   writePendingFaceSimilarity,
   writePendingHeight,
   writePendingPhoto,
+  readPendingBlockMaleDms,
+  writePendingBlockMaleDms,
 } from "@/lib/pending-profile-extras";
 
 // The camera and face models load only when the check opens.
 // Client only (like My page): the face library has a Node build that must not reach the server.
 const SelfieVerifyScreen = dynamic(() => import("@/components/selfie-verify-screen"), { ssr: false });
 const SelfiePreloader = dynamic(() => import("@/components/selfie-preloader"), { ssr: false });
-import { Camera, Check, ChevronLeft, Loader2, Mic, Search, X } from "lucide-react";
+import { Camera, Check, ChevronLeft, Loader2, Mic, Search, ShieldCheck, X } from "lucide-react";
+import { resolveWomenSafetyCopy } from "@/i18n/women-safety-copy";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
 import { registerNativeEdgeSwipeSuppression } from "@/components/slide-surface";
@@ -296,6 +299,9 @@ export default function LanguageOnboardingModal({
   const usagePurposeCopy = useMemo(() => resolveUsagePurposeCopy(language), [language]);
   const interestCopy = useMemo(() => resolveInterestLanguageCopy(language), [language]);
   const genderCopy = useMemo(() => resolveProfileGenderCopy(language), [language]);
+  // What HashChat does for women, right under the picker once "female" is picked (owner, 2026-11-29).
+  const womenCopy = useMemo(() => resolveWomenSafetyCopy(language), [language]);
+  const [blockMaleDms, setBlockMaleDms] = useState(() => readPendingBlockMaleDms());
   const heightCopy = useMemo(() => resolveProfileHeightCopy(language), [language]);
   const koreaVisitCopy = useMemo(() => resolveKoreaVisitCopy(language), [language]);
   const extraCopy = useMemo(() => resolveOnboardingExtraCopy(language), [language]);
@@ -1360,6 +1366,40 @@ export default function LanguageOnboardingModal({
                 disabled={isConfirming}
                 size="large"
               />
+              {gender === "female" ? (
+                <div data-qa="onboarding-women-safety" className="mt-5 rounded-[1.4rem] border border-rose-100 bg-rose-50/80 px-4 py-4 text-left motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300">
+                  <p className="flex items-center gap-2 text-[0.98rem] font-extrabold leading-snug text-slate-950">
+                    <ShieldCheck size={20} strokeWidth={2.4} className="shrink-0 text-rose-500" aria-hidden />
+                    {womenCopy.title}
+                  </p>
+                  <ul className="mt-3 space-y-2">
+                    {womenCopy.points.map((point) => (
+                      <li key={point} className="flex gap-2 text-[0.9rem] leading-snug text-slate-700">
+                        <Check size={16} strokeWidth={3} className="mt-0.5 shrink-0 text-rose-500" aria-hidden />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-2xl bg-white px-3.5 py-3 shadow-[0_6px_18px_rgba(15,23,42,0.05)]">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[0.95rem] font-bold text-slate-900">{womenCopy.blockMaleDms}</span>
+                      <span className="block text-[0.8rem] text-slate-500">{womenCopy.blockMaleDmsHint}</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      data-qa="onboarding-block-male-dms"
+                      checked={blockMaleDms}
+                      onChange={(event) => {
+                        setBlockMaleDms(event.target.checked);
+                        writePendingBlockMaleDms(event.target.checked);
+                      }}
+                      className="peer sr-only"
+                    />
+                    <span aria-hidden className="relative h-7 w-12 shrink-0 rounded-full bg-slate-200 transition peer-checked:bg-rose-500 after:absolute after:left-0.5 after:top-0.5 after:h-6 after:w-6 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" />
+                  </label>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : step === "height" ? (

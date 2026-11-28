@@ -5684,7 +5684,9 @@ function AppInner(): React.JSX.Element {
       ttsStream: isNativeTtsStreamAvailable(),
       contacts: isNativeContactsAvailable(),
       faceCheck: typeof (NativeModules as { NativeQrImageModule?: NativeQrImageModule }).NativeQrImageModule?.detectFaces === 'function',
-      photoGallery: true,
+      // iOS only: on Android the broad photo permission it needs is barred by Google Play's
+      // policy for an app like this one, so Android keeps the system photo picker.
+      photoGallery: Platform.OS === 'ios',
       earphoneMicrophoneChoice: nativeEarphoneMicrophoneChoiceAvailable,
       micPermissionRequest: isNativeMicPermissionRequestAvailable(),
       deviceId: NATIVE_RUNTIME_CONFIG.deviceId,

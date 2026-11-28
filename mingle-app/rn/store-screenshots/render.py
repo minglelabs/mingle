@@ -303,6 +303,8 @@ def main() -> None:
             if only and lang not in only:
                 continue
             for shot in cfg["shots"]:
+                if shot.get("held"):  # kept in captions.json, out of the uploaded set
+                    continue
                 out = work / f"{lang}-{shot['id']}.png"
                 if shot.get("fullBleed"):
                     render(HERO_PAGE.format(
@@ -396,7 +398,7 @@ def main() -> None:
                 # Google Play takes at most 8 phone screenshots; the App Store takes 10.
                 play = "google-play" in target.name or "google-play" in str(target)
                 for shot in cfg["shots"]:
-                    if play and shot.get("iosOnly"):
+                    if shot.get("held") or (play and shot.get("iosOnly")):
                         continue
                     shutil.copy(rendered[(lang, shot["id"])], d / f"{shot['id']}.png")
         print("done")
