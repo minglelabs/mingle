@@ -30,6 +30,8 @@ import {
   readPendingFaceSimilarity,
   readPendingHeight,
   readPendingPhoto,
+  clearPendingBlockMaleDms,
+  readPendingBlockMaleDms,
 } from "@/lib/pending-profile-extras";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
 
@@ -106,7 +108,8 @@ export default function PendingProfileSync() {
       const photo = readPendingPhoto();
       const bio = readPendingBio();
       const koreaVisit = readKoreaVisitAnswer();
-      if (!gender && !birthDate && !heightCm && interestLanguages.length === 0 && !discoverySource && !photo && !bio && !koreaVisit) return;
+      const blockMaleDms = readPendingBlockMaleDms();
+      if (!gender && !birthDate && !heightCm && interestLanguages.length === 0 && !discoverySource && !photo && !bio && !koreaVisit && !blockMaleDms) return;
       runningRef.current = true;
       try {
         const response = await fetch(buildClientApiPath("/profile"), { cache: "no-store" });
@@ -141,6 +144,15 @@ export default function PendingProfileSync() {
             body: JSON.stringify({ discoverySource }),
           }).catch(() => null);
           if (saved?.ok) clearPendingDiscoverySource();
+        }
+        // "Don't get new chats from men", switched on in onboarding (owner, 2026-11-29).
+        if (blockMaleDms) {
+          const saved = await sendWithRetry(() => fetch(buildClientApiPath("/profile"), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ blockMaleDms: true }),
+          }));
+          if (saved !== "failed") clearPendingBlockMaleDms();
         }
         // The Korea trip (owner, 2026-11-25): on the profile, not only on the phone.
         if (koreaVisit) {

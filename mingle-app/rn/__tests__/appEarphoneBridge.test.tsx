@@ -305,7 +305,7 @@ describe('App earphone-mode bridge wiring', () => {
       await ReactTestRenderer.act(async () => { webView.props.onLoadEnd({ nativeEvent: { url: PAGE_URL } }); });
       const capabilities = dispatchedEvents(mockInjectedScripts, 'mingle:native-stt')
         .map((event) => event.detail).filter((event) => event.type === 'capabilities');
-      expect(capabilities).toEqual([{ type: 'capabilities', openAppSettings: true, audioRoute: false, deviceAudioCapture: true, nativeTts: true, ttsStream: false, contacts: false, faceCheck: false, photoGallery: true, earphoneMicrophoneChoice: false, micPermissionRequest: true }]);
+      expect(capabilities).toEqual([{ type: 'capabilities', openAppSettings: true, audioRoute: false, deviceAudioCapture: true, nativeTts: true, ttsStream: false, contacts: false, faceCheck: false, photoGallery: false, earphoneMicrophoneChoice: false, micPermissionRequest: true }]);
       expect(dispatchedEvents(mockInjectedScripts, 'mingle:native-audio-route')).toEqual([]);
       await ReactTestRenderer.act(async () => { renderer.unmount(); });
     } finally {
