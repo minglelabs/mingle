@@ -48,6 +48,39 @@ const COMMENT_POST = 'rs-cmuwrn9lq0019sh9afs6cpgkt'; // photo: tteokbokki, 3 com
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const chat = JSON.parse(await fs.readFile(path.join(HERE, 'chat.json'), 'utf8'));
 const dm = JSON.parse(await fs.readFile(path.join(HERE, 'dm.json'), 'utf8'));
+const explore = JSON.parse(await fs.readFile(path.join(HERE, 'explore.json'), 'utf8'));
+// Answers the Explore tab's people request with the four people of explore.json, and serves their photos.
+async function fixExplorePeople(p, lang) {
+  const korean = lang === 'ko';
+  const people = (korean ? explore.forKorean : explore.forForeigner).map((person, index) => ({
+    id: `shots-${index}`,
+    handle: `shots${index}`,
+    name: person.name[lang] ?? person.name.default ?? person.name.ko,
+    image: `https://shots.local/${person.photo}`,
+    imageCropScale: 1, imageCropX: 0, imageCropY: 0,
+    age: person.age,
+    nationalityCountry: person.country,
+    primaryLanguages: person.primary,
+    interestLanguages: person.interest,
+    badge: 'online',
+    live: true,
+    bio: person.bio[lang] ?? person.bio.en,
+    isFollowing: false,
+  }));
+  await p.setRequestInterception(true);
+  p.on('request', async (req) => {
+    const url = req.url();
+    if (url.includes('/users/discover')) {
+      return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ users: people, nextCursor: null, viewerSide: korean ? 'korean' : 'foreign' }) });
+    }
+    if (url.startsWith('https://shots.local/')) {
+      const file = path.join(HERE, decodeURIComponent(url.slice('https://shots.local/'.length)));
+      return req.respond({ status: 200, contentType: 'image/jpeg', body: await fs.readFile(file) });
+    }
+    return req.continue();
+  });
+}
+
 // Screens drawn from JSON here; they need no devbox server and no sign-in.
 const DRAWN_SCREENS = ['chat', 'dm', 'voice', 'booking', 'group', 'trip', 'women'];
 const NEEDS_SERVER = !SCREENS || SCREENS.some((name) => !DRAWN_SCREENS.includes(name) && !name.startsWith('hash-rush'));
@@ -99,9 +132,10 @@ async function showViewerTranslation(p) {
   if (clicked) await sleep(9000);
 }
 
-async function capture(lang, dir, name, url, after, { translatePost = false } = {}) {
+async function capture(lang, dir, name, url, after, { translatePost = false, setup = null } = {}) {
   if (SCREENS && !SCREENS.includes(name)) return;
   const p = await newPage(LANGS[lang]);
+  if (setup) await setup(p);
   // networkidle can wait forever on a busy dev server; load the DOM and give the feed time to fill
   await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await sleep(url.startsWith('file:') ? 600 : 9000);
@@ -460,6 +494,20 @@ for (const lang of Object.keys(LANGS)) {
       if (asked) await sleep(10000);
     }
   });
+  // 02 (owner, 2026-11-29): the Explore tab's people cards, the friends you can meet. The page
+  // is the real app; only the list of people is fixed (explore.json, photos in explore/), so
+  // every language shows the same four people with their introductions in that language.
+  await capture(lang, dir, 'explore', `${BASE}/${route}/explore?${NATIVE_QUERY}`, async (p) => {
+    await p.evaluate(() => {
+      document.querySelector('[data-qa="tab-banner-slot"]')?.remove();
+      document.querySelector('[data-qa="profile-start-card"]')?.remove();
+    });
+    await p.evaluate(() => Promise.race([
+      Promise.all([...document.images].filter((img) => !img.complete).map((img) => new Promise((r) => { img.onload = r; img.onerror = r; }))),
+      new Promise((r) => setTimeout(r, 8000)),
+    ]));
+    await sleep(1000);
+  }, { setup: (p) => fixExplorePeople(p, lang) });
   await capture(lang, dir, 'search', `${BASE}/${route}/connect?${NATIVE_QUERY}`, async (p) => {
     const input = await p.waitForSelector('input');
     await input.click();

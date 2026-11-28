@@ -22,7 +22,28 @@
       "fullBleed": "hero/group.jpg"
     },
     {
-      "id": "02-dm",
+      "id": "02-explore",
+      "capture": "captures/{lang}/explore.png",
+      "caption": {
+        "ko": "지금 접속 중인\n외국인 친구들",
+        "en": "Korean friends\nonline right now",
+        "ja": "いまオンラインの\n韓国人の友だち",
+        "zh-cn": "现在在线的\n韩国朋友",
+        "zh-tw": "現在在線的\n韓國朋友",
+        "ar": "أصدقاء كوريون\nمتصلون الآن",
+        "de": "Koreanische Freunde,\njetzt online",
+        "es": "Amigos coreanos\nconectados ahora",
+        "fr": "Des amis coréens\nen ligne maintenant",
+        "hi": "कोरियाई दोस्त\nअभी ऑनलाइन",
+        "it": "Amici coreani\nonline adesso",
+        "pt": "Amigos coreanos\nonline agora",
+        "ru": "Друзья из Кореи\nуже онлайн",
+        "th": "เพื่อนคนเกาหลี\nที่ออนไลน์อยู่ตอนนี้",
+        "vi": "Bạn bè Hàn Quốc\nđang trực tuyến"
+      }
+    },
+    {
+      "id": "03-dm",
       "capture": "captures/{lang}/dm.png",
       "caption": {
         "ko": "각자 모국어로\n톡하세요",
@@ -44,7 +65,7 @@
       "photo": "scenes/backdrop-02.jpg"
     },
     {
-      "id": "03-voice",
+      "id": "04-voice",
       "capture": "captures/{lang}/group.png",
       "caption": {
         "ko": "여럿이 함께 떠드는\n실시간 통역 보이스톡",
@@ -66,7 +87,7 @@
       "photo": "scenes/backdrop-03.jpg"
     },
     {
-      "id": "04-safety",
+      "id": "05-safety",
       "caption": {
         "ko": "변태·비매너·사기 유저는\n영구 퇴출해요",
         "en": "Creeps, rude users, scammers:\nbanned for good",
@@ -182,7 +203,7 @@
       }
     },
     {
-      "id": "05-trip",
+      "id": "06-trip",
       "capture": "captures/{lang}/trip.png",
       "caption": {
         "ko": "외국인 친구와 함께\n한국 여행 계획을",
@@ -204,7 +225,7 @@
       "tripScene": true
     },
     {
-      "id": "06-booking",
+      "id": "07-booking",
       "capture": "captures/{lang}/booking.png",
       "caption": {
         "ko": "해외 음식점·미용실\n예약 전화도 통역",
@@ -251,7 +272,8 @@
         "hi": "सिर्फ़ महिलाओं का मोड\nबेझिझक बात करें",
         "th": "โหมดเฉพาะผู้หญิง\nคุยสบายใจ",
         "vi": "Chế độ chỉ nữ\ntrò chuyện thoải mái"
-      }
+      },
+      "held": true
     },
     {
       "id": "08-feed",
