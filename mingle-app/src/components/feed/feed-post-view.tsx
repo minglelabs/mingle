@@ -181,6 +181,8 @@ function ImageBodyText({
 }
 
 const EXPANDED_BODY_EDGE_PADDING = "calc(56px + env(safe-area-inset-top, 44px) + 40px)";
+/** Bottom inset of the expanded text body: clears the author row, its chips and the tab bar. */
+const EXPANDED_BODY_BOTTOM_PADDING = "calc(150px + var(--feed-bottom-inset, 0px))";
 
 /**
  * Presentational, layout-only rendering of a post card. Both the interactive
@@ -324,11 +326,14 @@ export default function FeedPostView({
       {!imageUrl && expanded ? (
         <div
           ref={bodyScrollRef}
-          className="absolute inset-0 overflow-y-auto"
+          // A body that fits is not a scroller: a swipe on its text pages the feed as on any
+          // card. Only a body longer than the card scrolls, and keeps the swipe to itself
+          // (QA 2026-11-29: an expanded short post swallowed every swipe).
+          className={`absolute inset-0 ${bodyTouchAction === "none" ? "overflow-y-hidden" : "overflow-y-auto"}`}
           style={{
-            overscrollBehavior: "contain",
+            overscrollBehavior: bodyTouchAction === "none" ? "auto" : "contain",
             WebkitOverflowScrolling: "touch",
-            touchAction: bodyTouchAction,
+            touchAction: "pan-y",
           }}
           onScroll={onBodyScroll}
         >
@@ -336,7 +341,9 @@ export default function FeedPostView({
             className="flex min-h-full flex-col items-center justify-center px-8"
             style={{
               paddingTop: EXPANDED_BODY_EDGE_PADDING,
-              paddingBottom: EXPANDED_BODY_EDGE_PADDING,
+              // The author row with its language chips is taller than the header: "Show less"
+              // ends above it, where it can be tapped.
+              paddingBottom: EXPANDED_BODY_BOTTOM_PADDING,
             }}
           >
             <p
