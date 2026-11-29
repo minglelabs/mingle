@@ -139,7 +139,7 @@ cards.forEach((c,i)=>{{let fs=40;c.style.setProperty('--fs',fs+'px');
 </script></body></html>"""
 
 
-# 02, 03: the app screen stays the subject. The phone stands upright and full size
+# 02, 03 (explore, dm): the app screen stays the subject. The phone stands upright and full size
 # as on the plain slides, over a background that carries slide 01's photo on
 # across the strip (make-backdrop.py), with 01's top shade so the white headline
 # reads the same and the seams meet.
