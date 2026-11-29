@@ -87,7 +87,25 @@ export function registerNativeBackHandler(
   };
 }
 
-export function postNativeAndroidBackCapability(canHandleAndroidBack: boolean): void {
+// Open surfaces that close on back. While any is open the shell must ask the page first,
+// even on a tab root with no history, or Android back leaves the app from an open panel.
+let heldNativeBackSurfaces = 0;
+
+/** Tells the shell the page handles back while this surface is open. Returns the release. */
+export function holdNativeAndroidBackCapability(): () => void {
+  heldNativeBackSurfaces += 1;
+  postNativeAndroidBackCapability(true);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    heldNativeBackSurfaces = Math.max(0, heldNativeBackSurfaces - 1);
+    if (heldNativeBackSurfaces === 0) postNativeAndroidBackCapability(false);
+  };
+}
+
+export function postNativeAndroidBackCapability(requested: boolean): void {
+  const canHandleAndroidBack = requested || heldNativeBackSurfaces > 0;
   const bridgeWindow = resolveNativeBackHandlerWindow();
   const postMessage = bridgeWindow?.ReactNativeWebView?.postMessage;
   if (!bridgeWindow || typeof postMessage !== "function") return;
