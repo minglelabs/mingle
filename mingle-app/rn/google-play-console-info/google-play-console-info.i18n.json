@@ -660,8 +660,8 @@
           },
           {
             "path": "upload/ar-SA/02-explore.png",
-            "sha256": "ffbfb646696c0b4920508a12a7277d57a2d2ab47a027a60004feac984474c222",
-            "sizeBytes": 784799
+            "sha256": "f78bd39219e7941d1f36473115d18e4ecc7e5579b563c97d265773be4429a7b8",
+            "sizeBytes": 781617
           },
           {
             "path": "upload/ar-SA/03-dm.png",
@@ -702,8 +702,8 @@
           },
           {
             "path": "upload/de-DE/02-explore.png",
-            "sha256": "6a867d2746eca41f56f4a21c9cd104f43f2d91822ec44e228fd0d50bc15b403b",
-            "sizeBytes": 777293
+            "sha256": "7f4890cb6ebd222261155e43f8d6df694508543bfad686274297d36fac12adf7",
+            "sizeBytes": 776881
           },
           {
             "path": "upload/de-DE/03-dm.png",
@@ -744,8 +744,8 @@
           },
           {
             "path": "upload/en-US/02-explore.png",
-            "sha256": "f9f556c08f211ef735bb3eba0cc2a206124659d5e813ec21341bf97e81b607f2",
-            "sizeBytes": 779682
+            "sha256": "43e5c1a964b5a25ed712a8d31f2c94ae193d5019d0e771ba3905f267008ea902",
+            "sizeBytes": 778889
           },
           {
             "path": "upload/en-US/03-dm.png",
@@ -786,8 +786,8 @@
           },
           {
             "path": "upload/es-ES/02-explore.png",
-            "sha256": "ffde801df8284c0739b484a1e674e3194a50b5de3966a30562b1ec51add6c575",
-            "sizeBytes": 780086
+            "sha256": "6ddba1978649f1e1db08a9d704013ed65a9266fad97b1b64e40550913ee4da75",
+            "sizeBytes": 782375
           },
           {
             "path": "upload/es-ES/03-dm.png",
@@ -828,8 +828,8 @@
           },
           {
             "path": "upload/fr-CA/02-explore.png",
-            "sha256": "f28671772b9fcb865f32187deae20e1cf6acbaf92acdee5d91200875302ce535",
-            "sizeBytes": 788584
+            "sha256": "5e0d9e10a2e60cc553ecd2a6180eaa960d09ecda99f45ab69fcee1b1ff399473",
+            "sizeBytes": 786853
           },
           {
             "path": "upload/fr-CA/03-dm.png",
@@ -870,8 +870,8 @@
           },
           {
             "path": "upload/fr-FR/02-explore.png",
-            "sha256": "f28671772b9fcb865f32187deae20e1cf6acbaf92acdee5d91200875302ce535",
-            "sizeBytes": 788584
+            "sha256": "5e0d9e10a2e60cc553ecd2a6180eaa960d09ecda99f45ab69fcee1b1ff399473",
+            "sizeBytes": 786853
           },
           {
             "path": "upload/fr-FR/03-dm.png",
@@ -912,8 +912,8 @@
           },
           {
             "path": "upload/hi/02-explore.png",
-            "sha256": "c2022bb80af8bd257b3b66cfe28a0c43efbdf3cf388fe0d42f962bd6efc4d66c",
-            "sizeBytes": 781950
+            "sha256": "de028acf529ae0538cb8afdc90145fc53b4f41c67ae2545c6feed8c4349cb900",
+            "sizeBytes": 784191
           },
           {
             "path": "upload/hi/03-dm.png",
@@ -954,8 +954,8 @@
           },
           {
             "path": "upload/it/02-explore.png",
-            "sha256": "731faf015e628dad9e1ceca5304ef92576ccc33d0aab8ec788853ef1851444a8",
-            "sizeBytes": 776849
+            "sha256": "79eb07f239a66f36f2c9edad23539c7cf1ea3ec55ff2fee58e39381c229c5315",
+            "sizeBytes": 772568
           },
           {
             "path": "upload/it/03-dm.png",
@@ -996,8 +996,8 @@
           },
           {
             "path": "upload/ja/02-explore.png",
-            "sha256": "9261ce45c55c4a8329b216dbb2c4c3ec68ea4f29c83a3e416b6896e002be86fa",
-            "sizeBytes": 791934
+            "sha256": "c822d3c7cf135bf6850e69385b3e375e5d460ea96553839faac0d8f9f2238a0e",
+            "sizeBytes": 784705
           },
           {
             "path": "upload/ja/03-dm.png",
@@ -1038,8 +1038,8 @@
           },
           {
             "path": "upload/ko/02-explore.png",
-            "sha256": "02c3c8f3d11dce95099f94bc652f320919841cd44db5927d988136aebb10ffb7",
-            "sizeBytes": 749649
+            "sha256": "8667bd698fb6fb9eb5a2ea36f11c60337e4665e1ba64743fc53eaec27cc99c23",
+            "sizeBytes": 745447
           },
           {
             "path": "upload/ko/03-dm.png",
@@ -1080,8 +1080,8 @@
           },
           {
             "path": "upload/pt-BR/02-explore.png",
-            "sha256": "2c698ddeb808d1ec9ca79cd08ff78991aad1003cfb85d7ab5269db521f3a478d",
-            "sizeBytes": 788757
+            "sha256": "875b1ff994d2a252c0b83f48ac7df15495ac7f3c7ed6fb15276d4b33408fec4d",
+            "sizeBytes": 777974
           },
           {
             "path": "upload/pt-BR/03-dm.png",
@@ -1122,8 +1122,8 @@
           },
           {
             "path": "upload/pt-PT/02-explore.png",
-            "sha256": "2c698ddeb808d1ec9ca79cd08ff78991aad1003cfb85d7ab5269db521f3a478d",
-            "sizeBytes": 788757
+            "sha256": "875b1ff994d2a252c0b83f48ac7df15495ac7f3c7ed6fb15276d4b33408fec4d",
+            "sizeBytes": 777974
           },
           {
             "path": "upload/pt-PT/03-dm.png",
@@ -1164,8 +1164,8 @@
           },
           {
             "path": "upload/ru/02-explore.png",
-            "sha256": "ab2090ed13d77dd970ef0ced7fed7fe2d9fb89efba5853ad2ee75c9c90cce0bc",
-            "sizeBytes": 782016
+            "sha256": "3b3be2059a20c87a9eec81bff02514e5a4f4a281ca8c3e9665a433084d7737d3",
+            "sizeBytes": 779633
           },
           {
             "path": "upload/ru/03-dm.png",
@@ -1206,8 +1206,8 @@
           },
           {
             "path": "upload/th/02-explore.png",
-            "sha256": "a8aab751b5554c00aefc7001f6a68114fba14ce19c6ebe1d0b0141042d99d371",
-            "sizeBytes": 785515
+            "sha256": "5eeccd98f64bfbc7b6531cc3a84d1a6f03e8a742f681d0267a0b48a3f9189d24",
+            "sizeBytes": 791600
           },
           {
             "path": "upload/th/03-dm.png",
@@ -1248,8 +1248,8 @@
           },
           {
             "path": "upload/vi/02-explore.png",
-            "sha256": "0a0268ea1c71cba0d61f1cc0f3b576dbe44b3d82b36351eb18d4f375ea75793d",
-            "sizeBytes": 776898
+            "sha256": "02cb13f18995fd90fe56cd7e9991bb580228de9053ba8d55c6088765590b7f88",
+            "sizeBytes": 781228
           },
           {
             "path": "upload/vi/03-dm.png",
@@ -1290,8 +1290,8 @@
           },
           {
             "path": "upload/zh-Hans/02-explore.png",
-            "sha256": "52fa3617f43cf2240bf6558d6cc22598bf020b13f27fb4370085e7d383c92603",
-            "sizeBytes": 782656
+            "sha256": "672589d1f0526c55326b78184d03c437db08e9c9d84f18703cb611baea14380b",
+            "sizeBytes": 780799
           },
           {
             "path": "upload/zh-Hans/03-dm.png",
@@ -1332,8 +1332,8 @@
           },
           {
             "path": "upload/zh-Hant/02-explore.png",
-            "sha256": "aa6249383a9ff81c4bac33139c9be67eda89584bdfc96ad1a72c305e1a38503e",
-            "sizeBytes": 780330
+            "sha256": "4f0fd2323177e9ad943fd2dabd85fc570c1da71979c972a92703e67ea0957388",
+            "sizeBytes": 783487
           },
           {
             "path": "upload/zh-Hant/03-dm.png",
