@@ -24,6 +24,7 @@
     {
       "id": "02-explore",
       "capture": "captures/{lang}/explore.png",
+      "photo": "scenes/backdrop-02.jpg",
       "caption": {
         "ko": "지금 접속 중인\n외국인 친구들",
         "en": "Korean friends\nonline right now",
@@ -45,6 +46,7 @@
     {
       "id": "03-dm",
       "capture": "captures/{lang}/dm.png",
+      "photo": "scenes/backdrop-03.jpg",
       "caption": {
         "ko": "각자 모국어로\n톡하세요",
         "en": "Chat, each in\nyour own language",
@@ -61,8 +63,7 @@
         "ru": "Переписывайтесь,\nкаждый на своём языке",
         "th": "แชตกัน ต่างคน\nต่างใช้ภาษาตัวเอง",
         "vi": "Nhắn tin, mỗi người\nmột ngôn ngữ"
-      },
-      "photo": "scenes/backdrop-02.jpg"
+      }
     },
     {
       "id": "04-voice",
@@ -83,8 +84,7 @@
         "ru": "Групповые голосовые чаты\nс живым переводом",
         "th": "คุยเสียงเป็นกลุ่ม\nพร้อมล่ามเรียลไทม์",
         "vi": "Trò chuyện nhóm bằng giọng nói,\nphiên dịch trực tiếp"
-      },
-      "photo": "scenes/backdrop-03.jpg"
+      }
     },
     {
       "id": "05-safety",
