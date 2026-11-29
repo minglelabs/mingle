@@ -21,29 +21,29 @@
   },
   "googlePlay": {
     "release": {
-      "version": "2.5.0",
+      "version": "2.6.0",
       "defaultTrack": "internal",
       "defaultReleaseStatus": "completed",
       "changesNotSentForReview": false,
-      "releaseName": "2.5.0 (120)",
+      "releaseName": "2.6.0 (121)",
       "releaseNotes": {
-        "en-US": "What's New in Version 2.5.0:\n• Voice talk: call everyone in a room at once and hear each other interpreted, with live captions and translations read aloud\n• Hash Rush: play a quick party game with the people in your room\n• Rotate or flip a photo before you send it\n• Stability and performance improvements",
-        "ar": "الجديد في الإصدار 2.5.0:\n• المكالمة الصوتية: تحدّث مع كل من في المحادثة دفعة واحدة وافهموا بعضكم عبر ترجمة مكتوبة فورية وترجمات مقروءة بصوت عالٍ\n• Hash Rush: العب جولة سريعة مع أعضاء محادثتك\n• دوّر الصورة أو اقلبها قبل إرسالها\n• تحسينات في الثبات والأداء",
-        "de-DE": "Neu in Version 2.5.0:\n• Sprachanruf: Telefoniert mit allen im Chat gleichzeitig und versteht euch mit Live-Untertiteln und vorgelesenen Übersetzungen\n• Hash Rush: Spielt eine schnelle Partie mit den Leuten in eurem Chat\n• Fotos vor dem Senden drehen oder spiegeln\n• Verbesserungen bei Stabilität und Leistung",
-        "es-ES": "Novedades de la versión 2.5.0:\n• Llamada de voz: habla con todos los del chat a la vez y entendeos con subtítulos en directo y traducciones leídas en voz alta\n• Hash Rush: juega una partida rápida con la gente de tu chat\n• Gira o voltea una foto antes de enviarla\n• Mejoras de estabilidad y rendimiento",
-        "fr-CA": "Nouveautés de la version 2.5.0 :\n• Appel vocal : appelez tout le monde de la conversation en même temps et comprenez-vous grâce aux sous-titres en direct et aux traductions lues à voix haute\n• Hash Rush : lancez une partie rapide avec les membres de votre conversation\n• Faites pivoter ou retournez une photo avant de l'envoyer\n• Améliorations de la stabilité et des performances",
-        "fr-FR": "Nouveautés de la version 2.5.0 :\n• Appel vocal : appelez tout le monde de la conversation en même temps et comprenez-vous grâce aux sous-titres en direct et aux traductions lues à voix haute\n• Hash Rush : lancez une partie rapide avec les membres de votre conversation\n• Faites pivoter ou retournez une photo avant de l'envoyer\n• Améliorations de la stabilité et des performances",
-        "hi-IN": "संस्करण 2.5.0 में नया क्या है:\n• वॉयस कॉल: चैट में सभी से एक साथ बात करें और लाइव कैप्शन व बोलकर सुनाए गए अनुवाद से एक-दूसरे को समझें\n• Hash Rush: अपनी चैट के लोगों के साथ झटपट एक गेम खेलें\n• भेजने से पहले फ़ोटो घुमाएँ या पलटें\n• स्थिरता और प्रदर्शन में सुधार",
-        "it-IT": "Novità della versione 2.5.0:\n• Chiamata vocale: chiama tutti nella chat insieme e capitevi con sottotitoli in tempo reale e traduzioni lette ad alta voce\n• Hash Rush: fai una partita veloce con le persone della chat\n• Ruota o capovolgi una foto prima di inviarla\n• Miglioramenti di stabilità e prestazioni",
-        "ja-JP": "バージョン 2.5.0 の更新内容：\n• ボイストーク：トークのメンバーと一度に通話し、お互いの話をリアルタイム字幕と翻訳音声で聞けます\n• ハッシュラッシュ：トークの仲間とすぐにミニゲームで遊べます\n• 送信前に写真を回転・左右反転できます\n• 安定性とパフォーマンスの向上",
-        "ko-KR": "버전 2.5.0 업데이트:\n• 보이스톡: 대화방 사람들과 한 번에 통화하면서 서로의 말을 실시간 자막과 번역 음성으로 들어요\n• 해시러시: 대화방 친구들과 바로 미니게임을 즐겨 보세요\n• 사진을 보내기 전에 회전하거나 좌우로 뒤집을 수 있어요\n• 안정성 및 성능 개선",
-        "pt-BR": "Novidades da versão 2.5.0:\n• Chamada de voz: fale com todos da conversa ao mesmo tempo e entendam-se com legendas ao vivo e traduções lidas em voz alta\n• Hash Rush: jogue uma partida rápida com as pessoas da conversa\n• Gire ou espelhe uma foto antes de enviar\n• Melhorias de estabilidade e desempenho",
-        "pt-PT": "Novidades da versão 2.5.0:\n• Chamada de voz: fale com todos da conversa ao mesmo tempo e entendam-se com legendas ao vivo e traduções lidas em voz alta\n• Hash Rush: jogue uma partida rápida com as pessoas da conversa\n• Gire ou espelhe uma foto antes de enviar\n• Melhorias de estabilidade e desempenho",
-        "ru-RU": "Что нового в версии 2.5.0:\n• Голосовой звонок: звоните сразу всем участникам чата и понимайте друг друга благодаря субтитрам в реальном времени и озвученным переводам\n• Hash Rush: сыграйте быструю партию с участниками чата\n• Поворачивайте и отражайте фото перед отправкой\n• Улучшения стабильности и производительности",
-        "th": "มีอะไรใหม่ในเวอร์ชัน 2.5.0:\n• โทรด้วยเสียง: โทรหาทุกคนในห้องแชทพร้อมกัน และเข้าใจกันด้วยคำบรรยายสดและคำแปลที่อ่านออกเสียง\n• Hash Rush: เล่นเกมสั้น ๆ กับเพื่อนในห้องแชทได้ทันที\n• หมุนหรือพลิกรูปก่อนส่งได้\n• ปรับปรุงความเสถียรและประสิทธิภาพ",
-        "vi": "Tính năng mới trong phiên bản 2.5.0:\n• Gọi thoại: gọi cho mọi người trong cuộc trò chuyện cùng lúc và hiểu nhau qua phụ đề trực tiếp và bản dịch đọc to\n• Hash Rush: chơi nhanh một ván với mọi người trong cuộc trò chuyện\n• Xoay hoặc lật ảnh trước khi gửi\n• Cải thiện độ ổn định và hiệu suất",
-        "zh-CN": "版本 2.5.0 更新：\n• 语音通话：与聊天室里的所有人一起通话，通过实时字幕和翻译朗读听懂彼此\n• Hash Rush：和聊天室的朋友马上玩一局小游戏\n• 发送前可以旋转或左右翻转照片\n• 稳定性与性能提升",
-        "zh-TW": "版本 2.5.0 更新：\n• 語音通話：與聊天室裡的所有人一起通話，透過即時字幕和翻譯朗讀聽懂彼此\n• Hash Rush：和聊天室的朋友馬上玩一局小遊戲\n• 傳送前可以旋轉或左右翻轉照片\n• 穩定性與效能提升"
+        "en-US": "What's New in Version 2.6.0:\n• Posting is easier: just pick your photos and post them in one tap\n• Post things that disappear after 1 hour, self-introductions and 1:1 voice talk posts\n• Tap a voice talk post to start a 1:1 interpreted call right away\n• Stability and performance improvements",
+        "ar": "الجديد في الإصدار 2.6.0:\n• النشر أسهل: اختر صورك وانشرها بلمسة واحدة\n• انشر منشورات تختفي بعد ساعة، ومنشورات تعريف بنفسك، ومنشورات مكالمة صوتية 1:1\n• اضغط على منشور المكالمة الصوتية لتبدأ مكالمة مترجمة 1:1 فورًا\n• تحسينات في الثبات والأداء",
+        "de-DE": "Neu in Version 2.6.0:\n• Posten ist einfacher: Fotos auswählen und mit einem Tippen posten\n• Poste Beiträge, die nach 1 Stunde verschwinden, Vorstellungen und 1:1-Sprachanruf-Beiträge\n• Tippe auf einen Sprachanruf-Beitrag und starte sofort einen gedolmetschten 1:1-Anruf\n• Verbesserungen bei Stabilität und Leistung",
+        "es-ES": "Novedades de la versión 2.6.0:\n• Publicar es más fácil: elige tus fotos y publícalas con un toque\n• Publica posts que desaparecen en 1 hora, presentaciones y posts de llamada de voz 1:1\n• Toca un post de llamada de voz para empezar al momento una llamada 1:1 con interpretación\n• Mejoras de estabilidad y rendimiento",
+        "fr-CA": "Nouveautés de la version 2.6.0 :\n• Publier est plus simple : choisissez vos photos et publiez-les d’un geste\n• Publiez des posts qui disparaissent au bout d’1 heure, des présentations et des posts d’appel vocal 1:1\n• Touchez un post d’appel vocal pour lancer aussitôt un appel 1:1 interprété\n• Améliorations de la stabilité et des performances",
+        "fr-FR": "Nouveautés de la version 2.6.0 :\n• Publier est plus simple : choisissez vos photos et publiez-les d’un geste\n• Publiez des posts qui disparaissent au bout d’1 heure, des présentations et des posts d’appel vocal 1:1\n• Touchez un post d’appel vocal pour lancer aussitôt un appel 1:1 interprété\n• Améliorations de la stabilité et des performances",
+        "hi-IN": "संस्करण 2.6.0 में नया क्या है:\n• पोस्ट करना आसान: बस फ़ोटो चुनें और एक टैप में पोस्ट करें\n• 1 घंटे में गायब होने वाली पोस्ट, अपना परिचय और 1:1 वॉयस कॉल पोस्ट डालें\n• वॉयस कॉल पोस्ट पर टैप करते ही 1:1 अनुवादित कॉल शुरू हो जाती है\n• स्थिरता और प्रदर्शन में सुधार",
+        "it-IT": "Novità della versione 2.6.0:\n• Pubblicare è più facile: scegli le foto e pubblicale con un tocco\n• Pubblica post che spariscono dopo 1 ora, presentazioni e post di chiamata vocale 1:1\n• Tocca un post di chiamata vocale per avviare subito una chiamata 1:1 con interprete\n• Miglioramenti di stabilità e prestazioni",
+        "ja-JP": "バージョン 2.6.0 の更新内容：\n• 投稿がもっと簡単に。写真を選ぶだけですぐに投稿できます\n• 1時間で消える投稿、自己紹介の投稿、1:1ボイストークの投稿ができます\n• ボイストークの投稿を押すと、すぐに1:1の通訳通話がつながります\n• 安定性とパフォーマンスの向上",
+        "ko-KR": "버전 2.6.0 업데이트:\n• 글쓰기가 더 쉬워졌어요. 사진만 골라도 바로 올릴 수 있어요\n• 1시간 뒤 사라지는 글, 자기소개 글, 1:1 보이스톡 글을 올릴 수 있어요\n• 보이스톡 글을 누르면 바로 1:1 통역 통화가 걸려요\n• 안정성 및 성능 개선",
+        "pt-BR": "Novidades da versão 2.6.0:\n• Postar ficou mais fácil: escolha as fotos e poste com um toque\n• Publique posts que somem em 1 hora, apresentações e posts de chamada de voz 1:1\n• Toque em um post de chamada de voz para iniciar na hora uma chamada 1:1 com interpretação\n• Melhorias de estabilidade e desempenho",
+        "pt-PT": "Novidades da versão 2.6.0:\n• Postar ficou mais fácil: escolha as fotos e poste com um toque\n• Publique posts que somem em 1 hora, apresentações e posts de chamada de voz 1:1\n• Toque em um post de chamada de voz para iniciar na hora uma chamada 1:1 com interpretação\n• Melhorias de estabilidade e desempenho",
+        "ru-RU": "Что нового в версии 2.6.0:\n• Публиковать стало проще: выберите фото и опубликуйте одним касанием\n• Публикуйте посты, которые исчезают через 1 час, рассказы о себе и посты для голосового звонка 1:1\n• Нажмите на пост с голосовым звонком, чтобы сразу начать звонок 1:1 с переводом\n• Улучшения стабильности и производительности",
+        "th": "มีอะไรใหม่ในเวอร์ชัน 2.6.0:\n• โพสต์ง่ายขึ้น แค่เลือกรูปก็โพสต์ได้ในแตะเดียว\n• โพสต์ที่หายไปใน 1 ชั่วโมง โพสต์แนะนำตัว และโพสต์โทรด้วยเสียงแบบ 1:1 ได้\n• แตะโพสต์โทรด้วยเสียงเพื่อเริ่มสายแปลภาษาแบบ 1:1 ได้ทันที\n• ปรับปรุงความเสถียรและประสิทธิภาพ",
+        "vi": "Tính năng mới trong phiên bản 2.6.0:\n• Đăng bài dễ hơn: chỉ cần chọn ảnh và đăng bằng một chạm\n• Đăng bài tự biến mất sau 1 giờ, bài giới thiệu bản thân và bài gọi thoại 1:1\n• Chạm vào bài gọi thoại để bắt đầu ngay cuộc gọi 1:1 có phiên dịch\n• Cải thiện độ ổn định và hiệu suất",
+        "zh-CN": "版本 2.6.0 更新：\n• 发帖更简单了，只选照片也能马上发布\n• 可以发布1小时后消失的帖子、自我介绍帖和1对1语音通话帖\n• 点击语音通话帖，马上开始1对1口译通话\n• 稳定性与性能提升",
+        "zh-TW": "版本 2.6.0 更新：\n• 發文更簡單了，只選照片也能馬上發布\n• 可以發布1小時後消失的貼文、自我介紹貼文和1對1語音通話貼文\n• 點擊語音通話貼文，馬上開始1對1口譯通話\n• 穩定性與效能提升"
       },
       "screenshots": {
         "ko": [
@@ -648,722 +648,722 @@
       },
       "featureGraphic": {
         "path": "assets/feature-graphic.png",
-        "sha256": "2f3db82810c48dc79257b44dfdcb804fd7604bc8e57371b9312330dc8991aeea",
-        "sizeBytes": 66912
+        "sha256": "8d781622323b749129b90eb37c41aa4880fd47061df8788c98e13540f0ca6756",
+        "sizeBytes": 65855
       },
       "phoneScreenshots": {
         "ar-SA": [
           {
             "path": "upload/ar-SA/01-friends.png",
-            "sha256": "a76ae20667567d3e89f593e374b1b915e8a8b8b835a49ba254b5cda44abb2981",
-            "sizeBytes": 968585
+            "sha256": "5f350d2809ea3b8e3dd488f1cc0cdd80299bae58bbb65ad68ce27d72d88588a0",
+            "sizeBytes": 979840
           },
           {
-            "path": "upload/ar-SA/02-dm.png",
-            "sha256": "908d7eb6c6f1d8ff3f06b1a39a32ead3a158976161b5b68a2f892f6b9ff1e447",
-            "sizeBytes": 378921
+            "path": "upload/ar-SA/02-explore.png",
+            "sha256": "cd8799901bde94d966ac8b18b6afd3c0204925e4a1b65afcbadbb2b9706b3fba",
+            "sizeBytes": 590765
           },
           {
-            "path": "upload/ar-SA/03-voice.png",
-            "sha256": "4c23b7d07cf6c2612becc60817fffe29d1eaa75525f901be22e750fd6ab8fe31",
-            "sizeBytes": 396041
+            "path": "upload/ar-SA/03-dm.png",
+            "sha256": "0f2dc3ab5b695e6c9c98cb6da0fffe84709a6d7cd253a8bd6573ec82ebd1f2e2",
+            "sizeBytes": 378326
           },
           {
-            "path": "upload/ar-SA/04-booking.png",
-            "sha256": "ce5c9d450dd71a9253622a1324be317bb25c649b0204eae6f7688fe20e801ba0",
-            "sizeBytes": 844288
+            "path": "upload/ar-SA/04-voice.png",
+            "sha256": "b759c7146a8b48f494d8b896d7cca90363f042af30a50035f4b4ea94a296d05a",
+            "sizeBytes": 480526
           },
           {
-            "path": "upload/ar-SA/05-feed.png",
-            "sha256": "1330e494517bb0c3b6c0ecb397df5c80c233966f9533c747ae9fa217b672f08c",
-            "sizeBytes": 424577
+            "path": "upload/ar-SA/05-safety.png",
+            "sha256": "1654acb803c6752b12ba5748a269de24343aeb190234667c338ba8c68719dc0e",
+            "sizeBytes": 66213
           },
           {
-            "path": "upload/ar-SA/06-comments.png",
-            "sha256": "6614850e33cc74cc055a9c81a7efb93a6b1e456583af422e2355ba71857c0a92",
-            "sizeBytes": 152253
+            "path": "upload/ar-SA/06-trip.png",
+            "sha256": "6dc98b50f112177afa49dd1d369638f78c336efc315b531a72c697381b213ea5",
+            "sizeBytes": 592470
           },
           {
-            "path": "upload/ar-SA/07-hash-rush.png",
-            "sha256": "34f2f42d8b5f39b86559e3fbc55084a9c6717b405fb13f97ddec3b8b0802fa0a",
-            "sizeBytes": 276887
+            "path": "upload/ar-SA/07-booking.png",
+            "sha256": "2e609b9a099c0a327ac5df1872e581f116023e551eb8c281a5e9d99a27ade226",
+            "sizeBytes": 989124
           },
           {
-            "path": "upload/ar-SA/08-hash-rush-maps.png",
-            "sha256": "a230025a82351f05edb300180adacc90258044c12818170003449a996aaaf01f",
-            "sizeBytes": 317716
+            "path": "upload/ar-SA/09-hash-rush.png",
+            "sha256": "707b9fb2edd43c42988fbe3eecf23d0d971e3ad49d14622185632a9428f48378",
+            "sizeBytes": 272781
           }
         ],
         "de-DE": [
           {
             "path": "upload/de-DE/01-friends.png",
-            "sha256": "4cd9f25730c15d4173a22aaf4c806bc266f6b04df86d48b8010493d0834d3791",
-            "sizeBytes": 972263
+            "sha256": "58d9ba7b38dd6290d0aa8344da695dd736f9db89333f4a871d3c8b15e1055c84",
+            "sizeBytes": 973683
           },
           {
-            "path": "upload/de-DE/02-dm.png",
-            "sha256": "35e4135a9479124ad4f70edd96d4871da054ab1d61762ff53fc05b1b347d4e32",
-            "sizeBytes": 390795
+            "path": "upload/de-DE/02-explore.png",
+            "sha256": "bf899b95fd504f097032adc4eba869a7078a1a36e541ee7a1d34cd1b3f5ed261",
+            "sizeBytes": 594537
           },
           {
-            "path": "upload/de-DE/03-voice.png",
-            "sha256": "49678c7d9e12c6072c13561147e5f09331a4e9f26d559a3d7f093d4ea7b5e39f",
-            "sizeBytes": 395197
+            "path": "upload/de-DE/03-dm.png",
+            "sha256": "f87482d32ff32ca6a69c173ca90e75ab79a5af92892463f21852ac9f975afd6b",
+            "sizeBytes": 387276
           },
           {
-            "path": "upload/de-DE/04-booking.png",
-            "sha256": "874c5690435b7cb8f4077dd1799802e0537164915a0a1ec754ca3af0bdabb0b0",
-            "sizeBytes": 836002
+            "path": "upload/de-DE/04-voice.png",
+            "sha256": "e5730267f0d420d266c4b34044794b8afb7a4dbd34e89b531f09bb74bdf9cd49",
+            "sizeBytes": 469270
           },
           {
-            "path": "upload/de-DE/05-feed.png",
-            "sha256": "d000942eb32b748758f36a7b679e54a45d6e6d1a97108e6e0e88421f6682422a",
-            "sizeBytes": 454314
+            "path": "upload/de-DE/05-safety.png",
+            "sha256": "edfd09c9619a7473a0bbe123c0dd9b61854264c071bbf23533d9864555947724",
+            "sizeBytes": 69356
           },
           {
-            "path": "upload/de-DE/06-comments.png",
-            "sha256": "787d7068df3f5ddfb2d3f372a6b365a47d40d4f9fc339a2f01a6592ca594e5ab",
-            "sizeBytes": 165552
+            "path": "upload/de-DE/06-trip.png",
+            "sha256": "76b5ee341b04369540355f3e4268b6565f0065279b17e511dabc7d568541ae5e",
+            "sizeBytes": 595478
           },
           {
-            "path": "upload/de-DE/07-hash-rush.png",
-            "sha256": "218008f8bd2a4b10efe1d67e03fadde84757ad9d783fe2371526edc1cf60a299",
-            "sizeBytes": 281802
+            "path": "upload/de-DE/07-booking.png",
+            "sha256": "e079dbe14c86991bfbc99667883e99696f8d7080f49702f8728e1f8ca10dac5c",
+            "sizeBytes": 970737
           },
           {
-            "path": "upload/de-DE/08-hash-rush-maps.png",
-            "sha256": "b55a531b1d3c2e3642993ca45a423731404be777d4135b7d47f10f5c2c6f6027",
-            "sizeBytes": 318193
+            "path": "upload/de-DE/09-hash-rush.png",
+            "sha256": "086fbe966eeee617fe69310bda0c65f4d42dd21f767364cf2ceb63677c755c1a",
+            "sizeBytes": 272430
           }
         ],
         "en-US": [
           {
             "path": "upload/en-US/01-friends.png",
-            "sha256": "35cf3ccc4be8a9aeacb9c6173b3018f37bf118cff108e3b039d3aacfb9c1b3a2",
-            "sizeBytes": 968476
+            "sha256": "ed514bbbb2a3363b98edc5deab6f4bdaa232a1e43de205db181fec74f966ab24",
+            "sizeBytes": 983806
           },
           {
-            "path": "upload/en-US/02-dm.png",
-            "sha256": "278dfc7c2c68e6d5b52f5effb3a0cbe113705f264f8290200c3305cb55642009",
-            "sizeBytes": 382944
+            "path": "upload/en-US/02-explore.png",
+            "sha256": "2c19d9f0b97c1f0510ad28aee0ed5095b86df2c2bb6c70937d22598c0b50df37",
+            "sizeBytes": 598487
           },
           {
-            "path": "upload/en-US/03-voice.png",
-            "sha256": "d99b29ae638af8487dd6977882e4de1bb1cbfd95357526b4d2c8627c4f4ff701",
-            "sizeBytes": 393268
+            "path": "upload/en-US/03-dm.png",
+            "sha256": "929545cb81edd39d4eac274448d0ed33af42511762fbf557108de99d5bef884f",
+            "sizeBytes": 383110
           },
           {
-            "path": "upload/en-US/04-booking.png",
-            "sha256": "6d528f1c8b09e6f03888eac52929d15c1da11a665d5d2add716a86f1378a534b",
-            "sizeBytes": 831998
+            "path": "upload/en-US/04-voice.png",
+            "sha256": "50567c0c5d1151badbc05564b4ca54c229d738205b9b314ef237a39c630680ea",
+            "sizeBytes": 478035
           },
           {
-            "path": "upload/en-US/05-feed.png",
-            "sha256": "c620acd60c9dcec3bd31f4791e858df25d959eac2a4340c5d95456c291755713",
-            "sizeBytes": 453954
+            "path": "upload/en-US/05-safety.png",
+            "sha256": "05a008d13671889b01c4d30599f12ffef84097d13bcac77d785a77d6bde93d45",
+            "sizeBytes": 69934
           },
           {
-            "path": "upload/en-US/06-comments.png",
-            "sha256": "3f078b5c7aa97a40cb8f4ac50a6fa1358bbc3ec1e4baca738f43ee7b4c14c0ba",
-            "sizeBytes": 152383
+            "path": "upload/en-US/06-trip.png",
+            "sha256": "bab3f4af02eecec66f6f9d455c4352f1715ef6e46c10acc881a54ca0e2e1c231",
+            "sizeBytes": 595110
           },
           {
-            "path": "upload/en-US/07-hash-rush.png",
-            "sha256": "f65ff119b0bf9e36bc01bd4fa7ef33b4e90bc5a691ebe8615d5ce393efd83367",
-            "sizeBytes": 290323
+            "path": "upload/en-US/07-booking.png",
+            "sha256": "35eb0172d7ac93cfededd5ea0630da11cc4f0c515706ccd8247f4e941deb75a3",
+            "sizeBytes": 966257
           },
           {
-            "path": "upload/en-US/08-hash-rush-maps.png",
-            "sha256": "204bcc9c35252715bb4b24d3463f5b07ab8e37993634f03e8dbfb7b5ede2cced",
-            "sizeBytes": 312605
+            "path": "upload/en-US/09-hash-rush.png",
+            "sha256": "356519bcdc5f80ba3f35683c2b543b2e41110f44a309ea30e31dd0024192741e",
+            "sizeBytes": 287153
           }
         ],
         "es-ES": [
           {
             "path": "upload/es-ES/01-friends.png",
-            "sha256": "25543cc1e94e2d0162eec9a36d6f85b3fa1e561851f3643f9ff471eaaca40fee",
-            "sizeBytes": 976906
+            "sha256": "f201a133c149d04b113b2b9d2aaa34dcc6f072d736992d607591f7eaf40c8aae",
+            "sizeBytes": 975743
           },
           {
-            "path": "upload/es-ES/02-dm.png",
-            "sha256": "eab1a2c14693d86224f3e87f2fac3a9753c7396fd9fdddf422affbebde59ff60",
-            "sizeBytes": 391148
+            "path": "upload/es-ES/02-explore.png",
+            "sha256": "df72fc0ded025868db11aa7eff939a5275386310147fec05385d57110ce76653",
+            "sizeBytes": 604897
           },
           {
-            "path": "upload/es-ES/03-voice.png",
-            "sha256": "9af0911793cd5c91a78070bc83995c888b15d7debdbfe65454b17a9703aecdde",
-            "sizeBytes": 400551
+            "path": "upload/es-ES/03-dm.png",
+            "sha256": "7f444a27ccadc64b169ebc4880ae50e4abb1f27d9a65570aacda5ce4f0c2e920",
+            "sizeBytes": 385812
           },
           {
-            "path": "upload/es-ES/04-booking.png",
-            "sha256": "a9cd141be5851d300e0fe44fae46529e342ff8e73a52e835fe1835c955ee0ce2",
-            "sizeBytes": 841582
+            "path": "upload/es-ES/04-voice.png",
+            "sha256": "4fe4ea8f84b1e98db72d09bd9b19ffb936b9a1626bab2c13e7813f651eab9d08",
+            "sizeBytes": 481201
           },
           {
-            "path": "upload/es-ES/05-feed.png",
-            "sha256": "9b580ffdd019a164923c06776733e654e154b73ab57920a0b355019d6cb1e018",
-            "sizeBytes": 443695
+            "path": "upload/es-ES/05-safety.png",
+            "sha256": "f93b5a4d930ce77385a4d67e6e74a1ab109daaba358e794752a11ca3bd998cd2",
+            "sizeBytes": 69077
           },
           {
-            "path": "upload/es-ES/06-comments.png",
-            "sha256": "834f26252ea5a47c75681721404e8f19ed606ebb0c09a40f54daf651c6536b36",
-            "sizeBytes": 156113
+            "path": "upload/es-ES/06-trip.png",
+            "sha256": "f4bf38101303c86dcf7fe380ed04d859a97a7a3d6880ba2b9717c1c200bd18c9",
+            "sizeBytes": 600162
           },
           {
-            "path": "upload/es-ES/07-hash-rush.png",
-            "sha256": "9768b0178ecf8d0cf4400217dee6a4c25f62226cb054efaa83da0f0cd3773275",
-            "sizeBytes": 280111
+            "path": "upload/es-ES/07-booking.png",
+            "sha256": "7510190aa93b5a3727d2ef696813fbf71f0de85282a772ddc6b89612676c8ee9",
+            "sizeBytes": 972818
           },
           {
-            "path": "upload/es-ES/08-hash-rush-maps.png",
-            "sha256": "344940044616ef6a93a6e438ed7128af6d5f27719a79ba379098c71c7c57724c",
-            "sizeBytes": 308210
+            "path": "upload/es-ES/09-hash-rush.png",
+            "sha256": "4b286ceb51f96e52e3f73176044841dc2f3c53fce1982e26b0fdc521b9d5229d",
+            "sizeBytes": 277479
           }
         ],
         "fr-CA": [
           {
             "path": "upload/fr-CA/01-friends.png",
-            "sha256": "ac3b5dc6c97b38381549eb2fdbce5c4a63049e3a834c69a7e252f2d2a214d9af",
-            "sizeBytes": 970075
+            "sha256": "a55bb71d85b9705d70fedcb3da2601ea80c7b7f8c44f88bf925f50039663bee5",
+            "sizeBytes": 964955
           },
           {
-            "path": "upload/fr-CA/02-dm.png",
-            "sha256": "778c5562943f2c22c0eaccedd019302f2fdb4a9a004756776f660a86cc2203de",
-            "sizeBytes": 387618
+            "path": "upload/fr-CA/02-explore.png",
+            "sha256": "4655380e5560ebfa465d00297e932410297d0b04b1655ffde803ae51a0bbcc25",
+            "sizeBytes": 605025
           },
           {
-            "path": "upload/fr-CA/03-voice.png",
-            "sha256": "b695d7c82a88a51510600c64c8eb61b16e98aac39f2e6152451ae9da8cfc9fb6",
-            "sizeBytes": 401460
+            "path": "upload/fr-CA/03-dm.png",
+            "sha256": "5a5cd2b1b41c7ac550c21be27cf61409a53336bd45483e3e5566de692e1a2dd1",
+            "sizeBytes": 387838
           },
           {
-            "path": "upload/fr-CA/04-booking.png",
-            "sha256": "b14a90c8c3c2e46299bbd2719bcf91a30baf3b795af59ace690a892ba495b775",
-            "sizeBytes": 844302
+            "path": "upload/fr-CA/04-voice.png",
+            "sha256": "b7cdcb2eb5607486a8a3c286158048a61475153e915beb652c66abbddceb7be0",
+            "sizeBytes": 478424
           },
           {
-            "path": "upload/fr-CA/05-feed.png",
-            "sha256": "410b426f71b077faf82f75d6408e2f40fd1621ee56771f1f885adb7360095c1e",
-            "sizeBytes": 461843
+            "path": "upload/fr-CA/05-safety.png",
+            "sha256": "49a1f399bc05b9d1c5d051c4f63a2a31ed722a32dcf96097ef923881b8ac868c",
+            "sizeBytes": 69923
           },
           {
-            "path": "upload/fr-CA/06-comments.png",
-            "sha256": "12762f23e333b477d9b3d605990d4ab0bf35ef6088aa746d26a1be98d06b2544",
-            "sizeBytes": 166375
+            "path": "upload/fr-CA/06-trip.png",
+            "sha256": "eedf96da612a836f0ed4db530b31f5345d1145d536382740f355a5babaa95dd0",
+            "sizeBytes": 603549
           },
           {
-            "path": "upload/fr-CA/07-hash-rush.png",
-            "sha256": "4ac815aecea35094f750f76fa0ad0a73954118b8b13b7c54cfa0ae0dc9757dca",
-            "sizeBytes": 295262
+            "path": "upload/fr-CA/07-booking.png",
+            "sha256": "9f09332f0128f5a52d85875affaa79a75fa52fde8e3378196067de2114a40c2b",
+            "sizeBytes": 965864
           },
           {
-            "path": "upload/fr-CA/08-hash-rush-maps.png",
-            "sha256": "fb7727a446b451028d6d839382092fad4378714ca1fccc37edc451b63a2da5d8",
-            "sizeBytes": 311574
+            "path": "upload/fr-CA/09-hash-rush.png",
+            "sha256": "49b36128125e1884deab6f5b1a5fb81175835f42a8f991faddf822ceda1727c5",
+            "sizeBytes": 298033
           }
         ],
         "fr-FR": [
           {
             "path": "upload/fr-FR/01-friends.png",
-            "sha256": "ac3b5dc6c97b38381549eb2fdbce5c4a63049e3a834c69a7e252f2d2a214d9af",
-            "sizeBytes": 970075
+            "sha256": "a55bb71d85b9705d70fedcb3da2601ea80c7b7f8c44f88bf925f50039663bee5",
+            "sizeBytes": 964955
           },
           {
-            "path": "upload/fr-FR/02-dm.png",
-            "sha256": "778c5562943f2c22c0eaccedd019302f2fdb4a9a004756776f660a86cc2203de",
-            "sizeBytes": 387618
+            "path": "upload/fr-FR/02-explore.png",
+            "sha256": "4655380e5560ebfa465d00297e932410297d0b04b1655ffde803ae51a0bbcc25",
+            "sizeBytes": 605025
           },
           {
-            "path": "upload/fr-FR/03-voice.png",
-            "sha256": "b695d7c82a88a51510600c64c8eb61b16e98aac39f2e6152451ae9da8cfc9fb6",
-            "sizeBytes": 401460
+            "path": "upload/fr-FR/03-dm.png",
+            "sha256": "5a5cd2b1b41c7ac550c21be27cf61409a53336bd45483e3e5566de692e1a2dd1",
+            "sizeBytes": 387838
           },
           {
-            "path": "upload/fr-FR/04-booking.png",
-            "sha256": "b14a90c8c3c2e46299bbd2719bcf91a30baf3b795af59ace690a892ba495b775",
-            "sizeBytes": 844302
+            "path": "upload/fr-FR/04-voice.png",
+            "sha256": "b7cdcb2eb5607486a8a3c286158048a61475153e915beb652c66abbddceb7be0",
+            "sizeBytes": 478424
           },
           {
-            "path": "upload/fr-FR/05-feed.png",
-            "sha256": "410b426f71b077faf82f75d6408e2f40fd1621ee56771f1f885adb7360095c1e",
-            "sizeBytes": 461843
+            "path": "upload/fr-FR/05-safety.png",
+            "sha256": "49a1f399bc05b9d1c5d051c4f63a2a31ed722a32dcf96097ef923881b8ac868c",
+            "sizeBytes": 69923
           },
           {
-            "path": "upload/fr-FR/06-comments.png",
-            "sha256": "12762f23e333b477d9b3d605990d4ab0bf35ef6088aa746d26a1be98d06b2544",
-            "sizeBytes": 166375
+            "path": "upload/fr-FR/06-trip.png",
+            "sha256": "eedf96da612a836f0ed4db530b31f5345d1145d536382740f355a5babaa95dd0",
+            "sizeBytes": 603549
           },
           {
-            "path": "upload/fr-FR/07-hash-rush.png",
-            "sha256": "4ac815aecea35094f750f76fa0ad0a73954118b8b13b7c54cfa0ae0dc9757dca",
-            "sizeBytes": 295262
+            "path": "upload/fr-FR/07-booking.png",
+            "sha256": "9f09332f0128f5a52d85875affaa79a75fa52fde8e3378196067de2114a40c2b",
+            "sizeBytes": 965864
           },
           {
-            "path": "upload/fr-FR/08-hash-rush-maps.png",
-            "sha256": "fb7727a446b451028d6d839382092fad4378714ca1fccc37edc451b63a2da5d8",
-            "sizeBytes": 311574
+            "path": "upload/fr-FR/09-hash-rush.png",
+            "sha256": "49b36128125e1884deab6f5b1a5fb81175835f42a8f991faddf822ceda1727c5",
+            "sizeBytes": 298033
           }
         ],
         "hi": [
           {
             "path": "upload/hi/01-friends.png",
-            "sha256": "7f877634fef4c715efc89b3e9d88c9b0b097614ed616ecd8739a1c328676dffc",
-            "sizeBytes": 960287
+            "sha256": "d04484da12fa46ad652d053471e59703b7544c5e2ff494f4a50f1efc76637f7e",
+            "sizeBytes": 989150
           },
           {
-            "path": "upload/hi/02-dm.png",
-            "sha256": "9cc867e9257ea3eb5fd8330e79e5362a3aa70ff1352c0beb5da9872cbeb9d890",
-            "sizeBytes": 378920
+            "path": "upload/hi/02-explore.png",
+            "sha256": "43337ae2bb73d624376eb6f75dacbbd8937c0763e8bffbf492f19b3eb58afb08",
+            "sizeBytes": 596396
           },
           {
-            "path": "upload/hi/03-voice.png",
-            "sha256": "ce5ebe2c903aae692128e04c331f782963bca2145e443045e20968333a0a0228",
-            "sizeBytes": 388765
+            "path": "upload/hi/03-dm.png",
+            "sha256": "3d449dc0e22f43a043e756abbb8d41c7a1c07d8b4010314e86222a423d906f5b",
+            "sizeBytes": 382839
           },
           {
-            "path": "upload/hi/04-booking.png",
-            "sha256": "765c7ec041901cc160892c07170180da00eb656d9491635f1e6fec420087a33c",
-            "sizeBytes": 838271
+            "path": "upload/hi/04-voice.png",
+            "sha256": "d4d4a7aca33ef36f6b730c6ce7b4f978c3566966abafc07bef1770d4f14f9089",
+            "sizeBytes": 471293
           },
           {
-            "path": "upload/hi/05-feed.png",
-            "sha256": "089dcfc3f23f6d46b25635c85e956a5edfd35f15634f5338e02c6967b815a17a",
-            "sizeBytes": 390343
+            "path": "upload/hi/05-safety.png",
+            "sha256": "ff3510b78052cdf93cf9de4455efb7e22f310a8b50afc901e5fdf514367c4486",
+            "sizeBytes": 71515
           },
           {
-            "path": "upload/hi/06-comments.png",
-            "sha256": "30ce0697f7a8f717f3ca2c42a90acab56c604a5a3840d36194193dacafc94748",
-            "sizeBytes": 154676
+            "path": "upload/hi/06-trip.png",
+            "sha256": "1784cc2345666387d89059e1e00c4044e7823d0c2222e9c9a18209d38723e521",
+            "sizeBytes": 593469
           },
           {
-            "path": "upload/hi/07-hash-rush.png",
-            "sha256": "b42c057da5fe4d8bf269346e28614ad50bdadc583cb8d9233aef0cefb361efbb",
-            "sizeBytes": 280909
+            "path": "upload/hi/07-booking.png",
+            "sha256": "403b2b284f81feb628aa7f571dc7e9b41c22a83ebe86ea3346c40658b9a93835",
+            "sizeBytes": 950591
           },
           {
-            "path": "upload/hi/08-hash-rush-maps.png",
-            "sha256": "c71f6127d1434856070a433f3c97e72bafd763561a886fd8a03dbb8a9416e57d",
-            "sizeBytes": 314060
+            "path": "upload/hi/09-hash-rush.png",
+            "sha256": "b417d7be43954ea7041f360ee6d2671792f47d75eee1d203306289a78cdec51f",
+            "sizeBytes": 279683
           }
         ],
         "it": [
           {
             "path": "upload/it/01-friends.png",
-            "sha256": "313d35453eef497bb34c0b8dc9acfe3879167b86783d4b27c15d26a244b09720",
-            "sizeBytes": 966942
+            "sha256": "6d32ff35a41c194f54ef8a2c94c11978170beb36d2d3569c4b166d9df75ba411",
+            "sizeBytes": 970709
           },
           {
-            "path": "upload/it/02-dm.png",
-            "sha256": "e94b4a3f24cfaa35af794183f1cd936f6b20798e1c33d95b2ec48fe99a119f8c",
-            "sizeBytes": 382431
+            "path": "upload/it/02-explore.png",
+            "sha256": "515ce08703a7d9a9fbdb90121934a98ed647df800772cba26272a6107d45581d",
+            "sizeBytes": 600071
           },
           {
-            "path": "upload/it/03-voice.png",
-            "sha256": "435f4d68d6eef27a6f8a50857fb8479aca7d6fec209da1c16b0956073c604caa",
-            "sizeBytes": 400674
+            "path": "upload/it/03-dm.png",
+            "sha256": "4f1da831fc84e97b2a992a386b9e8332b118cc702443ffe614398de7a77fc952",
+            "sizeBytes": 380510
           },
           {
-            "path": "upload/it/04-booking.png",
-            "sha256": "3c843bad08cd76add130b5da6296b11088dccc4b90e0859190e9d44195aeb3bc",
-            "sizeBytes": 836736
+            "path": "upload/it/04-voice.png",
+            "sha256": "e0756736d9b139cedb9adf1b5ab38a7b7f9d6389aa91412251165eb3d04e1d2c",
+            "sizeBytes": 479022
           },
           {
-            "path": "upload/it/05-feed.png",
-            "sha256": "4791aaf1760228662ecef2fc49a0dd7fc9faf573756782242887d76f2ef7ccf0",
-            "sizeBytes": 446880
+            "path": "upload/it/05-safety.png",
+            "sha256": "4904912ed8fb9ff95a6e9c08b13ee08fb27f5cc237460e86cec4d722ba237d8d",
+            "sizeBytes": 72755
           },
           {
-            "path": "upload/it/06-comments.png",
-            "sha256": "582b3c387965c8832907276f5953be2aa3eb5cf9b5ea50250b323b5ca277b234",
-            "sizeBytes": 163159
+            "path": "upload/it/06-trip.png",
+            "sha256": "70da0536c4bfc1394e683e77a35d4c354458cf2afc323551a7789c26323b62a6",
+            "sizeBytes": 601461
           },
           {
-            "path": "upload/it/07-hash-rush.png",
-            "sha256": "5b170ab1ba3c9339d8a5828a7f890d6c6fbe11b1c6b684dd54dd0209eb0bb88d",
-            "sizeBytes": 276640
+            "path": "upload/it/07-booking.png",
+            "sha256": "46045648cd7d153d9e26bd63c9fa0242aaa2c6f1f758debb98fe71f0d0589baf",
+            "sizeBytes": 970290
           },
           {
-            "path": "upload/it/08-hash-rush-maps.png",
-            "sha256": "f685eb05775e2bb63c628b52b8534c401b3e465e27bab13ddd01f434d2d8a69c",
-            "sizeBytes": 342613
+            "path": "upload/it/09-hash-rush.png",
+            "sha256": "d85ec03ad7232bb723a71106252eadfa173d2d45f80c05532288bfe4d76a6ca9",
+            "sizeBytes": 276509
           }
         ],
         "ja": [
           {
             "path": "upload/ja/01-friends.png",
-            "sha256": "226e587594096c6eae3047b450bc346ac8b782706637cbcdb6ed717167399c65",
-            "sizeBytes": 995012
+            "sha256": "2c82b74908570555556c02c9738f7cde9d716d0169ed831e18d4b45a6a144b32",
+            "sizeBytes": 984972
           },
           {
-            "path": "upload/ja/02-dm.png",
-            "sha256": "b7ac0acd7ddca6032684846b7701647806c4fa422a28cedf90138661585f6385",
-            "sizeBytes": 387124
+            "path": "upload/ja/02-explore.png",
+            "sha256": "86cad43fec57a0e56b3c7b0895bbab66d5821155c6c46df9fa8fc4d47329db5b",
+            "sizeBytes": 607989
           },
           {
-            "path": "upload/ja/03-voice.png",
-            "sha256": "adec0cc27c5830dc4fb87e1882644e648fd5521ff47a57db8c9fc772f5961727",
-            "sizeBytes": 389427
+            "path": "upload/ja/03-dm.png",
+            "sha256": "dfa5208d50d77d3bb0a0c9c4c246fccc1c77a28a8f481a3cd724976dcf8ea722",
+            "sizeBytes": 392464
           },
           {
-            "path": "upload/ja/04-booking.png",
-            "sha256": "f14e32740c160a7ccf0e134f22e8dbf5777e1bd4a6f76c895c49c8cb53b58b94",
-            "sizeBytes": 839935
+            "path": "upload/ja/04-voice.png",
+            "sha256": "07ec7c179da22dd9f6065aa7a76a832e3028fcf706f799c9701943d8e4628f1d",
+            "sizeBytes": 483839
           },
           {
-            "path": "upload/ja/05-feed.png",
-            "sha256": "11e9f35340d122cdaa6fc97bd3115b1579e8da6bb7560ef976625aca7a362c36",
-            "sizeBytes": 433077
+            "path": "upload/ja/05-safety.png",
+            "sha256": "3d89e6e56e445568a44c987760c1bf39399d07de0f9d0978807d1b54034b49f1",
+            "sizeBytes": 75036
           },
           {
-            "path": "upload/ja/06-comments.png",
-            "sha256": "d18e39814ac365bba00927e598c35d4f0495806c8dc6af48347b84bb3bb6b37c",
-            "sizeBytes": 169971
+            "path": "upload/ja/06-trip.png",
+            "sha256": "6cc1977662049b8e4e7978afd08cc01e2cb95109200cb28b502b9da3f6174f17",
+            "sizeBytes": 592216
           },
           {
-            "path": "upload/ja/07-hash-rush.png",
-            "sha256": "2149ea9f0e2215a8d9c274f2ef4bc9bd302297c3b3cbceda7df3c5c0886f5ea4",
-            "sizeBytes": 287420
+            "path": "upload/ja/07-booking.png",
+            "sha256": "4451849e783e655775ba5e996cdc009372b9f6df0de4a9d15df084e5405c68ea",
+            "sizeBytes": 978879
           },
           {
-            "path": "upload/ja/08-hash-rush-maps.png",
-            "sha256": "b9ccee9c8da6132ae33f636b929bd120b8821bb8980fa58e290150ad1c4a5033",
-            "sizeBytes": 326895
+            "path": "upload/ja/09-hash-rush.png",
+            "sha256": "ef1f5ba311b0508bb71e6ac651d1c9529626ce78ae2f80510b82221bb22e21ef",
+            "sizeBytes": 282084
           }
         ],
         "ko": [
           {
             "path": "upload/ko/01-friends.png",
-            "sha256": "2c1cdeb221e4a072c58faf01487e681297e8978de6c319fdcb8f90e24badcb8a",
-            "sizeBytes": 970913
+            "sha256": "85e8c6d68540d5ae6c71682f022fdd1a8d03adf5a84db4690976c24c570d2beb",
+            "sizeBytes": 974578
           },
           {
-            "path": "upload/ko/02-dm.png",
-            "sha256": "b2210f16b98526b617c50950317c4007ba5eb317ad11e519936fd3a79022d4c8",
-            "sizeBytes": 380221
+            "path": "upload/ko/02-explore.png",
+            "sha256": "2fe6eeaa04d87b1ea4ba4da98d63c5a285e89cf9be6ef4863746599c5f6c38ac",
+            "sizeBytes": 558382
           },
           {
-            "path": "upload/ko/03-voice.png",
-            "sha256": "2ba587beec577b2cefa61cbe8f2e4987e4399218c086b19b20d56dfed0e2c972",
-            "sizeBytes": 385421
+            "path": "upload/ko/03-dm.png",
+            "sha256": "c3d708a78bfec0ba57a7c326a974d79a83ca724a56daadf9e799580b412f70b9",
+            "sizeBytes": 377648
           },
           {
-            "path": "upload/ko/04-booking.png",
-            "sha256": "a8dd006c6c094d1664cc4f5d8146f5a98cc53e7d7f4ece79c9b1d80695305ee3",
-            "sizeBytes": 837078
+            "path": "upload/ko/04-voice.png",
+            "sha256": "ffaf7bb24c1d49dba2c248f284ec11e8e5ad9b5eb0fa9b01a25c5227a25e851b",
+            "sizeBytes": 468789
           },
           {
-            "path": "upload/ko/05-feed.png",
-            "sha256": "ae24427af8c4db49c62ade76269ec8f8d413bf7727732266522d0612c7c1b503",
-            "sizeBytes": 299444
+            "path": "upload/ko/05-safety.png",
+            "sha256": "93c2a2e682ee11845cf8e2fc5ae138592171351dfe901bfbf412e869c558f75a",
+            "sizeBytes": 63285
           },
           {
-            "path": "upload/ko/06-comments.png",
-            "sha256": "3542daf81c96ba2ae12b12e73f9e7eefb269c8941568b8b9d61018119646792d",
-            "sizeBytes": 144910
+            "path": "upload/ko/06-trip.png",
+            "sha256": "a8ced130a54a6de7754ca935287a36a97f2b3cf5940a8b70194ef4f6df8d0df0",
+            "sizeBytes": 586819
           },
           {
-            "path": "upload/ko/07-hash-rush.png",
-            "sha256": "cbbe6fc01f114f1b1e717011ed76a992671d133942f3dad579c84a493a271edc",
-            "sizeBytes": 273607
+            "path": "upload/ko/07-booking.png",
+            "sha256": "e983c120bb60b0d1b8dc528231d273dddafb6bf97c8783227ccf48a2e39aa55b",
+            "sizeBytes": 964280
           },
           {
-            "path": "upload/ko/08-hash-rush-maps.png",
-            "sha256": "aca4cccc03f6296299e93934197f92524ac82bb8db490e416282727c9e67d08e",
-            "sizeBytes": 314131
+            "path": "upload/ko/09-hash-rush.png",
+            "sha256": "6e06a25056e50d8d398bf0659e3a41c9b1a7517a5fcb6d624e423d264852c2b6",
+            "sizeBytes": 268794
           }
         ],
         "pt-BR": [
           {
             "path": "upload/pt-BR/01-friends.png",
-            "sha256": "9fbb69cc71017de3891e2650c56b2a1d93d2bd6029db58162b320073fb1a1bca",
-            "sizeBytes": 974961
+            "sha256": "ac3495ea2471b365248a7e6f5e3a5ff9f0c193d3a606dd093416a48d3092c81c",
+            "sizeBytes": 980533
           },
           {
-            "path": "upload/pt-BR/02-dm.png",
-            "sha256": "54315ee23e6bf323a1518b29d027b66d55ad4ba8a77cca4f74502f5292ec442b",
-            "sizeBytes": 390140
+            "path": "upload/pt-BR/02-explore.png",
+            "sha256": "e7b58e37117747cd887f6105ff35c242a428e41d3c5e0982cc8f80746d171e25",
+            "sizeBytes": 601826
           },
           {
-            "path": "upload/pt-BR/03-voice.png",
-            "sha256": "66488baa0332264a075a5b9367fdc0042bdb09e90348126ad2f7d47687240ab8",
-            "sizeBytes": 401794
+            "path": "upload/pt-BR/03-dm.png",
+            "sha256": "590e73d7c51aff5abfae7c91c1a0479b8104fbc00f4cf2a08869a4e279dc9ffd",
+            "sizeBytes": 387376
           },
           {
-            "path": "upload/pt-BR/04-booking.png",
-            "sha256": "19792fa9db36917c7a57f94638b71159a50736152c9a5fb89436120fd2367fc6",
-            "sizeBytes": 847959
+            "path": "upload/pt-BR/04-voice.png",
+            "sha256": "7530c5d8e9e81c168fe8df3e32535389fc0a5cd574f2d8576a2dbb038ab2341b",
+            "sizeBytes": 477551
           },
           {
-            "path": "upload/pt-BR/05-feed.png",
-            "sha256": "0c8059ede553b4ac742a8b520a9eb576179bbd852a1ee15fd50f1f763506c4b4",
-            "sizeBytes": 458409
+            "path": "upload/pt-BR/05-safety.png",
+            "sha256": "fdf3b3491e77b91e9cc04025e6e049c0011d9f53dd61cac712f511a7aa451236",
+            "sizeBytes": 70694
           },
           {
-            "path": "upload/pt-BR/06-comments.png",
-            "sha256": "26cd971bc62c5d7f71505b3f6da35c3473545a6421705c5e870eb35ac9a5a580",
-            "sizeBytes": 168618
+            "path": "upload/pt-BR/06-trip.png",
+            "sha256": "ea4b1a8f266088567fd4b19ca11617b51553b072134aacaa4d68232a272f6a55",
+            "sizeBytes": 595397
           },
           {
-            "path": "upload/pt-BR/07-hash-rush.png",
-            "sha256": "1e3a1cc07f87e45fbb720f57256288f77cd7b1def04a90b04aff1b53665377d1",
-            "sizeBytes": 290154
+            "path": "upload/pt-BR/07-booking.png",
+            "sha256": "509f2f0a2f4cedd0955869cf54c41d3d946a9c012ccbdd78df3ce94e7b922a2c",
+            "sizeBytes": 969411
           },
           {
-            "path": "upload/pt-BR/08-hash-rush-maps.png",
-            "sha256": "2817081b52d05e541e36c17620ed62a838e3e342c2eecb5836028ad8a5abfc96",
-            "sizeBytes": 300086
+            "path": "upload/pt-BR/09-hash-rush.png",
+            "sha256": "9f6be0834a801eb8518682903e296a211ac822bb0fcd9afd209cdb2da51fac1d",
+            "sizeBytes": 285595
           }
         ],
         "pt-PT": [
           {
             "path": "upload/pt-PT/01-friends.png",
-            "sha256": "9fbb69cc71017de3891e2650c56b2a1d93d2bd6029db58162b320073fb1a1bca",
-            "sizeBytes": 974961
+            "sha256": "ac3495ea2471b365248a7e6f5e3a5ff9f0c193d3a606dd093416a48d3092c81c",
+            "sizeBytes": 980533
           },
           {
-            "path": "upload/pt-PT/02-dm.png",
-            "sha256": "54315ee23e6bf323a1518b29d027b66d55ad4ba8a77cca4f74502f5292ec442b",
-            "sizeBytes": 390140
+            "path": "upload/pt-PT/02-explore.png",
+            "sha256": "e7b58e37117747cd887f6105ff35c242a428e41d3c5e0982cc8f80746d171e25",
+            "sizeBytes": 601826
           },
           {
-            "path": "upload/pt-PT/03-voice.png",
-            "sha256": "66488baa0332264a075a5b9367fdc0042bdb09e90348126ad2f7d47687240ab8",
-            "sizeBytes": 401794
+            "path": "upload/pt-PT/03-dm.png",
+            "sha256": "590e73d7c51aff5abfae7c91c1a0479b8104fbc00f4cf2a08869a4e279dc9ffd",
+            "sizeBytes": 387376
           },
           {
-            "path": "upload/pt-PT/04-booking.png",
-            "sha256": "19792fa9db36917c7a57f94638b71159a50736152c9a5fb89436120fd2367fc6",
-            "sizeBytes": 847959
+            "path": "upload/pt-PT/04-voice.png",
+            "sha256": "7530c5d8e9e81c168fe8df3e32535389fc0a5cd574f2d8576a2dbb038ab2341b",
+            "sizeBytes": 477551
           },
           {
-            "path": "upload/pt-PT/05-feed.png",
-            "sha256": "0c8059ede553b4ac742a8b520a9eb576179bbd852a1ee15fd50f1f763506c4b4",
-            "sizeBytes": 458409
+            "path": "upload/pt-PT/05-safety.png",
+            "sha256": "fdf3b3491e77b91e9cc04025e6e049c0011d9f53dd61cac712f511a7aa451236",
+            "sizeBytes": 70694
           },
           {
-            "path": "upload/pt-PT/06-comments.png",
-            "sha256": "26cd971bc62c5d7f71505b3f6da35c3473545a6421705c5e870eb35ac9a5a580",
-            "sizeBytes": 168618
+            "path": "upload/pt-PT/06-trip.png",
+            "sha256": "ea4b1a8f266088567fd4b19ca11617b51553b072134aacaa4d68232a272f6a55",
+            "sizeBytes": 595397
           },
           {
-            "path": "upload/pt-PT/07-hash-rush.png",
-            "sha256": "1e3a1cc07f87e45fbb720f57256288f77cd7b1def04a90b04aff1b53665377d1",
-            "sizeBytes": 290154
+            "path": "upload/pt-PT/07-booking.png",
+            "sha256": "509f2f0a2f4cedd0955869cf54c41d3d946a9c012ccbdd78df3ce94e7b922a2c",
+            "sizeBytes": 969411
           },
           {
-            "path": "upload/pt-PT/08-hash-rush-maps.png",
-            "sha256": "2817081b52d05e541e36c17620ed62a838e3e342c2eecb5836028ad8a5abfc96",
-            "sizeBytes": 300086
+            "path": "upload/pt-PT/09-hash-rush.png",
+            "sha256": "9f6be0834a801eb8518682903e296a211ac822bb0fcd9afd209cdb2da51fac1d",
+            "sizeBytes": 285595
           }
         ],
         "ru": [
           {
             "path": "upload/ru/01-friends.png",
-            "sha256": "8c1ddfe8861635a8ad427bd04c033b8e61b2bacfbc330b70e442a4ffa78bcbc3",
-            "sizeBytes": 976249
+            "sha256": "cd584107424fcf24f0ec348f5fa3d56a2ab5db15b1bd4fff791f46c48c834bb1",
+            "sizeBytes": 979538
           },
           {
-            "path": "upload/ru/02-dm.png",
-            "sha256": "32e5da20c3297004b8ce5a6e20f19cc807b48bf78a37e30208cf520c1c0343a7",
-            "sizeBytes": 391259
+            "path": "upload/ru/02-explore.png",
+            "sha256": "e8702425edf5f2edefb9cea6a9ae9b1b50e82de1099998ecdb3067781165f3c1",
+            "sizeBytes": 595953
           },
           {
-            "path": "upload/ru/03-voice.png",
-            "sha256": "4069eef65d9887039ef1f2f7a33935afb9de29088a2ecdc83f9536a9809a401f",
-            "sizeBytes": 392374
+            "path": "upload/ru/03-dm.png",
+            "sha256": "e39d183b1cfcc631a350a7cd14658df044ad31e6915041c173b7ffa346268121",
+            "sizeBytes": 388795
           },
           {
-            "path": "upload/ru/04-booking.png",
-            "sha256": "df21a9f3e656591f8481223d145378777ef3c5af14bd8e68c7ab8a5294793288",
-            "sizeBytes": 839166
+            "path": "upload/ru/04-voice.png",
+            "sha256": "c115100f0b36134a6d0f145c91101e28354b810ec7f12b15f9824c6e2b81b15b",
+            "sizeBytes": 479985
           },
           {
-            "path": "upload/ru/05-feed.png",
-            "sha256": "c3e444f74736c3a78c6ea58135fbbb67a208a523f382bc8d693c3a71bf2b40dd",
-            "sizeBytes": 443406
+            "path": "upload/ru/05-safety.png",
+            "sha256": "a584d261a182b17d3982a540c87bf2ed6afaa53711013226b1da2b9a3069eced",
+            "sizeBytes": 70826
           },
           {
-            "path": "upload/ru/06-comments.png",
-            "sha256": "535dfbd3c048164a1868585be8a6c3058f845fba660df9db1563260d75ba87cb",
-            "sizeBytes": 163174
+            "path": "upload/ru/06-trip.png",
+            "sha256": "40b495484c39791fde42c0decd16067787f175bb4dbc3b524fac8d4c201dfeb2",
+            "sizeBytes": 606063
           },
           {
-            "path": "upload/ru/07-hash-rush.png",
-            "sha256": "6c6dc24b80338d008fa30dec094f68a07598448b78b08b3c4867861331cf9383",
-            "sizeBytes": 308029
+            "path": "upload/ru/07-booking.png",
+            "sha256": "6a0d57a617aae0177f38fe16d19df51d01dfed6854998d55f38bc2ea7c3575e0",
+            "sizeBytes": 954270
           },
           {
-            "path": "upload/ru/08-hash-rush-maps.png",
-            "sha256": "29a429dcdba1c35ce88936b9f47af147ed5a33789f065b494dc7bb1b0dfab687",
-            "sizeBytes": 318348
+            "path": "upload/ru/09-hash-rush.png",
+            "sha256": "4694fc36487d9bddbbff81459260748910231506fe96a4038deea5652ef065e3",
+            "sizeBytes": 297011
           }
         ],
         "th": [
           {
             "path": "upload/th/01-friends.png",
-            "sha256": "71b10b884a118d63f01825f3ddbf1b334efbd4a3127a7e0d9734275fe7ea150f",
-            "sizeBytes": 977601
+            "sha256": "8fa82dbf8b648c356d0906dc7f5a943511e36d2d42b374d4d90b15641acaa69c",
+            "sizeBytes": 978707
           },
           {
-            "path": "upload/th/02-dm.png",
-            "sha256": "2acc8b35c7363ac7a185eab98568e73355dda1909f5d713cfe08925d9a29b145",
-            "sizeBytes": 395194
+            "path": "upload/th/02-explore.png",
+            "sha256": "d43e9deba8edf45918c1ec96b2532871687333a63cd9bc05d12ab134d5cdc86f",
+            "sizeBytes": 606396
           },
           {
-            "path": "upload/th/03-voice.png",
-            "sha256": "6613ceac7439dd9435a5d9c15e26171610d83dc4346e1c119c46bfe68b68e59b",
-            "sizeBytes": 400935
+            "path": "upload/th/03-dm.png",
+            "sha256": "c7c40857cf76cf10ba1b6564fd90cae7b9534906a04d511109bd3529350aae59",
+            "sizeBytes": 391899
           },
           {
-            "path": "upload/th/04-booking.png",
-            "sha256": "c10a2454407baea379ec97a263ef05da76eec124fb544e7dbfdd61a81e6ab08d",
-            "sizeBytes": 846711
+            "path": "upload/th/04-voice.png",
+            "sha256": "0c3597aa16de246908d55d8a293fcbc9758a49bedb06a4b695dc8b0e468d340c",
+            "sizeBytes": 480528
           },
           {
-            "path": "upload/th/05-feed.png",
-            "sha256": "0649988d30b9b217ddd48484a86f49d30fc44ec82b7c4926e439b1771175c5cd",
-            "sizeBytes": 461839
+            "path": "upload/th/05-safety.png",
+            "sha256": "943fcdb46496ef6223392965233060033a80350ada1653c7efd7ee96b06cdfa7",
+            "sizeBytes": 72991
           },
           {
-            "path": "upload/th/06-comments.png",
-            "sha256": "668364f5bcd26e23d3b332a13e34c7244f5adf20bd87c9d56810382131892be8",
-            "sizeBytes": 170950
+            "path": "upload/th/06-trip.png",
+            "sha256": "552416ffb6ea79fb972a648e97d66d5015031fe233275197a5504c4c312a7c89",
+            "sizeBytes": 608064
           },
           {
-            "path": "upload/th/07-hash-rush.png",
-            "sha256": "0c10bd492c233c72563cbf3dc4803e74cc988a943d06d3ce14745c5513d13197",
-            "sizeBytes": 289134
+            "path": "upload/th/07-booking.png",
+            "sha256": "d7940b03ea43b4f21b2f9e308327473a66c14c388c685585d28f329a4d457bf6",
+            "sizeBytes": 968550
           },
           {
-            "path": "upload/th/08-hash-rush-maps.png",
-            "sha256": "ccac003da37e2aec17357fe4f4e470a970e03344a9253bcbad1f0e2124b1ca49",
-            "sizeBytes": 312159
+            "path": "upload/th/09-hash-rush.png",
+            "sha256": "d6e3f639a3ee49fb375d87357496de13c943e38bf9dc8a4a42dda636f042ebb7",
+            "sizeBytes": 282359
           }
         ],
         "vi": [
           {
             "path": "upload/vi/01-friends.png",
-            "sha256": "d0dc05bfa9eb1ba7ce65949d18a7c0d2a24ef283c217bfee21d752d1b18528e4",
-            "sizeBytes": 970757
+            "sha256": "3d01e6692c5722b883508ca48e73337fa00966e54956621a67d1f3e2be75387d",
+            "sizeBytes": 974108
           },
           {
-            "path": "upload/vi/02-dm.png",
-            "sha256": "dd742188c852b3156a8c0f84955f4d014d781a8fefaa19fba3a118e670c606e2",
-            "sizeBytes": 382515
+            "path": "upload/vi/02-explore.png",
+            "sha256": "417e33bebb725c3f18ca95a62cb69731af7115479c24892e2a583969fa03aece",
+            "sizeBytes": 592908
           },
           {
-            "path": "upload/vi/03-voice.png",
-            "sha256": "4f5b1518609952afbbb171a4b69d1ceab1d1c83097fb4478762f7a318459f7b7",
-            "sizeBytes": 395885
+            "path": "upload/vi/03-dm.png",
+            "sha256": "009942076258b49f11905a1049db0c66ad5a63bd5ff45c82267d5d0112918e52",
+            "sizeBytes": 389441
           },
           {
-            "path": "upload/vi/04-booking.png",
-            "sha256": "4e5210c882290bace3f5ea7fd77c60a4e8861904d4b002cad01d20f660ddb801",
-            "sizeBytes": 839668
+            "path": "upload/vi/04-voice.png",
+            "sha256": "f6f47cef87c5cc339601fee0fd3b9bb14fbc233051934d089b4d357c49406449",
+            "sizeBytes": 475764
           },
           {
-            "path": "upload/vi/05-feed.png",
-            "sha256": "c2577f11fb75fbe276fb64998cea89eec55b85153b65993840340368ede3a02d",
-            "sizeBytes": 424206
+            "path": "upload/vi/05-safety.png",
+            "sha256": "23b471135f3ae8456e3aef8755620eb3c19583c2ea436c59b4dd54fc3b59ddfd",
+            "sizeBytes": 71054
           },
           {
-            "path": "upload/vi/06-comments.png",
-            "sha256": "2f85ca7bc9c498fa8b5296a63c19344528973e27af66ef77edbfa2f8c1a84cf1",
-            "sizeBytes": 156554
+            "path": "upload/vi/06-trip.png",
+            "sha256": "d7ef0dbc4202cfc247067cf60a0dbec572e13e2413089d5846ed14ee2bb4b78b",
+            "sizeBytes": 603280
           },
           {
-            "path": "upload/vi/07-hash-rush.png",
-            "sha256": "c61be021b6e0bade59f8c190b8d6a293601e4f80fa7c4c9b864ae027201f2279",
-            "sizeBytes": 282060
+            "path": "upload/vi/07-booking.png",
+            "sha256": "adceea4499cf49822d6c1076d7db7c868a25ef1fd7ae0045a3626b7440cb88bc",
+            "sizeBytes": 969815
           },
           {
-            "path": "upload/vi/08-hash-rush-maps.png",
-            "sha256": "283a24d297a8eb361c732470d65c55798314748d08bab3807e54192ab3d9895e",
-            "sizeBytes": 324255
+            "path": "upload/vi/09-hash-rush.png",
+            "sha256": "b42ef5dde2ea452b9ed20ee1dcb947e6d53f742a9f67ea7919bb2ef2ec2a5c4b",
+            "sizeBytes": 278021
           }
         ],
         "zh-Hans": [
           {
             "path": "upload/zh-Hans/01-friends.png",
-            "sha256": "0626cfb8ae9b4cceca83e37567dea0f2a16749d94736917d307ad731c9be7eb8",
-            "sizeBytes": 968810
+            "sha256": "05386b414e83d0e09b0f79d57c4bee034ab8114a9cdf69a844f60152aced337a",
+            "sizeBytes": 970304
           },
           {
-            "path": "upload/zh-Hans/02-dm.png",
-            "sha256": "93cb4908a41fb3f5dce779282abe0c24505df6943d872a0eb6b7a9b0329cafe4",
-            "sizeBytes": 375613
+            "path": "upload/zh-Hans/02-explore.png",
+            "sha256": "738f8a2eb9f9e3f727e0c21de46e5d7e5980aabb586ebd96a56540e7925ad806",
+            "sizeBytes": 599338
           },
           {
-            "path": "upload/zh-Hans/03-voice.png",
-            "sha256": "f1af9d6d55ecca146b2e2ccfb981723d15b53b92e07e1ccdfc57ba32138e98e2",
-            "sizeBytes": 383324
+            "path": "upload/zh-Hans/03-dm.png",
+            "sha256": "fbc62a95e30ef24e3525de26e3c5a394df478cdd0d93a627372be7a6321fb4ff",
+            "sizeBytes": 379174
           },
           {
-            "path": "upload/zh-Hans/04-booking.png",
-            "sha256": "3fb8c85f5df882a184664201a5b662b309ef7492d3352e6071768427ff8615c0",
-            "sizeBytes": 834531
+            "path": "upload/zh-Hans/04-voice.png",
+            "sha256": "6a1873ae6687152d17fc69d7b3d5f5180e3c16983df5851c08b5ec1c3ae9f824",
+            "sizeBytes": 473990
           },
           {
-            "path": "upload/zh-Hans/05-feed.png",
-            "sha256": "7d56e123a2dbf5187366a2f896472acc6d0ed100ad02313b1f0a59d8203a1815",
-            "sizeBytes": 324153
+            "path": "upload/zh-Hans/05-safety.png",
+            "sha256": "c67247351c6feebf889720212bbaba71d272fdcc26fa87fe4d85490028913dce",
+            "sizeBytes": 71291
           },
           {
-            "path": "upload/zh-Hans/06-comments.png",
-            "sha256": "381387da8fed2053951a1e97b8a3b2cfbefe505ddb11964fa08a43bed336beaf",
-            "sizeBytes": 158774
+            "path": "upload/zh-Hans/06-trip.png",
+            "sha256": "fc905d7c9cc0939b4672fea0a970edd7341dba6dd5dd8da032e185d7b21e1e2b",
+            "sizeBytes": 593220
           },
           {
-            "path": "upload/zh-Hans/07-hash-rush.png",
-            "sha256": "9614686884b21b5facc922e223bebab6d99c1dc91cea8dfb72c8f76ef7a30754",
-            "sizeBytes": 281815
+            "path": "upload/zh-Hans/07-booking.png",
+            "sha256": "5ba42861e79bd7e893897faf45ffcb5ab14ad80b29361d1e9133f72b9cb6d0d5",
+            "sizeBytes": 977244
           },
           {
-            "path": "upload/zh-Hans/08-hash-rush-maps.png",
-            "sha256": "cf4e0ea22a3c4e83195fb9d44b28a608339a0f783c85f34c4a4579b28b17d3f6",
-            "sizeBytes": 298007
+            "path": "upload/zh-Hans/09-hash-rush.png",
+            "sha256": "d6184e1ddaba107871f44f8d947ce64f428d9563bb10006d78263cf53d907a03",
+            "sizeBytes": 272091
           }
         ],
         "zh-Hant": [
           {
             "path": "upload/zh-Hant/01-friends.png",
-            "sha256": "607c61da889df7be9d6e635fb572e71a85a9f2a6711b802d44470ac23ff7ccd0",
-            "sizeBytes": 977160
+            "sha256": "ec33ef7d47f98281c637b32d573d7abf51c692df8960aeb1f75683bcb8bcf4b3",
+            "sizeBytes": 965434
           },
           {
-            "path": "upload/zh-Hant/02-dm.png",
-            "sha256": "d8eca38633986359e9e3ec9a5983cf69dc11ae87a984402731948050a60817d8",
-            "sizeBytes": 383588
+            "path": "upload/zh-Hant/02-explore.png",
+            "sha256": "4aab1f2884cd8b1eb7707d21ade4cd26b4bdb4dd167fee9f714e75516e593c37",
+            "sizeBytes": 605637
           },
           {
-            "path": "upload/zh-Hant/03-voice.png",
-            "sha256": "b7028d6fc26963c5463f1e0f55b6bcbf4ef2ebd204690673f665961b12e46b8c",
-            "sizeBytes": 383718
+            "path": "upload/zh-Hant/03-dm.png",
+            "sha256": "fa4489ef4633cfa9460e6e81a982f26ea17601726e787e9f24a437df9e115469",
+            "sizeBytes": 372730
           },
           {
-            "path": "upload/zh-Hant/04-booking.png",
-            "sha256": "275165afff173ebdcf01a2038dd9993fe00cd269aeb2df680f2c0aa5430fb4b3",
-            "sizeBytes": 843870
+            "path": "upload/zh-Hant/04-voice.png",
+            "sha256": "badbadb67b0ceda7f217df9f9380007b15de03772b655301e99a84b8a80729f2",
+            "sizeBytes": 472035
           },
           {
-            "path": "upload/zh-Hant/05-feed.png",
-            "sha256": "eccf9d1c3db5446183718274a231625fdae0c885d0dff3e9da9210878a8e7de9",
-            "sizeBytes": 316977
+            "path": "upload/zh-Hant/05-safety.png",
+            "sha256": "56f7d2ae765ef16a7ebc62b67510301ed720e8d16b681b48ea1ad0f5d7ba94c2",
+            "sizeBytes": 71949
           },
           {
-            "path": "upload/zh-Hant/06-comments.png",
-            "sha256": "c59ca1b653f1cb60d97fefe57911a5e63e290ee18be5b7298a403418b0ea1f30",
-            "sizeBytes": 154724
+            "path": "upload/zh-Hant/06-trip.png",
+            "sha256": "2fb8b859a5b101aeb8197604dddf64268e38dad1bac8ecd1c12d184c5dd7c209",
+            "sizeBytes": 594704
           },
           {
-            "path": "upload/zh-Hant/07-hash-rush.png",
-            "sha256": "7ed8488ac0ef672fa60ba51a703fa991ac0c49a1c960ffece68193a69acaa48c",
-            "sizeBytes": 283150
+            "path": "upload/zh-Hant/07-booking.png",
+            "sha256": "d0d400826d1b19f18c21bf26b5d996d901b84208ce6316dbfcc6bb009b56925e",
+            "sizeBytes": 972539
           },
           {
-            "path": "upload/zh-Hant/08-hash-rush-maps.png",
-            "sha256": "8b45705238d18509782034a202428c1e69a87404bc0a2a6918218ca1cab8ab09",
-            "sizeBytes": 308703
+            "path": "upload/zh-Hant/09-hash-rush.png",
+            "sha256": "bb0cd06c1d9eb99c3356989a36e198ea0938594b701b3c1a5a0145d9aee0e797",
+            "sizeBytes": 281559
           }
         ]
       }
