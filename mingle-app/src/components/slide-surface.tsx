@@ -1,7 +1,7 @@
 "use client";
 
 import { isLeftEdgeSwipeStart } from "@/lib/edge-swipe";
-import { registerNativeBackHandler } from "@/lib/native-back-handler";
+import { holdNativeAndroidBackCapability, registerNativeBackHandler } from "@/lib/native-back-handler";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 import { motion, useAnimationControls, useDragControls, type PanInfo } from "framer-motion";
 import {
@@ -202,6 +202,12 @@ export default function SlideSurface({
     void requestClose();
     return true;
   }, nativeBackPriority), [canClose, nativeBackPriority, open, requestClose]);
+
+  // An open surface closes on Android back even when the tab under it has no history.
+  useEffect(() => {
+    if (!open || !canClose) return;
+    return holdNativeAndroidBackCapability();
+  }, [canClose, open]);
 
   const prepareEdgeSwipeTouchAction = useCallback((
     surfaceNode: HTMLElement,

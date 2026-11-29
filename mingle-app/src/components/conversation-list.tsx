@@ -5123,6 +5123,10 @@ export default function ConversationList({
       closeSearchOverlay({ transitionMode: "animate", syncHistory: "back" });
       return true;
     }
+    if (showSortMenu) {
+      setShowSortMenu(false);
+      return true;
+    }
     if (rowActionMenu) {
       setRowActionMenu(null);
       return true;
@@ -5160,6 +5164,7 @@ export default function ConversationList({
     notificationSurfaceOpen,
     renameDialogConversationId,
     rowActionMenu,
+    showSortMenu,
     showSearch,
   ]);
 

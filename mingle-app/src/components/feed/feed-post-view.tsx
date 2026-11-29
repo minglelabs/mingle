@@ -148,12 +148,14 @@ function ImageBodyText({
     <div className="relative">
       <div
         ref={expanded ? bodyScrollRef : undefined}
-        className={`transition-[max-height] duration-300 ease-out motion-reduce:transition-none ${expanded ? "overflow-y-auto" : "overflow-hidden"}`}
+        // Only a body taller than its box scrolls by itself; one that fits lets the swipe page
+        // the feed (QA 2026-11-29: an expanded photo post swallowed every swipe on its text).
+        className={`transition-[max-height] duration-300 ease-out motion-reduce:transition-none ${expanded && bodyTouchAction !== "none" ? "overflow-y-auto" : "overflow-hidden"}`}
         style={{
           maxHeight,
-          overscrollBehavior: expanded ? "contain" : undefined,
+          overscrollBehavior: expanded && bodyTouchAction !== "none" ? "contain" : undefined,
           WebkitOverflowScrolling: expanded ? "touch" : undefined,
-          touchAction: expanded ? bodyTouchAction : undefined,
+          touchAction: expanded ? "pan-y" : undefined,
         }}
         onScroll={expanded ? onBodyScroll : undefined}
       >
@@ -181,6 +183,8 @@ function ImageBodyText({
 }
 
 const EXPANDED_BODY_EDGE_PADDING = "calc(56px + env(safe-area-inset-top, 44px) + 40px)";
+/** Bottom inset of the expanded text body: clears the author row, its chips and the tab bar. */
+const EXPANDED_BODY_BOTTOM_PADDING = "calc(150px + var(--feed-bottom-inset, 0px))";
 
 /**
  * Presentational, layout-only rendering of a post card. Both the interactive
@@ -324,11 +328,14 @@ export default function FeedPostView({
       {!imageUrl && expanded ? (
         <div
           ref={bodyScrollRef}
-          className="absolute inset-0 overflow-y-auto"
+          // A body that fits is not a scroller: a swipe on its text pages the feed as on any
+          // card. Only a body longer than the card scrolls, and keeps the swipe to itself
+          // (QA 2026-11-29: an expanded short post swallowed every swipe).
+          className={`absolute inset-0 ${bodyTouchAction === "none" ? "overflow-y-hidden" : "overflow-y-auto"}`}
           style={{
-            overscrollBehavior: "contain",
+            overscrollBehavior: bodyTouchAction === "none" ? "auto" : "contain",
             WebkitOverflowScrolling: "touch",
-            touchAction: bodyTouchAction,
+            touchAction: "pan-y",
           }}
           onScroll={onBodyScroll}
         >
@@ -336,7 +343,9 @@ export default function FeedPostView({
             className="flex min-h-full flex-col items-center justify-center px-8"
             style={{
               paddingTop: EXPANDED_BODY_EDGE_PADDING,
-              paddingBottom: EXPANDED_BODY_EDGE_PADDING,
+              // The author row with its language chips is taller than the header: "Show less"
+              // ends above it, where it can be tapped.
+              paddingBottom: EXPANDED_BODY_BOTTOM_PADDING,
             }}
           >
             <p
@@ -357,11 +366,13 @@ export default function FeedPostView({
 
       {/* Bottom section: author + (image body) + actions */}
       <div
-        className="relative z-10 mt-auto flex items-end gap-3 px-4"
+        // The row is as tall as the action column, so its empty left part lies over the
+        // centre of a text post: it takes no taps itself (QA 2026-11-29: "See more" under it was dead).
+        className="pointer-events-none relative z-10 mt-auto flex items-end gap-3 px-4"
         // Clears whatever floats over the card's bottom (the glass tab bar).
         style={{ paddingBottom: "calc(20px + var(--feed-bottom-inset, 0px))" }}
       >
-        <div className="min-w-0 flex-1" style={{ maxWidth: "calc(100% - 60px)" }}>
+        <div className="pointer-events-auto min-w-0 flex-1" style={{ maxWidth: "calc(100% - 60px)" }}>
           {authorSlot}
 
           {/* Body text for image posts. "See more" grows it in place, under the
@@ -385,7 +396,7 @@ export default function FeedPostView({
         </div>
 
         {actionSlot ? (
-          <div className="flex shrink-0 flex-col items-center gap-6 pb-1">{actionSlot}</div>
+          <div className="pointer-events-auto flex shrink-0 flex-col items-center gap-6 pb-1">{actionSlot}</div>
         ) : null}
       </div>
     </article>

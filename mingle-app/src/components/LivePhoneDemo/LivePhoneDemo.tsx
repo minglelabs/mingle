@@ -416,6 +416,8 @@ import {
 
 export { resolveKeyboardViewportInsetPx, resolveStableKeyboardViewportInsetPx }
 
+/** How long after a pointer-activated mic toggle its follow-up click is ignored. */
+const MIC_DUPLICATE_CLICK_WINDOW_MS = 5_000
 /** About as long as the iOS keyboard takes to slide down. */
 const KEYBOARD_CLOSE_EASE_MS = 250
 const VOLUME_THRESHOLD = 0.05
@@ -4724,6 +4726,18 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       return true
     }
 
+    // The "+" panel and the attachment menu close on their own back press;
+    // the room stays (QA 2026-11-29: one press closed the panel and left the room).
+    if (actionPanelOpenFor) {
+      setActionPanelOpenFor(null)
+      return true
+    }
+
+    if (isAttachmentMenuOpen) {
+      setIsAttachmentMenuOpen(false)
+      return true
+    }
+
     if (isComposerOpen) {
       commitLocalAccountPreferences({
         ...latestAccountPreferencesRef.current,
@@ -4741,6 +4755,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
 
     return false
   }, 10), [
+    actionPanelOpenFor,
+    isAttachmentMenuOpen,
     closeDeleteConversationDialog,
     closeDeleteAccountDialog,
     closeLanguageSelector,
@@ -6485,6 +6501,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const startPreparationInFlightRef = useRef(false)
   const handleMicPointerDown = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
     event.preventDefault()
+    // A new press: a duplicate click still owed to the previous one no longer matters.
+    suppressMicClickUntilRef.current = 0
     if (event.button === 0) {
       micPointerActivationRef.current = true
     }
@@ -7021,8 +7039,12 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     event.preventDefault()
     // Some Android WebViews still dispatch a compatibility click after the
     // pointer sequence even though pointerdown prevented focus movement.
-    // Activate on pointerup and suppress only that duplicate click.
-    suppressMicClickUntilRef.current = Date.now() + 500
+    // Activate on pointerup and suppress only that duplicate click. The toggle
+    // itself can keep a slow phone's main thread busy for over a second, so the
+    // click may arrive late: with a 500 ms window it slipped through and
+    // toggled the mic back (QA 2026-11-29, Galaxy S9: Stop restarted listening,
+    // Start stopped again). The next press clears the window.
+    suppressMicClickUntilRef.current = Date.now() + MIC_DUPLICATE_CLICK_WINDOW_MS
     performMicAction('mic_pointerup')
   }, [performMicAction])
 

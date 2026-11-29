@@ -313,7 +313,11 @@ export default function FeedPostCard({
     if (!expanded) return;
     const el = bodyScrollRef.current;
     if (!el) return;
-    const measure = () => setBodyNeedsScroll(el.scrollHeight > el.clientHeight + 2);
+    // A text post's body carries generous padding above and below; an overflow no bigger
+    // than part of that padding hides no text, so it does not make the post a scroller
+    // (QA 2026-11-29: a fully visible post moved 30 px and then trapped every swipe).
+    const slack = hasImage ? 2 : 48;
+    const measure = () => setBodyNeedsScroll(el.scrollHeight > el.clientHeight + slack);
     const raf = requestAnimationFrame(measure);
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     ro?.observe(el);
@@ -321,7 +325,7 @@ export default function FeedPostCard({
       cancelAnimationFrame(raf);
       ro?.disconnect();
     };
-  }, [expanded, displayText]);
+  }, [expanded, displayText, hasImage]);
 
   // Image posts: "See more" only when the 3-line snippet really overflows.
   useEffect(() => {
@@ -421,8 +425,10 @@ export default function FeedPostCard({
   // and page to the next post; React's touch listeners are passive, so the
   // guard is a native non-passive listener on the body scroller itself
   // (`overscroll-behavior: contain` stays as the first line of defence).
+  // A body that fits has nothing to scroll: the guard would trap the person on the
+  // post, so a swipe on it pages the feed as on any card (QA 2026-11-29).
   useEffect(() => {
-    if (!expanded) return;
+    if (!expanded || !bodyNeedsScroll) return;
     const el = bodyScrollRef.current;
     if (!el) return;
     let lastY: number | null = null;
@@ -451,7 +457,7 @@ export default function FeedPostCard({
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
     };
-  }, [expanded, displayText]);
+  }, [expanded, bodyNeedsScroll, displayText]);
 
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
 

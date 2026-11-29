@@ -9,9 +9,9 @@ import { sanitizeInterestLanguages, type InterestLanguage } from '@/lib/interest
 import { POST_CALL_TITLE_MAX } from '@/lib/post-category'
 import { resolveNationalityCountry } from '@/lib/nationality'
 
-export type CallFacts = { nationality: string | null; primary: string[]; interest: InterestLanguage[] }
+export type CallFacts = { nationality: string | null; primary: string[]; interest: InterestLanguage[]; image: string | null }
 
-/** The author's own flag and languages, for a voice talk post being written (read once). */
+/** The author's own photo, flag and languages as their profile has them (read once). The session carries no profile photo. */
 export function useOwnCallFacts(enabled: boolean): CallFacts | null {
   const [facts, setFacts] = useState<CallFacts | null>(null)
   useEffect(() => {
@@ -19,7 +19,7 @@ export function useOwnCallFacts(enabled: boolean): CallFacts | null {
     let cancelled = false
     void fetch(buildClientApiPath('/profile'), { cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: { nationalityCountry?: unknown; primaryLanguages?: unknown; interestLanguages?: unknown } | null) => {
+      .then((body: { nationalityCountry?: unknown; primaryLanguages?: unknown; interestLanguages?: unknown; image?: unknown } | null) => {
         if (cancelled || !body) return
         const primary = Array.isArray(body.primaryLanguages) ? body.primaryLanguages.filter((code): code is string => typeof code === 'string') : []
         // The profile answers interest languages as { code, level } pairs.
@@ -27,6 +27,7 @@ export function useOwnCallFacts(enabled: boolean): CallFacts | null {
           nationality: typeof body.nationalityCountry === 'string' ? body.nationalityCountry : null,
           primary,
           interest: sanitizeInterestLanguages(body.interestLanguages, primary),
+          image: typeof body.image === 'string' && body.image ? body.image : null,
         })
       })
       .catch(() => undefined)

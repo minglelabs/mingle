@@ -115,13 +115,17 @@ export default function ComposeScreen({
   const copy = composeCopy(locale)
   const router = useRouter()
   const { data: session, status } = useSession()
+  // Read on open, not when 1:1 voice talk is picked: the write form shows the profile photo
+  // (the session has none), and the call card is complete the moment it unfolds.
+  const callFacts = useOwnCallFacts(status === 'authenticated')
+  const ownImage = callFacts?.image ?? null
   const author = useMemo(
     () => ({
       name: session?.user?.name ?? null,
       handle: (session?.user as { handle?: string } | undefined)?.handle ?? '',
-      imageUrl: session?.user?.image ?? null,
+      imageUrl: ownImage ?? session?.user?.image ?? null,
     }),
-    [session],
+    [session, ownImage],
   )
 
   const gapCopy = composeGapCopy(locale)
@@ -159,7 +163,6 @@ export default function ComposeScreen({
   const [introExtras, setIntroExtras] = useState<PostIntroExtras>(EMPTY_POST_INTRO_EXTRAS)
   // A voice talk post's own title; empty: the default invitation.
   const [callTitle, setCallTitle] = useState('')
-  const callFacts = useOwnCallFacts(category === 'call')
   const objectUrl = useRef<string | null>(null)
   // Latest image, read at save time so a debounced autosave (or an upload that
   // finishes later) never persists a stale image field.
@@ -607,12 +610,13 @@ export default function ComposeScreen({
     ? null
     : text.length > MAX_POST_LENGTH
       ? photoCopy.textTooLong
-      : !hasContent
-        ? photoCopy.needContent
-        : introProblem === 'hobbies'
-          ? categoryCopy.needHobby
-          : introProblem === 'text'
-            ? categoryCopy.needText
+      // A self-introduction says what its own form says (hobby first, then text), not the generic line.
+      : introProblem === 'hobbies'
+        ? categoryCopy.needHobby
+        : introProblem === 'text'
+          ? categoryCopy.needText
+          : !hasContent
+            ? photoCopy.needContent
             : null
 
   async function handlePublish() {

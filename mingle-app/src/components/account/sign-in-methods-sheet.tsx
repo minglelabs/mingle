@@ -4,6 +4,7 @@ import { Loader2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { resolveSignInMethodsCopy } from "@/i18n/sign-in-methods-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { useNativeBackClose } from "@/lib/native-back-handler";
 
 type Method =
   | { kind: "account"; id: string; provider: "apple" | "google"; detachable: boolean }
@@ -19,6 +20,7 @@ const PROVIDER_LABEL = { apple: "Apple", google: "Google" } as const;
  * into this account) can be taken off here by the owner.
  */
 export default function SignInMethodsSheet({ locale, onClose }: { locale: string; onClose: () => void }) {
+  useNativeBackClose(true, onClose);
   const copy = useMemo(() => resolveSignInMethodsCopy(locale), [locale]);
   const [methods, setMethods] = useState<Method[] | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);

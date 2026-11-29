@@ -16,6 +16,7 @@ import { MessageReplyMenuItem } from './MessageReply'
 import { MessageRetranslateMenuItem } from './MessageRetranslate'
 import { cn } from '@/lib/utils'
 import { copyTextWithFeedback } from './live-phone-demo.copy'
+import { registerNativeBackHandler } from '@/lib/native-back-handler'
 
 const LONG_PRESS_COPY_DELAY_MS = 450
 const LONG_PRESS_CANCEL_DISTANCE_PX = 10
@@ -162,6 +163,15 @@ export default function CopyableBubbleSurface({
       window.removeEventListener('scroll', closeMenu, true)
       window.removeEventListener('resize', closeMenu)
     }
+  }, [isCopyMenuOpen, closeMenu])
+
+  // Android back closes the open menu only; the room stays.
+  useEffect(() => {
+    if (!isCopyMenuOpen) return
+    return registerNativeBackHandler(() => {
+      closeMenu()
+      return true
+    }, 70)
   }, [isCopyMenuOpen, closeMenu])
 
   const handleCopy = useCallback((targetText: string) => {
