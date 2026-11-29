@@ -421,8 +421,10 @@ export default function FeedPostCard({
   // and page to the next post; React's touch listeners are passive, so the
   // guard is a native non-passive listener on the body scroller itself
   // (`overscroll-behavior: contain` stays as the first line of defence).
+  // A body that fits has nothing to scroll: the guard would trap the person on the
+  // post, so a swipe on it pages the feed as on any card (QA 2026-11-29).
   useEffect(() => {
-    if (!expanded) return;
+    if (!expanded || !bodyNeedsScroll) return;
     const el = bodyScrollRef.current;
     if (!el) return;
     let lastY: number | null = null;
@@ -451,7 +453,7 @@ export default function FeedPostCard({
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
     };
-  }, [expanded, displayText]);
+  }, [expanded, bodyNeedsScroll, displayText]);
 
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
 
