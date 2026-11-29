@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 export const NATIVE_HISTORY_BACK_ANIMATE_FLAG = "__MINGLE_NATIVE_HISTORY_CLOSE_ANIMATE__";
 
 const NATIVE_BACK_HANDLER_KEY = "__MINGLE_NATIVE_BACK_HANDLER_STACK__";
@@ -145,4 +147,22 @@ export function clearNativeHistoryBackAnimateFlag(): void {
   const bridgeWindow = resolveNativeBackHandlerWindow();
   if (!bridgeWindow) return;
   bridgeWindow[NATIVE_HISTORY_BACK_ANIMATE_FLAG] = false;
+}
+
+/**
+ * Android back closes this sheet, menu or dialog while it is open, and nothing under it
+ * (QA 2026-11-29: several sheets ignored back, or back left the app from under them).
+ */
+export function useNativeBackClose(open: boolean, onClose: () => void, priority = 60): void {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    if (!open) return;
+    return registerNativeBackHandler(() => {
+      onCloseRef.current();
+      return true;
+    }, priority);
+  }, [open, priority]);
 }

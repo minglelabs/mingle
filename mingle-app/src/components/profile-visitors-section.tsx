@@ -12,6 +12,7 @@ import { countryFlagEmoji, getCountryDisplayName } from "@/lib/nationality";
 import { formatProfileAge } from "@/i18n/profile-age-copy";
 import type { AppLocale } from "@/i18n";
 import LanguageFlag from "@/components/language-flag";
+import { useNativeBackClose } from "@/lib/native-back-handler";
 
 type VisitorHints = { age: number | null; nationalityCountry: string | null; primaryLanguages: string[]; interestLanguages: string[] };
 
@@ -104,6 +105,7 @@ export default function ProfileVisitorsSection({ locale }: { locale: string }) {
   const [unlockCoins, setUnlockCoins] = useState(10);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useNativeBackClose(asking !== null, () => { if (!busy) setAsking(null); });
 
   const load = useCallback(async () => {
     try {
