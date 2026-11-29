@@ -919,6 +919,27 @@ export function ReviewPhotos({ photos, onEdited }: {
   )
 }
 
+/**
+ * The library photo a drawn photo came from, as the second column beside it
+ * at the same size (tap to zoom); the label opens it in the library.
+ */
+function ReferenceColumn({ reference }: { reference: ReviewReference }) {
+  return (
+    // Fills the row the drawn photo sets, so both columns are the same size.
+    <div className="relative min-h-40 min-w-0">
+      <div className="absolute inset-0 [&_button]:h-full">
+        <ZoomableImage src={reviewImageUrl(reference.objectKey)} alt="레퍼런스 원본" className="h-full w-full rounded-xl bg-slate-100 object-cover" />
+      </div>
+      <Link
+        href={`/admin/operators/references?photo=${encodeURIComponent(reference.id)}`}
+        className="absolute bottom-2 right-2 z-[1] rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur active:bg-black/75"
+      >
+        레퍼런스 원본 ›
+      </Link>
+    </div>
+  )
+}
+
 function PostCard({ post: initial, at, pinned, fromReference, reference: initialReference, pastStats, author, profileApproved, onDone }: {
   post: ReviewPost
   at: string
@@ -1198,26 +1219,19 @@ function PostCard({ post: initial, at, pinned, fromReference, reference: initial
           onCancel={() => setEditingPhotos(false)}
         />
       ) : post.imageObjectKey ? (
-        <div className="relative">
-          <ReviewPhotos photos={photos} onEdited={post.scheduledAt ? undefined : saveEditedPhoto} />
-          {pastStats && !post.photoDrawing ? <PastStatsOverlay stats={pastStats} /> : null}
-          {reference && !post.photoDrawing ? (
-            // The library photo this one was drawn from, on the photo itself: tap to open it in the library.
-            <Link
-              href={`/admin/operators/references?photo=${encodeURIComponent(reference.id)}`}
-              className={`absolute ${pastStats ? 'bottom-[4.5rem]' : 'bottom-2'} left-2 z-[1] flex items-end gap-1.5 rounded-xl bg-black/60 p-1.5 pr-2.5 text-xs font-semibold text-white backdrop-blur active:bg-black/75`}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={reviewImageUrl(reference.objectKey)} alt="레퍼런스 원본" className="h-20 w-[3.75rem] rounded-lg object-cover ring-1 ring-white/60" />
-              레퍼런스 원본
-            </Link>
-          ) : null}
-          <PhotoRedoOverlay
-            drawing={post.photoDrawing}
-            disabled={busy !== null || working || Boolean(post.scheduledAt)}
-            onRedo={(feedback, image) => void handle('redraw_photo', feedback, image)}
-            onRedoFromReference={() => void handle('redraw_reference', '')}
-          />
+        // With a reference photo: the drawn photo and the library photo it came from side by side, the same size (staff, 2026-11-29).
+        <div className={reference && !post.photoDrawing ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
+          <div className="relative min-w-0">
+            <ReviewPhotos photos={photos} onEdited={post.scheduledAt ? undefined : saveEditedPhoto} />
+            {pastStats && !post.photoDrawing ? <PastStatsOverlay stats={pastStats} /> : null}
+            <PhotoRedoOverlay
+              drawing={post.photoDrawing}
+              disabled={busy !== null || working || Boolean(post.scheduledAt)}
+              onRedo={(feedback, image) => void handle('redraw_photo', feedback, image)}
+              onRedoFromReference={() => void handle('redraw_reference', '')}
+            />
+          </div>
+          {reference && !post.photoDrawing ? <ReferenceColumn reference={reference} /> : null}
         </div>
       ) : post.photoDescription ? (
         // Where the photo will go: its description on white, so it is not read as the post text.
@@ -1343,7 +1357,8 @@ function ProfileCard({ profile, at, pinned, image, onImage, onApproved, onDelete
         </div>
       ) : null}
       {shownImage ? (
-        <div className="relative">
+        <div className={reference && !drawing ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
+        <div className="relative min-w-0">
           <ZoomableImage src={shownImage} alt="프사" className="aspect-square max-h-[75svh] w-full rounded-xl bg-slate-100 object-cover" />
           <PhotoEngineBadge id={shownImage} className="absolute left-2 top-12 z-[1]" />
           {profile.primaryLanguages.length ? (
@@ -1351,23 +1366,14 @@ function ProfileCard({ profile, at, pinned, image, onImage, onApproved, onDelete
               {profile.primaryLanguages.map((code) => <LanguageFlag key={code} language={code} />)}
             </div>
           ) : null}
-          {reference && !drawing ? (
-            // The library photo this profile photo was drawn from: tap to open it in the library.
-            <Link
-              href={`/admin/operators/references?photo=${encodeURIComponent(reference.id)}`}
-              className="absolute bottom-2 right-2 z-[1] flex items-end gap-1.5 rounded-xl bg-black/60 p-1.5 pr-2.5 text-xs font-semibold text-white backdrop-blur active:bg-black/75"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={reviewImageUrl(reference.objectKey)} alt="레퍼런스 원본" className="h-20 w-[3.75rem] rounded-lg object-cover ring-1 ring-white/60" />
-              레퍼런스 원본
-            </Link>
-          ) : null}
           <PhotoRedoOverlay
             drawing={drawing}
             disabled={busy !== null}
             onRedo={(feedback, file) => void handle('regenerate', feedback, file)}
             onRedoFromReference={() => void handle('redraw_reference', '')}
           />
+        </div>
+          {reference && !drawing ? <ReferenceColumn reference={reference} /> : null}
         </div>
       ) : (
         <div className="flex justify-center py-6"><OperatorAvatar image={null} name={profile.name} size={160} /></div>
