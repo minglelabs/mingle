@@ -313,7 +313,11 @@ export default function FeedPostCard({
     if (!expanded) return;
     const el = bodyScrollRef.current;
     if (!el) return;
-    const measure = () => setBodyNeedsScroll(el.scrollHeight > el.clientHeight + 2);
+    // A text post's body carries generous padding above and below; an overflow no bigger
+    // than part of that padding hides no text, so it does not make the post a scroller
+    // (QA 2026-11-29: a fully visible post moved 30 px and then trapped every swipe).
+    const slack = hasImage ? 2 : 48;
+    const measure = () => setBodyNeedsScroll(el.scrollHeight > el.clientHeight + slack);
     const raf = requestAnimationFrame(measure);
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     ro?.observe(el);
@@ -321,7 +325,7 @@ export default function FeedPostCard({
       cancelAnimationFrame(raf);
       ro?.disconnect();
     };
-  }, [expanded, displayText]);
+  }, [expanded, displayText, hasImage]);
 
   // Image posts: "See more" only when the 3-line snippet really overflows.
   useEffect(() => {
