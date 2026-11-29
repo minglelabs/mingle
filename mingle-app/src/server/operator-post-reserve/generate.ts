@@ -450,9 +450,19 @@ const SCRIPTS: Record<string, RegExp> = {
 }
 const LATIN = /\p{Script=Latin}/u
 
-function writtenIn(text: string, language: string): boolean {
+function scriptOf(language: string): RegExp {
   const base = (canonicalizeSttLanguageCode(language) || language).split('-')[0]
-  return (SCRIPTS[base] ?? LATIN).test(text)
+  return SCRIPTS[base] ?? LATIN
+}
+
+function writtenIn(text: string, language: string): boolean {
+  return scriptOf(language).test(text)
+}
+
+/** How many letters of the text are in the language's script. */
+function lettersIn(text: string, language: string): number {
+  const script = scriptOf(language)
+  return Array.from(text).filter((char) => script.test(char)).length
 }
 
 /**
@@ -463,8 +473,14 @@ function writtenIn(text: string, language: string): boolean {
  * taken to be in the person's own language when it is written in that one.
  */
 export function languageOfPost(text: string, planned: string, own: string): string {
-  if (planned === own || writtenIn(text, planned)) return planned
-  return writtenIn(text, own) ? own : planned
+  if (planned === own) return planned
+  if (!writtenIn(text, planned)) return writtenIn(text, own) ? own : planned
+  // A post in their own language quoting a few words of the one they learn
+  // (a Taiwanese post about 보고싶다 is Chinese, staff 2026-11-29) is theirs;
+  // a learner post with its translation underneath stays the learner's.
+  const ownScript = scriptOf(own)
+  if (ownScript === scriptOf(planned)) return planned
+  return lettersIn(text, own) > 2 * lettersIn(text, planned) ? own : planned
 }
 
 function collectGeneratedPosts(

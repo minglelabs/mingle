@@ -10,7 +10,7 @@ import { publishPost } from '@/server/posts/publish-post'
 import { reviewTranslationsFor } from './review-translations'
 import { drawReservePostImage } from './post-image'
 import { reserveExtraImages } from './extra-images'
-import { generateReservePosts, isKoreaCountry, pickReserveTopics, reservePosterProfile, rewriteReservePostText, RESERVE_CHUNK_SIZE, type ReservePersona } from './generate'
+import { generateReservePosts, isKoreaCountry, languageOfPost, pickReserveTopics, reservePosterProfile, rewriteReservePostText, RESERVE_CHUNK_SIZE, type ReservePersona } from './generate'
 import { decodePostPhoto, encodePostPhoto } from './post-photo'
 import { nextReleaseAt, pickBackdatedPublishAt } from './schedule'
 import { getPostReserveSettings, postsPerDay, type PostReserveSettings } from './settings'
@@ -372,10 +372,13 @@ export async function fitReserveTextToPhoto(reserveId: string, photoDescription:
       profile: await loadReserveTextProfile(row.operatorUserId, persona),
     })
     if (!text) return null
+    // The model may answer in the person's own language instead (stored as such, so the card shows the right original).
+    const language = languageOfPost(text, row.language ?? persona.language, persona.language)
     const saved = await prisma.operatorPostReserve.updateMany({
       where: { id: reserveId, text: row.text },
       data: {
         text,
+        language: language === persona.language ? null : language,
         translations: Prisma.DbNull,
         ...(brief ? { imagePrompt: encodePostPhoto(brief.kind, description, brief.place) } : {}),
       },
