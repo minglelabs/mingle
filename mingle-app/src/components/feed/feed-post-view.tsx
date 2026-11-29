@@ -148,12 +148,14 @@ function ImageBodyText({
     <div className="relative">
       <div
         ref={expanded ? bodyScrollRef : undefined}
-        className={`transition-[max-height] duration-300 ease-out motion-reduce:transition-none ${expanded ? "overflow-y-auto" : "overflow-hidden"}`}
+        // Only a body taller than its box scrolls by itself; one that fits lets the swipe page
+        // the feed (QA 2026-11-29: an expanded photo post swallowed every swipe on its text).
+        className={`transition-[max-height] duration-300 ease-out motion-reduce:transition-none ${expanded && bodyTouchAction !== "none" ? "overflow-y-auto" : "overflow-hidden"}`}
         style={{
           maxHeight,
-          overscrollBehavior: expanded ? "contain" : undefined,
+          overscrollBehavior: expanded && bodyTouchAction !== "none" ? "contain" : undefined,
           WebkitOverflowScrolling: expanded ? "touch" : undefined,
-          touchAction: expanded ? bodyTouchAction : undefined,
+          touchAction: expanded ? "pan-y" : undefined,
         }}
         onScroll={expanded ? onBodyScroll : undefined}
       >
