@@ -43,6 +43,18 @@ function dispatchNativeBack(bridgeWindow: NativeBackHandlerWindow): boolean {
     }
   }
 
+  // Nothing to close. The shell then steps back in history, or leaves the app on a tab root.
+  // A page with neither (a landing with no history) would swallow the press, so leave from it too.
+  try {
+    const atTabRoot = new URLSearchParams(bridgeWindow.location.search).get("nativeTabRoot") === "1";
+    if (!atTabRoot && bridgeWindow.history.length <= 1) {
+      bridgeWindow.ReactNativeWebView?.postMessage?.(JSON.stringify({ type: "native_back_at_tab_root" }));
+      return true;
+    }
+  } catch {
+    // Fall through to the shell's own path.
+  }
+
   return false;
 }
 
@@ -77,6 +89,10 @@ export function registerNativeBackHandler(
   };
   handlers.push(nextEntry);
   bridgeWindow[NATIVE_BACK_ORDER_KEY] = nextOrder + 1;
+  // The Android shell leaves the app on back when the page has no history, unless the page
+  // said it handles back. Any registered handler may have a sheet or panel to close, so say
+  // so while one exists (QA 2026-11-29: back closed the app from an open comments sheet).
+  if (handlers.length === 1) postNativeAndroidBackCapability(true);
 
   return () => {
     const nextHandlers = bridgeWindow[NATIVE_BACK_HANDLER_KEY];
@@ -84,6 +100,7 @@ export function registerNativeBackHandler(
     const handlerIndex = nextHandlers.lastIndexOf(nextEntry);
     if (handlerIndex < 0) return;
     nextHandlers.splice(handlerIndex, 1);
+    if (nextHandlers.length === 0) postNativeAndroidBackCapability(false);
   };
 }
 
@@ -105,8 +122,9 @@ export function holdNativeAndroidBackCapability(): () => void {
 }
 
 export function postNativeAndroidBackCapability(requested: boolean): void {
-  const canHandleAndroidBack = requested || heldNativeBackSurfaces > 0;
   const bridgeWindow = resolveNativeBackHandlerWindow();
+  const registered = bridgeWindow?.[NATIVE_BACK_HANDLER_KEY];
+  const canHandleAndroidBack = requested || heldNativeBackSurfaces > 0 || (Array.isArray(registered) && registered.length > 0);
   const postMessage = bridgeWindow?.ReactNativeWebView?.postMessage;
   if (!bridgeWindow || typeof postMessage !== "function") return;
 

@@ -4724,6 +4724,18 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       return true
     }
 
+    // The "+" panel and the attachment menu close on their own back press;
+    // the room stays (QA 2026-11-29: one press closed the panel and left the room).
+    if (actionPanelOpenFor) {
+      setActionPanelOpenFor(null)
+      return true
+    }
+
+    if (isAttachmentMenuOpen) {
+      setIsAttachmentMenuOpen(false)
+      return true
+    }
+
     if (isComposerOpen) {
       commitLocalAccountPreferences({
         ...latestAccountPreferencesRef.current,
@@ -4741,6 +4753,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
 
     return false
   }, 10), [
+    actionPanelOpenFor,
+    isAttachmentMenuOpen,
     closeDeleteConversationDialog,
     closeDeleteAccountDialog,
     closeLanguageSelector,

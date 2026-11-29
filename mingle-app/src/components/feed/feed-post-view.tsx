@@ -357,11 +357,13 @@ export default function FeedPostView({
 
       {/* Bottom section: author + (image body) + actions */}
       <div
-        className="relative z-10 mt-auto flex items-end gap-3 px-4"
+        // The row is as tall as the action column, so its empty left part lies over the
+        // centre of a text post: it takes no taps itself (QA 2026-11-29: "See more" under it was dead).
+        className="pointer-events-none relative z-10 mt-auto flex items-end gap-3 px-4"
         // Clears whatever floats over the card's bottom (the glass tab bar).
         style={{ paddingBottom: "calc(20px + var(--feed-bottom-inset, 0px))" }}
       >
-        <div className="min-w-0 flex-1" style={{ maxWidth: "calc(100% - 60px)" }}>
+        <div className="pointer-events-auto min-w-0 flex-1" style={{ maxWidth: "calc(100% - 60px)" }}>
           {authorSlot}
 
           {/* Body text for image posts. "See more" grows it in place, under the
@@ -385,7 +387,7 @@ export default function FeedPostView({
         </div>
 
         {actionSlot ? (
-          <div className="flex shrink-0 flex-col items-center gap-6 pb-1">{actionSlot}</div>
+          <div className="pointer-events-auto flex shrink-0 flex-col items-center gap-6 pb-1">{actionSlot}</div>
         ) : null}
       </div>
     </article>

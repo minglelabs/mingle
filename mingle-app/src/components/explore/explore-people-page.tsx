@@ -43,6 +43,8 @@ import ExploreFilterSheet, {
 
 /** Pages kept for the session so coming back to the tab neither refetches nor jumps. */
 const pageCache = new Map<string, DiscoveryPage>();
+/** Scroll offset of each kept list, by the same key. */
+const scrollCache = new Map<string, number>();
 
 const MAX_LANGUAGES_ON_CARD = 2;
 
@@ -138,6 +140,24 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
   }, [cacheKey, copy.loadError, filters, locale]);
   const pull = usePullToRefresh(scrollEl, refreshFromTop, sessionStatus === "authenticated" && Boolean(viewerId) && !filterOpen);
 
+  // Coming back from a profile lands on the card that was tapped, not the top (QA 2026-11-29):
+  // the list is kept for the session, so its scroll offset is kept with it.
+  const restoredScrollRef = useRef(false);
+  useEffect(() => {
+    if (!scrollEl) return;
+    const remember = () => { scrollCache.set(cacheKey, scrollEl.scrollTop); };
+    scrollEl.addEventListener("scroll", remember, { passive: true });
+    return () => scrollEl.removeEventListener("scroll", remember);
+  }, [cacheKey, scrollEl]);
+  useEffect(() => {
+    if (!scrollEl || !page || restoredScrollRef.current) return;
+    // The filters are read just after mount; wait for the list that matches them.
+    if (pageCache.get(cacheKey) !== page) return;
+    restoredScrollRef.current = true;
+    const saved = scrollCache.get(cacheKey) ?? 0;
+    if (saved > 0) scrollEl.scrollTop = saved;
+  }, [cacheKey, page, scrollEl]);
+
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel || !page?.nextCursor || typeof IntersectionObserver === "undefined") return;
@@ -199,7 +219,8 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
   const heading = page?.viewerSide === "korean" ? peopleCopy.headingForKorean : peopleCopy.headingForForeigner;
   const searchPlaceholder = searchCopy(locale).searchPlaceholder;
   const openSearch = useCallback(() => {
-    router.push(buildNativeAwareTabPath(`/${locale}/connect`, new URLSearchParams(window.location.search), { tabRoot: true }));
+    // Not a tab root: Android back from the search returns here instead of leaving the app.
+    router.push(buildNativeAwareTabPath(`/${locale}/connect`, new URLSearchParams(window.location.search)));
   }, [locale, router]);
 
   return (

@@ -11,6 +11,7 @@ import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
 import { registerFirstMessageSetupHandler, type FirstMessageNeed } from "@/lib/first-message-setup";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
+import { registerNativeBackHandler } from "@/lib/native-back-handler";
 
 type PendingRequest = { needs: FirstMessageNeed[]; resolve: (ok: boolean) => void };
 
@@ -62,6 +63,18 @@ export default function FirstMessageGate() {
     setSelfieOpen(false);
     captureMingleClientEvent("mingle_first_message_gate", { step: ok ? "completed" : "closed" });
   }, []);
+
+  // Android back closes the topmost layer of the sheet, then the sheet (QA 2026-11-29: it left the app).
+  const sheetOpen = request !== null;
+  useEffect(() => {
+    if (!sheetOpen) return;
+    return registerNativeBackHandler(() => {
+      if (selfieOpen) setSelfieOpen(false);
+      else if (phoneSheetOpen) setPhoneSheetOpen(false);
+      else finish(false);
+      return true;
+    }, 60);
+  }, [finish, phoneSheetOpen, selfieOpen, sheetOpen]);
 
   const handlePhoneVerified = useCallback(() => {
     setPhoneSheetOpen(false);
