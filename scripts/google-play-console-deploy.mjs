@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
+import { EXPECTED_RN_API_NAMESPACE_BY_OS } from "../mingle-app/scripts/rn-api-namespaces.mjs";
 
 const SCRIPT_DIR = path.dirname(new URL(import.meta.url).pathname);
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "..");
@@ -421,7 +422,10 @@ function buildReleasePlan(config, workspaceRoot, options) {
     releaseStatus,
     releaseName,
     releaseVersion,
-    runtimeApiNamespace: releaseVersion ? `android/v${releaseVersion}` : "android/v1.1.0",
+    // The namespace the app's own bundle expects (mingle-app/scripts/rn-api-namespaces.mjs). Taking it
+    // from the store JSON's version shipped 2.6.0 (121) asking for android/v2.5.0, and the app could
+    // not load (2026-11-30).
+    runtimeApiNamespace: EXPECTED_RN_API_NAMESPACE_BY_OS.android,
     changesNotSentForReview,
     releaseNotes,
     userFraction: options.userFraction,

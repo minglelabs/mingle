@@ -33,8 +33,8 @@ RN_APP_JSON_FILE="$ROOT_DIR/mingle-app/rn/app.json"
 ANDROID_LOCAL_PROPERTIES_FILE="$ROOT_DIR/mingle-app/rn/android/local.properties"
 MANAGED_START="# >>> devbox managed (auto)"
 MANAGED_END="# <<< devbox managed (auto)"
-IOS_RN_REQUIRED_API_NAMESPACE="ios/v2.6.0"
-ANDROID_RN_REQUIRED_API_NAMESPACE="android/v2.6.0"
+IOS_RN_REQUIRED_API_NAMESPACE="ios/v2.6.1"
+ANDROID_RN_REQUIRED_API_NAMESPACE="android/v2.6.1"
 DEVBOX_TEST_ADMOB_APP_ID_IOS="ca-app-pub-3940256099942544~1458002511"
 DEVBOX_TEST_ADMOB_APP_ID_ANDROID="ca-app-pub-3940256099942544~3347511713"
 DEVBOX_TEST_ADMOB_BANNER_UNIT_ID_IOS="ca-app-pub-3940256099942544/2435281174"
@@ -2189,6 +2189,21 @@ EOF
     addr: $DEVBOX_MESSAGING_PORT
     proto: http
 EOF
+}
+
+# The RN bundle refuses to load unless the native NEXT_PUBLIC_API_NAMESPACE equals the namespace in
+# mingle-app/rn/src/apiNamespace.ts. 2.6.0 (iOS 128, Android 121) shipped with the old value here and
+# every copy showed "WebView Load Failed" (2026-11-30), so builds check it first.
+assert_rn_api_namespaces_match() {
+  local source_file="$ROOT_DIR/mingle-app/rn/src/apiNamespace.ts"
+  local expected_ios expected_android
+  expected_ios="$(sed -n "s/.*ios: '\\(ios\/v[0-9.]*\\)'.*/\\1/p" "$source_file" | head -n 1)"
+  expected_android="$(sed -n "s/.*android: '\\(android\/v[0-9.]*\\)'.*/\\1/p" "$source_file" | head -n 1)"
+  [[ -n "$expected_ios" && -n "$expected_android" ]] || die "cannot read the API namespaces from $source_file"
+  [[ "$IOS_RN_REQUIRED_API_NAMESPACE" == "$expected_ios" ]] \
+    || die "IOS_RN_REQUIRED_API_NAMESPACE=$IOS_RN_REQUIRED_API_NAMESPACE but the app bundle expects $expected_ios (update scripts/devbox.sh)"
+  [[ "$ANDROID_RN_REQUIRED_API_NAMESPACE" == "$expected_android" ]] \
+    || die "ANDROID_RN_REQUIRED_API_NAMESPACE=$ANDROID_RN_REQUIRED_API_NAMESPACE but the app bundle expects $expected_android (update scripts/devbox.sh)"
 }
 
 write_rn_ios_runtime_xcconfig() {
@@ -4797,6 +4812,7 @@ EOF
   if [[ -n "$previous_site_url" && -n "$previous_ws_url" ]]; then
     restore_runtime_xcconfig=1
   fi
+  assert_rn_api_namespaces_match
   DEVBOX_SITE_URL="$archive_site_url"
   DEVBOX_RN_WS_URL="$archive_ws_url"
   write_rn_ios_runtime_xcconfig
