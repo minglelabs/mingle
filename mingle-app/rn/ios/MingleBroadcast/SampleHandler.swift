@@ -52,7 +52,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         if language.hasPrefix("hi") { return "HashChat में अनुवाद समाप्त हुआ।" }
         if language.hasPrefix("th") { return "การแปลใน HashChat สิ้นสุดแล้ว" }
         if language.hasPrefix("vi") { return "Đã kết thúc dịch trong HashChat." }
-        return "Translation ended in HashChat.""
+        return "Translation ended in HashChat."
     }
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
