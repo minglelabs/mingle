@@ -8,33 +8,17 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 
 // Owner request, 2026-11-21: show on every profile which member number the account joined as.
 describe("member number", () => {
-  it("counts members who joined no later than this account (id breaks a tie), never staff accounts", () => {
+  // Owner, 2026-12-02: operator accounts made together showed the same number. Every
+  // account but the official one takes a place, so no two accounts share a number.
+  it("counts every account made no later than this one (id breaks a tie), operators included", () => {
     const createdAt = new Date("2026-11-20T10:00:00Z");
-    expect(memberNumberWhere({ id: "u5", createdAt })).toEqual({
-      isOperator: false,
-      isOfficial: false,
-      OR: [
-        { createdAt: { lt: createdAt } },
-        { createdAt, id: { lte: "u5" } },
-      ],
-    });
+    const where = { isOfficial: false, OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lte: "u5" } }] };
+    expect(memberNumberWhere({ id: "u5", createdAt })).toEqual(where);
+    expect(memberNumberWhere({ id: "u5", createdAt, isOperator: true })).toEqual(where);
     // Deleted, banned and merged accounts are not filtered out, so a given number never changes.
-    expect(JSON.stringify(memberNumberWhere({ id: "u5", createdAt }))).not.toMatch(/isDeleted|bannedAt|mergedIntoUserId/);
-  });
-
-  // Owner, 2026-12-01: an operator account shows the place its sign-up time has among the members.
-  it("gives an operator account the number of the members made before it plus one, and the official account none", () => {
-    const createdAt = new Date("2026-11-20T10:00:00Z");
+    expect(JSON.stringify(memberNumberWhere({ id: "u5", createdAt }))).not.toMatch(/isDeleted|bannedAt|mergedIntoUserId|isOperator/);
     expect(hasMemberNumber({ isOperator: true })).toBe(true);
     expect(hasMemberNumber({ isOfficial: true })).toBe(false);
-    expect(hasMemberNumber({ isOperator: false, isOfficial: false })).toBe(true);
-    // Operator accounts are still never counted, so no member's number moves.
-    expect(memberNumberWhere({ id: "op1", createdAt, isOperator: true })).toEqual({
-      isOperator: false,
-      isOfficial: false,
-      createdAt: { lt: createdAt },
-    });
-    expect(read("./member-number.ts")).toContain("const number = user.isOperator ? count + 1 : count;");
   });
 
   it("reads naturally in every app language, with grouped digits", () => {

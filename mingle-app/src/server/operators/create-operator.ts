@@ -76,14 +76,27 @@ export function operatorLanguageFields(primaryLanguage: string) {
   }
 }
 
-/** City-center location (already 2 dp), stamped as a normal verified location, plus the persona's nationality. */
+/**
+ * How far (in degrees, about 9 km) an operator's spot may lie from its city's
+ * centre. Every operator in a city used to sit on the exact same centre point,
+ * which real members never do (owner, 2026-12-02).
+ */
+export const OPERATOR_LOCATION_SPREAD_DEG = 0.08
+
+/**
+ * A spot somewhere in the persona's city (the centre plus a random offset),
+ * at the 2 dp city precision every member's location is kept at, stamped as a
+ * normal verified location, plus the persona's nationality.
+ */
 export function operatorLocationFields(
   location: Pick<PersonaDraft, 'personaCountry' | 'city' | 'countryName' | 'latitude' | 'longitude'>,
   now: Date,
+  random: () => number = Math.random,
 ) {
+  const offset = () => (random() * 2 - 1) * OPERATOR_LOCATION_SPREAD_DEG
   return {
-    locationLatitude: Math.round(location.latitude * 100) / 100,
-    locationLongitude: Math.round(location.longitude * 100) / 100,
+    locationLatitude: Math.round((location.latitude + offset()) * 100) / 100,
+    locationLongitude: Math.round((location.longitude + offset()) * 100) / 100,
     locationCity: location.city,
     locationCountry: location.countryName,
     locationCountryCode: location.personaCountry.toLowerCase(),

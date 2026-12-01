@@ -83,8 +83,9 @@ describe('createOperatorAccount', () => {
       primaryLanguages: ['ja'],
       defaultConversationLanguages: ['ja', 'en', 'ko'],
       defaultDisplayLanguage: 'ja',
-      locationLatitude: 34.69,
-      locationLongitude: 135.5,
+      // Somewhere in Osaka, not on its exact centre (owner, 2026-12-02).
+      locationLatitude: expect.closeTo(34.69, 0),
+      locationLongitude: expect.closeTo(135.5, 0),
       locationCity: 'Osaka',
       locationCountry: 'Japan',
       locationCountryCode: 'jp',
@@ -205,7 +206,7 @@ describe('updateOperatorAccount', () => {
       locationCountry: 'South Korea',
       locationCountryCode: 'kr',
       nationalityCountry: 'KR',
-      locationLatitude: 35.18,
+      locationLatitude: expect.closeTo(35.18, 0),
     })
     expect(mocks.txOperatorAccountUpsert).toHaveBeenCalledWith({
       where: { userId: 'op_1' },
@@ -227,5 +228,19 @@ describe('updateOperatorAccount', () => {
     if (!parsed.ok) throw new Error('patch')
     await expect(updateOperatorAccount(CTX, 'op_1', parsed.patch)).rejects.toBeInstanceOf(OperatorHandleTakenError)
     expect(mocks.writeAdminAudit).not.toHaveBeenCalled()
+  })
+})
+
+describe('operatorLocationFields', () => {
+  it('puts each operator somewhere in its city at member precision, not on the centre point', async () => {
+    const { operatorLocationFields, OPERATOR_LOCATION_SPREAD_DEG } = await import('./create-operator')
+    const place = { personaCountry: 'JP', city: 'Osaka', countryName: 'Japan', latitude: 34.69, longitude: 135.5 }
+    const edge = operatorLocationFields(place, new Date(), () => 1)
+    expect(edge.locationLatitude).toBeCloseTo(34.69 + OPERATOR_LOCATION_SPREAD_DEG, 2)
+    expect(edge.locationLongitude).toBeCloseTo(135.5 + OPERATOR_LOCATION_SPREAD_DEG, 2)
+    const a = operatorLocationFields(place, new Date(), () => 0.1)
+    const b = operatorLocationFields(place, new Date(), () => 0.9)
+    expect(a.locationLatitude).not.toBe(b.locationLatitude)
+    expect(Math.round(a.locationLatitude * 100) / 100).toBe(a.locationLatitude)
   })
 })

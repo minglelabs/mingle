@@ -76,17 +76,28 @@ export function pickBackdatedPublishAt(args: { createdAt: Date; now: Date; perso
   return new Date(Math.round(pick))
 }
 
+/**
+ * A minute staff picked (always on :00.000) given the seconds and milliseconds
+ * a post made in the app has (owner, 2026-12-02: posts timed by staff all sat
+ * exactly on the minute). Never later than `latest`.
+ */
+export function withNaturalSeconds(at: Date, latest: Date | null = null, random: () => number = Math.random): Date {
+  const minute = Math.floor(at.getTime() / 60_000) * 60_000
+  const natural = minute + Math.floor(random() * 60_000)
+  return new Date(latest ? Math.min(natural, latest.getTime()) : natural)
+}
+
 /** How far ahead a post staff schedule from review goes out, when they leave the time to us. */
 export const SCHEDULE_MIN_AHEAD_MS = 2 * HOUR_MS
 export const SCHEDULE_MAX_AHEAD_MS = 30 * HOUR_MS
 
 /**
  * A publish time for a post staff schedule in review without naming one: 2 to
- * 30 hours ahead, out of the persona country's night, on a whole minute.
+ * 30 hours ahead, out of the persona country's night, at an ordinary second.
  */
 export function pickScheduledPublishAt(args: { now: Date; personaCountry: string | null | undefined; random?: () => number }): Date {
   const random = args.random ?? Math.random
   const ahead = SCHEDULE_MIN_AHEAD_MS + random() * (SCHEDULE_MAX_AHEAD_MS - SCHEDULE_MIN_AHEAD_MS)
   const at = avoidLocalNight(new Date(args.now.getTime() + ahead), utcOffsetHoursOf(args.personaCountry), random)
-  return new Date(Math.round(at.getTime() / 60_000) * 60_000)
+  return withNaturalSeconds(at, null, random)
 }
