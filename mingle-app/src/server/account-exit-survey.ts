@@ -41,7 +41,12 @@ export async function recordAccountExitSurvey(input: {
         userId: input.userId,
         eventType: ACCOUNT_EXIT_SURVEY_EVENT,
         locale: input.locale ?? undefined,
-        metadata: { action: input.action, satisfied: input.answer.satisfied, reasons: input.answer.reasons },
+        metadata: {
+          action: input.action,
+          satisfied: input.answer.satisfied,
+          reasons: input.answer.reasons,
+          ...(input.answer.feedback ? { feedback: input.answer.feedback } : {}),
+        },
       },
     });
   } catch (error) {

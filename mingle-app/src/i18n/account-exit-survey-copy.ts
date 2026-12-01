@@ -10,6 +10,12 @@ export type AccountExitSurveyCopy = {
   reasonHint: string;
   next: string;
   close: string;
+  /** The last step: a plea for one line of feedback (owner, 2026-12-02). */
+  feedbackTitle: string;
+  feedbackBody: string;
+  feedbackPlaceholder: string;
+  feedbackSend: string;
+  feedbackSkip: string;
   reasons: Record<AccountExitReason, string>;
 };
 
@@ -22,6 +28,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "여러 개 고를 수 있어요",
     next: "다음",
     close: "닫기",
+    feedbackTitle: "저희 아직 많이 부족하죠.",
+    feedbackBody: "어디가 제일 아쉬웠는지 한 줄만 남겨 주세요. 직접 읽고 꼭 고칠게요.",
+    feedbackPlaceholder: "제일 아쉬웠던 점",
+    feedbackSend: "보내기",
+    feedbackSkip: "건너뛰기",
     reasons: {
       no_match: "만나고 싶은 국적의 외국인이 별로 없어서",
       hard_to_use: "앱을 어떻게 쓰는지 잘 모르겠어서",
@@ -40,6 +51,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "You can pick more than one",
     next: "Next",
     close: "Close",
+    feedbackTitle: "We know we still have a long way to go.",
+    feedbackBody: "Tell us in one line what let you down most. We read every one ourselves, and we'll fix it.",
+    feedbackPlaceholder: "What let you down most?",
+    feedbackSend: "Send",
+    feedbackSkip: "Skip",
     reasons: {
       no_match: "Not many people from the countries I want to meet",
       hard_to_use: "I couldn't work out how to use the app",
@@ -58,6 +74,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "複数選べます",
     next: "次へ",
     close: "閉じる",
+    feedbackTitle: "まだまだ至らないところばかりですよね。",
+    feedbackBody: "いちばん残念だったことを一言だけ残してください。必ず自分たちで読んで直します。",
+    feedbackPlaceholder: "いちばん残念だったこと",
+    feedbackSend: "送信",
+    feedbackSkip: "スキップ",
     reasons: {
       no_match: "会いたい国の人があまりいない",
       hard_to_use: "アプリの使い方がよくわからない",
@@ -76,6 +97,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "可以多选",
     next: "下一步",
     close: "关闭",
+    feedbackTitle: "我们还有很多做得不够好的地方。",
+    feedbackBody: "请用一句话告诉我们最让你失望的是什么。我们会亲自看，一定改进。",
+    feedbackPlaceholder: "最让你失望的地方",
+    feedbackSend: "发送",
+    feedbackSkip: "跳过",
     reasons: {
       no_match: "想认识的国家的人不多",
       hard_to_use: "不太明白怎么使用",
@@ -94,6 +120,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "可以複選",
     next: "下一步",
     close: "關閉",
+    feedbackTitle: "我們還有很多做得不夠好的地方。",
+    feedbackBody: "請用一句話告訴我們最讓你失望的是什麼。我們會親自看，一定改進。",
+    feedbackPlaceholder: "最讓你失望的地方",
+    feedbackSend: "送出",
+    feedbackSkip: "略過",
     reasons: {
       no_match: "想認識的國家的人不多",
       hard_to_use: "不太清楚怎麼使用",
@@ -112,6 +143,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "Plusieurs réponses possibles",
     next: "Suivant",
     close: "Fermer",
+    feedbackTitle: "On sait qu'on a encore beaucoup à améliorer.",
+    feedbackBody: "Dites-nous en une ligne ce qui vous a le plus déçu. On lit tout nous-mêmes, et on corrigera.",
+    feedbackPlaceholder: "Ce qui vous a le plus déçu",
+    feedbackSend: "Envoyer",
+    feedbackSkip: "Passer",
     reasons: {
       no_match: "Peu de personnes des pays que je veux rencontrer",
       hard_to_use: "Je n'ai pas compris comment utiliser l'app",
@@ -130,6 +166,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "Mehrere Antworten möglich",
     next: "Weiter",
     close: "Schließen",
+    feedbackTitle: "Wir wissen, dass bei uns noch vieles fehlt.",
+    feedbackBody: "Sag uns in einem Satz, was dich am meisten enttäuscht hat. Wir lesen alles selbst und bessern es nach.",
+    feedbackPlaceholder: "Was hat dich am meisten enttäuscht?",
+    feedbackSend: "Senden",
+    feedbackSkip: "Überspringen",
     reasons: {
       no_match: "Zu wenige Leute aus den Ländern, die ich treffen möchte",
       hard_to_use: "Ich habe nicht verstanden, wie die App funktioniert",
@@ -148,6 +189,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "Puedes elegir más de una",
     next: "Siguiente",
     close: "Cerrar",
+    feedbackTitle: "Sabemos que aún nos queda mucho por mejorar.",
+    feedbackBody: "Cuéntanos en una línea qué te decepcionó más. Lo leemos todo nosotros mismos y lo arreglaremos.",
+    feedbackPlaceholder: "¿Qué te decepcionó más?",
+    feedbackSend: "Enviar",
+    feedbackSkip: "Omitir",
     reasons: {
       no_match: "Hay poca gente de los países que quiero conocer",
       hard_to_use: "No entendí cómo usar la app",
@@ -166,6 +212,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "Você pode escolher mais de uma",
     next: "Avançar",
     close: "Fechar",
+    feedbackTitle: "Sabemos que ainda temos muito a melhorar.",
+    feedbackBody: "Conte em uma linha o que mais te decepcionou. A gente lê tudo pessoalmente e vai corrigir.",
+    feedbackPlaceholder: "O que mais te decepcionou?",
+    feedbackSend: "Enviar",
+    feedbackSkip: "Pular",
     reasons: {
       no_match: "Há poucas pessoas dos países que quero conhecer",
       hard_to_use: "Não entendi como usar o app",
@@ -184,6 +235,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "Puoi sceglierne più di una",
     next: "Avanti",
     close: "Chiudi",
+    feedbackTitle: "Sappiamo di avere ancora tanto da migliorare.",
+    feedbackBody: "Dicci in una riga cosa ti ha deluso di più. Leggiamo tutto noi stessi e lo sistemeremo.",
+    feedbackPlaceholder: "Cosa ti ha deluso di più?",
+    feedbackSend: "Invia",
+    feedbackSkip: "Salta",
     reasons: {
       no_match: "Poche persone dei paesi che voglio conoscere",
       hard_to_use: "Non ho capito come usare l'app",
@@ -202,6 +258,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "Можно выбрать несколько",
     next: "Далее",
     close: "Закрыть",
+    feedbackTitle: "Мы знаем, что нам ещё многое нужно улучшить.",
+    feedbackBody: "Напишите в одной строке, что разочаровало вас больше всего. Мы сами читаем каждый ответ и обязательно исправим.",
+    feedbackPlaceholder: "Что разочаровало больше всего?",
+    feedbackSend: "Отправить",
+    feedbackSkip: "Пропустить",
     reasons: {
       no_match: "Мало людей из стран, с кем хочу познакомиться",
       hard_to_use: "Не понял, как пользоваться приложением",
@@ -220,6 +281,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "يمكنك اختيار أكثر من سبب",
     next: "التالي",
     close: "إغلاق",
+    feedbackTitle: "نعرف أن أمامنا الكثير لنحسّنه.",
+    feedbackBody: "اكتب لنا في سطر واحد أكثر ما خيّب أملك. نقرأ كل رسالة بأنفسنا وسنصلحه.",
+    feedbackPlaceholder: "ما أكثر ما خيّب أملك؟",
+    feedbackSend: "إرسال",
+    feedbackSkip: "تخطٍّ",
     reasons: {
       no_match: "قلة الأشخاص من البلدان التي أريد التعرف عليها",
       hard_to_use: "لم أفهم كيف أستخدم التطبيق",
@@ -238,6 +304,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "एक से ज़्यादा चुन सकते हैं",
     next: "आगे",
     close: "बंद करें",
+    feedbackTitle: "हम जानते हैं कि हममें अभी बहुत कमियाँ हैं।",
+    feedbackBody: "एक लाइन में बताइए कि आपको सबसे ज़्यादा क्या खला। हम ख़ुद हर जवाब पढ़ते हैं और ज़रूर सुधारेंगे।",
+    feedbackPlaceholder: "सबसे ज़्यादा क्या खला?",
+    feedbackSend: "भेजें",
+    feedbackSkip: "छोड़ें",
     reasons: {
       no_match: "जिन देशों के लोगों से मिलना चाहता हूँ, वे कम हैं",
       hard_to_use: "ऐप कैसे इस्तेमाल करें, समझ नहीं आया",
@@ -256,6 +327,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "เลือกได้หลายข้อ",
     next: "ถัดไป",
     close: "ปิด",
+    feedbackTitle: "เรารู้ว่ายังมีอีกหลายอย่างที่ต้องปรับปรุง",
+    feedbackBody: "บอกเราสักบรรทัดว่าอะไรทำให้ผิดหวังที่สุด เราอ่านเองทุกข้อความและจะแก้ไขให้ได้",
+    feedbackPlaceholder: "อะไรทำให้ผิดหวังที่สุด",
+    feedbackSend: "ส่ง",
+    feedbackSkip: "ข้าม",
     reasons: {
       no_match: "มีคนจากประเทศที่อยากรู้จักไม่มาก",
       hard_to_use: "ไม่ค่อยเข้าใจวิธีใช้แอป",
@@ -274,6 +350,11 @@ const COPY: Record<PrimaryUiLocale, AccountExitSurveyCopy> = {
     reasonHint: "Có thể chọn nhiều lý do",
     next: "Tiếp",
     close: "Đóng",
+    feedbackTitle: "Chúng mình biết mình còn nhiều thiếu sót.",
+    feedbackBody: "Hãy để lại một dòng về điều khiến bạn thất vọng nhất. Chúng mình tự đọc từng ý kiến và nhất định sẽ sửa.",
+    feedbackPlaceholder: "Điều khiến bạn thất vọng nhất",
+    feedbackSend: "Gửi",
+    feedbackSkip: "Bỏ qua",
     reasons: {
       no_match: "Ít người đến từ nước mà tôi muốn làm quen",
       hard_to_use: "Tôi không hiểu cách dùng ứng dụng",

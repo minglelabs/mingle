@@ -55,3 +55,27 @@ describe('leaving questions (delete / deactivate account)', () => {
     expect(read('../components/staff-account-status-note.tsx')).toContain('data-testid="staff-exit-survey"')
   })
 })
+
+// Owner, 2026-12-02: a last, skippable plea for one line of feedback.
+describe("exit feedback", () => {
+  it("keeps the trimmed text, capped, and drops an empty one", async () => {
+    const { sanitizeAccountExitSurvey, ACCOUNT_EXIT_FEEDBACK_MAX } = await import("./account-exit-survey");
+    expect(sanitizeAccountExitSurvey({ satisfied: false, reasons: ["ui"], feedback: "  too slow  " })).toEqual({ satisfied: false, reasons: ["ui"], feedback: "too slow" });
+    expect(sanitizeAccountExitSurvey({ satisfied: false, reasons: ["ui"], feedback: "   " })).toEqual({ satisfied: false, reasons: ["ui"] });
+    expect(sanitizeAccountExitSurvey({ satisfied: true, reasons: [], feedback: "x".repeat(5000) })?.feedback).toHaveLength(ACCOUNT_EXIT_FEEDBACK_MAX);
+  });
+
+  it("has the plea in every app language", async () => {
+    const { PRIMARY_UI_LOCALES } = await import("@/i18n/mingle-locales");
+    const { resolveAccountExitSurveyCopy } = await import("@/i18n/account-exit-survey-copy");
+    const en = resolveAccountExitSurveyCopy("en");
+    for (const locale of PRIMARY_UI_LOCALES) {
+      const copy = resolveAccountExitSurveyCopy(locale);
+      for (const key of ["feedbackTitle", "feedbackBody", "feedbackPlaceholder", "feedbackSend", "feedbackSkip"] as const) {
+        expect(copy[key], `${locale} ${key}`).toBeTruthy();
+        if (locale !== "en") expect(copy[key], `${locale} ${key}`).not.toBe(en[key]);
+      }
+    }
+    expect(resolveAccountExitSurveyCopy("ko").feedbackTitle).toBe("저희 아직 많이 부족하죠.");
+  });
+});

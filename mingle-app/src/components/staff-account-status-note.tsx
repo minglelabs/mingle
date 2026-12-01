@@ -8,7 +8,7 @@ export type StaffAccountStatus = {
   deletedAt: string | null;
   dormantAt: string | null;
   /** The leaving questions (@/lib/account-exit-survey), when the account answered them. */
-  exitSurvey?: { action: "withdraw" | "deactivate"; satisfied: boolean; reasons: string[]; answeredAt: string } | null;
+  exitSurvey?: { action: "withdraw" | "deactivate"; satisfied: boolean; reasons: string[]; feedback?: string; answeredAt: string } | null;
 };
 
 const EXIT_REASON_LABEL: Record<string, string> = {
@@ -66,6 +66,11 @@ export default function StaffAccountStatusNote({ status }: { status?: StaffAccou
           {status.exitSurvey.reasons.map((reason) => (
             <p key={reason} className="mt-0.5">· {EXIT_REASON_LABEL[reason] ?? reason}</p>
           ))}
+          {status.exitSurvey.feedback ? (
+            <p data-testid="staff-exit-feedback" className="mt-1 whitespace-pre-wrap rounded-lg bg-white/70 px-2 py-1.5 text-amber-950">
+              “{status.exitSurvey.feedback}”
+            </p>
+          ) : null}
         </div>
       ) : null}
       <p className="mt-1 text-[12px] text-amber-700">운영진만 볼 수 있어요 · 한국 시간</p>
