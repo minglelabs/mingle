@@ -4,6 +4,7 @@ import type { ReportReason } from '@/server/reports/report-service'
 import type { AdminContext } from '@/server/admin/guard'
 import { writeAdminAudit } from '@/server/admin/audit'
 import { storeReservePostImage } from '@/server/operator-post-reserve/post-image'
+import { withNaturalSeconds } from '@/server/operator-post-reserve/schedule'
 import { hidePostByModerator, unhidePostByModerator } from '@/server/reports/moderation-service'
 import { detectSourceLanguageVerdict } from '@/server/translation/detect-source-language'
 import { resolveEditTargetLanguages, translatePostBodySettled } from '@/server/translation/post-translation-service'
@@ -88,8 +89,19 @@ export async function editOperatorPostTime(ctx: AdminContext, postId: string, ra
   if (!post) return { ok: false, error: 'not_found', status: 404 }
   const at = typeof rawAt === 'string' ? new Date(rawAt) : new Date(Number.NaN)
   if (Number.isNaN(at.getTime()) || at.getTime() > now.getTime() || at < EARLIEST_POST_AT) return { ok: false, error: 'invalid_time', status: 400 }
-  await prisma.post.update({ where: { id: postId }, data: { publishedAt: at, createdAt: at } })
-  await writeAdminAudit(ctx, { action: 'operator_post.edit_time', operatorUserId: post.authorId, targetType: 'post', targetId: post.id, metadata: { at: at.toISOString() } })
+  // Ordinary seconds, and never after the post's first comment or like
+  // (owner, 2026-12-02: a post moved later showed comments older than itself).
+  const [firstComment, firstLike] = await Promise.all([
+    prisma.postComment.findFirst({ where: { postId }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+    prisma.postLike.findFirst({ where: { postId }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+  ])
+  const firstReaction = [firstComment?.createdAt, firstLike?.createdAt]
+    .filter((value): value is Date => value instanceof Date)
+    .reduce<number | null>((earliest, value) => (earliest === null || value.getTime() < earliest ? value.getTime() : earliest), null)
+  const latest = new Date(Math.min(now.getTime(), firstReaction === null ? now.getTime() : firstReaction - 60_000))
+  const publishedAt = withNaturalSeconds(at, latest)
+  await prisma.post.update({ where: { id: postId }, data: { publishedAt, createdAt: publishedAt } })
+  await writeAdminAudit(ctx, { action: 'operator_post.edit_time', operatorUserId: post.authorId, targetType: 'post', targetId: post.id, metadata: { at: publishedAt.toISOString() } })
   return { ok: true }
 }
 

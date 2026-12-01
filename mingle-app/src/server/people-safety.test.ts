@@ -16,7 +16,9 @@ describe('a woman can stop new rooms from men', () => {
     expect(blocksNewRoomFrom(man, { gender: 'female', blockMaleDms: true })).toBe(true)
     expect(blocksNewRoomFrom(man, { gender: 'female', blockMaleDms: false })).toBe(false)
     expect(blocksNewRoomFrom({ ...man, gender: 'female' }, { gender: 'female', blockMaleDms: true })).toBe(false)
-    expect(blocksNewRoomFrom({ ...man, isOperator: true }, { gender: 'female', blockMaleDms: true })).toBe(false)
+    // A male operator account is stopped like any man (owner, 2026-12-02); only the official account is not.
+    expect(blocksNewRoomFrom({ ...man, isOperator: true }, { gender: 'female', blockMaleDms: true })).toBe(true)
+    expect(blocksNewRoomFrom({ ...man, isOfficial: true }, { gender: 'female', blockMaleDms: true })).toBe(false)
     expect(blocksNewRoomFrom(man, { gender: 'male', blockMaleDms: true })).toBe(false)
     expect(blocksNewRoomFrom(null, { gender: 'female', blockMaleDms: true })).toBe(false)
     // A man she follows may write to her; off by default, nobody is stopped.

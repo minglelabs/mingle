@@ -5,9 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { buildPostHogRequestContext } from "@/lib/posthog-request-context";
 import { digestAnalyticsValue } from "@/lib/search-analytics";
 import { captureMingleEvent } from "@/lib/posthog-server";
-import { notifyOperatorActivity } from "@/server/operator-activity/notify";
+import { notifyNewFollower } from "@/server/follows/follow-notification";
 import { readSourcePostIdFromBody, resolveSourcePostId } from "@/server/posts/source-post";
-import { sendPushNotificationForUserNotification } from "@/server/push-notifications";
 
 export const runtime = "nodejs";
 
@@ -116,41 +115,6 @@ async function resolveFollowTarget(
     // no in-app row is created and therefore no push either.
     notificationsEnabled: target.inAppNotificationsEnabled !== false,
   };
-}
-
-/**
- * Create the follow notification (and its push) at most once per
- * (follower, followed) pair, and only when the followed user's app
- * notifications are on. Unfollowing and following again reuses the first row
- * instead of notifying again. Never throws into the follow action.
- */
-async function notifyNewFollower(args: { followerId: string; followingId: string; notificationsEnabled: boolean }): Promise<void> {
-  if (!args.notificationsEnabled) return;
-  try {
-    const existing = await prisma.userNotification.findFirst({
-      where: { recipientId: args.followingId, actorId: args.followerId, type: "follow" },
-      select: { id: true },
-    });
-    if (existing) return;
-
-    const notification = await prisma.userNotification.create({
-      data: {
-        recipientId: args.followingId,
-        actorId: args.followerId,
-        type: "follow",
-      },
-    });
-
-    try {
-      await sendPushNotificationForUserNotification(notification.id);
-    } catch (error) {
-      console.error("[PushNotifications] follow notification delivery failed", error);
-    }
-    // A followed operator account is read by staff in /admin/activity.
-    await notifyOperatorActivity({ type: "follow", recipientId: args.followingId, actorId: args.followerId });
-  } catch (error) {
-    console.error("[follow] notification failed", error);
-  }
 }
 
 /**

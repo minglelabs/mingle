@@ -7,6 +7,7 @@
  */
 import { runOperatorPostReserve } from './worker'
 import { followForNewOperators } from '@/server/operators/operator-follows'
+import { followRealMembersByOperators } from '@/server/operators/operator-real-follows'
 
 export const POST_RESERVE_TICK_MS = 60_000
 /** First run after boot: soon, but after the server is warm. */
@@ -42,6 +43,12 @@ export function runOperatorPostReserveWorker(): Promise<void> {
       if (followed > 0) console.info('[operator-follows] new accounts', { followed })
     } catch (error) {
       console.error('[operator-follows] run_failed', { error: error instanceof Error ? error.name : 'unknown' })
+    }
+    // Now and then an operator account follows a real member (operator-real-follows.ts).
+    try {
+      if (await followRealMembersByOperators()) console.info('[operator-follows] followed a member')
+    } catch (error) {
+      console.error('[operator-follows] member_follow_failed', { error: error instanceof Error ? error.name : 'unknown' })
     } finally {
       state.running = null
     }

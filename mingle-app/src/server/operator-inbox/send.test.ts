@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   translateTexts: vi.fn(),
   writeAdminAudit: vi.fn(),
   notifyConversationMessage: vi.fn(),
+  markRead: vi.fn(async (_args: unknown) => true),
   sendPush: vi.fn(),
   notifyInbox: vi.fn(),
   trackedEventLog: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('@/lib/app-conversations', () => ({
   isMessageSenderBlockedInConversation: m.isBlocked,
   materializePendingConversationInvitees: m.materialize,
   listChannelMemberUserIdsBySessionKey: m.listMemberIds,
+  markConversationChannelRead: m.markRead,
 }))
 vi.mock('@/server/translation/translate-texts', () => ({ operatorTextProvider: () => undefined, translateTexts: m.translateTexts }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: m.writeAdminAudit }))
@@ -301,7 +303,12 @@ describe('sendOperatorMessage', () => {
       serverMessageId: 'msg_1',
     }), { timeoutMs: 3000 })
     // The live frame never says 'operator' (owner, 2026-12-02: operators must not show anywhere).
-    expect(m.notifyConversationMessage.mock.calls[0][2]).not.toHaveProperty('speakerBadge')
+    const liveFrame = m.notifyConversationMessage.mock.calls.find((call) => call[2])?.[2]
+    expect(liveFrame).toBeDefined()
+    expect(liveFrame).not.toHaveProperty('speakerBadge')
+    // The operator reads the room before replying (owner, 2026-12-02), and the open rooms hear it first.
+    expect(m.markRead).toHaveBeenCalledWith({ conversationId: 'conv_1', userId: 'op_1' })
+    expect(m.notifyConversationMessage.mock.calls[0]).toEqual(['sess_1', [], undefined, { timeoutMs: 1500, readReceipt: true }])
     expect(m.sendPush).toHaveBeenCalledWith({
       messageId: 'msg_1',
       sessionKey: 'sess_1',
@@ -318,7 +325,8 @@ describe('sendOperatorMessage', () => {
       preview: 'Olá, prazer!',
       kind: 'text',
     })
-    expect(m.writeAdminAudit.mock.invocationCallOrder[0]).toBeLessThan(m.notifyConversationMessage.mock.invocationCallOrder[0])
+    const frameCall = m.notifyConversationMessage.mock.calls.findIndex((call) => call[2])
+    expect(m.writeAdminAudit.mock.invocationCallOrder[0]).toBeLessThan(m.notifyConversationMessage.mock.invocationCallOrder[frameCall])
     expect(m.trackedEventLog).not.toHaveBeenCalled()
     expect(m.trackedActivity).not.toHaveBeenCalled()
   })
@@ -337,7 +345,8 @@ describe('sendOperatorMessage', () => {
     expect(error.status).toBe(503)
     expect(m.txMessageCreate).not.toHaveBeenCalled()
     expect(m.writeAdminAudit).not.toHaveBeenCalled()
-    expect(m.notifyConversationMessage).not.toHaveBeenCalled()
+    // Only the read receipt went out (the operator read the room), no message.
+    expect(m.notifyConversationMessage.mock.calls.filter((call) => call[2])).toHaveLength(0)
     expect(m.sendPush).not.toHaveBeenCalled()
   })
 

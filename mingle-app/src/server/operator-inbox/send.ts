@@ -5,6 +5,7 @@ import {
   isMessageSenderBlockedInConversation,
   listChannelMemberUserIdsBySessionKey,
   listConversationMembersForUser,
+  markConversationChannelRead,
   materializePendingConversationInvitees,
   type ConversationMemberSummary,
 } from '@/lib/app-conversations'
@@ -152,6 +153,19 @@ export function normalizeStaffReplyText(raw: unknown): string {
 /** The server's clientMessageId for a reply: `op-` + the client request id. */
 export function operatorReplyClientMessageId(requestId: string): string {
   return `op-${requestId}`
+}
+
+/**
+ * Marks the room read as the operator and tells the open rooms, the way the
+ * app does when a member opens a room. Never stops the reply.
+ */
+export async function markOperatorRoomRead(channel: { id: string; sessionKey: string }, operatorUserId: string): Promise<void> {
+  try {
+    if (!(await markConversationChannelRead({ conversationId: channel.id, userId: operatorUserId }))) return
+    await notifyConversationMessage(channel.sessionKey, [], undefined, { timeoutMs: 1500, readReceipt: true })
+  } catch (error) {
+    console.warn('[operator-inbox] mark_read_failed', { error: error instanceof Error ? error.name : 'unknown' })
+  }
 }
 
 function resolveClientRequestId(raw: string | null | undefined): string {
@@ -688,6 +702,10 @@ async function sendAsAccount(
     throw new OperatorSendError('blocked')
   }
   if (!members.some((member) => member.userId !== operator.id)) throw new OperatorSendError('no_recipients')
+
+  // Whoever replies has read the room first, the auto-reply too (owner,
+  // 2026-12-02: a reply under a message still marked unread gave it away).
+  await markOperatorRoomRead(channel, operator.id)
 
   const clientMessageId = operatorReplyClientMessageId(requestId)
   const flightKey = `${channel.sessionKey}\u0000${clientMessageId}`

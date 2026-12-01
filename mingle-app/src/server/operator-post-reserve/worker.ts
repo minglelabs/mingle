@@ -12,7 +12,7 @@ import { drawReservePostImage } from './post-image'
 import { reserveExtraImages } from './extra-images'
 import { generateReservePosts, isKoreaCountry, languageOfPost, pickReserveTopics, reservePosterProfile, rewriteReservePostText, RESERVE_CHUNK_SIZE, type ReservePersona } from './generate'
 import { decodePostPhoto, encodePostPhoto } from './post-photo'
-import { nextReleaseAt, pickBackdatedPublishAt } from './schedule'
+import { nextReleaseAt, pickBackdatedPublishAt, withNaturalSeconds } from './schedule'
 import { getPostReserveSettings, postsPerDay, type PostReserveSettings } from './settings'
 import { operatorTextProvider } from '@/server/translation/translate-texts'
 
@@ -104,8 +104,8 @@ async function backdateReviewPost(postId: string, row: ClaimedReservePost, now: 
   try {
     const chosen = row.chosenAt ? new Date(row.chosenAt) : null
     const at = chosen && !Number.isNaN(chosen.getTime())
-      // Staff set the time in review; never later than now.
-      ? new Date(Math.min(chosen.getTime(), now.getTime()))
+      // Staff set the minute in review; it gets ordinary seconds, and is never later than now.
+      ? withNaturalSeconds(new Date(Math.min(chosen.getTime(), now.getTime())), now)
       : pickBackdatedPublishAt({
           createdAt: new Date(row.createdAt as Date),
           now,

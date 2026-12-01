@@ -2,6 +2,7 @@ import type { MessageReadReceiptMember } from '@/lib/message-read-receipts'
 import { MESSAGE_RECALLED_AT_METADATA_KEY, readMessageRecalledAtMs } from '@/lib/message-recall'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { notifyConversationMessage } from '@/server/conversation-realtime'
 import {
   getConversationHydrationStateForUser,
   markConversationChannelRead,
@@ -930,6 +931,12 @@ export async function markInboxRoomRead(args: {
     userId: operatorUserId,
   })
   if (!updated) return { ok: false, error: 'not_found' }
+  // The other members' open rooms update their unread marks, as when a member opens a room.
+  try {
+    await notifyConversationMessage(access.room.sessionKey, [], undefined, { timeoutMs: 1500, readReceipt: true })
+  } catch (error) {
+    console.warn('[operator-inbox] read_receipt_notify_failed', { error: error instanceof Error ? error.name : 'unknown' })
+  }
   clearOperatorInboxCounts()
   await writeAdminAudit(args.ctx, {
     action: 'inbox.mark_read',

@@ -4,16 +4,13 @@ import { prisma } from "@/lib/prisma";
  * "You joined HashChat as member #N", shown on every profile (owner request,
  * 2026-11-21).
  *
- * N counts the member accounts made before this one, by sign-up time (id
- * breaks a tie), plus one. Staff-run operator accounts and the official
- * account are never counted, and deleted, banned and merged accounts still
- * count, so a member's number never changes once given.
- *
- * An operator account shows a number too (owner, 2026-12-01): the place its
- * own sign-up time has among the members, that is, the members made before it
- * plus one. It takes no place of its own, so it shares the number with the
- * member who joined next and no member's number moves. The official account
- * has none.
+ * N counts every account made before this one, by sign-up time (id breaks a
+ * tie), plus one: members and staff-run operator accounts alike, so no two
+ * accounts ever share a number (owner, 2026-12-02: operator accounts made
+ * together all showed the same number, a tell). Only the official account is
+ * left out and has none. Deleted, banned and merged accounts still count, and
+ * accounts are only ever added after the newest one, so a number never changes
+ * once given.
  */
 export type MemberNumberInput = {
   id: string;
@@ -26,18 +23,9 @@ export function hasMemberNumber(user: Pick<MemberNumberInput, "isOperator" | "is
   return !user.isOfficial;
 }
 
-/**
- * The `where` whose count is the number (exported for the test). A member:
- * the members who joined no later than this account, itself included. An
- * operator account, not a member itself: the members who joined before it
- * (the caller adds one).
- */
+/** The `where` whose count is the number (exported for the test): the accounts made no later than this one, itself included. */
 export function memberNumberWhere(user: MemberNumberInput) {
-  if (user.isOperator) {
-    return { isOperator: false, isOfficial: false, createdAt: { lt: user.createdAt } };
-  }
   return {
-    isOperator: false,
     isOfficial: false,
     OR: [
       { createdAt: { lt: user.createdAt } },
@@ -50,8 +38,7 @@ export async function getMemberNumber(user: MemberNumberInput): Promise<number |
   if (!hasMemberNumber(user) || !(user.createdAt instanceof Date) || !Number.isFinite(user.createdAt.getTime())) return null;
   try {
     const count = await prisma.user.count({ where: memberNumberWhere(user) });
-    const number = user.isOperator ? count + 1 : count;
-    return number > 0 ? number : null;
+    return count > 0 ? count : null;
   } catch (error) {
     // A profile still loads without its number.
     console.error("[member-number] count failed", error);
