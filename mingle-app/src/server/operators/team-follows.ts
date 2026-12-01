@@ -2,7 +2,7 @@ import { HAMZZI_USER_ID } from '@/lib/hamzzi'
 import { prisma } from '@/lib/prisma'
 import { ROYCE_USER_ID } from '@/lib/signup-welcome-onboarding'
 
-const TEAM_USER_IDS = [ROYCE_USER_ID, HAMZZI_USER_ID]
+export const TEAM_USER_IDS = [ROYCE_USER_ID, HAMZZI_USER_ID]
 
 /**
  * Operator accounts follow, and are followed by, both team accounts (@royce
