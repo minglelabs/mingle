@@ -139,7 +139,7 @@ async function sendCode(route: CodeRoute, phone: string, uiLocale: string | unde
   }
   if (route === 'korean_sms') {
     try {
-      await sendKoreanSms(phone, buildSmsCodeText(issueSmsCode(phone)))
+      await sendKoreanSms(phone, buildSmsCodeText(issueSmsCode(phone), uiLocale))
     } catch (error) {
       const kind = error instanceof KoreanSmsError ? error.kind : 'unavailable'
       reportPhoneCodeSendFailure({ route, phone, kind, error })

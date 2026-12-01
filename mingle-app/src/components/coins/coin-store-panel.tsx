@@ -130,7 +130,7 @@ export default function CoinStorePanel({
           className="flex h-11 w-11 items-center justify-center rounded-full transition active:bg-gray-100"
           aria-label={copy.close}
         >
-          <ChevronLeft size={24} strokeWidth={2} />
+          <ChevronLeft className="rtl:-scale-x-100" size={24} strokeWidth={2} />
         </button>
         <h2 className="truncate text-center text-[17px] font-bold">{view === "usage" ? copy.usedCoins : copy.storeTitle}</h2>
         <span />
@@ -271,7 +271,7 @@ export default function CoinStorePanel({
                 className="flex min-h-11 w-full items-center justify-between text-left text-[14px] font-semibold text-slate-800"
               >
                 {copy.viewUsage}
-                <ChevronLeft size={18} className="rotate-180 text-gray-400" aria-hidden="true" />
+                <ChevronLeft size={18} className="rtl:-scale-x-100 rotate-180 text-gray-400" aria-hidden="true" />
               </button>
               {store.status === "ready" && store.channel === "store" ? (
                 <button

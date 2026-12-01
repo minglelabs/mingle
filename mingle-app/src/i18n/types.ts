@@ -337,7 +337,18 @@ export type BaseAppDictionarySource = {
 
 export type LivePhoneDemoFeedbackCategory = "feedback" | "suggestion" | "inquiry";
 
-export type AppDictionary = Omit<BaseAppDictionarySource, "demo"> & {
+type BaseProfileCopy = BaseAppDictionarySource["profile"];
+
+/**
+ * The merged dictionary (get-dictionary.ts): every locale sits on the Korean
+ * (and, for non-Korean, the English) dictionary, which define every
+ * `connect`/`profile` key, so those keys are always present — screens read
+ * them directly and a key missing from ko/en fails the typecheck.
+ * `shareProfileShort` is the one key no dictionary defines yet.
+ */
+export type AppDictionary = Omit<BaseAppDictionarySource, "demo" | "connect" | "profile"> & {
+  connect: Required<BaseAppDictionarySource["connect"]>;
+  profile: Required<Omit<BaseProfileCopy, "shareProfileShort">> & Pick<BaseProfileCopy, "shareProfileShort">;
   demo: {
     tapPlayToStart: string;
     usageLimitReached: string;

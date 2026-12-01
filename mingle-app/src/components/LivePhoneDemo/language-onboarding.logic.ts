@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, resolveSupportedLocaleTag, type AppLocale } from '@/i18n'
+import { UNKNOWN_LANGUAGE_LOCALE, resolveSupportedLocaleTag, type AppLocale } from '@/i18n'
 import { canonicalizeSttLanguageCode, type SttLanguageCode } from '@/lib/stt-languages'
 
 export function shouldAutoOpenLanguageOnboarding(hasConfirmedOnboarding: boolean): boolean {
@@ -28,5 +28,5 @@ export function resolveOnboardingDefaultLanguage(
 }
 
 export function resolveUiLocaleForLanguage(languageCode: string): AppLocale {
-  return resolveSupportedLocaleTag(languageCode) ?? DEFAULT_LOCALE
+  return resolveSupportedLocaleTag(languageCode) ?? UNKNOWN_LANGUAGE_LOCALE
 }

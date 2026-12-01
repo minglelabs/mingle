@@ -113,6 +113,15 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+describe('resolvePushCopy: fallbacks', () => {
+  const base = { notificationId: 'n', actorId: '', actorLabel: '' }
+  it('names an unnamed sender and the generic notification in the recipient language', () => {
+    expect(resolvePushCopy({ ...base, type: 'something_new', recipientLanguage: 'ko' })).toEqual({ title: 'HashChat', body: '새 알림이 있어요.' })
+    expect(resolvePushCopy({ ...base, type: 'something_new', recipientLanguage: 'xx' })).toEqual({ title: 'HashChat', body: 'You have a new notification.' })
+    expect(resolvePushCopy({ ...base, type: 'voice_call_started', recipientLanguage: 'de' }).body).toContain('Jemand')
+  })
+})
+
 describe('resolvePushCopy: conversation_message', () => {
   it('has a translated title in every one of the 15 primary UI languages', () => {
     const titles = new Set<string>()

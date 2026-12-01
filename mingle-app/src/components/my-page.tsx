@@ -487,65 +487,55 @@ function ProfileSettingsPanel({
     [locale, onClose, postsRouter],
   );
   const copy = {
-    title: dictionary.profile.menuSettingsTitle ?? (locale === "ko" ? "메뉴 및 설정" : "Menu and settings"),
-    blocked: dictionary.profile.blockedUsersLabel ?? (locale === "ko" ? "차단한 사용자" : "Blocked users"),
-    reports: dictionary.profile.reportsLabel ?? (locale === "ko" ? "신고 내역" : "Reports"),
-    appLanguage: dictionary.profile.appLanguageLabel ?? (locale === "ko" ? "앱 이용 언어" : "App language"),
-    appLanguageTitle: dictionary.profile.appLanguageTitle ?? (locale === "ko" ? "앱 이용 언어" : "App language"),
-    appLanguageDescription: dictionary.profile.appLanguageDescription
-      ?? (locale === "ko" ? "HashChat UI와 UX에 사용할 언어를 선택하세요." : "Choose the language used for the HashChat interface."),
+    title: dictionary.profile.menuSettingsTitle,
+    blocked: dictionary.profile.blockedUsersLabel,
+    reports: dictionary.profile.reportsLabel,
+    appLanguage: dictionary.profile.appLanguageLabel,
+    appLanguageTitle: dictionary.profile.appLanguageTitle,
+    appLanguageDescription: dictionary.profile.appLanguageDescription,
     defaultLanguages: managementCopy.defaultLanguages,
     defaultLanguagesTitle: managementCopy.defaultLanguages,
     defaultLanguagesDescription: managementCopy.defaultLanguagesDescription,
     defaultLanguagesSaveError: managementCopy.defaultLanguagesSaveError,
-    primaryLanguages: dictionary.profile.primaryLanguagesLabel
-      ?? dictionary.profile.nationalityLabel
-      ?? (locale === "ko" ? "편한 언어" : "Primary languages"),
-    primaryLanguagesTitle: dictionary.profile.primaryLanguagesTitle
-      ?? dictionary.profile.primaryLanguagesLabel
-      ?? dictionary.profile.nationalityLabel
-      ?? (locale === "ko" ? "편한 언어" : "Primary languages"),
-    primaryLanguagesDescription: dictionary.profile.primaryLanguagesDescription
-      ?? (locale === "ko"
-        ? "프로필에 표시할 편한 언어를 원하는 순서대로 최대 5개 선택하세요."
-        : "Choose up to five primary languages in the order they should appear on your profile."),
-    primaryLanguagesSaveError: dictionary.profile.primaryLanguagesSaveError
-      ?? (locale === "ko" ? "편한 언어를 저장하지 못했습니다." : "Could not save your primary languages."),
+    primaryLanguages: dictionary.profile.primaryLanguagesLabel,
+    primaryLanguagesTitle: dictionary.profile.primaryLanguagesTitle,
+    primaryLanguagesDescription: dictionary.profile.primaryLanguagesDescription,
+    primaryLanguagesSaveError: dictionary.profile.primaryLanguagesSaveError,
     usage: managementCopy.usage,
-    noBlocked: dictionary.profile.noBlockedUsers ?? (locale === "ko" ? "차단한 사용자가 없습니다." : "You have not blocked anyone."),
-    noReports: dictionary.profile.noReports ?? (locale === "ko" ? "신고 내역이 없습니다." : "You have not submitted any reports."),
-    unblock: dictionary.profile.unblockAction ?? (locale === "ko" ? "차단 해제" : "Unblock"),
-    unblockError: dictionary.profile.unblockError ?? (locale === "ko" ? "차단을 해제하지 못했습니다." : "Could not unblock this user."),
-    pending: dictionary.profile.reportPendingLabel ?? (locale === "ko" ? "운영진 확인 중" : "Under review"),
-    close: dictionary.profile.settingsCloseLabel ?? (locale === "ko" ? "닫기" : "Close"),
-    loading: dictionary.profile.settingsLoadingLabel ?? (locale === "ko" ? "불러오는 중..." : "Loading..."),
-    loadError: dictionary.profile.settingsLoadError ?? (locale === "ko" ? "관리 내역을 불러오지 못했습니다." : "Could not load your activity."),
-    authRequired: dictionary.profile.settingsAuthRequired ?? (locale === "ko" ? "로그인 후 확인할 수 있습니다." : "Sign in to view this history."),
+    noBlocked: dictionary.profile.noBlockedUsers,
+    noReports: dictionary.profile.noReports,
+    unblock: dictionary.profile.unblockAction,
+    unblockError: dictionary.profile.unblockError,
+    pending: dictionary.profile.reportPendingLabel,
+    close: dictionary.profile.settingsCloseLabel,
+    loading: dictionary.profile.settingsLoadingLabel,
+    loadError: dictionary.profile.settingsLoadError,
+    authRequired: dictionary.profile.settingsAuthRequired,
     logout: dictionary.profile.logout,
     notifications: resolveNotificationCopy(locale).inAppToggleTitle,
     notificationsDescription: resolveNotificationCopy(locale).inAppToggleDescription,
-    deactivateAccount: dictionary.profile.deactivateAccount ?? (locale === "ko" ? "계정 비활성화/탈퇴" : "Deactivate / Delete Account"),
-    deactivateConfirmTitle: dictionary.profile.deactivateAccountConfirmTitle ?? (locale === "ko" ? "비활성화하시겠습니까?" : "Do you want to deactivate your account?"),
-    deactivateAction: dictionary.profile.deactivateAccountAction ?? (locale === "ko" ? "비활성화" : "Deactivate"),
-    deactivateLogoutOnlyAction: dictionary.profile.deactivateAccountLogoutOnlyAction ?? (locale === "ko" ? "로그아웃만 하기" : "Just Log Out"),
-    deactivateFailed: dictionary.profile.deactivateAccountFailed ?? (locale === "ko" ? "계정을 비활성화하지 못했습니다." : "Failed to deactivate account."),
-    accountActionSelectTitle: dictionary.profile.accountActionSelectTitle ?? (locale === "ko" ? "비활성화 또는 탈퇴" : "Deactivate or Delete"),
-    withdrawAccount: dictionary.profile.withdrawAccount ?? (locale === "ko" ? "회원탈퇴" : "Delete Account"),
-    withdrawAccountConfirmTitle: dictionary.profile.withdrawAccountConfirmTitle ?? (locale === "ko" ? "회원탈퇴 안내" : "Account Deletion Notice"),
-    withdrawAccountConfirmMessage: dictionary.profile.withdrawAccountConfirmMessage ?? (locale === "ko" ? "30일 동안 비활성화되며, 그 안에는 언제든 로그인하면 다시 살릴 수 있습니다." : "Your account will be deactivated for 30 days. You can restore it anytime by logging back in during this period."),
-    withdrawAccountAction: dictionary.profile.withdrawAccountAction ?? (locale === "ko" ? "탈퇴하기" : "Delete Account"),
-    withdrawAccountFailed: dictionary.profile.withdrawAccountFailed ?? (locale === "ko" ? "탈퇴 처리에 실패했습니다." : "Failed to delete account."),
-    reportedUser: dictionary.profile.settingsReportedUserLabel ?? (locale === "ko" ? "신고한 사용자" : "Reported user"),
-    userFallback: dictionary.connect.userFallbackLabel ?? (locale === "ko" ? "HashChat 사용자" : "HashChat user"),
-    myMessage: dictionary.profile.settingsMyMessageLabel ?? (locale === "ko" ? "신고 내용" : "Your report"),
-    teamReply: dictionary.profile.settingsTeamReplyLabel ?? (locale === "ko" ? "운영진 답변" : "Team reply"),
+    deactivateAccount: dictionary.profile.deactivateAccount,
+    deactivateConfirmTitle: dictionary.profile.deactivateAccountConfirmTitle,
+    deactivateAction: dictionary.profile.deactivateAccountAction,
+    deactivateLogoutOnlyAction: dictionary.profile.deactivateAccountLogoutOnlyAction,
+    deactivateFailed: dictionary.profile.deactivateAccountFailed,
+    accountActionSelectTitle: dictionary.profile.accountActionSelectTitle,
+    withdrawAccount: dictionary.profile.withdrawAccount,
+    withdrawAccountConfirmTitle: dictionary.profile.withdrawAccountConfirmTitle,
+    withdrawAccountConfirmMessage: dictionary.profile.withdrawAccountConfirmMessage,
+    withdrawAccountAction: dictionary.profile.withdrawAccountAction,
+    withdrawAccountFailed: dictionary.profile.withdrawAccountFailed,
+    reportedUser: dictionary.profile.settingsReportedUserLabel,
+    userFallback: dictionary.connect.userFallbackLabel,
+    myMessage: dictionary.profile.settingsMyMessageLabel,
+    teamReply: dictionary.profile.settingsTeamReplyLabel,
     reasonLabels: {
-      spam: dictionary.profile.reportReasonSpam ?? (locale === "ko" ? "스팸·도배" : "Spam"),
-      harassment: dictionary.profile.reportReasonHarassment ?? (locale === "ko" ? "괴롭힘·불쾌한 행동" : "Harassment"),
-      inappropriate: dictionary.profile.reportReasonInappropriate ?? (locale === "ko" ? "부적절한 콘텐츠" : "Inappropriate content"),
-      impersonation: dictionary.profile.reportReasonImpersonation ?? (locale === "ko" ? "사칭" : "Impersonation"),
-      ai_generated: dictionary.profile.reportReasonAiGenerated ?? (locale === "ko" ? "AI로 만든 것 같음 (글·사진·프로필)" : "Looks AI-generated (text, photo, profile)"),
-      other: dictionary.profile.reportReasonOther ?? (locale === "ko" ? "기타" : "Other"),
+      spam: dictionary.profile.reportReasonSpam,
+      harassment: dictionary.profile.reportReasonHarassment,
+      inappropriate: dictionary.profile.reportReasonInappropriate,
+      impersonation: dictionary.profile.reportReasonImpersonation,
+      ai_generated: dictionary.profile.reportReasonAiGenerated,
+      other: dictionary.profile.reportReasonOther,
     } as Record<string, string>,
   };
   const feedbackCopy = useMemo(() => resolveLivePhoneDemoFeedbackCopy(locale), [locale]);
@@ -958,7 +948,7 @@ function ProfileSettingsPanel({
               className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100"
               aria-label={copy.close}
             >
-              <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+              <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
             </button>
             <h2 className="truncate text-center text-[17px] font-bold">{copy.title}</h2>
             <div aria-hidden="true" />
@@ -969,64 +959,64 @@ function ProfileSettingsPanel({
               <button
                 type="button"
                 onClick={openCoinStore}
-                className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-left transition active:bg-amber-100"
+                className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-start transition active:bg-amber-100"
               >
                 <HashSeedIcon size={21} />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{coinCopy.storeTitle}</span>
                 <span className="text-[14px] font-bold tabular-nums text-amber-700">{formatCoinCount(coinWallet.balance, locale)}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-amber-500" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-amber-500" aria-hidden="true" />
               </button>
             ) : null}
             <button
               type="button"
               onClick={openInviteScreen}
               data-testid="menu-invite"
-              className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-4 text-left transition active:bg-gray-50"
+              className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-4 text-start transition active:bg-gray-50"
             >
               <Ticket size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
               <span data-qa-allow-truncate className="min-w-0 flex-1 truncate text-[15px] font-semibold">{resolveInviteTicketCopy(locale).inviteScreenEntry}</span>
-              <ChevronRight size={19} strokeWidth={2} className="shrink-0 text-gray-400" aria-hidden="true" />
+              <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 shrink-0 text-gray-400" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={openContactSync}
               data-testid="menu-contact-sync"
-              className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-4 text-left transition active:bg-gray-50"
+              className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-4 text-start transition active:bg-gray-50"
             >
               <Contact size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
               {/* The title stays whole; the reward headline gives way (it is long in fr/de). */}
               <span className="shrink-0 text-[15px] font-semibold">{contactSyncCopy.title}</span>
-              <span data-qa-allow-truncate className="min-w-0 flex-1 truncate text-right text-[13px] text-gray-400">{contactSyncCopy.headline}</span>
-              <ChevronRight size={19} strokeWidth={2} className="shrink-0 text-gray-400" aria-hidden="true" />
+              <span data-qa-allow-truncate className="min-w-0 flex-1 truncate text-end text-[13px] text-gray-400">{contactSyncCopy.headline}</span>
+              <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 shrink-0 text-gray-400" aria-hidden="true" />
             </button>
             {postingFeedSupported !== false ? (
             <div className="mb-4 overflow-hidden rounded-2xl border border-gray-100 bg-white">
               <button
                 type="button"
                 onClick={() => goToMyPosts("archived")}
-                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <Archive size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{postsMenu.archiveTitle}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => goToMyPosts("trash")}
-                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <Trash2 size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{postsMenu.trashTitle}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => goToMyPosts("hidden")}
-                className="flex w-full items-center gap-3 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <EyeOff size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{postsMenu.hiddenTitle}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
             </div>
             ) : null}
@@ -1034,74 +1024,74 @@ function ProfileSettingsPanel({
               <button
                 type="button"
                 onClick={() => openManagementPage("blocked")}
-                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <UserRoundX size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{copy.blocked}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => openManagementPage("reports")}
-                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <Siren size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{copy.reports}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => openManagementPage("feedback")}
-                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <MessageCircle size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{feedbackCopy.feedbackMenuItemLabel}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => openManagementPage("usage")}
-                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <BarChart3 size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{copy.usage.title}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => openManagementPage("primaryLanguages")}
-                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <Languages size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{copy.primaryLanguages}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => openManagementPage("interestLanguages")}
-                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <Languages size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{interestCopy.interestLabel}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => openManagementPage("defaultLanguages")}
-                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <Languages size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{copy.defaultLanguages}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => openManagementPage("language")}
-                className="flex w-full items-center gap-3 px-4 py-4 text-left transition active:bg-gray-50"
+                className="flex w-full items-center gap-3 px-4 py-4 text-start transition active:bg-gray-50"
               >
                 <Languages size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-[15px] font-semibold">{copy.appLanguage}</span>
-                <ChevronRight size={19} strokeWidth={2} className="text-gray-400" aria-hidden="true" />
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
             </div>
             <EarphoneMicrophoneSettingControl
@@ -1112,12 +1102,12 @@ function ProfileSettingsPanel({
                     type="button"
                     data-testid="menu-earphone-microphone"
                     onClick={open}
-                    className="flex w-full items-center gap-3 px-4 py-4 text-left transition active:bg-gray-50"
+                    className="flex w-full items-center gap-3 px-4 py-4 text-start transition active:bg-gray-50"
                   >
                     <Headphones size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
                     <span className="min-w-0 flex-1 text-[15px] font-semibold">{resolveLivePhoneDemoEarphoneModeCopy(locale).microphoneMenuLabel}</span>
                     <span className="truncate text-[13px] text-gray-400">{valueLabel}</span>
-                    <ChevronRight size={19} strokeWidth={2} className="shrink-0 text-gray-400" aria-hidden="true" />
+                    <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 shrink-0 text-gray-400" aria-hidden="true" />
                   </button>
                 </div>
               )}
@@ -1240,7 +1230,7 @@ function ProfileSettingsPanel({
             </button>
             <StaffAdminEntry enabled={open} />
           </div>
-          <button type="button" onClick={onClose} className="absolute right-3 top-[calc(env(safe-area-inset-top,44px)+8px)] flex h-9 w-9 items-center justify-center rounded-full text-gray-400 active:bg-gray-100" aria-label={copy.close}>
+          <button type="button" onClick={onClose} className="absolute end-3 top-[calc(env(safe-area-inset-top,44px)+8px)] flex h-9 w-9 items-center justify-center rounded-full text-gray-400 active:bg-gray-100" aria-label={copy.close}>
             <X size={18} aria-hidden="true" />
           </button>
     </SlideSurface>
@@ -1354,7 +1344,7 @@ function ProfileSettingsPanel({
                 disabled={isWithdrawing}
                 className="inline-flex h-11 items-center justify-center rounded-xl bg-amber-500 text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-amber-600 active:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {dictionary.profile.cancelAction ?? "Cancel"}
+                {dictionary.profile.cancelAction}
               </button>
             </div>
           </motion.div>
@@ -1435,7 +1425,7 @@ function ProfileSettingsPanel({
               className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100"
               aria-label={copy.close}
             >
-              <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+              <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
             </button>
             <h2 className="truncate text-center text-[17px] font-bold">
               {managementPageTitle}
@@ -1528,7 +1518,7 @@ function ProfileSettingsPanel({
                         key={option.code}
                         type="button"
                         onClick={() => handleSelectAppLanguage(option.code)}
-                        className={`group relative flex w-full items-center gap-3 px-4 py-3.5 text-left transition focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400/80 ${selected ? "bg-amber-50/95 text-slate-950 shadow-[0_8px_20px_rgba(245,158,11,0.12)] ring-1 ring-inset ring-amber-300" : "bg-white text-slate-900 active:bg-gray-50"} ${index < PRIMARY_UI_LANGUAGE_OPTIONS.length - 1 ? selected ? "border-b border-amber-200" : "border-b border-gray-100" : ""}`}
+                        className={`group relative flex w-full items-center gap-3 px-4 py-3.5 text-start transition focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400/80 ${selected ? "bg-amber-50/95 text-slate-950 shadow-[0_8px_20px_rgba(245,158,11,0.12)] ring-1 ring-inset ring-amber-300" : "bg-white text-slate-900 active:bg-gray-50"} ${index < PRIMARY_UI_LANGUAGE_OPTIONS.length - 1 ? selected ? "border-b border-amber-200" : "border-b border-gray-100" : ""}`}
                         aria-pressed={selected}
                       >
                         <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg ${selected ? "border border-amber-300 bg-white shadow-[0_6px_14px_rgba(245,158,11,0.08)]" : "bg-gray-50"}`} aria-hidden="true">
@@ -1597,11 +1587,11 @@ function ProfileSettingsPanel({
                   const name = report.reportedUser.name?.trim() || report.reportedUser.name?.trim() || copy.userFallback;
                   const handle = formatHandle(report.reportedUser.handle);
                   const statusLabel = report.status === "resolved"
-                    ? (dictionary.profile.reportStatusResolved ?? "Resolved")
+                    ? (dictionary.profile.reportStatusResolved)
                     : report.status === "rejected"
-                      ? (dictionary.profile.reportStatusRejected ?? "Rejected")
+                      ? (dictionary.profile.reportStatusRejected)
                       : report.status === "in_review"
-                        ? (dictionary.profile.reportStatusInReview ?? "In review")
+                        ? (dictionary.profile.reportStatusInReview)
                         : copy.pending;
                   const expanded = expandedReportId === report.id;
                   const badge = resolveAccountBadge(report.reportedUser);
@@ -1649,7 +1639,7 @@ function ProfileSettingsPanel({
           <button
             type="button"
             onClick={closeManagementPage}
-            className="absolute right-3 top-[calc(env(safe-area-inset-top,44px)+8px)] flex h-9 w-9 items-center justify-center rounded-full text-gray-400 active:bg-gray-100"
+            className="absolute end-3 top-[calc(env(safe-area-inset-top,44px)+8px)] flex h-9 w-9 items-center justify-center rounded-full text-gray-400 active:bg-gray-100"
             aria-label={copy.close}
           >
             <X size={18} aria-hidden="true" />
@@ -1719,25 +1709,20 @@ function ProfileEditPanel({
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const copy = {
-    title: dictionary.profile.editProfileTitle ?? dictionary.profile.editProfile,
-    handleLabel: dictionary.profile.handleLabel ?? (locale === "ko" ? "아이디" : "Handle"),
-    handlePlaceholder: dictionary.profile.handlePlaceholder ?? (locale === "ko" ? "아이디를 입력하세요" : "Enter a handle"),
-    handleHint: dictionary.profile.handleHint ?? (locale === "ko" ? "영문, 숫자, 밑줄(_)과 마침표(.)만 사용할 수 있습니다." : "Use only letters, numbers, underscores (_), and periods (.)."),
-    nameLabel: dictionary.profile.profileNameLabel ?? "Name",
-    namePlaceholder: dictionary.profile.profileNamePlaceholder ?? "Enter your name",
-    bioLabel: dictionary.profile.bioLabel ?? "Bio",
-    primaryLanguagesLabel: dictionary.profile.primaryLanguagesLabel
-      ?? dictionary.profile.nationalityLabel
-      ?? "Primary languages",
-    primaryLanguagesDescription: dictionary.profile.primaryLanguagesDescription
-      ?? (locale === "ko"
-        ? "프로필에 표시할 편한 언어를 원하는 순서대로 최대 5개 선택하세요."
-        : "Choose up to five primary languages in the order they should appear on your profile."),
-    saveAction: dictionary.profile.saveAction ?? "Save",
-    cancelAction: dictionary.profile.cancelAction ?? "Cancel",
-    saveError: dictionary.profile.profileSaveError ?? "Could not save your profile.",
-    handleTaken: dictionary.profile.handleTakenMessage ?? (locale === "ko" ? "이미 사용 중인 아이디입니다." : "That handle is already taken."),
-    handleInvalid: dictionary.profile.handleInvalidMessage ?? (locale === "ko" ? "아이디는 영문, 숫자, 밑줄(_)과 마침표(.)만 사용할 수 있습니다." : "Use only letters, numbers, underscores (_), and periods (.)."),
+    title: dictionary.profile.editProfileTitle,
+    handleLabel: dictionary.profile.handleLabel,
+    handlePlaceholder: dictionary.profile.handlePlaceholder,
+    handleHint: dictionary.profile.handleHint,
+    nameLabel: dictionary.profile.profileNameLabel,
+    namePlaceholder: dictionary.profile.profileNamePlaceholder,
+    bioLabel: dictionary.profile.bioLabel,
+    primaryLanguagesLabel: dictionary.profile.primaryLanguagesLabel,
+    primaryLanguagesDescription: dictionary.profile.primaryLanguagesDescription,
+    saveAction: dictionary.profile.saveAction,
+    cancelAction: dictionary.profile.cancelAction,
+    saveError: dictionary.profile.profileSaveError,
+    handleTaken: dictionary.profile.handleTakenMessage,
+    handleInvalid: dictionary.profile.handleInvalidMessage,
   };
   const signupCopy = useMemo(() => resolveSignupCopy(locale), [locale]);
   const genderCopy = useMemo(() => resolveProfileGenderCopy(locale), [locale]);
@@ -1827,7 +1812,7 @@ function ProfileEditPanel({
               className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100 disabled:opacity-50"
               aria-label={copy.cancelAction}
             >
-              <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+              <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
             </button>
             <h2 className="truncate text-center text-[17px] font-bold">{copy.title}</h2>
             <button
@@ -1866,7 +1851,7 @@ function ProfileEditPanel({
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                    className="h-12 min-w-0 flex-1 bg-transparent pl-1 text-[15px] outline-none"
+                    className="h-12 min-w-0 flex-1 bg-transparent ps-1 text-[15px] outline-none"
                   />
                 </div>
                 <span className="mt-1 block text-[12px] text-gray-400">{copy.handleHint}</span>
@@ -1893,7 +1878,7 @@ function ProfileEditPanel({
                   onChange={(event) => setBio(event.target.value)}
                   className="w-full resize-none rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-[15px] leading-relaxed outline-none transition focus:border-gray-400 focus:bg-white"
                 />
-                <span className="mt-1 block text-right text-[12px] text-gray-400">{bio.length}/160</span>
+                <span className="mt-1 block text-end text-[12px] text-gray-400">{bio.length}/160</span>
                 {editingSession?.user?.id && <ProfileBio userId={editingSession.user.id} locale={locale} editing />}
               </label>
 
@@ -2735,7 +2720,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         bio={bio}
         bioUserId={sessionUserId}
         locale={locale}
-        closeLabel={dictionary.profile.settingsCloseLabel ?? dictionary.profile.profileShareBackLabel ?? "Close"}
+        closeLabel={dictionary.profile.settingsCloseLabel}
         onClose={() => setShowProfileImagePreview(false)}
       />
 
@@ -2779,7 +2764,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
 
       <div ref={profileScrollRef} data-restore-scroll="mypage" className="min-h-0 flex-1 overflow-y-auto">
         <section className="px-4 pb-4 pt-5">
-          <div className="flex items-center gap-6 pl-2">
+          <div className="flex items-center gap-6 ps-2">
             <div className="flex shrink-0 flex-col items-center">
               <ProfileAvatar
                 alt={name}
@@ -2815,7 +2800,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
             </div>
           </div>
 
-          <div className="mt-4 pl-2">
+          <div className="mt-4 ps-2">
             <p className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-[15px] font-semibold text-slate-950">{name}</span>
               <AccountBadge kind={resolveAccountBadge(profile)} locale={locale} tone="dark" />
@@ -2924,7 +2909,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
                 className="peer sr-only"
               />
               <span aria-hidden="true" className={`relative mt-0.5 inline-flex h-6 w-10 shrink-0 rounded-full transition ${profile.blockMaleDms ? "bg-amber-500" : "bg-gray-300"}`}>
-                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${profile.blockMaleDms ? "left-[18px]" : "left-0.5"}`} />
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${profile.blockMaleDms ? "start-[18px]" : "start-0.5"}`} />
               </span>
             </label>
           ) : null}

@@ -723,7 +723,7 @@ export default function ComposeScreen({
               aria-label={copy.backToEdit}
               className="inline-flex h-11 w-11 items-center justify-center rounded-full transition active:bg-foreground/5"
             >
-              <ChevronLeft size={26} strokeWidth={2} aria-hidden="true" />
+              <ChevronLeft className="rtl:-scale-x-100" size={26} strokeWidth={2} aria-hidden="true" />
             </button>
           }
           title={copy.draftsTitle}
@@ -758,7 +758,7 @@ export default function ComposeScreen({
                   <button
                     type="button"
                     onClick={() => openDraft(draft)}
-                    className="flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-1 text-left transition active:bg-foreground/5"
+                    className="flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 py-3 ps-4 pe-1 text-start transition active:bg-foreground/5"
                   >
                     {draft.imageObjectKey ? <DraftThumbnail draftId={draft.id} label={copy.draftPhoto} /> : null}
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -829,7 +829,7 @@ export default function ComposeScreen({
             {drafts.length > 0 ? (
               <span
                 aria-hidden="true"
-                className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold leading-none text-primary-foreground"
+                className="absolute end-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold leading-none text-primary-foreground"
               >
                 {drafts.length > 9 ? '9+' : drafts.length}
               </span>

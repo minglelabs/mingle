@@ -6,6 +6,7 @@ import { isValidProfileLinkUserId } from "@/lib/profile-link";
 import { getUserProfile } from "@/server/user-profile";
 import { identityBadgeFlags } from "@/server/identity/user-identity-select";
 import { shareLinkPreview } from "@/lib/share-og";
+import { resolveSharePreviewLocale, SHARE_PREVIEW_COPY } from "@/i18n/share-preview-copy";
 
 const DEFAULT_IOS_APP_STORE_URL = "https://apps.apple.com/app/id6759795134";
 const DEFAULT_ANDROID_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.minglelabs.mingle.rn";
@@ -64,8 +65,10 @@ export default async function ProfileLinkPage({ params }: ProfileLinkPageProps) 
 
 export async function generateMetadata({ params }: ProfileLinkPageProps) {
   const userId = decodePathSegment((await params).userId);
+  const locale = resolveSharePreviewLocale({ acceptLanguage: (await headers()).get("accept-language") });
+  const copy = SHARE_PREVIEW_COPY[locale];
   if (!isValidProfileLinkUserId(userId)) {
-    return { title: "Invalid HashChat profile link", description: "This HashChat profile link is not valid." };
+    return { title: copy.invalidProfileTitle, description: copy.invalidProfileDescription };
   }
   let name: string | null = null;
   try {
@@ -73,9 +76,7 @@ export async function generateMetadata({ params }: ProfileLinkPageProps) {
   } catch {
     // The preview falls back to the generic text.
   }
-  const title = name ? `${name} on HashChat` : "Open profile in HashChat";
-  const description = name
-    ? `Talk with ${name} on HashChat. Make friends across languages: chats and voice talks are interpreted live.`
-    : "Open a shared HashChat profile. Make friends across languages: chats and voice talks are interpreted live.";
-  return { title, description, ...shareLinkPreview(title, description) };
+  const title = name ? copy.profileTitle(name) : copy.profileTitleGeneric;
+  const description = name ? copy.profileDescription(name) : copy.profileDescriptionGeneric;
+  return { title, description, ...shareLinkPreview(title, description, locale) };
 }

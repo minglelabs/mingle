@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createOpaqueToken, hashOpaqueToken, isValidEmail, normalizeEmail } from "@/lib/email-password-auth";
-import { DEFAULT_LOCALE, resolveSupportedLocaleTag } from "@/i18n";
+import { UNKNOWN_LANGUAGE_LOCALE, resolveSupportedLocaleTag } from "@/i18n";
 import { prisma } from "@/lib/prisma";
 import { isResendConfigured, sendPasswordResetEmail } from "@/lib/resend-email";
 
@@ -28,8 +28,8 @@ function resolvePublicBaseUrl(): string {
 }
 
 function resolveLocale(rawValue: unknown): string {
-  if (typeof rawValue !== "string") return DEFAULT_LOCALE;
-  return resolveSupportedLocaleTag(rawValue) ?? DEFAULT_LOCALE;
+  if (typeof rawValue !== "string") return UNKNOWN_LANGUAGE_LOCALE;
+  return resolveSupportedLocaleTag(rawValue) ?? UNKNOWN_LANGUAGE_LOCALE;
 }
 
 function resolveResetExpiryMinutes(): number {
@@ -117,6 +117,7 @@ export async function POST(request: Request) {
     await sendPasswordResetEmail({
       to: email,
       resetUrl,
+      locale,
     });
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : String(error);

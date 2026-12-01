@@ -13,6 +13,13 @@ describe('Hash Rush how to play', () => {
     expect(de).toContain('/hash-rush/howto/en-seed.jpg')
   })
 
+  it('captions the shots in the same language as the game lines (zh-TW → zh-Hant)', () => {
+    const zhTw = renderToStaticMarkup(createElement(HashRushHowToPage, { uiLocale: 'zh-TW' }))
+    expect(zhTw).toContain('帶回窩就贏了')
+    const zhCn = renderToStaticMarkup(createElement(HashRushHowToPage, { uiLocale: 'zh-CN' }))
+    expect(zhCn).toContain('带回窝就赢了')
+  })
+
   it('has every shot it points at', () => {
     for (const lang of ['ko', 'en']) {
       for (const file of ['start', 'seed', 'maps']) {

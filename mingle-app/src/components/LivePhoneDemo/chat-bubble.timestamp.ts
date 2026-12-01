@@ -9,15 +9,29 @@ function normalizeLocale(locale: string): string {
   return trimmed || "en";
 }
 
-function formatRelativeAgoShort(elapsedMs: number): string {
+function formatRelative(value: number, unit: Intl.RelativeTimeFormatUnit, locale: string): string {
+  // "narrow" is the most compact ("10s ago", "10초 전"), but some locales
+  // (ru, fr) render narrow past values as a bare "-10 с"; use "short" there.
+  for (const style of ["narrow", "short"] as const) {
+    try {
+      const formatted = new Intl.RelativeTimeFormat(locale, { style, numeric: "always" }).format(-value, unit);
+      if (!/^[-\u2212]/.test(formatted.trim())) return formatted;
+    } catch {
+      break;
+    }
+  }
+  return new Intl.RelativeTimeFormat("en", { style: "narrow", numeric: "always" }).format(-value, unit);
+}
+
+function formatRelativeAgoShort(elapsedMs: number, locale: string): string {
   const secondsAgo = Math.max(0, Math.floor(elapsedMs / 1000));
-  if (secondsAgo < 60) return `${secondsAgo}s ago`;
+  if (secondsAgo < 60) return formatRelative(secondsAgo, "second", locale);
 
   const minutesAgo = Math.floor(secondsAgo / 60);
-  if (minutesAgo < 60) return `${minutesAgo}m ago`;
+  if (minutesAgo < 60) return formatRelative(minutesAgo, "minute", locale);
 
   const hoursAgo = Math.floor(minutesAgo / 60);
-  return `${hoursAgo}h ago`;
+  return formatRelative(hoursAgo, "hour", locale);
 }
 
 function formatDate(date: Date, locale: string, options: Intl.DateTimeFormatOptions): string {
@@ -28,11 +42,10 @@ function formatDate(date: Date, locale: string, options: Intl.DateTimeFormatOpti
   }
 }
 
-function formatDateLine(date: Date, includeYear: boolean): string {
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-  if (!includeYear) return `${month}/${day}`;
-  return `${date.getFullYear()}/${month}/${day}`;
+function formatDateLine(date: Date, includeYear: boolean, locale: string): string {
+  return formatDate(date, locale, includeYear
+    ? { year: "numeric", month: "numeric", day: "numeric" }
+    : { month: "numeric", day: "numeric" });
 }
 
 function formatTimeLines(date: Date, locale: string): string[] {
@@ -65,10 +78,10 @@ export function formatChatBubbleTimestampLines(
   const elapsedMs = Math.max(0, now - createdAtMs);
 
   if (elapsedMs < DAY_MS) {
-    return [formatRelativeAgoShort(elapsedMs)];
+    return [formatRelativeAgoShort(elapsedMs, normalizedLocale)];
   }
 
-  const dateLine = formatDateLine(created, !sameYear);
+  const dateLine = formatDateLine(created, !sameYear, normalizedLocale);
   return [dateLine, ...formatTimeLines(created, normalizedLocale)];
 }
 

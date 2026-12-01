@@ -347,11 +347,11 @@ export default function ComposeEditor(props: ComposeEditorProps) {
               ))}
             </div>
             {photos.length > 1 ? (
-              <span className="absolute left-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[12px] font-semibold tabular-nums text-white backdrop-blur-sm" data-qa="compose-photo-counter">
+              <span className="absolute start-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[12px] font-semibold tabular-nums text-white backdrop-blur-sm" data-qa="compose-photo-counter">
                 {currentPage + 1}/{photos.length}
               </span>
             ) : null}
-            <div className="absolute right-1.5 top-1.5">
+            <div className="absolute end-1.5 top-1.5">
               <PhotoOverlayButton
                 label={copy.removePhoto}
                 onClick={() => {
@@ -369,7 +369,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
                 data-qa="compose-photo-add"
                 onClick={openPicker}
                 disabled={props.disabled || preparing}
-                className="absolute bottom-3 right-3 inline-flex h-9 items-center gap-1 rounded-full bg-white/90 px-3 text-[13px] font-bold text-slate-900 shadow-md backdrop-blur-sm active:scale-95 disabled:opacity-60"
+                className="absolute bottom-3 end-3 inline-flex h-9 items-center gap-1 rounded-full bg-white/90 px-3 text-[13px] font-bold text-slate-900 shadow-md backdrop-blur-sm active:scale-95 disabled:opacity-60"
               >
                 {preparing ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Plus size={16} strokeWidth={2.6} aria-hidden="true" />}
                 {photoCopy.addMore}
@@ -432,7 +432,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
             aria-live="polite"
             className={
               length >= COUNTER_VISIBLE_FROM
-                ? `ml-auto text-[13px] font-medium tabular-nums ${overLimit ? 'text-destructive' : 'text-foreground/45'}`
+                ? `ms-auto text-[13px] font-medium tabular-nums ${overLimit ? 'text-destructive' : 'text-foreground/45'}`
                 : 'sr-only'
             }
           >
@@ -499,7 +499,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={photo.url} alt="" className="h-full w-full object-cover" draggable={false} />
-                  <div className="absolute right-0.5 top-0.5">
+                  <div className="absolute end-0.5 top-0.5">
                     <PhotoOverlayButton
                       label={copy.removePhoto}
                       onClick={() => {
@@ -537,7 +537,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={props.imagePreviewUrl} alt="" className="max-h-[44vh] w-full object-contain" />
-              <div className="absolute right-0.5 top-0.5 flex">
+              <div className="absolute end-0.5 top-0.5 flex">
                 <PhotoOverlayButton
                   label={copy.replacePhoto}
                   onClick={() => fileInputRef.current?.click()}
@@ -572,7 +572,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
           ) : null}
 
           {/* Sits right under the text (Threads-style) and moves down as it grows. */}
-          <div className="-ml-2 mt-1.5 flex items-center gap-0.5">
+          <div className="-ms-2 mt-1.5 flex items-center gap-0.5">
             <ToolButton
               label={!multi && props.imagePreviewUrl ? copy.replacePhoto : copy.addPhoto}
               onClick={multi ? openPicker : () => fileInputRef.current?.click()}
@@ -588,7 +588,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
             <ToolButton label={copy.preview} onClick={() => setShowPreview(true)} disabled={props.disabled}>
               <Eye size={20} strokeWidth={1.9} aria-hidden="true" />
             </ToolButton>
-            {props.toolsNote ? <span className="ml-1 min-w-0 truncate text-[12px] text-foreground/45">{props.toolsNote}</span> : null}
+            {props.toolsNote ? <span className="ms-1 min-w-0 truncate text-[12px] text-foreground/45">{props.toolsNote}</span> : null}
 
             {/* Always announced; shown once the body nears the limit. */}
             <span
@@ -596,7 +596,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
               aria-live="polite"
               className={
                 length >= COUNTER_VISIBLE_FROM
-                  ? `ml-auto text-[13px] font-medium tabular-nums ${overLimit ? 'text-destructive' : 'text-foreground/45'}`
+                  ? `ms-auto text-[13px] font-medium tabular-nums ${overLimit ? 'text-destructive' : 'text-foreground/45'}`
                   : 'sr-only'
               }
             >

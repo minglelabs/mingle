@@ -29,6 +29,7 @@ describe("invite-ticket-copy", () => {
 
   it("fills the name and the reward", () => {
     expect(fillInviteTicketCopy("{name}: {coins}", { name: "미나", coins: 1000 })).toBe("미나: 1,000");
+    expect(fillInviteTicketCopy("{coins}", { coins: 1000, locale: "de" })).toBe("1.000");
   });
 
   it("writes the pasted message in four plain lines, in the one picked language", () => {

@@ -433,7 +433,7 @@ export default function CommentSheet(props: CommentSheetProps) {
             <h2 className="text-[16px] font-bold">
               {copy.title}
               {sheet.commentCount > 0 && (
-                <span className="ml-1.5 font-semibold text-muted-foreground">{sheet.commentCount}</span>
+                <span className="ms-1.5 font-semibold text-muted-foreground">{sheet.commentCount}</span>
               )}
             </h2>
             <button
@@ -490,7 +490,7 @@ export default function CommentSheet(props: CommentSheetProps) {
                   />
 
                   {replies.length > 0 && (
-                    <div className="ml-11 border-l-2 border-gray-100 pl-1">
+                    <div className="ms-11 border-s-2 border-gray-100 ps-1">
                       <button
                         type="button"
                         onClick={() => sheet.toggleReplies(comment.id)}

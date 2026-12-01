@@ -78,7 +78,7 @@ export default function InviteScreen({ open, onClose, locale }: InviteScreenProp
       if (response.ok) {
         markRedeemed();
         setCodeInput("");
-        toast(fillReferralInviteMessage(copy.redeemSuccess, { name: "", code: "", link: "", coins: rewardCoins }));
+        toast(fillReferralInviteMessage(copy.redeemSuccess, { name: "", code: "", link: "", coins: rewardCoins, locale }));
         void refreshCoinWallet({ force: true });
         if (body.conversationId) {
           // The room with the friend who invited them is where they wanted to go.
@@ -125,7 +125,7 @@ export default function InviteScreen({ open, onClose, locale }: InviteScreenProp
           className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100"
           aria-label={copy.later}
         >
-          <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+          <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
         </button>
         <h2 className="truncate text-center text-[17px] font-bold">{ticketCopy.inviteScreenTitle}</h2>
         <div aria-hidden="true" />

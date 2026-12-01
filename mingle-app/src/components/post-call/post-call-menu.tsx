@@ -77,13 +77,13 @@ export function PostCallTopActions({ session, locale, comfortable, textSize, onT
   if (!shown) return null
   return (
     <>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ms-auto flex items-center gap-2">
         <button
           type="button"
           data-qa="post-call-language"
           aria-label={copy.language}
           onClick={() => setLanguageOpen(true)}
-          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/15 pl-2 pr-3 text-[13px] font-semibold uppercase text-white backdrop-blur-md transition active:scale-95"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/15 ps-2 pe-3 text-[13px] font-semibold uppercase text-white backdrop-blur-md transition active:scale-95"
         >
           <LanguageFlag language={session.hearLanguage} className="h-5 w-5 rounded-full" />
           <span>{session.hearLanguage}</span>
@@ -127,7 +127,7 @@ export function PostCallTopActions({ session, locale, comfortable, textSize, onT
               type="button"
               data-qa="post-call-menu-language"
               onClick={() => setLanguageOpen(true)}
-              className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-gray-50"
+              className="flex w-full items-center gap-3 px-4 py-3.5 text-start active:bg-gray-50"
             >
               <Languages size={20} className="text-gray-500" aria-hidden="true" />
               <span className="min-w-0 flex-1 text-[0.98rem] font-medium">{copy.language}</span>
@@ -135,7 +135,7 @@ export function PostCallTopActions({ session, locale, comfortable, textSize, onT
                 <LanguageFlag language={session.hearLanguage} className="h-4 w-4 rounded-full" />
                 {session.hearLanguage}
               </span>
-              <ChevronRight size={18} className="text-gray-400" aria-hidden="true" />
+              <ChevronRight size={18} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
             </button>
             <div className="border-t border-gray-100 px-4 py-3.5">
               <div className="flex items-center gap-3">
@@ -188,7 +188,7 @@ function PageHeader({ title, backLabel, onBack }: { title: string; backLabel: st
   return (
     <div className="flex shrink-0 items-center gap-1 px-2" style={{ paddingTop: 'env(safe-area-inset-top, 0px)', height: 'calc(54px + env(safe-area-inset-top, 0px))' }}>
       <button type="button" aria-label={backLabel} onClick={onBack} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-gray-800 active:bg-gray-100">
-        <ChevronLeft size={24} strokeWidth={2.2} aria-hidden="true" />
+        <ChevronLeft className="rtl:-scale-x-100" size={24} strokeWidth={2.2} aria-hidden="true" />
       </button>
       <h2 className="min-w-0 flex-1 truncate text-[1.05rem] font-semibold">{title}</h2>
     </div>
@@ -202,7 +202,7 @@ function MenuRow({ qa, icon, label, onClick, tone, disabled }: { qa: string; ico
       data-qa={qa}
       onClick={onClick}
       disabled={disabled}
-      className={`flex w-full items-center gap-3 border-t border-gray-100 px-4 py-3.5 text-left first:border-t-0 active:bg-gray-50 disabled:opacity-60 ${tone === 'danger' ? 'text-rose-600' : 'text-gray-900'}`}
+      className={`flex w-full items-center gap-3 border-t border-gray-100 px-4 py-3.5 text-start first:border-t-0 active:bg-gray-50 disabled:opacity-60 ${tone === 'danger' ? 'text-rose-600' : 'text-gray-900'}`}
     >
       <span className={tone === 'danger' ? 'text-rose-500' : 'text-gray-500'}>{icon}</span>
       <span className="min-w-0 flex-1 text-[0.98rem] font-medium">{label}</span>
@@ -248,7 +248,7 @@ function LanguagePage({ open, locale, comfortable, selected, onPick, onClose }: 
         data-lang={item.code}
         aria-pressed={active}
         onClick={() => onPick(item.code)}
-        className="flex w-full items-center gap-3 border-t border-gray-100 px-4 py-3 text-left first:border-t-0 active:bg-gray-50"
+        className="flex w-full items-center gap-3 border-t border-gray-100 px-4 py-3 text-start first:border-t-0 active:bg-gray-50"
       >
         <LanguageFlag language={item.code} className="h-6 w-6 rounded-full" />
         <span className="min-w-0 flex-1">

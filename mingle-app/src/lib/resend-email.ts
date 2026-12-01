@@ -1,3 +1,5 @@
+import { resolvePasswordResetEmailCopy, resolvePasswordResetEmailLocale } from "@/i18n/password-reset-email-copy";
+
 const RESEND_API_URL = "https://api.resend.com/emails";
 
 function resolveResendConfig() {
@@ -10,6 +12,10 @@ function resolveResendConfig() {
   };
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 export function isResendConfigured(): boolean {
   return resolveResendConfig().configured;
 }
@@ -17,26 +23,34 @@ export function isResendConfigured(): boolean {
 export async function sendPasswordResetEmail(args: {
   to: string;
   resetUrl: string;
+  /** The member's app language; unknown or missing reads English. */
+  locale?: string | null;
 }): Promise<void> {
   const config = resolveResendConfig();
   if (!config.configured) {
     throw new Error("resend_not_configured");
   }
 
+  const copy = resolvePasswordResetEmailCopy(args.locale);
+  const lang = resolvePasswordResetEmailLocale(args.locale);
+  const dir = lang === "ar" ? "rtl" : "ltr";
+
   const text = [
-    "HashChat password reset",
+    copy.heading,
     "",
-    "A password reset request was received for your account.",
-    `Reset link: ${args.resetUrl}`,
+    copy.intro,
+    `${copy.linkLabel}: ${args.resetUrl}`,
     "",
-    "If you did not request this, you can ignore this email.",
+    copy.ignoreNote,
   ].join("\n");
 
   const html = [
-    "<p><strong>HashChat password reset</strong></p>",
-    "<p>A password reset request was received for your account.</p>",
-    `<p><a href="${args.resetUrl}" target="_blank" rel="noopener noreferrer">Reset password</a></p>`,
-    "<p>If you did not request this, you can ignore this email.</p>",
+    `<div lang="${lang}" dir="${dir}">`,
+    `<p><strong>${escapeHtml(copy.heading)}</strong></p>`,
+    `<p>${escapeHtml(copy.intro)}</p>`,
+    `<p><a href="${args.resetUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(copy.linkLabel)}</a></p>`,
+    `<p>${escapeHtml(copy.ignoreNote)}</p>`,
+    "</div>",
   ].join("");
 
   const response = await fetch(RESEND_API_URL, {
@@ -48,7 +62,7 @@ export async function sendPasswordResetEmail(args: {
     body: JSON.stringify({
       from: config.fromEmail,
       to: [args.to],
-      subject: "Reset your HashChat password",
+      subject: copy.subject,
       text,
       html,
     }),

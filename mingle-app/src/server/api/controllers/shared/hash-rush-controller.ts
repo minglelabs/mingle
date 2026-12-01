@@ -10,6 +10,7 @@ import { notifyConversationMessage } from "@/server/conversation-realtime";
 import { hashRushRoomId, issueHashRushTicket } from "@/server/hash-rush/ticket";
 import { newHashRushGuest, signHashRushInvite, verifyHashRushInvite } from "@/server/hash-rush/invite";
 import { buildHashRushPcLink, HASH_RUSH_PAGE_URL, HASH_RUSH_SERVER } from "@/features/hash-rush/config";
+import { resolveHashRushLinkGoneCopy } from "@/features/hash-rush/invite-copy";
 import { listHashRushRankings, parseHashRushRoundReport, recordHashRushRound } from "@/server/hash-rush/rankings";
 import { endHashRushGame, isHashRushGameLive, joinHashRushGame, prismaHashRushGameStore, type HashRushGameStore } from "@/server/hash-rush/room-game";
 
@@ -156,10 +157,9 @@ export async function getHashRushInviteResponse(request: NextRequest, conversati
   return NextResponse.json({ url: `${siteOrigin(request)}/api/hash-rush/invite/${encodeURIComponent(code)}` });
 }
 
-const INVITE_GONE_HTML = (lang: string) => {
-  const ko = lang.toLowerCase().startsWith("ko");
-  const text = ko ? "이 게임 링크는 더 이상 쓸 수 없어요. 대화방이 없어졌어요." : "This game link no longer works: its chat room is gone.";
-  return `<!doctype html><html lang="${ko ? "ko" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hash Rush</title></head>`
+const INVITE_GONE_HTML = (locale: string) => {
+  const { lang, dir, text } = resolveHashRushLinkGoneCopy(locale);
+  return `<!doctype html><html lang="${lang}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hash Rush</title></head>`
     + `<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#fff8e7;color:#3a2a1a;font:600 17px/1.5 system-ui,sans-serif;padding:24px;text-align:center">${text}</body></html>`;
 };
 

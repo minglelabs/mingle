@@ -24,13 +24,14 @@ import {
   type OpenRoomCard,
   type OpenRoomPerson,
 } from "@/lib/open-room";
+import { displayRoomTitle } from "@/lib/voice-lounge-title";
 
 const REFRESH_MS = 20_000;
 
-type Copy = ReturnType<typeof openRoomsCopy> & ReturnType<typeof liveRoomsCopy>;
+type Copy = ReturnType<typeof openRoomsCopy> & ReturnType<typeof liveRoomsCopy> & { locale: string };
 
 function useCopy(locale: string): Copy {
-  return { ...liveRoomsCopy(locale), ...openRoomsCopy(locale) };
+  return { ...liveRoomsCopy(locale), ...openRoomsCopy(locale), locale };
 }
 
 /** What a failed join says to the person. */
@@ -384,11 +385,11 @@ function OpenChatCard({ room, copy, busy, onEnter }: { room: OpenRoomCard; copy:
       aria-disabled={shut || undefined}
       disabled={busy}
       onClick={onEnter}
-      className={`block w-full overflow-hidden rounded-3xl bg-white text-left shadow-[0_6px_20px_rgba(15,23,42,0.10)] ring-1 ring-black/5 transition disabled:opacity-70 ${shut ? "opacity-60 saturate-50" : "active:scale-[0.985]"}`}
+      className={`block w-full overflow-hidden rounded-3xl bg-white text-start shadow-[0_6px_20px_rgba(15,23,42,0.10)] ring-1 ring-black/5 transition disabled:opacity-70 ${shut ? "opacity-60 saturate-50" : "active:scale-[0.985]"}`}
     >
       <span className={`relative block bg-gradient-to-br px-4 pb-4 pt-3.5 ${openChatCover(room.id)}`}>
         {/* A soft light in the corner, so the colour is not flat. */}
-        <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/25 blur-2xl" />
+        <span aria-hidden="true" className="pointer-events-none absolute -end-8 -top-10 h-32 w-32 rounded-full bg-white/25 blur-2xl" />
         <span className="relative flex items-center gap-1.5">
           {room.topic ? (
             <span className="min-w-0 truncate rounded-full bg-white/90 px-2.5 py-1 text-[11.5px] font-bold text-slate-800">#{room.topic}</span>
@@ -411,7 +412,7 @@ function OpenChatCard({ room, copy, busy, onEnter }: { room: OpenRoomCard; copy:
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-sm"><Lock size={12} strokeWidth={2.6} aria-hidden="true" /></span>
           ) : null}
         </span>
-        <span className="relative mt-3 line-clamp-2 block text-[18px] font-extrabold leading-snug tracking-[-0.01em] text-white drop-shadow-[0_1px_3px_rgba(15,23,42,0.25)]">{room.title}</span>
+        <span className="relative mt-3 line-clamp-2 block text-[18px] font-extrabold leading-snug tracking-[-0.01em] text-white drop-shadow-[0_1px_3px_rgba(15,23,42,0.25)]">{displayRoomTitle(room.title, copy.locale)}</span>
       </span>
       <span className="flex items-center gap-2.5 px-4 py-3">
         {faces.length > 0 ? (
@@ -429,11 +430,11 @@ function OpenChatCard({ room, copy, busy, onEnter }: { room: OpenRoomCard; copy:
         {shut ? (
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-200 text-gray-500"><Lock size={16} strokeWidth={2.6} aria-hidden="true" /></span>
         ) : (
-          <span className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-slate-950 pl-4 pr-3 text-[13.5px] font-bold text-white">
+          <span className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-slate-950 ps-4 pe-3 text-[13.5px] font-bold text-white">
             {busy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : (
               <>
                 {room.isMember ? copy.open : copy.join}
-                <ArrowRight size={15} strokeWidth={2.6} aria-hidden="true" />
+                <ArrowRight className="rtl:-scale-x-100" size={15} strokeWidth={2.6} aria-hidden="true" />
               </>
             )}
           </span>
@@ -458,7 +459,7 @@ function OpenRoomRow({ room, copy, busy, onEnter }: { room: OpenRoomCard; copy: 
       aria-disabled={shut || undefined}
       disabled={busy}
       onClick={onEnter}
-      className={`block w-full rounded-2xl border p-3.5 text-left transition disabled:opacity-70 ${shut ? "border-gray-200 bg-gray-50 opacity-70" : "border-gray-200 bg-white active:scale-[0.99] active:bg-gray-50"}`}
+      className={`block w-full rounded-2xl border p-3.5 text-start transition disabled:opacity-70 ${shut ? "border-gray-200 bg-gray-50 opacity-70" : "border-gray-200 bg-white active:scale-[0.99] active:bg-gray-50"}`}
     >
       <span className="flex items-center gap-1.5">
         {room.languages.length > 0 ? (
@@ -480,7 +481,7 @@ function OpenRoomRow({ room, copy, busy, onEnter }: { room: OpenRoomCard; copy: 
         <span className="flex-1" />
         {room.hasPassword ? <Lock size={14} strokeWidth={2.4} className="shrink-0 text-gray-400" aria-hidden="true" /> : null}
       </span>
-      <span className="mt-1.5 line-clamp-2 block text-[15px] font-semibold leading-snug text-slate-900">{room.title}</span>
+      <span className="mt-1.5 line-clamp-2 block text-[15px] font-semibold leading-snug text-slate-900">{displayRoomTitle(room.title, copy.locale)}</span>
       <span className="mt-1.5 block"><StatusChip room={room} copy={copy} /></span>
       <span className="mt-2.5 flex items-center gap-2">
         {room.owner ? (
@@ -544,7 +545,7 @@ function OpenRoomPasswordPrompt({ room, copy, onClose, onSubmit }: {
           });
         }}
       >
-        <p className="line-clamp-2 text-[15px] font-semibold text-slate-900">{room.title}</p>
+        <p className="line-clamp-2 text-[15px] font-semibold text-slate-900">{displayRoomTitle(room.title, copy.locale)}</p>
         <label className="mt-3 block text-[13px] font-semibold text-gray-600">
           {copy.passwordPrompt}
           <input
@@ -673,7 +674,7 @@ function OpenRoomCreateSheet({ locale, copy, voiceRoomTitle = null, canMakeWomen
             </span>
             <input type="checkbox" role="switch" checked={womenOnly} onChange={(event) => setWomenOnly(event.target.checked)} className="sr-only" />
             <span aria-hidden="true" className={`relative mt-0.5 inline-flex h-6 w-10 shrink-0 rounded-full transition ${womenOnly ? "bg-rose-500" : "bg-gray-300"}`}>
-              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${womenOnly ? "left-[18px]" : "left-0.5"}`} />
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${womenOnly ? "start-[18px]" : "start-0.5"}`} />
             </span>
           </label>
         ) : null}

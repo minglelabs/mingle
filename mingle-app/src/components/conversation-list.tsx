@@ -238,6 +238,7 @@ import { feedHref } from "@/lib/feed-routes";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import { feedCopy } from "@/i18n/feed-copy";import { getSpeakerAvatar } from "@/components/LivePhoneDemo/speaker-avatar";
 import { buildNativeAwareTabHref, clearTopLevelTabSwitch, markTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
+import { displayRoomTitle } from "@/lib/voice-lounge-title";
 
 const MingleHome = lazy(() => import("@/components/mingle-home"));
 const SpeakTrial = lazy(() => import("@/components/onboarding/speak-trial"));
@@ -1014,7 +1015,7 @@ function mapConversationSummaryToItem(
   localStats: ConversationLocalStats = EMPTY_CONVERSATION_LOCAL_STATS,
   interimPreview?: LatestUtterancePayload,
 ): ConversationItem {
-  const title = conversation.title;
+  const title = displayRoomTitle(conversation.title, locale);
   const normalizedInterimPreview = interimPreview?.preview.trim() || "";
   const latestMessagePreview = normalizedInterimPreview || conversation.latestMessagePreview || "";
   const latestMessageAt = interimPreview?.createdAt.trim() || conversation.latestMessageAt || conversation.createdAt;
@@ -1470,7 +1471,7 @@ function ConversationRow({
         <ConversationRoomAvatar item={item} />
         {/* An open chat wears a globe on its picture; a private chat wears nothing. */}
         {item.isOpenChat ? (
-          <span data-qa="conversation-open-chat-mark" className="absolute -bottom-0.5 -right-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 text-white ring-2 ring-white">
+          <span data-qa="conversation-open-chat-mark" className="absolute -bottom-0.5 -end-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 text-white ring-2 ring-white">
             <Globe size={12} strokeWidth={2.6} aria-hidden="true" />
           </span>
         ) : null}
@@ -1488,7 +1489,7 @@ function ConversationRow({
               {item.title}
             </span>
             {item.titleAccountBadge ? (
-              <span data-conversation-row-account-badge className="-ml-1 inline-flex shrink-0 items-center">
+              <span data-conversation-row-account-badge className="-ms-1 inline-flex shrink-0 items-center">
                 <ChatAccountBadge kind={item.titleAccountBadge} locale={item.titleAccountBadgeLocale} tone="dark" />
               </span>
             ) : null}
@@ -1607,7 +1608,7 @@ function ConversationRow({
       style={CONVERSATION_ROW_TOUCH_SAFE_STYLE}
     >
       {disabled ? (
-        <div className={`flex w-full items-center gap-3 px-4 py-3 text-left ${className}`}>
+        <div className={`flex w-full items-center gap-3 px-4 py-3 text-start ${className}`}>
           {rowContent(false)}
         </div>
       ) : (
@@ -1625,7 +1626,7 @@ function ConversationRow({
           label={rowActionLabel}
           className="w-full"
           actionClassName="rounded-none transition-colors hover:bg-gray-50 active:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          contentClassName={`flex w-full items-center gap-3 px-4 py-3 text-left ${className}`}
+          contentClassName={`flex w-full items-center gap-3 px-4 py-3 text-start ${className}`}
         >
           {rowContent(true)}
         </IdentityRow>
@@ -1890,7 +1891,7 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
                       key={recentSearch}
                       type="button"
                       onClick={() => handleRecentSearchSelect(recentSearch)}
-                      className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition hover:bg-gray-50 active:bg-gray-100"
+                      className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-start transition hover:bg-gray-50 active:bg-gray-100"
                     >
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100">
                         <Search size={16} className="text-gray-400" />
@@ -4734,13 +4735,13 @@ export default function ConversationList({
   // on screen, shows the room whose speech recognition is running, and asks
   // this list to open a room or stop that recognition.
   const activeConversationIdForBubble = activeConversation?.id ?? null;
-  const activeConversationTitleForBubble = activeConversation?.title ?? "";
+  const activeConversationTitleForBubble = displayRoomTitle(activeConversation?.title ?? "", locale);
   useEffect(() => {
     publishVisibleRoom(activeConversationIdForBubble);
     if (activeConversationIdForBubble) rememberLiveRoom(activeConversationIdForBubble, { title: activeConversationTitleForBubble });
   }, [activeConversationIdForBubble, activeConversationTitleForBubble]);
   const liveConversationTitle = liveConversationId
-    ? conversations.find((conversation) => conversation.id === liveConversationId)?.title ?? ""
+    ? displayRoomTitle(conversations.find((conversation) => conversation.id === liveConversationId)?.title ?? "", locale)
     : "";
   useEffect(() => {
     publishLiveStt(liveConversationId ? { conversationId: liveConversationId, title: liveConversationTitle } : null);
@@ -5825,7 +5826,7 @@ export default function ConversationList({
         <Settings size={22} strokeWidth={2} />
         {isNativeRuntime && nativeAppUpdateCardContent.showUpdateAction ? (
           <span
-            className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
+            className="absolute end-2 top-2 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
             aria-hidden
           />
         ) : null}
@@ -5840,7 +5841,7 @@ export default function ConversationList({
           <div
             role="menu"
             aria-label={sortCopy.title}
-            className={`absolute right-0 top-full z-50 mt-1 ${isNativeRuntime ? "w-72" : "w-56"} overflow-hidden rounded-2xl border border-gray-100 bg-white py-1 shadow-lg`}
+            className={`absolute end-0 top-full z-50 mt-1 ${isNativeRuntime ? "w-72" : "w-56"} overflow-hidden rounded-2xl border border-gray-100 bg-white py-1 shadow-lg`}
           >
             <p className="px-4 pb-1 pt-2 text-[12px] font-semibold text-gray-400">
               {sortCopy.title}
@@ -5852,7 +5853,7 @@ export default function ConversationList({
                 role="menuitemradio"
                 aria-checked={conversationSortMode === mode}
                 onClick={() => handleSelectSortMode(mode)}
-                className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-slate-800 transition active:bg-gray-100"
+                className="flex w-full items-center justify-between px-4 py-3 text-start text-[15px] text-slate-800 transition active:bg-gray-100"
               >
                 <span>{sortCopy[mode]}</span>
                 {conversationSortMode === mode ? (
@@ -6002,7 +6003,7 @@ export default function ConversationList({
             <Bell size={22} strokeWidth={2} />
             {unreadNotificationCount > 0 ? (
               <span
-                className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold leading-none text-white"
+                className="absolute end-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold leading-none text-white"
                 aria-label={`${unreadNotificationCount} ${notificationCopy.unreadSectionLabel}`}
               >
                 {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
@@ -6193,7 +6194,7 @@ export default function ConversationList({
             }`}
           >
             <span>{copy.newConversationButtonLabel}</span>
-            <ArrowRight size={18} strokeWidth={2.4} />
+            <ArrowRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
           </span>
           {isCreatingConversation ? (
             <span className="absolute inset-0 flex items-center justify-center">
@@ -6291,7 +6292,7 @@ export default function ConversationList({
                     open={isVisible}
                     onClose={() => void handleCloseActiveConversation()}
                     onRequestClose={() => handleConversationSurfaceRequestClose(conversation.id)}
-                    ariaLabel={conversation.title}
+                    ariaLabel={displayRoomTitle(conversation.title, locale)}
                     role="main"
                     nativeBackPriority={4}
                     transitionMode={isVisible
@@ -6333,7 +6334,7 @@ export default function ConversationList({
                         onConversationRemoveRequested={() => {
                           return enqueueConversationRemoval(conversation.id, conversation.isMultiMember);
                         }}
-                        conversationTitle={conversation.title}
+                        conversationTitle={displayRoomTitle(conversation.title, locale)}
                         isBlockedCounterpart={conversation.isBlockedCounterpart}
                         initialIsPublicRoom={conversation.isPublic === true}
                         onOpenOtherRoom={openOtherRoom}

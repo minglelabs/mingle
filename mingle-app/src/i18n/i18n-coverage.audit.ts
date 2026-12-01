@@ -19,7 +19,8 @@ export type I18nCoverageFinding = {
 const HANGUL = /[ㄱ-힝]/;
 const LETTERS = /\p{L}{2,}/u;
 // Strings that are legitimately the same in English and other languages.
-const SAME_EVERYWHERE = /^(HashChat|Mingle|Mingle Labs|Google|Apple|Kakao|LINE|Facebook|Instagram|TikTok|YouTube|X|Threads|WhatsApp|WeChat|Telegram|Discord|Reddit|OK|AI|PRO|Pro|LIVE|Beta|ID|URL|QR|TTS|STT|SNS|iOS|Android|AirPods|GIF|PNG|JPG|JPEG|WEBP|PDF|CSV|TXT|Email|E-mail|Gmail|App Store|Google Play|Wi-Fi|Bluetooth|HelloTalk|TestFlight|example@email\.com|Soniox|OpenAI|Gemini|Claude|GPT[\w .-]*|v?\d[\w .:-]*|[A-Z]{2,5}(-[A-Z]{2,4})?)$/;
+// An optional leading emoji (menu items such as "🌻 Hash Rush"); "ltr"/"rtl" are text directions.
+const SAME_EVERYWHERE = /^(?:\p{Extended_Pictographic}\uFE0F?\s*)?(HashChat|Hash Rush|ltr|rtl|Mingle|Mingle Labs|Google|Apple|Kakao|LINE|Facebook|Instagram|TikTok|YouTube|X|Threads|WhatsApp|WeChat|Telegram|Discord|Reddit|OK|AI|PRO|Pro|LIVE|Beta|ID|URL|QR|TTS|STT|SNS|iOS|Android|AirPods|GIF|PNG|JPG|JPEG|WEBP|PDF|CSV|TXT|Email|E-mail|Gmail|App Store|Google Play|Wi-Fi|Bluetooth|HelloTalk|TestFlight|example@email\.com|Soniox|OpenAI|Gemini|Claude|GPT[\w .-]*|v?\d[\w .:-]*|[A-Z]{2,5}(-[A-Z]{2,4})?)$/u;
 
 export type CopySource = {
   name: string;

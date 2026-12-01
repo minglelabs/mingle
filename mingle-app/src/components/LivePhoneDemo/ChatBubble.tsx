@@ -88,7 +88,7 @@ function findNearestCopyableSurface(bubble: HTMLElement, y: number): HTMLElement
 function SpeakingIndicator({ label }: { label: string }) {
   return (
     <span
-      className="ml-1.5 inline-flex items-end gap-[2px] align-middle"
+      className="ms-1.5 inline-flex items-end gap-[2px] align-middle"
       style={{ height: '13px' }}
       aria-label={label}
     >
@@ -118,7 +118,7 @@ function TtsPendingIndicator({ label }: { label: string }) {
     <span
       data-bubble-tts-indicator="pending"
       role="img"
-      className="ml-1.5 inline-flex items-end gap-[2px] align-middle"
+      className="ms-1.5 inline-flex items-end gap-[2px] align-middle"
       style={{ height: '13px' }}
       aria-label={label}
     >
@@ -135,7 +135,7 @@ function TtsPlayingIndicator({ label }: { label: string }) {
     <span
       data-bubble-tts-indicator="playing"
       role="img"
-      className="ml-1.5 inline-flex items-end gap-[2px] align-middle"
+      className="ms-1.5 inline-flex items-end gap-[2px] align-middle"
       style={{ height: '13px' }}
       aria-label={label}
     >
@@ -731,7 +731,7 @@ function ChatLanguageBadge({
           <span
             data-original-language-quote-badge
             aria-hidden="true"
-            className={`absolute ${isIconVariant ? '-right-1 -top-1 h-[10px] w-[10px]' : '-right-1 -top-1 h-[12px] w-[12px]'} inline-flex items-center justify-center overflow-hidden rounded-full border border-white bg-white text-black shadow-[0_1px_3px_rgba(15,23,42,0.18)]`}
+            className={`absolute ${isIconVariant ? '-end-1 -top-1 h-[10px] w-[10px]' : '-end-1 -top-1 h-[12px] w-[12px]'} inline-flex items-center justify-center overflow-hidden rounded-full border border-white bg-white text-black shadow-[0_1px_3px_rgba(15,23,42,0.18)]`}
           >
             <Image
               data-original-language-quote-icon
@@ -820,7 +820,7 @@ function ExpandedChatBubbleRow({
     >
       <span
         data-expanded-bubble-meta
-        className="mr-1.5 inline-flex align-middle whitespace-nowrap"
+        className="me-1.5 inline-flex align-middle whitespace-nowrap"
       >
         <ChatLanguageBadge
           lang={lang}
@@ -842,7 +842,7 @@ function ExpandedChatBubbleRow({
             preparingLabel={ttsActionCopy.preparingIndicatorLabel}
           />
           {isOriginal && isDraft && (
-            <span className="ml-0.5 inline-block h-3 w-1 rounded-full bg-amber-400 align-middle animate-pulse" />
+            <span className="ms-0.5 inline-block h-3 w-1 rounded-full bg-amber-400 align-middle animate-pulse" />
           )}
         </span>
       ) : (
@@ -1090,7 +1090,7 @@ function ChatBubble({
   const bubbleBackgroundClassName = isVoiceCaption
     ? 'bg-sky-50'
     : isOwnMessage ? 'bg-amber-50/80' : 'bg-white'
-  const bubbleCornerClassName = isOwnMessage ? 'rounded-tl-2xl' : 'rounded-tl-none'
+  const bubbleCornerClassName = isOwnMessage ? 'rounded-ss-2xl' : 'rounded-ss-none'
   const expandedBubblePaddingClassName = isCounterpartMessage ? 'px-2 pt-0.5 pb-1' : 'px-2 py-1'
   const collapsedBubblePaddingClassName = isCounterpartMessage ? 'px-2.5 pt-0.5 pb-1' : 'px-2.5 py-1'
   const combinedUtteranceCopyText = buildCombinedUtteranceCopyText(
@@ -1225,7 +1225,7 @@ function ChatBubble({
         )}
         <span
           data-chat-bubble-language-badges
-          className="mr-1 inline-flex items-center gap-0 align-middle whitespace-nowrap"
+          className="me-1 inline-flex items-center gap-0 align-middle whitespace-nowrap"
         >
           {languageOptions.map((lang) => {
             const isOriginal = displayLanguageKey(lang)
@@ -1269,7 +1269,7 @@ function ChatBubble({
               preparingLabel={ttsActionCopy.preparingIndicatorLabel}
             />
             {isOriginalLanguageSelected && isDraft && (
-              <span className="ml-0.5 inline-block h-3 w-1 rounded-full bg-amber-400 align-middle animate-pulse" />
+              <span className="ms-0.5 inline-block h-3 w-1 rounded-full bg-amber-400 align-middle animate-pulse" />
             )}
           </span>
         )}
@@ -1326,7 +1326,7 @@ function ChatBubble({
         </span>
       )}
       {headerSpeakerBadge && (
-        <span data-chat-speaker-badge className="ml-0.5 mr-0.5 inline-flex shrink-0 items-center">
+        <span data-chat-speaker-badge className="ms-0.5 me-0.5 inline-flex shrink-0 items-center">
           <ChatAccountBadge kind={headerSpeakerBadge} locale={uiLocale} tone="dark" />
         </span>
       )}
@@ -1389,7 +1389,7 @@ function ChatBubble({
           <span
             aria-hidden="true"
             data-speaker-avatar-flag={avatarFlagLanguage}
-            className="pointer-events-none absolute -bottom-[3px] -left-[3px] flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-white px-[1px] ring-1 ring-gray-200"
+            className="pointer-events-none absolute -bottom-[3px] -start-[3px] flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-white px-[1px] ring-1 ring-gray-200"
           >
             <LanguageFlag language={avatarFlagLanguage} className="text-[9px] leading-none" />
           </span>

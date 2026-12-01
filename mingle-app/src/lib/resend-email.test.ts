@@ -89,6 +89,31 @@ describe("resend-email", () => {
     expect(payload.html).toContain("Reset password");
   });
 
+  it("writes the email in the member's language, English for unknown ones", async () => {
+    process.env.RESEND_API_KEY = "test_key";
+    process.env.RESEND_FROM_EMAIL = "HashChat <noreply@example.com>";
+
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const payloadFor = async (locale: string | undefined) => {
+      fetchMock.mockClear();
+      await sendPasswordResetEmail({ to: "member@example.com", resetUrl: "https://example.com/r", locale });
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      return JSON.parse(String(init.body)) as { subject: string; text: string; html: string };
+    };
+
+    const ko = await payloadFor("ko");
+    expect(ko.subject).toBe("HashChat 비밀번호 재설정");
+    expect(ko.html).toContain("비밀번호 재설정하기");
+    const ar = await payloadFor("ar");
+    expect(ar.html).toContain('dir="rtl"');
+    const zhTw = await payloadFor("zh-TW");
+    expect(zhTw.subject).toContain("重設");
+    expect((await payloadFor("sw")).subject).toBe("Reset your HashChat password");
+    expect((await payloadFor(undefined)).subject).toBe("Reset your HashChat password");
+  });
+
   it("throws detailed error when Resend returns non-2xx response", async () => {
     process.env.RESEND_API_KEY = "test_key";
     process.env.RESEND_FROM_EMAIL = "HashChat <noreply@example.com>";

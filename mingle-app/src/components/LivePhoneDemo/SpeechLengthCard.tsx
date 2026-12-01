@@ -119,7 +119,7 @@ export default function SpeechLengthCard({
             type="button"
             onClick={onClose}
             aria-label={copy.lengthClose}
-            className="-mr-2 -mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition active:scale-95"
+            className="-me-2 -mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition active:scale-95"
           >
             <X size={17} strokeWidth={2.6} aria-hidden />
           </button>
@@ -132,7 +132,7 @@ export default function SpeechLengthCard({
         aria-hidden
         data-qa="speech-length-preview"
         data-bubbles={bubbles.length}
-        className="absolute left-0 top-1/2 flex flex-col items-end justify-center gap-2 px-4"
+        className="absolute start-0 top-1/2 flex flex-col items-end justify-center gap-2 px-4"
         style={{
           filter: `url(#${gooId})`,
           height: PREVIEW_HEIGHT_PX,

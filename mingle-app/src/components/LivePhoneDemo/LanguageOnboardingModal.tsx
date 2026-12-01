@@ -530,7 +530,7 @@ export default function LanguageOnboardingModal({
         data-qa={`onboarding-nationality-${row.code}`}
         disabled={isConfirming}
         onClick={() => pickNationality(row.code)}
-        className={`flex w-full items-center gap-3 rounded-[1.2rem] border px-4 py-3 text-left transition ${
+        className={`flex w-full items-center gap-3 rounded-[1.2rem] border px-4 py-3 text-start transition ${
           selected
             ? "border-amber-400 bg-amber-50/95"
             : "border-[#ece6db] bg-white"
@@ -764,7 +764,7 @@ export default function LanguageOnboardingModal({
         onClick={() => onSelect(lang.code)}
         aria-pressed={isSelected}
         aria-expanded={isExpandable ? isSelected : undefined}
-        className={`flex w-full items-center gap-4 px-4 py-4 text-left ${
+        className={`flex w-full items-center gap-4 px-4 py-4 text-start ${
           isExpandable
             ? "rounded-[1.6rem]"
             : `${cardClassName} hover:-translate-y-[1px] hover:shadow-[0_18px_36px_rgba(15,23,42,0.08)]`
@@ -857,7 +857,7 @@ export default function LanguageOnboardingModal({
                 className="inline-flex h-[38px] min-w-[40px] shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label={signupCopy.backAction}
               >
-                <ChevronLeft size={24} strokeWidth={2.4} />
+                <ChevronLeft className="rtl:-scale-x-100" size={24} strokeWidth={2.4} />
               </button>
             ) : (
               <div className="w-10" />
@@ -1007,7 +1007,7 @@ export default function LanguageOnboardingModal({
                       aria-pressed={active}
                       disabled={isConfirming || locked}
                       onClick={() => setTripField(field)}
-                      className={`flex flex-col items-start rounded-2xl border-2 px-3.5 py-2.5 text-left transition disabled:opacity-40 ${
+                      className={`flex flex-col items-start rounded-2xl border-2 px-3.5 py-2.5 text-start transition disabled:opacity-40 ${
                         active ? "border-amber-500 bg-amber-50" : "border-[#e6dfd2] bg-white"
                       }`}
                     >
@@ -1031,7 +1031,7 @@ export default function LanguageOnboardingModal({
               <p className="text-[0.92rem] leading-snug text-slate-500">{selfieAsked ? extraCopy.photoDescription : extraCopy.photoDescriptionNoSelfie}</p>
             </div>
           ) : step === "voice-intro" ? (
-            <div className="space-y-3 px-6 pb-4 pt-2 text-left">
+            <div className="space-y-3 px-6 pb-4 pt-2 text-start">
               {/* Title only (owner, 2026-11-25): no label, no paragraph. */}
               <h2 id={titleId} className="whitespace-pre-line text-[1.75rem] font-extrabold leading-[1.25] tracking-[-0.03em] text-slate-950">
                 {extraCopy.voiceTitle}
@@ -1381,7 +1381,7 @@ export default function LanguageOnboardingModal({
                 size="large"
               />
               {gender === "female" ? (
-                <div data-qa="onboarding-women-safety" className="mt-5 rounded-[1.4rem] border border-rose-100 bg-rose-50/80 px-4 py-4 text-left motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300">
+                <div data-qa="onboarding-women-safety" className="mt-5 rounded-[1.4rem] border border-rose-100 bg-rose-50/80 px-4 py-4 text-start motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300">
                   <p className="flex items-center gap-2 text-[0.98rem] font-extrabold leading-snug text-slate-950">
                     <ShieldCheck size={20} strokeWidth={2.4} className="shrink-0 text-rose-500" aria-hidden />
                     {womenCopy.title}
@@ -1410,7 +1410,7 @@ export default function LanguageOnboardingModal({
                       }}
                       className="peer sr-only"
                     />
-                    <span aria-hidden className="relative h-7 w-12 shrink-0 rounded-full bg-slate-200 transition peer-checked:bg-rose-500 after:absolute after:left-0.5 after:top-0.5 after:h-6 after:w-6 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" />
+                    <span aria-hidden className="relative h-7 w-12 shrink-0 rounded-full bg-slate-200 transition peer-checked:bg-rose-500 after:absolute after:start-0.5 after:top-0.5 after:h-6 after:w-6 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5 rtl:peer-checked:after:-translate-x-5" />
                   </label>
                 </div>
               ) : null}
@@ -1443,7 +1443,7 @@ export default function LanguageOnboardingModal({
             {gender === "male" ? (
               <p
                 data-qa="onboarding-bio-count"
-                className={`mt-2 text-right text-[0.85rem] font-semibold tabular-nums ${bioLength(bio) >= BIO_MIN_LENGTH ? "text-emerald-600" : "text-slate-400"}`}
+                className={`mt-2 text-end text-[0.85rem] font-semibold tabular-nums ${bioLength(bio) >= BIO_MIN_LENGTH ? "text-emerald-600" : "text-slate-400"}`}
               >
                 {extraCopy.bioCount.replace("{count}", String(Math.min(bioLength(bio), BIO_MIN_LENGTH)))}
               </p>
@@ -1528,7 +1528,7 @@ export default function LanguageOnboardingModal({
                     disabled={isConfirming}
                     onClick={() => setUsagePurpose(option.code)}
                     aria-pressed={isSelected}
-                    className={`flex min-h-[72px] w-full items-center gap-3 rounded-[1.35rem] border px-4 py-3 text-left transition hover:-translate-y-[1px] hover:shadow-[0_18px_36px_rgba(15,23,42,0.08)] ${
+                    className={`flex min-h-[72px] w-full items-center gap-3 rounded-[1.35rem] border px-4 py-3 text-start transition hover:-translate-y-[1px] hover:shadow-[0_18px_36px_rgba(15,23,42,0.08)] ${
                       isSelected
                         ? "border-amber-400 bg-amber-50/95 shadow-[0_16px_32px_rgba(245,158,11,0.12)]"
                         : "border-[#ece6db] bg-white shadow-[0_12px_30px_rgba(15,23,42,0.05)]"
@@ -1585,7 +1585,7 @@ export default function LanguageOnboardingModal({
                     disabled={isConfirming}
                     onClick={() => setDiscoverySource(option.code)}
                     aria-pressed={isSelected}
-                    className={`flex min-h-[62px] w-full items-center gap-3 rounded-[1.35rem] border px-4 text-left transition hover:-translate-y-[1px] hover:shadow-[0_18px_36px_rgba(15,23,42,0.08)] ${
+                    className={`flex min-h-[62px] w-full items-center gap-3 rounded-[1.35rem] border px-4 text-start transition hover:-translate-y-[1px] hover:shadow-[0_18px_36px_rgba(15,23,42,0.08)] ${
                       isSelected
                         ? "border-amber-400 bg-amber-50/95 shadow-[0_16px_32px_rgba(245,158,11,0.12)]"
                         : "border-[#ece6db] bg-white shadow-[0_12px_30px_rgba(15,23,42,0.05)]"

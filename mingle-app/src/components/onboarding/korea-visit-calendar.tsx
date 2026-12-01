@@ -134,8 +134,8 @@ export default function KoreaVisitCalendar({ locale, value, onPickDay, disabled 
                       data-qa={`korea-visit-day-${day}`}
                       className="relative flex h-11 items-center justify-center"
                     >
-                      {bandLeft ? <span aria-hidden className="absolute inset-y-1 left-0 right-1/2 bg-amber-100" /> : null}
-                      {bandRight ? <span aria-hidden className="absolute inset-y-1 left-1/2 right-0 bg-amber-100" /> : null}
+                      {bandLeft ? <span aria-hidden className="absolute inset-y-1 start-0 right-1/2 bg-amber-100" /> : null}
+                      {bandRight ? <span aria-hidden className="absolute inset-y-1 left-1/2 end-0 bg-amber-100" /> : null}
                       <span
                         className={`relative flex h-9 w-9 items-center justify-center rounded-full text-[0.98rem] ${
                           isEdge

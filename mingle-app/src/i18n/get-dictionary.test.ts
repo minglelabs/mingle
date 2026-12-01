@@ -272,4 +272,53 @@ describe("getDictionary", () => {
     expect(dictionary.connect.loadingMoreLabel).toBe("Loading more...");
     expect(dictionary.connect.loadMoreError).toBe("Could not load more results. Please try again.");
   });
+
+  it("falls back to English, not Korean, for keys a locale has not translated", () => {
+    const turkish = getDictionary("tr");
+    expect(turkish.demo.textSizeLabel).toBe("Text Size");
+    expect(turkish.demo.sttSegmentationModeLabel).toBe("Speech Split Mode");
+    expect(getDictionary("ko").demo.textSizeLabel).toBe(localeDictionaries.ko.demo.textSizeLabel);
+  });
+
+  it("names every tab in each primary UI locale, never in Korean outside Korean", () => {
+    const korean = getDictionary("ko");
+    const hangul = /[\uac00-\ud7a3]/;
+    for (const locale of PRIMARY_UI_LOCALES) {
+      const { tabs, titles } = getDictionary(locale);
+      for (const key of ["chats", "connect", "my", "feed"] as const) {
+        expect(tabs[key], `${locale}.tabs.${key}`).toBeTruthy();
+        expect(titles[key], `${locale}.titles.${key}`).toBeTruthy();
+        if (locale !== "ko") {
+          expect(hangul.test(titles[key] ?? ""), `${locale}.titles.${key}`).toBe(false);
+          expect(titles[key], `${locale}.titles.${key}`).not.toBe(korean.titles[key]);
+        }
+      }
+    }
+  });
+
+  it("does not use the old machine-translated 'my' labels", () => {
+    expect(getDictionary("ar").titles.my).not.toBe("بلدي");
+    expect(getDictionary("ru").titles.my).not.toBe("Мой");
+    expect(getDictionary("ru").titles.connect).not.toBe("Откройте для себя");
+    expect(getDictionary("vi").titles.my).not.toBe("của tôi");
+    expect(getDictionary("tr").titles.my).not.toBe("benim");
+    expect(getDictionary("de").titles.my).not.toBe("Ich");
+  });
+});
+
+// AppDictionary types every `connect`/`profile` key as present (screens read
+// them without fallbacks); this holds that up at runtime for every locale.
+describe("connect/profile keys are always present", () => {
+  it("every locale has every key the English dictionary has", () => {
+    const english = getDictionary("en");
+    for (const section of ["connect", "profile"] as const) {
+      const keys = Object.keys(english[section]);
+      for (const locale of SUPPORTED_LOCALES) {
+        const copy = getDictionary(locale)[section] as Record<string, unknown>;
+        for (const key of keys) {
+          expect(typeof copy[key], `${locale}.${section}.${key}`).toBe("string");
+        }
+      }
+    }
+  });
 });

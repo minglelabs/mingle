@@ -854,7 +854,7 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
           </button>
         ) : (
           <button type="button" onClick={() => router.back()} className={button} aria-label={copy.closeImage}>
-            <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+            <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
           </button>
         )}
         <h1 className="min-w-0 flex-1 truncate text-center text-[17px] font-bold">{viewerTitle}</h1>

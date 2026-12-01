@@ -380,9 +380,9 @@ export default function SelfieVerifyScreen({
           data-qa="selfie-verify-back"
           aria-label={copy.close}
           onClick={close}
-          className="absolute left-2 flex h-10 w-10 items-center justify-center rounded-full text-slate-700 active:bg-gray-100"
+          className="absolute start-2 flex h-10 w-10 items-center justify-center rounded-full text-slate-700 active:bg-gray-100"
         >
-          <ChevronLeft size={26} strokeWidth={2.2} />
+          <ChevronLeft className="rtl:-scale-x-100" size={26} strokeWidth={2.2} />
         </button>
         <span className="text-[1rem] font-bold">{copy.title}</span>
       </div>
@@ -493,7 +493,7 @@ function TurnArrows({ step }: { step: LivenessStep }) {
       <div
         data-qa={`selfie-verify-arrow-${which}`}
         data-state={done ? "done" : "active"}
-        className={`absolute inset-y-0 ${which === "left" ? "left-0 bg-gradient-to-r" : "right-0 bg-gradient-to-l"} flex w-[34%] items-center ${which === "left" ? "justify-start pl-6" : "justify-end pr-6"} ${done ? "from-emerald-600/70" : "from-[#F97316]/75"} to-transparent`}
+        className={`absolute inset-y-0 ${which === "left" ? "start-0 bg-gradient-to-r" : "end-0 bg-gradient-to-l"} flex w-[34%] items-center ${which === "left" ? "justify-start ps-6" : "justify-end pe-6"} ${done ? "from-emerald-600/70" : "from-[#F97316]/75"} to-transparent`}
       >
         {done ? (
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg">
@@ -566,11 +566,11 @@ function TurnGauge({ step, position }: { step: LivenessStep; position: number })
       <div className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-gray-200" />
       {/* The stretch to cover on each side, from the middle to its target mark. */}
       <div
-        className={`absolute top-1/2 h-2 -translate-y-1/2 rounded-l-full ${leftDone ? "bg-emerald-500" : step === "turn_left" ? "bg-[#F97316]/70" : "bg-gray-100"}`}
+        className={`absolute top-1/2 h-2 -translate-y-1/2 rounded-s-full ${leftDone ? "bg-emerald-500" : step === "turn_left" ? "bg-[#F97316]/70" : "bg-gray-100"}`}
         style={{ left: toPercent(-target), width: `${target * 50}%` }}
       />
       <div
-        className={`absolute top-1/2 h-2 -translate-y-1/2 rounded-r-full ${rightDone ? "bg-emerald-500" : step === "turn_right" ? "bg-[#F97316]/70" : "bg-gray-100"}`}
+        className={`absolute top-1/2 h-2 -translate-y-1/2 rounded-e-full ${rightDone ? "bg-emerald-500" : step === "turn_right" ? "bg-[#F97316]/70" : "bg-gray-100"}`}
         style={{ left: "50%", width: `${target * 50}%` }}
       />
       {/* Target marks and the middle. */}

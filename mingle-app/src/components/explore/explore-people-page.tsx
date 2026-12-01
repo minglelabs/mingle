@@ -172,13 +172,12 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
     router.push(`/${locale}/users/${encodeURIComponent(userId)}`);
   }, [locale, router]);
 
-  const isKorean = locale === "ko";
   const actionLabels = useMemo(() => ({
-    follow: dictionary.connect.followAction ?? (isKorean ? "팔로우" : "Follow"),
-    following: dictionary.connect.followingAction ?? (isKorean ? "팔로잉" : "Following"),
-    message: dictionary.profile.messageAction ?? (isKorean ? "메시지 보내기" : "Message"),
-    failed: dictionary.profile.messageError ?? (isKorean ? "잠시 후 다시 시도해 주세요." : "Please try again in a moment."),
-  }), [dictionary, isKorean]);
+    follow: dictionary.connect.followAction,
+    following: dictionary.connect.followingAction,
+    message: dictionary.profile.messageAction,
+    failed: dictionary.profile.messageError,
+  }), [dictionary]);
 
   // Follow and Message work from the card itself, without opening the profile.
   const followBusyRef = useRef(new Set<string>());
@@ -234,7 +233,7 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
             type="button"
             data-qa="explore-open-search"
             onClick={openSearch}
-            className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl bg-gray-100 px-3 text-left text-[15px] text-gray-400 active:bg-gray-200"
+            className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl bg-gray-100 px-3 text-start text-[15px] text-gray-400 active:bg-gray-200"
           >
             <Search size={17} strokeWidth={2.2} aria-hidden="true" />
             <span className="truncate">{searchPlaceholder}</span>
@@ -248,7 +247,7 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
             className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl active:scale-[0.98] ${filtering ? "bg-amber-50 text-amber-700 ring-1 ring-amber-300" : "bg-gray-100 text-slate-700"}`}
           >
             <SlidersHorizontal size={18} strokeWidth={2.2} aria-hidden="true" />
-            {filtering ? <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500" /> : null}
+            {filtering ? <span aria-hidden="true" className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500" /> : null}
           </button>
         </div>
       </header>
@@ -395,7 +394,7 @@ function PersonCard({
         onClick={() => onOpen(person.id)}
         aria-label={label}
         data-qa="home-person-card"
-        className="flex w-full flex-1 flex-col items-stretch justify-start text-left transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
+        className="flex w-full flex-1 flex-col items-stretch justify-start text-start transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
       >
         {/* The photo is always the same square at the top; Safari centres a button's content otherwise. */}
         <span className="relative block aspect-square w-full shrink-0 overflow-hidden bg-gray-100" aria-hidden="true">
@@ -418,14 +417,14 @@ function PersonCard({
           )}
           {/* Active in the last hour (owner, 2026-11-25): a light green dot, explained nowhere on purpose. */}
           {person.live ? (
-            <span data-qa="explore-live-dot" className="absolute right-2 top-2 flex h-3.5 w-3.5 items-center justify-center">
+            <span data-qa="explore-live-dot" className="absolute end-2 top-2 flex h-3.5 w-3.5 items-center justify-center">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-lime-400 opacity-60 [animation-duration:2.4s]" />
               <span className="relative inline-flex h-3 w-3 rounded-full bg-lime-400 ring-2 ring-white" />
             </span>
           ) : null}
           {/* Top left: the "new" tag (joined this week), then what they are up to. Both show when both hold. */}
           {person.isNew || activityLabel ? (
-            <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
+            <span className="absolute start-2 top-2 flex flex-col items-start gap-1">
               {person.isNew ? (
                 <span data-qa="explore-new-tag" className="flex items-center gap-0.5 rounded-full bg-gradient-to-r from-rose-500 to-orange-400 px-2 py-[3px] text-[11px] font-bold leading-none text-white shadow-sm">
                   <Sparkles size={10} strokeWidth={2.6} aria-hidden="true" />
@@ -434,7 +433,7 @@ function PersonCard({
               ) : null}
               {activityLabel ? (
                 <span className="rounded-full bg-white/90 px-2 py-[3px] text-[11px] font-bold leading-none text-emerald-700 shadow-sm">
-                  <span className={`mr-1 inline-block h-[6px] w-[6px] rounded-full align-middle ${person.badge === "online" ? "bg-emerald-500" : "bg-emerald-300"}`} />
+                  <span className={`me-1 inline-block h-[6px] w-[6px] rounded-full align-middle ${person.badge === "online" ? "bg-emerald-500" : "bg-emerald-300"}`} />
                   <span className="align-middle">{activityLabel}</span>
                 </span>
               ) : null}

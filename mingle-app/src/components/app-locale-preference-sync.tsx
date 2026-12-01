@@ -4,6 +4,7 @@ import {
   resolveAppSupportedLocaleTag,
   type AppSupportedLocale,
 } from "@/i18n/mingle-locales";
+import { getLocaleDirection } from "@/i18n/text-direction";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
@@ -50,6 +51,7 @@ export default function AppLocalePreferenceSync() {
     const currentLocale = resolveAppSupportedLocaleTag(segments[0] ?? "");
     if (currentLocale) {
       document.documentElement.lang = currentLocale;
+      document.documentElement.dir = getLocaleDirection(currentLocale);
     }
 
     const storedLocale = readStoredAppLocale();

@@ -21,7 +21,10 @@ export function hashRushHowToStrings(uiLocale: string): GameStrings {
 // Shots of the game (public/hash-rush/howto, taken from the game page at
 // phone size) next to the lines they show. Korean shots for Korean, English
 // for every other language. `after` is the line (1-based) they follow.
-type Shot = { file: 'start' | 'seed' | 'maps'; after: number; caption: Record<'ko' | 'en' | 'ja', string> }
+// Captions are in the game's languages (the lines above them are the game's
+// own words), so a caption never reads in another language than its lines.
+type ShotLanguage = 'ko' | 'en' | 'ja' | 'zh-Hans' | 'zh-Hant'
+type Shot = { file: 'start' | 'seed' | 'maps'; after: number; caption: Record<ShotLanguage, string> }
 const SHOTS: Shot[] = [
   {
     file: 'start',
@@ -30,6 +33,8 @@ const SHOTS: Shot[] = [
       ko: '위에 해바라기, 아래에 집. 양옆 🌀 포탈은 집으로 순간이동해요. 왼쪽 아래 방향키로 움직이고, 오른쪽 아래 꿀밤 버튼으로 쳐요.',
       en: 'The sunflower is at the top and home at the bottom; the 🌀 portals take you home. Move with the pad at the bottom left, bonk with the button at the bottom right.',
       ja: '上にひまわり、下に家。左右の🌀ポータルは家へワープします。左下の十字キーで動き、右下のボタンでデコピン。',
+      'zh-Hans': '上面是向日葵，下面是窝。两侧的 🌀 传送门会把你传回窝。左下方向键移动，右下按钮敲头。',
+      'zh-Hant': '上面是向日葵，下面是窩。兩側的 🌀 傳送門會把你傳回窩。左下方向鍵移動，右下按鈕敲頭。',
     },
   },
   {
@@ -39,6 +44,8 @@ const SHOTS: Shot[] = [
       ko: '해바라기 옆에 가만히 서 있으면 씨를 물어요. 그대로 집까지 가면 승리!',
       en: 'Stand still by the sunflower to pick up a seed, then carry it home to win.',
       ja: 'ひまわりのそばでじっとしていると種をくわえます。そのまま家に帰れば勝ち！',
+      'zh-Hans': '在向日葵旁站着不动就能叼到瓜子，带回窝就赢了！',
+      'zh-Hant': '在向日葵旁站著不動就能叼到瓜子，帶回窩就贏了！',
     },
   },
   {
@@ -48,13 +55,14 @@ const SHOTS: Shot[] = [
       ko: '해변 맵: 파도에 젖으면 느려져요. 맵마다 길과 함정이 달라요.',
       en: 'The beach: waves slow you down when you get wet. Every map has its own paths and traps.',
       ja: 'ビーチ：波にぬれると遅くなります。マップごとに道もワナもちがいます。',
+      'zh-Hans': '海滩：被海浪打湿会变慢。每张地图的路线和陷阱都不一样。',
+      'zh-Hant': '海灘：被海浪打濕會變慢。每張地圖的路線和陷阱都不一樣。',
     },
   },
 ]
 
-function shotLanguage(uiLocale: string): 'ko' | 'en' | 'ja' {
-  const lang = (uiLocale || '').toLowerCase()
-  return lang.startsWith('ko') ? 'ko' : lang.startsWith('ja') ? 'ja' : 'en'
+function shotLanguage(uiLocale: string): ShotLanguage {
+  return pickLanguage(uiLocale) as ShotLanguage
 }
 
 function ShotFigure({ shot, uiLocale }: { shot: Shot, uiLocale: string }) {

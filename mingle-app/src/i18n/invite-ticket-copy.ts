@@ -304,10 +304,20 @@ export function resolveInviteTicketCopy(rawLocale: string): InviteTicketCopy {
   return INVITE_TICKET_COPY_BY_LOCALE[locale] ?? INVITE_TICKET_COPY_BY_LOCALE.en;
 }
 
-export function fillInviteTicketCopy(template: string, input: { name?: string; coins?: number }): string {
+/** A count in the reader's own digits and grouping (1,000 / 1.000 / ١٬٠٠٠); English if the tag is unknown. */
+function formatLocalizedNumber(value: number, locale: string | undefined): string {
+  try {
+    return value.toLocaleString(locale || "en");
+  } catch {
+    return value.toLocaleString("en");
+  }
+}
+
+/** Fills {name} and {coins}; pass the copy's locale so the number is formatted for it. */
+export function fillInviteTicketCopy(template: string, input: { name?: string; coins?: number; locale?: string }): string {
   return template
     .replaceAll("{name}", input.name ?? "")
-    .replaceAll("{coins}", (input.coins ?? 0).toLocaleString("en-US"));
+    .replaceAll("{coins}", formatLocalizedNumber(input.coins ?? 0, input.locale));
 }
 
 /**

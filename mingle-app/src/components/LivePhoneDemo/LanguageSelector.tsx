@@ -437,7 +437,7 @@ export default function LanguageSelector({
         type="button"
         onClick={() => handleToggleRequest(lang.code)}
         disabled={isDisabled}
-        className={`flex w-full items-center gap-4 rounded-[1.6rem] border px-4 py-3 text-left transition ${
+        className={`flex w-full items-center gap-4 rounded-[1.6rem] border px-4 py-3 text-start transition ${
           isOwnSelected
             ? "border-amber-400 bg-amber-50/95 shadow-[0_16px_32px_rgba(245,158,11,0.12)]"
             : isOthersOnlySelected
@@ -546,7 +546,7 @@ export default function LanguageSelector({
               className="inline-flex h-[38px] min-w-[40px] shrink-0 items-center justify-center px-1 text-gray-700 transition-colors hover:text-gray-900 active:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               aria-label={copy.backButtonLabel}
             >
-              <ChevronLeft size={24} strokeWidth={2.4} />
+              <ChevronLeft className="rtl:-scale-x-100" size={24} strokeWidth={2.4} />
             </button>
             <p
               id={titleId}

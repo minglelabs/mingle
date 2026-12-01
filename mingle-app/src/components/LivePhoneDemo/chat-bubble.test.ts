@@ -31,7 +31,7 @@ describe('ChatBubble', () => {
     }))
     const html = render('ja')
     expect(html).toContain('data-speaker-avatar-flag="ja"')
-    expect(html).toMatch(/data-speaker-avatar-flag="ja"[^>]*-bottom-\[3px\] -left-\[3px\]/)
+    expect(html).toMatch(/data-speaker-avatar-flag="ja"[^>]*-bottom-\[3px\] -start-\[3px\]/)
     // A language without a flag of its own shows none.
     expect(render('unknown')).not.toContain('data-speaker-avatar-flag')
   })
@@ -75,7 +75,7 @@ describe('ChatBubble', () => {
     expect(html).not.toContain('“”')
     expect(html).toContain('h-[18px] w-[18px]')
     expect(html).toContain('h-5 w-9')
-    expect(html).toContain('mr-1 inline-flex items-center gap-0')
+    expect(html).toContain('me-1 inline-flex items-center gap-0')
     expect((html.match(/data-chat-language-badge-visual="true"/g) || []).length).toBe(1)
     expect((html.match(/data-chat-language-badge-variant="icon"/g) || []).length).toBe(1)
     expect(html).toContain('h-[9px] w-[9px]')
@@ -102,8 +102,8 @@ describe('ChatBubble', () => {
     expect(html).toContain('data-chat-bubble-other-meta="true" class="flex shrink-0 flex-col self-end items-start"')
     // The time sits in the column by the bubble, 10px, lined up on the bubble's side.
     expect(html.indexOf('data-chat-bubble-other-meta')).toBeLessThan(html.indexOf('data-original-bubble-timestamp'))
-    expect(html).toContain('items-start self-start text-left text-[10px] font-medium')
-    expect(html).not.toContain('items-end self-end text-right')
+    expect(html).toContain('items-start self-start text-start text-[10px] font-medium')
+    expect(html).not.toContain('items-end self-end text-end')
     expect(html).toContain('max-width:100%')
     expect(html).toContain('px-2.5 py-1')
     expect(html).not.toContain('px-3.5 py-2')
@@ -169,7 +169,7 @@ describe('ChatBubble', () => {
     expect((html.match(/data-copyable-bubble-double-tap-action="toggle"/g) || []).length).toBe(3)
     expect(html).toContain('data-chat-bubble-content-switch="expanded"')
     expect(html).toContain('my-0.5 h-px w-full bg-gray-200/60')
-    expect(html).toContain('mr-1.5 inline-flex align-middle')
+    expect(html).toContain('me-1.5 inline-flex align-middle')
     expect(html).toContain('py-0.5')
     expect(html).toContain('max-width:100%')
     expect(html).toContain('px-2 py-1')
@@ -182,7 +182,7 @@ describe('ChatBubble', () => {
     expect(html).toContain('Original message')
     expect(html).toContain('번역 메시지')
     expect(html).toContain('翻訳メッセージ')
-    expect(html).toContain('inline-block w-fit max-w-full rounded-2xl rounded-tl-none border')
+    expect(html).toContain('inline-block w-fit max-w-full rounded-2xl rounded-ss-none border')
     expect(html).not.toContain('inline w-fit max-w-full rounded-2xl border')
     expect(html.indexOf('data-expanded-bubble-content')).toBeLessThan(
       html.indexOf('data-expanded-bubble-meta'),
@@ -554,7 +554,7 @@ describe('ChatBubble', () => {
     expect((html.match(/data-chat-language-badge-visual="true"/g) || []).length).toBe(3)
     expect((html.match(/h-5 w-9/g) || []).length).toBe(3)
     expect((html.match(/data-chat-language-badge-variant="icon"/g) || []).length).toBe(3)
-    expect(html).toContain('mr-1 inline-flex items-center gap-0')
+    expect(html).toContain('me-1 inline-flex items-center gap-0')
   })
 
   it('keeps the solo-room left-anchored layout when there is no viewer/speaker account match', () => {
@@ -662,7 +662,7 @@ describe('ChatBubble', () => {
     expect(html).toContain('text-sm font-medium leading-5')
     expect(html).toContain('px-2.5 pt-0.5 pb-1')
     expect(html).toContain('w-max min-w-0 max-w-full')
-    expect(html).toContain('rounded-2xl rounded-tl-none')
+    expect(html).toContain('rounded-2xl rounded-ss-none')
     expect(html.indexOf('data-chat-speaker-header')).toBeLessThan(
       html.indexOf('data-chat-message-bubble-stack'),
     )

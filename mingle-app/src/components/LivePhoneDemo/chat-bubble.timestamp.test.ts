@@ -11,7 +11,7 @@ function buildExpectedAbsoluteTimestampLines(
   locale: string,
 ): string[] {
   const created = new Date(createdAtMs);
-  const dateLine = `${created.getMonth() + 1}/${created.getDate()}`;
+  const dateLine = new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" }).format(created);
   const timeLine = new Intl.DateTimeFormat(locale, {
     hour: "numeric",
     minute: "2-digit",
@@ -31,7 +31,9 @@ describe("formatChatBubbleTimestamp", () => {
     );
     const createdAtMs = new Date("2026-03-11T13:06:00+09:00").getTime();
 
-    expect(formatChatBubbleTimestamp(createdAtMs, "ko")).toBe("10s ago");
+    expect(formatChatBubbleTimestamp(createdAtMs, "ko")).toBe("10초 전");
+    expect(formatChatBubbleTimestamp(createdAtMs, "ja")).toBe("10秒前");
+    expect(formatChatBubbleTimestamp(createdAtMs, "ru")).not.toMatch(/^[-\u2212]/);
     expect(formatChatBubbleTimestampLines(createdAtMs, "en")).toEqual(["10s ago"]);
   });
 
@@ -56,6 +58,16 @@ describe("formatChatBubbleTimestamp", () => {
     expect(formatChatBubbleTimestampLines(createdAtMs, "en")).toEqual(
       buildExpectedAbsoluteTimestampLines(createdAtMs, "en"),
     );
+  });
+
+  it("formats the date line in the viewer's locale", () => {
+    vi.spyOn(Date, "now").mockReturnValue(
+      new Date("2026-08-24T13:06:10+09:00").getTime(),
+    );
+    const createdAtMs = new Date("2024-08-23T18:59:00+09:00").getTime();
+
+    expect(formatChatBubbleTimestampLines(createdAtMs, "de")[0]).toBe("23.8.2024");
+    expect(formatChatBubbleTimestampLines(createdAtMs, "en")[0]).toBe("8/23/2024");
   });
 
   it("keeps localized absolute timestamps to two lines", () => {

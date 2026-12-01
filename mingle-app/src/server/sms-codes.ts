@@ -43,9 +43,17 @@ export function resetSmsCodes(): void {
   pendingCodes.clear()
 }
 
-/** The SMS text, in Korean for Korean numbers. */
-export function buildSmsCodeText(code: string): string {
-  return `[HashChat] 인증번호 ${code} (5분 안에 입력해 주세요)`
+/**
+ * The SMS text in the user's UI language: Korean only for a Korean UI,
+ * English otherwise. Korean providers bill in EUC-KR (90 bytes per SMS), so
+ * other scripts (Arabic, Thai, Devanagari…) can't be sent reliably; English
+ * is the safe non-Korean text.
+ */
+export function buildSmsCodeText(code: string, uiLocale?: string): string {
+  const isKorean = (uiLocale ?? '').trim().toLowerCase().split(/[-_]/)[0] === 'ko'
+  return isKorean
+    ? `[HashChat] 인증번호 ${code} (5분 안에 입력해 주세요)`
+    : `[HashChat] Your code is ${code}. It expires in 5 minutes.`
 }
 
 /** Korean providers take numbers in domestic form: +821012345678 -> 01012345678. */

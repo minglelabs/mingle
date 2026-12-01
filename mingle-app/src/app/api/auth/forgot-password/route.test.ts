@@ -228,6 +228,7 @@ describe("/api/auth/forgot-password route", () => {
     expect(mockSendPasswordResetEmail).toHaveBeenCalledWith({
       to: "member@example.com",
       resetUrl: "https://dev.mingle.test/ja/auth/reset-password?token=raw_token_123",
+      locale: "ja",
     });
   });
 
@@ -247,6 +248,7 @@ describe("/api/auth/forgot-password route", () => {
     expect(mockSendPasswordResetEmail).toHaveBeenCalledWith({
       to: "member@example.com",
       resetUrl: "http://localhost:3000/ko/auth/reset-password?token=raw_token_123",
+      locale: "ko",
     });
   });
 
@@ -265,6 +267,7 @@ describe("/api/auth/forgot-password route", () => {
     expect(mockSendPasswordResetEmail).toHaveBeenCalledWith({
       to: "member@example.com",
       resetUrl: "http://localhost:3000/he/auth/reset-password?token=raw_token_123",
+      locale: "he",
     });
   });
 

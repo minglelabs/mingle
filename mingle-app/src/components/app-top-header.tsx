@@ -98,8 +98,8 @@ export default function AppTopHeader({
       : "drop-shadow-[0_1px_3px_rgba(0,0,0,0.35)]";
 
   const dotClassName = !isTransparent || darkGlyphs
-    ? "absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white"
-    : "absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-black/30";
+    ? "absolute end-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white"
+    : "absolute end-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-black/30";
 
   const bellLabel = hasUnread && unreadNotificationsLabel ? unreadNotificationsLabel : notificationsLabel;
 

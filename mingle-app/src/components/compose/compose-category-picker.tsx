@@ -100,7 +100,7 @@ export function ComposeCategoryStep({
                     ) : picked ? (
                       <Check size={20} strokeWidth={2.8} className="shrink-0 text-amber-600" aria-hidden="true" />
                     ) : (
-                      <ChevronRight size={18} strokeWidth={2.2} className="shrink-0 text-foreground/30" aria-hidden="true" />
+                      <ChevronRight size={18} strokeWidth={2.2} className="rtl:-scale-x-100 shrink-0 text-foreground/30" aria-hidden="true" />
                     )}
                   </button>
                 </div>

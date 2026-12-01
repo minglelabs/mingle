@@ -126,7 +126,7 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
               onClick={() => setCreateSignal((value) => value + 1)}
               aria-label={copy.createRoom}
               title={copy.createRoom}
-              className="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-950 transition active:bg-black/5"
+              className="-me-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-950 transition active:bg-black/5"
             >
               <Plus size={24} strokeWidth={2.2} aria-hidden="true" />
             </button>
@@ -214,12 +214,12 @@ function LoungeCard({
         </span>
         <h2 className="text-[1.35rem] font-extrabold tracking-[-0.02em]">{copy.loungeName}</h2>
         {lounge && lounge.hashRushActive ? (
-          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-1 text-[12px] font-bold">
+          <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-1 text-[12px] font-bold">
             <Gamepad2 size={13} aria-hidden="true" />
             {copy.statusGame}
           </span>
         ) : inCall > 0 ? (
-          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-1 text-[12px] font-bold text-emerald-700" data-qa="voice-lounge-in-call">
+          <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-1 text-[12px] font-bold text-emerald-700" data-qa="voice-lounge-in-call">
             {/* A talk is on: small level bars instead of a dot (owner, 2026-11-25). */}
             <LiveBars size={12} className="text-emerald-500" />
             {fillVoiceRoomsCount(copy.inCall, inCall)}

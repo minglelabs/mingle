@@ -357,7 +357,7 @@ export default function ProfileLocation({
                 className="flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition hover:bg-gray-100 active:bg-gray-200"
                 aria-label={copy.closeAction}
               >
-                <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
+                <ArrowLeft className="rtl:-scale-x-100" size={24} strokeWidth={2} aria-hidden="true" />
               </button>
               <div className="min-w-0 text-center">
                 <h2 id="profile-location-title" className="truncate text-[18px] font-bold text-slate-950">{copy.mapTitle}</h2>

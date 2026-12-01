@@ -26,6 +26,7 @@ import {
 import type { ConversationChannelSummary } from '@/lib/app-conversations'
 import { parseRoomMemberSummaries } from './VoiceTalkPanel'
 import { openRoomPeopleNeedReload, resolveOpenRoomPeople, type OpenRoomMember } from './open-room-people'
+import { displayRoomTitle } from '@/lib/voice-lounge-title'
 
 export type OpenRoomInfo = {
   id: string
@@ -332,7 +333,7 @@ export function OpenRoomMenuSection({
                 className="flex w-full items-center gap-2 rounded-xl border border-gray-200 px-3 py-2 text-left transition-colors active:bg-gray-50 disabled:opacity-60"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[0.9rem] font-semibold text-slate-900">{room.title}</span>
+                  <span className="block truncate text-[0.9rem] font-semibold text-slate-900">{displayRoomTitle(room.title, locale)}</span>
                   <span className="mt-0.5 flex items-center gap-1.5 text-[0.72rem] text-gray-500">
                     {room.languages.slice(0, 3).map((language) => (
                       <LanguageFlag key={language} language={language} className="text-[0.75rem] leading-none" />

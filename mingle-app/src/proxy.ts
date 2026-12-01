@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { LOCALE_REQUEST_HEADER } from "@/i18n/text-direction";
 import {
-  DEFAULT_LOCALE,
+  UNKNOWN_LANGUAGE_LOCALE,
   isSupportedLocale,
   resolveSupportedLocaleTag,
   type AppLocale,
@@ -8,9 +9,9 @@ import {
 
 export { resolveSupportedLocaleTag } from "@/i18n/config";
 
-function pickPreferredLocale(headerValue: string | null): AppLocale {
+export function pickPreferredLocale(headerValue: string | null): AppLocale {
   if (!headerValue) {
-    return DEFAULT_LOCALE;
+    return UNKNOWN_LANGUAGE_LOCALE;
   }
 
   const languageTags = headerValue
@@ -25,7 +26,7 @@ function pickPreferredLocale(headerValue: string | null): AppLocale {
     }
   }
 
-  return DEFAULT_LOCALE;
+  return UNKNOWN_LANGUAGE_LOCALE;
 }
 
 export function shouldBypassLocaleRedirect(pathname: string): boolean {
@@ -54,7 +55,10 @@ export function proxy(request: NextRequest) {
     const normalizedLocale = resolveSupportedLocaleTag(first);
     if (normalizedLocale) {
       if (isSupportedLocale(first) && first === normalizedLocale) {
-        return NextResponse.next();
+        // Hand the route's locale to the root layout for `<html lang dir>`.
+        const requestHeaders = new Headers(request.headers);
+        requestHeaders.set(LOCALE_REQUEST_HEADER, normalizedLocale);
+        return NextResponse.next({ request: { headers: requestHeaders } });
       }
       const url = request.nextUrl.clone();
       const restPath = segments.slice(1).join("/");

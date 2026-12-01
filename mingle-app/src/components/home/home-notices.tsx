@@ -104,7 +104,7 @@ export default function HomeNoticeStrip({ locale }: { locale: string }) {
         >
           <ShieldAlert size={16} className="shrink-0 text-amber-400" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{fillHomeCount(copy.banStrip, weekBanCount)}</span>
-          <ChevronRight size={16} className="shrink-0 text-white/60" aria-hidden="true" />
+          <ChevronRight size={16} className="rtl:-scale-x-100 shrink-0 text-white/60" aria-hidden="true" />
         </button>
       ) : null}
       <SlideSurface
@@ -125,7 +125,7 @@ export default function HomeNoticeStrip({ locale }: { locale: string }) {
             className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100"
             aria-label={copy.back}
           >
-            <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+            <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
           </button>
           <h1 className="truncate text-center text-[17px] font-bold">{copy.noticesTitle}</h1>
           <div aria-hidden="true" />

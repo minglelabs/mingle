@@ -65,15 +65,23 @@ export function generateReferralCode(random: () => number = Math.random): string
   return code
 }
 
-/** The text message written for a contact: who invites, the code, the link. */
+function formatCoins(value: number, locale: string | undefined): string {
+  try {
+    return value.toLocaleString(locale || 'en')
+  } catch {
+    return value.toLocaleString('en')
+  }
+}
+
+/** The text message written for a contact: who invites, the code, the link (numbers in `locale`). */
 export function fillReferralInviteMessage(
   template: string,
-  input: { name: string; code: string; link: string; coins?: number },
+  input: { name: string; code: string; link: string; coins?: number; locale?: string },
 ): string {
   return template
     .replaceAll('{name}', input.name)
     .replaceAll('{code}', input.code)
-    .replaceAll('{coins}', (input.coins ?? REFERRAL_REWARD_COINS).toLocaleString('en-US'))
+    .replaceAll('{coins}', formatCoins(input.coins ?? REFERRAL_REWARD_COINS, input.locale))
     .replaceAll('{link}', input.link)
     .trim()
 }

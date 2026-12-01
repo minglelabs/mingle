@@ -50,7 +50,7 @@ export function MessageReplyMenuItem({ onDone }: { onDone: () => void }) {
     <div className="h-px bg-gray-100" />
     <button type="button" data-message-reply-button
       onClick={event => { event.preventDefault(); event.stopPropagation(); onDone(); room.onReply(reference) }}
-      className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-[14px] font-medium text-slate-700 transition hover:bg-slate-50 active:bg-slate-100">
+      className="flex w-full items-center justify-between gap-2 px-4 py-3 text-start text-[14px] font-medium text-slate-700 transition hover:bg-slate-50 active:bg-slate-100">
       <span>{copy.reply}</span>
       <CornerUpLeft className="h-4 w-4 shrink-0 text-slate-400" />
     </button>
@@ -71,7 +71,7 @@ export function MessageReplyQuote({ reference, align }: { reference: MessageRepl
       aria-label={copy.jumpToOriginal}
       onPointerDown={event => event.stopPropagation()}
       onClick={event => { event.stopPropagation(); room.onJumpTo(reference.id) }}
-      className={`mb-0.5 flex max-w-[16rem] min-w-0 flex-col rounded-xl border-l-[3px] border-amber-400 bg-black/[0.04] px-2.5 py-1 text-left ${align === 'right' ? 'self-end' : 'self-start'}`}
+      className={`mb-0.5 flex max-w-[16rem] min-w-0 flex-col rounded-xl border-s-[3px] border-amber-400 bg-black/[0.04] px-2.5 py-1 text-start ${align === 'right' ? 'self-end' : 'self-start'}`}
     >
       {speaker && <span className="truncate text-[11px] font-semibold leading-4 text-gray-600">{speaker}</span>}
       <span className="line-clamp-2 break-words text-[12px] leading-4 text-gray-500">{text}</span>
@@ -88,7 +88,7 @@ export function MessageReplyComposerBar({ reference, onCancel }: { reference: Me
   return (
     <div data-qa="live-demo-reply-bar" className="mb-1.5 flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-1.5">
       <CornerUpLeft className="h-4 w-4 shrink-0 text-amber-500" aria-hidden />
-      <button type="button" onClick={() => room.onJumpTo(reference.id)} className="flex min-w-0 flex-1 flex-col text-left">
+      <button type="button" onClick={() => room.onJumpTo(reference.id)} className="flex min-w-0 flex-1 flex-col text-start">
         <span className="truncate text-[12px] font-semibold leading-4 text-gray-700">
           {speaker ? copy.replyingTo.replace('{name}', speaker) : copy.reply}
         </span>

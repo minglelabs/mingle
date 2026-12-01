@@ -114,14 +114,14 @@ export default function FirstMessageGate() {
           type="button"
           aria-label={copy.close}
           onClick={() => finish(false)}
-          className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-gray-500 active:bg-gray-100"
+          className="absolute end-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-gray-500 active:bg-gray-100"
         >
           <X size={20} strokeWidth={2.2} />
         </button>
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-[#F97316]">
           <ShieldCheck size={26} strokeWidth={2.2} aria-hidden />
         </span>
-        <h2 className="mt-4 pr-8 text-[1.25rem] font-extrabold leading-snug text-gray-950">{showPhoneRow && showPhotoRow ? copy.title : copy.titleOne}</h2>
+        <h2 className="mt-4 pe-8 text-[1.25rem] font-extrabold leading-snug text-gray-950">{showPhoneRow && showPhotoRow ? copy.title : copy.titleOne}</h2>
         <p className="mt-2 text-[0.92rem] leading-relaxed text-gray-600">{copy.body}</p>
 
         <div className="mt-5 space-y-3">
