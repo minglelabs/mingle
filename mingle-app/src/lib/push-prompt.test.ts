@@ -57,16 +57,15 @@ describe('notification prompt timing', () => {
     expect(read('../app/layout.tsx')).toContain('<PushPermissionPrompt />')
   })
 
-  it('sends a new account to Explore after sign-in (2026-11-25), with the say-something card there', () => {
+  it('keeps a new account on the Chats tab after sign-in (2026-12-01; it was moved to Explore before), with the say-something card on both', () => {
     const list = read('../components/conversation-list.tsx')
-    expect(list).toContain('router.replace(buildNativeAwareTabPath(exploreHref(locale), params, { tabRoot: true }));')
+    expect(list).not.toContain('exploreHref(locale)')
+    expect(list).not.toContain('shouldGoHomeAfterSignIn')
     expect(read('../app/[locale]/explore/page.tsx')).toContain('<HomeFeedLayer locale={locale} />')
+    // Explore's own card still opens the first room here.
     expect(list).toContain('if (params.get("firstSpeak") !== "1") return;')
     const home = read('../components/home/home-feed-layer.tsx')
     expect(home).toContain('data-qa="home-first-speak-card"')
     expect(home).toContain('firstSpeak=1`);')
-    // Signing in can reload the page or bring it back to Chats: the move holds until Home is on screen.
-    expect(list).toContain('if (activeConversation !== null || !shouldGoHomeAfterSignIn()) return;')
-    expect(home).toContain('clearSignedOutHere();')
   })
 })

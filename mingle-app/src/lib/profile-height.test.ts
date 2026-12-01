@@ -18,12 +18,13 @@ describe('profile height', () => {
   })
 
   it('is asked of men only, with the other profile basics', () => {
-    const base = { birthDate: '2000-01-01' }
+    const base = { birthDate: '2000-01-01', image: 'https://cdn.example/p.jpg' }
     expect(resolveMissingProfileBasics({ ...base, gender: 'male' })).toEqual(['height'])
     expect(resolveMissingProfileBasics({ ...base, gender: 'male', heightCm: 178 })).toEqual([])
     expect(resolveMissingProfileBasics({ ...base, gender: 'female' })).toEqual([])
     // No gender yet: the step is listed; the screens show it only once "male" is picked.
-    expect(resolveMissingProfileBasics({ ...base })).toEqual(['gender', 'height'])
+    // (A profile with no gender is not set up, so the self-introduction is listed too.)
+    expect(resolveMissingProfileBasics({ ...base })).toEqual(['gender', 'height', 'bio'])
   })
 
   it('has the copy in every app language', () => {

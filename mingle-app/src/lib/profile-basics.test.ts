@@ -6,19 +6,36 @@ import {
 } from '@/lib/profile-basics'
 
 describe('resolveMissingProfileBasics', () => {
-  it('asks for both on a profile from the short onboarding (height too, shown only if "male" is picked)', () => {
-    expect(resolveMissingProfileBasics({ gender: null, birthDate: null })).toEqual(['gender', 'birth-date', 'height'])
-    expect(resolveMissingProfileBasics({})).toEqual(['gender', 'birth-date', 'height'])
+  const photo = { image: 'https://cdn.example/p.jpg' }
+
+  it('asks a new account (short first run) for the whole profile', () => {
+    expect(resolveMissingProfileBasics({ gender: null, birthDate: null }, { nationalityAnswered: false })).toEqual([
+      'nationality', 'korea-trip-plan', 'korea-visit', 'korea-visit-past',
+      'gender', 'height', 'birth-date', 'profile-photo', 'bio',
+    ])
+  })
+
+  it('does not ask the nationality again on a device that already answered', () => {
+    expect(resolveMissingProfileBasics({}, { nationalityAnswered: true })).toEqual(['gender', 'height', 'birth-date', 'profile-photo', 'bio'])
+    expect(resolveMissingProfileBasics({})).toEqual(['gender', 'height', 'birth-date', 'profile-photo', 'bio'])
   })
 
   it('asks only for what is missing', () => {
-    expect(resolveMissingProfileBasics({ gender: 'female', birthDate: null })).toEqual(['birth-date'])
-    expect(resolveMissingProfileBasics({ gender: null, birthDate: '2000-01-01' })).toEqual(['gender', 'height'])
+    expect(resolveMissingProfileBasics({ ...photo, gender: 'female', birthDate: null })).toEqual(['birth-date'])
+    expect(resolveMissingProfileBasics({ ...photo, gender: null, birthDate: '2000-01-01', bio: 'hi there' })).toEqual(['gender', 'height'])
+    // A man with no photo and no self-introduction: both, a woman: the photo alone.
+    expect(resolveMissingProfileBasics({ gender: 'male', birthDate: '2000-01-01', heightCm: 175 })).toEqual(['profile-photo', 'bio'])
+    expect(resolveMissingProfileBasics({ gender: 'female', birthDate: '2000-01-01' })).toEqual(['profile-photo'])
+    expect(resolveMissingProfileBasics({ gender: 'male', birthDate: '2000-01-01', heightCm: 175, bioDraft: 'waiting for review' })).toEqual(['profile-photo'])
   })
 
-  it('asks nothing of a complete profile, or when the profile could not be read', () => {
-    expect(resolveMissingProfileBasics({ gender: 'male', birthDate: '1999-05-05', heightCm: 180 })).toEqual([])
-    expect(resolveMissingProfileBasics({ gender: 'female', birthDate: '1999-05-05' })).toEqual([])
+  it('leaves a profile with gender, birth date and photo alone (no nationality, no self-introduction asked of older accounts)', () => {
+    expect(resolveMissingProfileBasics({ ...photo, gender: 'male', birthDate: '1999-05-05', heightCm: 180 }, { nationalityAnswered: false })).toEqual([])
+    expect(resolveMissingProfileBasics({ imageObjectKey: 'profiles/a.jpg', gender: 'female', birthDate: '1999-05-05' }, { nationalityAnswered: false })).toEqual([])
+    expect(resolveMissingProfileBasics({ ...photo, gender: 'male', birthDate: '1999-05-05' })).toEqual(['height'])
+  })
+
+  it('asks nothing when the profile could not be read', () => {
     expect(resolveMissingProfileBasics(null)).toEqual([])
   })
 })

@@ -89,9 +89,10 @@ export function shouldOpenConversationsInsteadOfFeed(input: {
   speakTrialDue?: boolean
 }): boolean {
   if (!input.isNativeApp || input.hasPostTarget || !input.launchedOnFeed) return false
-  // `firstSpeakPending` no longer moves the launch: the "say something" card
-  // is on the Home tab too, so a signed-in new account starts among people.
-  return !input.onboardingConfirmed || input.speakTrialDue === true
+  // `firstSpeakPending` moves the launch again (owner, 2026-12-01): until the
+  // first translation a new account opens on Chats, with the "say something"
+  // card, not among people (2026-11-25 to 12-01 it did not).
+  return !input.onboardingConfirmed || input.speakTrialDue === true || input.firstSpeakPending
 }
 
 /**

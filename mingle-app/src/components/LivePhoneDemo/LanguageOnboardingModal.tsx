@@ -158,11 +158,22 @@ export type OnboardingStep = "language" | "bio" | "nationality" | "korea-trip-pl
 // "nationality" replaced "한국인이신가요?" (owner, 2026-11-25): the country is
 // picked at once, Korea and the ten biggest visitor countries on top; picking
 // Korea is the old "yes", anything else the old "no".
+// The first run is short again (owner, 2026-12-01): someone who came to
+// translate a talk was asked for a photo and a height first, and left. Only
+// what a translation needs is asked before sign-in; the profile is asked the
+// first time the person does something with strangers (PROFILE_SETUP_STEPS,
+// see @/lib/profile-basics).
+// Where they heard of the app is asked after the first room again (the list's
+// discovery prompt): answered here, the "say something" card never showed.
 export const FIRST_RUN_ONBOARDING_STEPS: readonly OnboardingStep[] = [
-  "language", "nationality", "korea-trip-plan", "korea-visit", "korea-visit-past", "interest-language",
-  "gender", "height", "birth-date", "profile-photo", "bio", "discovery-source", "voice-intro",
+  "language", "interest-language", "voice-intro",
 ];
-// Sign-up needs a face-verified photo (no "later"). Everyone may write a
+/** The profile questions, in the order they are asked (see @/lib/profile-basics). */
+export const PROFILE_SETUP_STEPS: readonly OnboardingStep[] = [
+  "nationality", "korea-trip-plan", "korea-visit", "korea-visit-past",
+  "gender", "height", "birth-date", "profile-photo", "bio",
+];
+// A profile needs a face-verified photo (no "later"). Everyone may write a
 // self-introduction; men must (BIO_MIN_LENGTH+ characters), others may skip
 // it (owner, 2026-11-25). It is previewed in other languages as it is written.
 const BIO_PREVIEW_IDLE_MS = 5000;
@@ -567,8 +578,10 @@ export default function LanguageOnboardingModal({
     }
     const asked = (target: OnboardingStep) => steps.includes(target);
     // Kept on the device until the account exists (PendingProfileSync saves it).
-    if (asked("voice-intro")) writePendingHeight(asked("height") ? heightCm : null);
-    if (asked("voice-intro")) writePendingBio(asked("bio") ? bio : null);
+    // The first run clears what an earlier run left; the profile questions asked
+    // later (signed in) keep theirs the same way and the caller has it saved.
+    if (asked("voice-intro") || asked("height")) writePendingHeight(asked("height") ? heightCm : null);
+    if (asked("voice-intro") || asked("bio")) writePendingBio(asked("bio") ? bio : null);
     setIsConfirming(true);
     try {
       await onConfirm({
@@ -706,10 +719,11 @@ export default function LanguageOnboardingModal({
     goToStep(steps[stepIndex + 1]);
   };
 
-  // Entering the 관심 언어 step: someone who is not Korean starts with Korean
+  // Entering the 관심 언어 step: someone who is not Korean (the nationality is
+  // asked later now, so: whose own language is not Korean) starts with Korean
   // checked (the app is for meeting Koreans), so one tap moves on.
   const goToStep = (next: OnboardingStep) => {
-    if (next === "interest-language" && !interestCode && koreanAnswer === "no" && ownLanguageCode !== "ko") {
+    if (next === "interest-language" && !interestCode && koreanAnswer !== "yes" && ownLanguageCode !== "ko") {
       const korean = languageItems.find((item) => canonicalizeSttLanguageCode(item.code) === "ko");
       if (korean) setInterestCode(korean.code);
     }
