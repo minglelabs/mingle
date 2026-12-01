@@ -17,5 +17,6 @@ describe("phone-friends-copy", () => {
 
   it("fills a count and a number", () => {
     expect(fillPhoneFriendsCopy("{count} / {phone}", { count: 1200, phone: "+82 ••5678" })).toBe("1,200 / +82 ••5678");
+    expect(fillPhoneFriendsCopy("{count}", { count: 1200, locale: "fr" })).toBe((1200).toLocaleString("fr"));
   });
 });

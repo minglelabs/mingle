@@ -54,8 +54,8 @@ function ChatBubbleTimestamp({
         align === 'center'
           ? 'items-center text-center'
           : align === 'left'
-            ? 'items-start self-start text-left'
-            : 'items-end self-end text-right',
+            ? 'items-start self-start text-start'
+            : 'items-end self-end text-end',
         className,
       )}
     >

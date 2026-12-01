@@ -364,7 +364,7 @@ export default function UnifiedSearch({
             inputRef.current?.blur();
           }}
         >
-          <Search size={19} strokeWidth={2.1} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+          <Search size={19} strokeWidth={2.1} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
@@ -380,16 +380,16 @@ export default function UnifiedSearch({
             autoCorrect="off"
             spellCheck={false}
             aria-label={copy.searchPlaceholder}
-            className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-10 text-[15px] text-slate-900 outline-none transition placeholder:text-gray-400 focus:border-gray-300 focus:bg-white focus:ring-2 focus:ring-amber-100"
+            className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 ps-10 pe-10 text-[15px] text-slate-900 outline-none transition placeholder:text-gray-400 focus:border-gray-300 focus:bg-white focus:ring-2 focus:ring-amber-100"
           />
           {isSearching || (showPostGrid && postsLoading) ? (
-            <Loader2 size={16} className="absolute right-10 top-1/2 -translate-y-1/2 animate-spin text-gray-400" aria-label={copy.searching} />
+            <Loader2 size={16} className="absolute end-10 top-1/2 -translate-y-1/2 animate-spin text-gray-400" aria-label={copy.searching} />
           ) : null}
           {query ? (
             <button
               type="button"
               onClick={() => { feedInput("", "change"); inputRef.current?.focus({ preventScroll: true }); }}
-              className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition active:bg-gray-200"
+              className="absolute end-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition active:bg-gray-200"
               aria-label={copy.clearSearch}
             >
               <X size={16} strokeWidth={2.2} aria-hidden="true" />
@@ -557,7 +557,7 @@ function RecentSearches({
             <button
               type="button"
               onClick={() => onPick(entry.query)}
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition active:bg-gray-50"
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-start transition active:bg-gray-50"
             >
               <Search size={16} className="shrink-0 text-gray-400" aria-hidden="true" />
               <span className="truncate text-[15px] text-slate-800">{entry.query}</span>

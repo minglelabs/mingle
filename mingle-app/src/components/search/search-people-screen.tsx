@@ -128,11 +128,11 @@ export default function SearchPeopleScreen({ locale, query, onOpenPerson, onBack
           className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100"
           aria-label={copy.back}
         >
-          <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+          <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
         </button>
         <h1 className="min-w-0 truncate text-center text-[17px] font-bold">
           {copy.peopleScreenTitle}
-          {normalizedQuery ? <span className="ml-1.5 font-normal text-gray-500">{normalizedQuery}</span> : null}
+          {normalizedQuery ? <span className="ms-1.5 font-normal text-gray-500">{normalizedQuery}</span> : null}
         </h1>
         <div aria-hidden="true" />
       </header>

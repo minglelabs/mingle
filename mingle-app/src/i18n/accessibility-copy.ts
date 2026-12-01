@@ -1,5 +1,5 @@
 import {
-  DEFAULT_LOCALE,
+  UNKNOWN_LANGUAGE_LOCALE,
   resolveLegalDocumentLocale,
   resolveSupportedLocaleTag,
   type LegalDocumentLocale,
@@ -27,6 +27,6 @@ const ACCESSIBILITY_COPY_BY_LOCALE = {
 } satisfies Record<LegalDocumentLocale, AccessibilityCopy>;
 
 export function resolveAccessibilityCopy(uiLocale: string): AccessibilityCopy {
-  const supportedLocale = resolveSupportedLocaleTag(uiLocale) ?? DEFAULT_LOCALE;
+  const supportedLocale = resolveSupportedLocaleTag(uiLocale) ?? UNKNOWN_LANGUAGE_LOCALE;
   return ACCESSIBILITY_COPY_BY_LOCALE[resolveLegalDocumentLocale(supportedLocale)] ?? ACCESSIBILITY_COPY_BY_LOCALE.en;
 }

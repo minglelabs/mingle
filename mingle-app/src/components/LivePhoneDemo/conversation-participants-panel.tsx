@@ -438,7 +438,7 @@ export default function ConversationParticipantsPanel({
           onClick={onBack}
           className="inline-flex h-[38px] w-10 items-center justify-center text-gray-700 transition hover:text-gray-900 active:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
         >
-          <ChevronLeft size={22} strokeWidth={2.2} aria-hidden="true" />
+          <ChevronLeft className="rtl:-scale-x-100" size={22} strokeWidth={2.2} aria-hidden="true" />
         </button>
         <div className="flex-1 text-center text-[1rem] font-semibold text-gray-950">{pageTitle}</div>
         {onInvite ? (

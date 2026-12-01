@@ -1,5 +1,5 @@
 import {
-  DEFAULT_LOCALE,
+  UNKNOWN_LANGUAGE_LOCALE,
   resolveLegalDocumentLocale,
   resolveSupportedLocaleTag,
   type AppLocale,
@@ -175,7 +175,7 @@ const COPY_BY_LOCALE: Record<LegalDocumentLocale, NotificationCopy> = {
 }
 
 export function resolveNotificationCopy(locale: AppLocale): NotificationCopy {
-  const supportedLocale = resolveSupportedLocaleTag(locale) ?? DEFAULT_LOCALE
+  const supportedLocale = resolveSupportedLocaleTag(locale) ?? UNKNOWN_LANGUAGE_LOCALE
   return COPY_BY_LOCALE[resolveLegalDocumentLocale(supportedLocale)]
 }
 

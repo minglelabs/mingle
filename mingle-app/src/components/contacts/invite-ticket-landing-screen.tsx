@@ -112,7 +112,7 @@ export default function InviteTicketLandingScreen({
           </p>
           {rewardCoins > 0 ? (
             <p className="mt-4 rounded-xl bg-amber-50 px-4 py-2.5 text-[14px] font-semibold text-amber-800">
-              {fillInviteTicketCopy(copy.landingReward, { coins: rewardCoins })}
+              {fillInviteTicketCopy(copy.landingReward, { coins: rewardCoins, locale })}
             </p>
           ) : null}
         </div>

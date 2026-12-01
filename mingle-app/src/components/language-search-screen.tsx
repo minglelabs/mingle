@@ -58,7 +58,7 @@ export default function LanguageSearchScreen({
           aria-label={backLabel}
           className="flex h-11 w-11 items-center justify-center rounded-full text-slate-800 active:bg-gray-100"
         >
-          <ChevronLeft size={26} strokeWidth={2.2} aria-hidden="true" />
+          <ChevronLeft className="rtl:-scale-x-100" size={26} strokeWidth={2.2} aria-hidden="true" />
         </button>
         <h1 className="min-w-0 flex-1 truncate text-[18px] font-bold text-slate-950">{title}</h1>
       </header>

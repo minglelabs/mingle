@@ -108,7 +108,7 @@ export default function ExploreFilterSheet({
       >
         <div className="flex items-center justify-between">
           <h2 className="text-[1.15rem] font-extrabold text-slate-950">{copy.filterTitle}</h2>
-          <button type="button" onClick={onClose} aria-label={copy.filterTitle} className="-mr-2 flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+          <button type="button" onClick={onClose} aria-label={copy.filterTitle} className="-me-2 flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-500">
             <X size={17} strokeWidth={2.6} aria-hidden="true" />
           </button>
         </div>
@@ -175,7 +175,7 @@ export default function ExploreFilterSheet({
             className="sr-only"
           />
           <span aria-hidden="true" className={`relative inline-flex h-6 w-10 shrink-0 rounded-full transition ${draft.onlineOnly ? "bg-amber-500" : "bg-gray-300"}`}>
-            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${draft.onlineOnly ? "left-[18px]" : "left-0.5"}`} />
+            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${draft.onlineOnly ? "start-[18px]" : "start-0.5"}`} />
           </span>
         </label>
 

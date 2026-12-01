@@ -169,7 +169,7 @@ export default function CommentItem({
               type="button"
               onClick={openAuthor}
               disabled={!canOpenAuthor}
-              className="text-left text-[13.5px] font-bold text-foreground disabled:cursor-default"
+              className="text-start text-[13.5px] font-bold text-foreground disabled:cursor-default"
             >
               {name}
             </button>
@@ -177,10 +177,10 @@ export default function CommentItem({
               kind={resolveAccountBadge(comment.author)}
               locale={locale}
               tone="dark"
-              className="ml-1 align-[1px]"
+              className="ms-1 align-[1px]"
             />
             {comment.edited && !comment.isDeleted && (
-              <span className="ml-1 text-[12px] text-muted-foreground">{copy.edited}</span>
+              <span className="ms-1 text-[12px] text-muted-foreground">{copy.edited}</span>
             )}
           </div>
           {!comment.pending && (
@@ -241,7 +241,7 @@ export default function CommentItem({
               </button>
               <span
                 className={cn(
-                  "ml-auto text-[11px]",
+                  "ms-auto text-[11px]",
                   draft.length > MAX_COMMENT_LENGTH ? "text-destructive" : "text-muted-foreground",
                 )}
               >
@@ -259,7 +259,7 @@ export default function CommentItem({
                 onToggleTranslation={() => handlers.onToggleTranslation(comment.id)}
                 prefix={
                   comment.replyToUser ? (
-                    <span className="mr-1 font-medium text-primary">
+                    <span className="me-1 font-medium text-primary">
                       {formatCommentsCopy(copy.replyToUser, {
                         name: comment.replyToUser.name ?? comment.replyToUser.handle,
                       })}
@@ -267,7 +267,7 @@ export default function CommentItem({
                         kind={resolveAccountBadge(comment.replyToUser)}
                         locale={locale}
                         tone="dark"
-                        className="ml-1 align-[1px]"
+                        className="ms-1 align-[1px]"
                       />
                     </span>
                   ) : null

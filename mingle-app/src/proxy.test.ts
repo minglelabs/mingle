@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveSupportedLocaleTag, shouldBypassLocaleRedirect } from "@/proxy";
+import { pickPreferredLocale, resolveSupportedLocaleTag, shouldBypassLocaleRedirect } from "@/proxy";
 
 describe("proxy locale resolver", () => {
   it("maps zh-Hant variants to zh-TW", () => {
@@ -37,5 +37,14 @@ describe("proxy locale redirect bypass", () => {
   it("keeps the conversation-spectate share link unlocalized", () => {
     expect(shouldBypassLocaleRedirect("/s/3w5FkhXWQBNZTtOq_GNXJQ")).toBe(true);
     expect(shouldBypassLocaleRedirect("/ko/s/3w5FkhXWQBNZTtOq_GNXJQ")).toBe(false);
+  });
+});
+
+describe("proxy Accept-Language pick", () => {
+  it("uses Korean only for actual Korean and English for missing/unknown", () => {
+    expect(pickPreferredLocale("ko-KR,ko;q=0.9")).toBe("ko");
+    expect(pickPreferredLocale(null)).toBe("en");
+    expect(pickPreferredLocale("xx-YY")).toBe("en");
+    expect(pickPreferredLocale("xx,ja;q=0.8")).toBe("ja");
   });
 });

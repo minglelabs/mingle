@@ -79,7 +79,7 @@ export default function CommentMenu({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-10 mt-1 min-w-32 overflow-hidden rounded-lg border border-gray-100 bg-white py-1 shadow-lg"
+          className="absolute end-0 z-10 mt-1 min-w-32 overflow-hidden rounded-lg border border-gray-100 bg-white py-1 shadow-lg"
         >
           {languages.length > 0 && (
             <>
@@ -96,7 +96,7 @@ export default function CommentMenu({
                       setOpen(false);
                       onPickLanguage(selected ? null : language);
                     }}
-                    className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-[14px] text-foreground hover:bg-gray-100"
+                    className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-start text-[14px] text-foreground hover:bg-gray-100"
                   >
                     <LanguageFlag language={language} className="text-[16px] leading-none" />
                     <span className="flex-1">{getSttLanguageDisplayName(language, locale) || language}</span>
@@ -202,7 +202,7 @@ function MenuItem({
       role="menuitem"
       onClick={onClick}
       className={cn(
-        "block w-full px-3 py-2 text-left text-[14px] hover:bg-gray-100",
+        "block w-full px-3 py-2 text-start text-[14px] hover:bg-gray-100",
         destructive ? "text-destructive" : "text-foreground",
       )}
     >

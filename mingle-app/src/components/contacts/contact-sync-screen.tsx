@@ -66,8 +66,8 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
   const [referral, setReferral] = useState<ReferralState | null>(null);
   const rewardCoins = referral?.rewardCoins ?? REFERRAL_REWARD_COINS;
   const fill = useCallback(
-    (template: string) => fillReferralInviteMessage(template, { name: "", code: "", link: "", coins: rewardCoins }),
-    [rewardCoins],
+    (template: string) => fillReferralInviteMessage(template, { name: "", code: "", link: "", coins: rewardCoins, locale }),
+    [locale, rewardCoins],
   );
   const ticketCopy = useMemo(() => resolveInviteTicketCopy(locale), [locale]);
   // The text message to a contact is in one language the user picks (shared with the invite page).
@@ -178,6 +178,7 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
       code: referral.code,
       link: buildInviteLinkUrl(window.location.origin, referral.code) || window.location.origin,
       coins: rewardCoins,
+      locale: messageLocale,
     });
     // A link tapped before install is lost in the store, so say to tap it again.
     return `${message}\n${resolveInviteTicketCopy(messageLocale).reopenHint}`;
@@ -371,7 +372,7 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
             className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100"
             aria-label={copy.later}
           >
-            <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+            <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
           </button>
         )}
         <h2 className="truncate text-center text-[17px] font-bold">{copy.title}</h2>
@@ -400,7 +401,7 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
           >
             <Ticket size={17} strokeWidth={2} className="shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate">{ticketCopy.inviteScreenEntry}</span>
-            <ChevronRight size={18} strokeWidth={2} className="shrink-0 text-amber-500" aria-hidden="true" />
+            <ChevronRight size={18} strokeWidth={2} className="rtl:-scale-x-100 shrink-0 text-amber-500" aria-hidden="true" />
           </button>
         </section>
 
@@ -427,7 +428,7 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
               <>
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-[15px] font-bold">
-                    {matches ? fillPhoneFriendsCopy(phoneCopy.friendsOnHashChat, { count: matches.length }) : phoneCopy.findTitle}
+                    {matches ? fillPhoneFriendsCopy(phoneCopy.friendsOnHashChat, { count: matches.length, locale }) : phoneCopy.findTitle}
                   </p>
                   <p className="shrink-0 text-[12px] text-gray-400" dir="ltr">
                     {fillPhoneFriendsCopy(phoneCopy.verifiedAs, { phone: maskE164(ownPhone) })}

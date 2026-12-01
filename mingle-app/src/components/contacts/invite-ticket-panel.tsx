@@ -142,7 +142,7 @@ export default function InviteTicketPanel({ locale, ticket, senderName }: {
       </div>
 
       <p className="mt-3 text-[13.5px] leading-relaxed text-gray-600">
-        {fillInviteTicketCopy(copy.ticketBenefit, { coins: ticket?.rewardCoins ?? REFERRAL_REWARD_COINS })}
+        {fillInviteTicketCopy(copy.ticketBenefit, { coins: ticket?.rewardCoins ?? REFERRAL_REWARD_COINS, locale })}
       </p>
 
       <InviteMessageLanguagePicker

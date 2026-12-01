@@ -1473,7 +1473,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
     const { isLoading, disabled, emailSheetDisabled, hasAgreedAllRequiredTerms } =
       authGateVisualState;
     const lastUsedBadge = (
-      <span className="pointer-events-none absolute -top-2.5 right-3 rounded-full bg-[#FF7A00] px-2 py-0.5 text-[0.68rem] font-bold leading-4 text-white shadow-sm">
+      <span className="pointer-events-none absolute -top-2.5 end-3 rounded-full bg-[#FF7A00] px-2 py-0.5 text-[0.68rem] font-bold leading-4 text-white shadow-sm">
         {resolveLastUsedSignInCopy(props.locale)}
       </span>
     );
@@ -1611,7 +1611,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                         disabled={disabled}
                         className={`relative inline-flex w-full items-center justify-center rounded-2xl bg-[#FBBC32] font-bold text-slate-950 transition duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${phoneFirstSignIn ? "py-[1.1rem] text-[1.05rem]" : "py-[0.92rem] text-[0.95rem]"}`}
                       >
-                        <span className="absolute left-5">
+                        <span className="absolute start-5">
                           <Smartphone className="h-5 w-5" aria-hidden />
                         </span>
                         {phoneSignInCopy.button}
@@ -1640,7 +1640,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                       disabled={!props.appleOAuthEnabled || disabled}
                       className="relative inline-flex w-full items-center justify-center rounded-2xl bg-black py-[0.92rem] text-[0.95rem] font-semibold text-white transition duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <span className="absolute left-5">
+                      <span className="absolute start-5">
                         <AppleMark />
                       </span>
                       {props.dictionary.profile.loginApple}
@@ -1658,7 +1658,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                       disabled={!props.googleOAuthEnabled || disabled}
                       className="relative inline-flex w-full items-center justify-center rounded-2xl bg-white py-[0.92rem] text-[0.95rem] font-semibold text-slate-800 transition duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <span className="absolute left-5">
+                      <span className="absolute start-5">
                         <GoogleMark />
                       </span>
                       {props.dictionary.profile.loginGoogle}
@@ -1672,7 +1672,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                       disabled={disabled}
                       className="relative inline-flex w-full items-center justify-center rounded-2xl border border-white/15 bg-white/10 py-[0.92rem] text-[0.95rem] font-semibold text-white transition duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <span className="absolute left-5">
+                      <span className="absolute start-5">
                         <Mail className="h-5 w-5" aria-hidden />
                       </span>
                       {props.dictionary.profile.loginEmail}
@@ -1693,7 +1693,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                   </div>
                 </div>
 
-                <div className="w-1/2 shrink-0 pl-4">
+                <div className="w-1/2 shrink-0 ps-4">
                   <div className="text-white">
                     <h2 className="text-[1.22rem] font-semibold leading-tight">
                       {props.dictionary.profile.serviceTermsTitle}
@@ -1704,7 +1704,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                       aria-checked={hasAgreedAllRequiredTerms}
                       onClick={handleAgreeAllRequiredTerms}
                       disabled={disabled}
-                      className="mt-4 flex h-10 w-full items-center gap-2.5 rounded-xl bg-white/8 px-3.5 text-left text-[0.9rem] font-semibold leading-none text-white transition disabled:cursor-not-allowed disabled:opacity-60"
+                      className="mt-4 flex h-10 w-full items-center gap-2.5 rounded-xl bg-white/8 px-3.5 text-start text-[0.9rem] font-semibold leading-none text-white transition disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <AgreementCheckMark checked={hasAgreedAllRequiredTerms} disabled={disabled} />
                       <span className="inline-flex h-full items-center leading-none">
@@ -1728,7 +1728,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                         <button
                           type="button"
                           onClick={() => handleOpenLegalSheet("privacy")}
-                          className="flex-1 text-left underline underline-offset-4"
+                          className="flex-1 text-start underline underline-offset-4"
                         >
                           {props.dictionary.profile.privacyPolicyRequired}
                         </button>
@@ -1748,7 +1748,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                         <button
                           type="button"
                           onClick={() => handleOpenLegalSheet("terms")}
-                          className="flex-1 text-left underline underline-offset-4"
+                          className="flex-1 text-start underline underline-offset-4"
                         >
                           {props.dictionary.profile.termsOfUseRequired}
                         </button>
@@ -1810,7 +1810,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                   type="button"
                   onClick={handleCloseLegalSheet}
                   aria-label={props.dictionary.profile.closeLegalSheet}
-                  className="absolute left-4 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white/90 transition hover:bg-white/20"
+                  className="absolute start-4 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white/90 transition hover:bg-white/20"
                 >
                   <X size={24} strokeWidth={2.35} />
                 </button>
@@ -1881,7 +1881,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                         onClick={handleCloseEmailSheet}
                         disabled={emailSheetDisabled}
                         aria-label={props.dictionary.profile.closeEmailAuthSheet}
-                        className="absolute -right-1 top-0 inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="absolute -end-1 top-0 inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <X size={26} strokeWidth={2.2} />
                       </button>
@@ -1979,7 +1979,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                         onClick={handleCloseEmailSheet}
                         disabled={emailSheetDisabled}
                         aria-label={props.dictionary.profile.closeEmailAuthSheet}
-                        className="absolute -right-1 top-0 inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="absolute -end-1 top-0 inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <X size={26} strokeWidth={2.2} />
                       </button>
@@ -2109,7 +2109,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                         aria-label={props.dictionary.profile.emailBackLabel}
                         className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        <ArrowLeft size={24} strokeWidth={2.2} />
+                        <ArrowLeft className="rtl:-scale-x-100" size={24} strokeWidth={2.2} />
                       </button>
                       <div className="min-w-0 flex-1">
                         <h2 className="text-[2rem] font-bold leading-tight">

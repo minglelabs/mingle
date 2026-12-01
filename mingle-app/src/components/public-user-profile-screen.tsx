@@ -141,47 +141,38 @@ function hasProfileShareHistoryEntry(userId: string): boolean {
   return isRecord(entry) && entry.userId === userId;
 }
 
-function getCopy(dictionary: AppDictionary, locale: AppLocale) {
-  const isKorean = locale === "ko";
+function getCopy(dictionary: AppDictionary) {
   return {
-    back: dictionary.profile.profileShareBackLabel ?? (isKorean ? "뒤로가기" : "Back"),
-    userFallback: dictionary.connect.userFallbackLabel ?? (isKorean ? "HashChat 사용자" : "HashChat user"),
-    profileLoadError: dictionary.profile.profileLoadError
-      ?? (isKorean ? "프로필을 불러오지 못했습니다." : "Could not load this profile."),
-    follow: dictionary.connect.followAction ?? (isKorean ? "팔로우" : "Follow"),
-    following: dictionary.connect.followingAction ?? (isKorean ? "팔로잉" : "Following"),
-    block: dictionary.profile.blockAction ?? (isKorean ? "차단" : "Block"),
-    unblock: dictionary.profile.unblockAction ?? (isKorean ? "차단 해제" : "Unblock"),
-    message: dictionary.profile.messageAction ?? (isKorean ? "메시지 보내기" : "Message"),
-    messageError: dictionary.profile.messageError
-      ?? (isKorean ? "대화를 시작하지 못했습니다." : "Could not start the conversation."),
-    report: dictionary.profile.reportAction ?? (isKorean ? "신고" : "Report"),
-    blockConfirm: dictionary.profile.blockConfirm
-      ?? (isKorean ? "이 사용자를 차단하시겠습니까?" : "Block this user?"),
-    unblockConfirm: dictionary.profile.unblockConfirm
-      ?? (isKorean ? "차단을 해제하시겠습니까?" : "Unblock this user?"),
-    blockError: dictionary.profile.blockError
-      ?? (isKorean ? "차단 상태를 변경하지 못했습니다." : "Could not update the block status."),
-    reportTitle: dictionary.profile.reportTitle ?? (isKorean ? "사용자 신고" : "Report user"),
-    reportReasonLabel: dictionary.profile.reportReasonLabel ?? (isKorean ? "신고 사유" : "Reason"),
-    reportMessageLabel: dictionary.profile.reportMessageLabel ?? (isKorean ? "상세 내용" : "Details"),
-    reportMessagePlaceholder: dictionary.profile.reportMessagePlaceholder
-      ?? (isKorean ? "상황을 자세히 적어 주세요. (선택사항)" : "Tell us what happened. (Optional)"),
-    reportSubmit: dictionary.profile.reportSubmitAction ?? (isKorean ? "신고 보내기" : "Submit report"),
-    reportCancel: dictionary.profile.reportCancelAction ?? (isKorean ? "취소" : "Cancel"),
-    reportSubmitted: dictionary.profile.reportSubmitted
-      ?? (isKorean ? "신고가 접수되었습니다." : "Your report was submitted."),
-    reportError: dictionary.profile.reportError
-      ?? (isKorean ? "신고를 보내지 못했습니다." : "Could not submit the report."),
-    status: dictionary.profile.reportPendingLabel ?? (isKorean ? "운영진 확인 중" : "Under review"),
-    loading: dictionary.profile.profileLoadingLabel ?? (isKorean ? "불러오는 중" : "Loading"),
+    back: dictionary.profile.profileShareBackLabel,
+    userFallback: dictionary.connect.userFallbackLabel,
+    profileLoadError: dictionary.profile.profileLoadError,
+    follow: dictionary.connect.followAction,
+    following: dictionary.connect.followingAction,
+    block: dictionary.profile.blockAction,
+    unblock: dictionary.profile.unblockAction,
+    message: dictionary.profile.messageAction,
+    messageError: dictionary.profile.messageError,
+    report: dictionary.profile.reportAction,
+    blockConfirm: dictionary.profile.blockConfirm,
+    unblockConfirm: dictionary.profile.unblockConfirm,
+    blockError: dictionary.profile.blockError,
+    reportTitle: dictionary.profile.reportTitle,
+    reportReasonLabel: dictionary.profile.reportReasonLabel,
+    reportMessageLabel: dictionary.profile.reportMessageLabel,
+    reportMessagePlaceholder: dictionary.profile.reportMessagePlaceholder,
+    reportSubmit: dictionary.profile.reportSubmitAction,
+    reportCancel: dictionary.profile.reportCancelAction,
+    reportSubmitted: dictionary.profile.reportSubmitted,
+    reportError: dictionary.profile.reportError,
+    status: dictionary.profile.reportPendingLabel,
+    loading: dictionary.profile.profileLoadingLabel,
     reasons: {
-      spam: dictionary.profile.reportReasonSpam ?? (isKorean ? "스팸·도배" : "Spam"),
-      harassment: dictionary.profile.reportReasonHarassment ?? (isKorean ? "괴롭힘·불쾌한 행동" : "Harassment"),
-      inappropriate: dictionary.profile.reportReasonInappropriate ?? (isKorean ? "부적절한 콘텐츠" : "Inappropriate content"),
-      impersonation: dictionary.profile.reportReasonImpersonation ?? (isKorean ? "사칭" : "Impersonation"),
-      ai_generated: dictionary.profile.reportReasonAiGenerated ?? (isKorean ? "AI로 만든 것 같음 (글·사진·프로필)" : "Looks AI-generated (text, photo, profile)"),
-      other: dictionary.profile.reportReasonOther ?? (isKorean ? "기타" : "Other"),
+      spam: dictionary.profile.reportReasonSpam,
+      harassment: dictionary.profile.reportReasonHarassment,
+      inappropriate: dictionary.profile.reportReasonInappropriate,
+      impersonation: dictionary.profile.reportReasonImpersonation,
+      ai_generated: dictionary.profile.reportReasonAiGenerated,
+      other: dictionary.profile.reportReasonOther,
     } satisfies Record<ReportReason, string>,
   };
 }
@@ -235,7 +226,7 @@ function ProfileAvatar({
       {faceVerified ? (
         <span
           data-qa="profile-avatar-face-verified"
-          className="absolute right-0 top-0 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-500 text-white shadow"
+          className="absolute end-0 top-0 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-500 text-white shadow"
           aria-hidden="true"
         >
           <Check size={14} strokeWidth={3.2} />
@@ -262,7 +253,7 @@ function VerificationChips({ faceVerified, phoneVerified, locale }: { faceVerifi
         <span
           key={chip.key}
           data-qa={`profile-verified-${chip.key}`}
-          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 py-1 pl-1.5 pr-2.5 text-[12px] font-semibold text-emerald-700"
+          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 py-1 ps-1.5 pe-2.5 text-[12px] font-semibold text-emerald-700"
         >
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white">{chip.icon}</span>
           {chip.label}
@@ -317,7 +308,7 @@ export default function PublicUserProfileScreen({
   // Hash UI exists only while billing is enforced for the viewer.
   const coinBillingActive = isCoinBillingActive(useCoinWallet().wallet);
   const [existingConversation, setExistingConversation] = useState<ConversationChannelSummary | null>(null);
-  const copy = useMemo(() => getCopy(dictionary, locale), [dictionary, locale]);
+  const copy = useMemo(() => getCopy(dictionary), [dictionary]);
   const conversationCopy = useMemo(() => getConversationDictionary(locale, dictionary), [dictionary, locale]);
   const normalizedUserId = userId.trim();
   const profileShareHistoryId = normalizedUserId || profile?.id?.trim() || "";
@@ -705,7 +696,7 @@ export default function PublicUserProfileScreen({
           className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100"
           aria-label={copy.back}
         >
-          <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+          <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
         </button>
         <h1 className="flex min-w-0 items-center justify-center gap-1.5 text-[17px] font-bold">
           <span className="truncate">{name}</span>
@@ -740,13 +731,13 @@ export default function PublicUserProfileScreen({
               bio={bio}
               bioUserId={profile.id}
               locale={locale}
-              languageLabel={dictionary.profile.primaryLanguagesLabel ?? dictionary.profile.nationalityLabel ?? (locale === "ko" ? "편한 언어" : "Primary language")}
+              languageLabel={dictionary.profile.primaryLanguagesLabel}
               languageName={languageName}
-              closeLabel={dictionary.profile.settingsCloseLabel ?? copy.back}
+              closeLabel={dictionary.profile.settingsCloseLabel}
               onClose={() => setShowProfileImagePreview(false)}
             />
             <section className="px-4 pb-4 pt-5">
-              <div className="flex items-center gap-6 pl-2">
+              <div className="flex items-center gap-6 ps-2">
                 <div className="flex shrink-0 flex-col items-center">
                   <ProfileAvatar
                     image={profile.image}
@@ -773,7 +764,7 @@ export default function PublicUserProfileScreen({
                 </div>
               </div>
 
-              <div className="mt-4 pl-2">
+              <div className="mt-4 ps-2">
                 <p className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate text-[15px] font-semibold text-slate-950">{name}</span>
                   {showOriginalName ? <span data-qa="profile-original-name" className="shrink-0 text-[13px] text-gray-500">{originalName}</span> : null}

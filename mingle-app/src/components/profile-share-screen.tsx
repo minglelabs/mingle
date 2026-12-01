@@ -397,7 +397,7 @@ export default function ProfileShareScreen({
           className="flex h-11 w-11 items-center justify-center rounded-full transition active:bg-white/15"
           aria-label={copy.back}
         >
-          <ChevronLeft size={30} strokeWidth={2.2} aria-hidden="true" />
+          <ChevronLeft className="rtl:-scale-x-100" size={30} strokeWidth={2.2} aria-hidden="true" />
         </button>
         <h1 className="truncate text-center text-[18px] font-semibold">{dictionary.profile.shareProfile}</h1>
         <button

@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { getServerSession } from "next-auth";
+import { headers } from "next/headers";
+import { resolveAppSupportedLocaleTag } from "@/i18n/mingle-locales";
+import { getLocaleDirection, LOCALE_REQUEST_HEADER } from "@/i18n/text-direction";
 import { Analytics } from "@vercel/analytics/next";
 import { AlertCircle, Check, Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -41,7 +44,8 @@ import { MOBILE_CANVAS_BOOTSTRAP_SCRIPT } from "@/lib/mobile-canvas-bootstrap";
 import { SCRIPT_LOAD_RECOVERY_SCRIPT } from "@/lib/script-load-recovery";
 import { resolvePostHogBrowserConfig } from "@/lib/posthog-browser-config";
 import { DEFAULT_LOCALE } from "@/i18n";
-import { HASHCHAT_OG_DESCRIPTION, HASHCHAT_OG_TITLE, shareLinkPreview } from "@/lib/share-og";
+import { siteLinkPreviewMetadata } from "@/lib/share-og";
+import { resolveSharePreviewLocale } from "@/i18n/share-preview-copy";
 import "./globals.css";
 
 function toMetadataBaseUrl(raw?: string): URL | undefined {
@@ -80,15 +84,22 @@ function resolveProfileImageOrigin(): string | null {
   }
 }
 
-export const metadata: Metadata = {
-  metadataBase,
-  title: HASHCHAT_OG_TITLE,
-  description: HASHCHAT_OG_DESCRIPTION,
-  icons: {
-    icon: "/favicon.ico",
-  },
-  ...shareLinkPreview(HASHCHAT_OG_TITLE, HASHCHAT_OG_DESCRIPTION),
-};
+// The app root's link preview, in the page's language: the route's locale the
+// proxy forwards (`/ja/...`), else the visitor's Accept-Language, else English.
+export async function generateMetadata(): Promise<Metadata> {
+  const requestHeaders = await headers();
+  const locale = resolveSharePreviewLocale({
+    routeLocale: requestHeaders.get(LOCALE_REQUEST_HEADER),
+    acceptLanguage: requestHeaders.get("accept-language"),
+  });
+  return {
+    metadataBase,
+    icons: {
+      icon: "/favicon.ico",
+    },
+    ...siteLinkPreviewMetadata(locale),
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -112,9 +123,12 @@ export default async function RootLayout({
   // The first cards' avatars come from this origin: open its connection while
   // the page's scripts load instead of after the feed answers.
   if (profileImageOrigin) preconnect(profileImageOrigin);
+  // The proxy forwards the route's locale (`/ar/...`); Arabic etc. render right to left.
+  const htmlLocale =
+    resolveAppSupportedLocaleTag((await headers()).get(LOCALE_REQUEST_HEADER) ?? "") ?? DEFAULT_LOCALE;
 
   return (
-    <html lang={DEFAULT_LOCALE} suppressHydrationWarning>
+    <html lang={htmlLocale} dir={getLocaleDirection(htmlLocale)} suppressHydrationWarning>
       <body className="antialiased">
         <script
           id="mingle-mobile-canvas-bootstrap"

@@ -26,3 +26,9 @@ describe("chat copy covers all 15 primary UI locales", () => {
     });
   }
 });
+
+describe("unknown UI language", () => {
+  it("falls back to English, not Korean", () => {
+    expect(resolveAccessibilityCopy("xx")).toEqual(resolveAccessibilityCopy("en"));
+  });
+});

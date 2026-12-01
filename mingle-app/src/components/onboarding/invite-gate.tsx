@@ -139,7 +139,7 @@ export default function InviteGate({ locale, onAccess }: { locale: string; onAcc
         </form>
 
         <div className="mt-8 w-full max-w-[360px]" data-qa="invite-gate-waitlist">
-          <div className="rounded-2xl bg-white/85 px-5 py-4 text-left shadow-sm">
+          <div className="rounded-2xl bg-white/85 px-5 py-4 text-start shadow-sm">
             <p className="flex items-center gap-2 text-[1rem] font-extrabold text-slate-950">
               <Clock3 size={18} strokeWidth={2.4} aria-hidden />
               {copy.waitlistedTitle}

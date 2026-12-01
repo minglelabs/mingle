@@ -47,5 +47,6 @@ describe('referral-code', () => {
 
   it('uses the configured reward in a filled message', () => {
     expect(fillReferralInviteMessage('{coins}', { name: '', code: '', link: '', coins: 500 })).toBe('500')
+    expect(fillReferralInviteMessage('{coins}', { name: '', code: '', link: '', coins: 1000, locale: 'de' })).toBe('1.000')
   })
 })

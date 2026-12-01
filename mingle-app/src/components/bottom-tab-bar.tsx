@@ -408,7 +408,7 @@ export default function BottomTabBar({
           />
           {visibleUnreadConversationMessageCount > 0 ? (
             <span
-              className="absolute -right-3 -top-2 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-none text-white ring-2 ring-white"
+              className="absolute -end-3 -top-2 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-none text-white ring-2 ring-white"
               aria-hidden="true"
             >
               {visibleUnreadConversationMessageCount > 99 ? "99+" : visibleUnreadConversationMessageCount}

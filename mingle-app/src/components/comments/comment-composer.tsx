@@ -192,7 +192,7 @@ export default function CommentComposer({
             type="button"
             onClick={onCancelReply}
             aria-label={copy.cancelReply}
-            className="ml-2 rounded-full p-1 hover:bg-white"
+            className="ms-2 rounded-full p-1 hover:bg-white"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -219,7 +219,7 @@ export default function CommentComposer({
               type="button"
               onClick={clearAttachment}
               aria-label={photoCopy.removePhoto}
-              className="absolute right-0.5 top-0.5 flex size-5 items-center justify-center rounded-full bg-black/60 text-white"
+              className="absolute end-0.5 top-0.5 flex size-5 items-center justify-center rounded-full bg-black/60 text-white"
             >
               <X className="size-3" strokeWidth={3} aria-hidden />
             </button>
@@ -329,7 +329,7 @@ export default function CommentComposer({
 
       {value.length >= COUNTER_THRESHOLD && (
         <div
-          className={cn("mt-1 pr-2 text-right text-[11px]", overLimit ? "text-destructive" : "text-muted-foreground")}
+          className={cn("mt-1 pe-2 text-end text-[11px]", overLimit ? "text-destructive" : "text-muted-foreground")}
           aria-live="polite"
         >
           {formatCommentsCopy(copy.charCount, { n: value.length, max: MAX_COMMENT_LENGTH })}

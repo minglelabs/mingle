@@ -90,23 +90,21 @@ export default function FollowListScreen({
   const labels = useMemo(() => ({
     // The profile count labels are lowercase in several locales ("followers", "seguidores",
     // "người theo dõi"); here they are a screen title and tabs.
-    followers: capitalizeLabel(dictionary.profile.followersLabel ?? (locale === "ko" ? "팔로워" : "Followers"), locale),
-    following: capitalizeLabel(dictionary.profile.followingLabel ?? (locale === "ko" ? "팔로잉" : "Following"), locale),
-    back: dictionary.profile.profileShareBackLabel ?? (locale === "ko" ? "뒤로가기" : "Back"),
-    search: dictionary.connect.searchPlaceholder
-      ?? (locale === "ko" ? "아이디 또는 이름 검색" : "Search by handle or name"),
-    loading: dictionary.profile.profileLoadingLabel ?? (locale === "ko" ? "불러오는 중" : "Loading"),
-    error: dictionary.connect.searchError
-      ?? (locale === "ko" ? "목록을 불러오지 못했습니다. 다시 시도해 주세요." : "Could not load the list. Please try again."),
-    userFallback: dictionary.connect.userFallbackLabel ?? (locale === "ko" ? "HashChat 사용자" : "HashChat user"),
-    clearSearch: dictionary.connect.clearSearchLabel ?? (locale === "ko" ? "검색어 지우기" : "Clear search"),
-    follow: dictionary.connect.followAction ?? (locale === "ko" ? "팔로우" : "Follow"),
-    followError: dictionary.connect.followError ?? (locale === "ko" ? "팔로우하지 못했습니다." : "Could not follow this user."),
-    followingStatus: dictionary.connect.followingAction ?? (locale === "ko" ? "팔로잉" : "Following"),
-    mutual: dictionary.profile.mutualFollowLabel ?? (locale === "ko" ? "맞팔" : "Mutual"),
+    followers: capitalizeLabel(dictionary.profile.followersLabel, locale),
+    following: capitalizeLabel(dictionary.profile.followingLabel, locale),
+    back: dictionary.profile.profileShareBackLabel,
+    search: dictionary.connect.searchPlaceholder,
+    loading: dictionary.profile.profileLoadingLabel,
+    error: dictionary.connect.searchError,
+    userFallback: dictionary.connect.userFallbackLabel,
+    clearSearch: dictionary.connect.clearSearchLabel,
+    follow: dictionary.connect.followAction,
+    followError: dictionary.connect.followError,
+    followingStatus: dictionary.connect.followingAction,
+    mutual: dictionary.profile.mutualFollowLabel,
     empty: activeTab === "followers"
-      ? (dictionary.profile.noFollowersLabel ?? "No followers yet.")
-      : (dictionary.profile.noFollowingLabel ?? "No following yet."),
+      ? dictionary.profile.noFollowersLabel
+      : dictionary.profile.noFollowingLabel,
   }), [activeTab, dictionary, locale]);
 
   const activeLabel = labels[activeTab];
@@ -302,7 +300,7 @@ export default function FollowListScreen({
             className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100"
             aria-label={labels.back}
           >
-            <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+            <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
           </button>
           <h1 className="truncate text-center text-[17px] font-bold">{activeLabel}</h1>
           <button
@@ -339,7 +337,7 @@ export default function FollowListScreen({
               <Search
                 size={18}
                 strokeWidth={2.1}
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
+                className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-gray-400"
                 aria-hidden="true"
               />
               <input
@@ -353,7 +351,7 @@ export default function FollowListScreen({
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-10 text-[15px] outline-none transition placeholder:text-gray-400 focus:border-gray-300 focus:bg-white focus:ring-2 focus:ring-amber-100"
+                className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 ps-10 pe-10 text-[15px] outline-none transition placeholder:text-gray-400 focus:border-gray-300 focus:bg-white focus:ring-2 focus:ring-amber-100"
               />
               {query ? (
                 <button
@@ -362,7 +360,7 @@ export default function FollowListScreen({
                     handleQueryChange("");
                     inputRef.current?.focus();
                   }}
-                  className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition active:bg-gray-200"
+                  className="absolute end-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition active:bg-gray-200"
                   aria-label={labels.clearSearch}
                 >
                   <X size={16} strokeWidth={2.2} aria-hidden="true" />
@@ -446,7 +444,7 @@ export default function FollowListScreen({
                       ) : null}
                     </div>
                     {followErrorId === user.id ? (
-                      <p className="mt-1 pl-14 text-[12px] text-red-500" role="alert">{labels.followError}</p>
+                      <p className="mt-1 ps-14 text-[12px] text-red-500" role="alert">{labels.followError}</p>
                     ) : null}
                   </li>
                 );

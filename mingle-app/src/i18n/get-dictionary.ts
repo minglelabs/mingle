@@ -31,9 +31,17 @@ function deepMerge<T>(base: T, override: DeepPartial<T>): T {
   return merged as T;
 }
 
+// Keys a locale has not translated yet fall back to English, not Korean: a
+// Turkish or Japanese reader can usually follow English, never Korean. Korean
+// itself is complete, and English sits on Korean only as a last safety net.
 function buildBaseDictionary(locale: AppLocale): BaseAppDictionarySource {
-  const localeDictionary = localeDictionaries[resolveDictionaryLocale(locale)] ?? localeDictionaries[DEFAULT_LOCALE];
-  return deepMerge(localeDictionaries[DEFAULT_LOCALE], localeDictionary);
+  const dictionaryLocale = resolveDictionaryLocale(locale);
+  const localeDictionary = localeDictionaries[dictionaryLocale] ?? localeDictionaries[DEFAULT_LOCALE];
+  if (dictionaryLocale === DEFAULT_LOCALE) {
+    return localeDictionary;
+  }
+  const englishBase = deepMerge(localeDictionaries[DEFAULT_LOCALE], localeDictionaries.en);
+  return deepMerge(englishBase, localeDictionary);
 }
 
 export function getDictionary(locale: AppLocale): AppDictionary {

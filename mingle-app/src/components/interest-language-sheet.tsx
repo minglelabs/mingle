@@ -91,7 +91,7 @@ export default function InterestLanguageSheet({
         disabled={saving}
         onClick={() => setCode(lang.code)}
         aria-pressed={selected}
-        className={`flex w-full items-center gap-4 rounded-[1.6rem] border px-4 py-3 text-left transition ${
+        className={`flex w-full items-center gap-4 rounded-[1.6rem] border px-4 py-3 text-start transition ${
           selected
             ? "border-amber-400 bg-amber-50/95 shadow-[0_16px_32px_rgba(245,158,11,0.12)]"
             : "border-[#ece6db] bg-white shadow-[0_12px_30px_rgba(15,23,42,0.05)]"

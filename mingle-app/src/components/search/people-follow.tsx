@@ -197,7 +197,7 @@ export function PersonRow({
             disabled={isFollowPending}
             aria-busy={isFollowPending}
             aria-pressed={person.isFollowing}
-            className={`ml-auto flex h-10 min-w-[4.5rem] shrink-0 items-center justify-center rounded-lg border px-3 text-center text-[13px] font-semibold transition-colors active:opacity-70 disabled:cursor-wait disabled:opacity-50 ${
+            className={`ms-auto flex h-10 min-w-[4.5rem] shrink-0 items-center justify-center rounded-lg border px-3 text-center text-[13px] font-semibold transition-colors active:opacity-70 disabled:cursor-wait disabled:opacity-50 ${
               person.isFollowing
                 ? "border-amber-200 bg-amber-50 text-amber-700"
                 : "border-gray-200 bg-white text-slate-800"

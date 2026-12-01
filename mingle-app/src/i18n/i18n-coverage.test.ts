@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { getDictionary } from "@/i18n/get-dictionary";
+import { PRIMARY_UI_LOCALES } from "@/i18n/mingle-locales";
 import {
   auditCopySources,
   auditLocaleTables,
@@ -24,6 +25,12 @@ const modules = (import.meta as ImportMeta & { glob: ViteGlob }).glob([
   "/src/components/**/*copy*.tsx",
   "/src/components/**/*.logic.ts",
   "/src/lib/*.ts",
+  // Feature and route copy (hash-rush wrapper, share previews…); admin and
+  // API routes are left out.
+  "/src/features/**/*copy*.ts",
+  "/src/app/**/*copy*.ts",
+  "!/src/app/admin/**",
+  "!/src/app/api/**",
   "!**/*.test.ts",
   "!**/i18n-coverage*.ts",
   "!/src/lib/admin-*.ts",
@@ -36,7 +43,8 @@ function collectSources() {
   for (const [file, exports] of Object.entries(modules)) {
     const short = file.replace(/^\/src\//, "");
     for (const [exportName, value] of Object.entries(exports as Record<string, unknown>)) {
-      if (typeof value === "function" && /^(resolve|get)\w*Copy$/.test(exportName) && value.length <= 1) {
+      // `resolveXCopy` / `getXCopy` / `xCopy` (e.g. hashRushGameCopy, voiceRoomsCopy).
+      if (typeof value === "function" && /^((resolve|get)\w*|[a-z]\w*)Copy$/.test(exportName) && value.length <= 1) {
         resolvers.push({ name: `${short}#${exportName}`, resolve: (locale) => (value as (l: string) => unknown)(locale) });
       } else if (isLocaleKeyedTable(value)) {
         tables.push({ name: `${short}#${exportName}`, table: value });
@@ -71,6 +79,26 @@ describe("i18n coverage across the 15 primary UI locales", () => {
       console.log(JSON.stringify(findings, null, 1));
     }
     expect(fresh.map((f) => `${findingKey(f)} = ${JSON.stringify(f.value)}`)).toEqual([]);
+  });
+});
+
+describe("bottom tab labels", () => {
+  // The tab bar's visible labels and accessibility labels (bottom-tab-bar.tsx)
+  // read `tabs.*` / `titles.*`; a key missing for a locale shows Korean.
+  it("exist in every primary locale's own language", () => {
+    const korean = getDictionary("ko");
+    for (const locale of PRIMARY_UI_LOCALES) {
+      const dictionary = getDictionary(locale);
+      for (const section of ["tabs", "titles"] as const) {
+        for (const key of ["chats", "connect", "feed", "my"] as const) {
+          const value = (dictionary[section] as Record<string, string | undefined>)[key];
+          expect(value?.trim(), `${locale}.${section}.${key}`).toBeTruthy();
+          if (locale !== "ko") {
+            expect(value, `${locale}.${section}.${key}`).not.toBe((korean[section] as Record<string, string | undefined>)[key]);
+          }
+        }
+      }
+    }
   });
 });
 

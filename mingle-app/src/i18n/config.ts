@@ -23,6 +23,13 @@ export type LegalDocumentLocale = PrimaryUiLocale;
 
 export const DEFAULT_LOCALE: AppLocale = DEFAULT_MINGLE_LOCALE;
 
+/**
+ * Locale for a missing or unsupported language (no Accept-Language, an
+ * unknown tag). English, matching the RN shell; Korean is used only for
+ * actual Korean.
+ */
+export const UNKNOWN_LANGUAGE_LOCALE: AppLocale = "en";
+
 export function isSupportedLocale(value: string): value is AppLocale {
   return isAppSupportedLocale(value);
 }

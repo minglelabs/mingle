@@ -272,8 +272,17 @@ export function resolvePhoneFriendsCopy(rawLocale: string): PhoneFriendsCopy {
   return PHONE_FRIENDS_COPY_BY_LOCALE[locale] ?? PHONE_FRIENDS_COPY_BY_LOCALE.en;
 }
 
-export function fillPhoneFriendsCopy(template: string, input: { count?: number; phone?: string }): string {
+/** A count in the reader's own digits and grouping (1,000 / 1.000 / ١٬٠٠٠); English if the tag is unknown. */
+function formatLocalizedNumber(value: number, locale: string | undefined): string {
+  try {
+    return value.toLocaleString(locale || "en");
+  } catch {
+    return value.toLocaleString("en");
+  }
+}
+
+export function fillPhoneFriendsCopy(template: string, input: { count?: number; phone?: string; locale?: string }): string {
   return template
-    .replaceAll("{count}", (input.count ?? 0).toLocaleString("en-US"))
+    .replaceAll("{count}", formatLocalizedNumber(input.count ?? 0, input.locale))
     .replaceAll("{phone}", input.phone ?? "");
 }

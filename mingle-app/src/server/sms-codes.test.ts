@@ -46,8 +46,18 @@ describe('SMS codes', () => {
   })
 
   it('fits the code text in one SMS (90 bytes)', () => {
-    const text = buildSmsCodeText('123456')
-    const bytes = [...text].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0)
-    expect(bytes).toBeLessThanOrEqual(90)
+    for (const locale of ['ko', 'en', undefined]) {
+      const text = buildSmsCodeText('123456', locale)
+      const bytes = [...text].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0)
+      expect(bytes).toBeLessThanOrEqual(90)
+    }
+  })
+
+  it('writes Korean only for a Korean UI', () => {
+    expect(buildSmsCodeText('123456', 'ko')).toContain('인증번호 123456')
+    expect(buildSmsCodeText('123456', 'ko-KR')).toContain('인증번호')
+    expect(buildSmsCodeText('123456', 'en')).toBe('[HashChat] Your code is 123456. It expires in 5 minutes.')
+    expect(buildSmsCodeText('123456', 'ja')).not.toMatch(/[가-힣]/)
+    expect(buildSmsCodeText('123456')).not.toMatch(/[가-힣]/)
   })
 })

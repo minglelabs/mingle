@@ -11,6 +11,7 @@ import { readAccountBadgeKind } from "@/components/LivePhoneDemo/chat-account-ba
 import { identityBadgeFlags } from "@/server/identity/user-identity-select";
 import type { ConversationSpectateState } from "@/components/use-conversation-spectate";
 import { shareLinkPreview } from "@/lib/share-og";
+import { resolveSharePreviewLocale, SHARE_PREVIEW_COPY } from "@/i18n/share-preview-copy";
 
 const DEFAULT_IOS_APP_STORE_URL = "https://apps.apple.com/app/id6759795134";
 const DEFAULT_ANDROID_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.minglelabs.mingle.rn";
@@ -137,11 +138,12 @@ export default async function ConversationSpectatePage({ params }: ConversationS
 
 export async function generateMetadata({ params }: ConversationSpectatePageProps) {
   const { shareToken } = await params;
+  const locale = resolveSharePreviewLocale({ acceptLanguage: (await headers()).get("accept-language") });
+  const copy = SHARE_PREVIEW_COPY[locale];
   if (!isValidConversationShareToken(decodePathSegment(shareToken))) {
-    return { title: "Invalid HashChat conversation link", description: "This HashChat conversation link is not valid." };
+    return { title: copy.invalidConversationTitle, description: copy.invalidConversationDescription };
   }
-  const title = "A conversation shared from HashChat";
-  const description =
-    "Read it in your own language. HashChat interprets conversations as people talk, so friends can talk across languages.";
-  return { title, description, ...shareLinkPreview(title, description) };
+  const title = copy.conversationTitle;
+  const description = copy.conversationDescription;
+  return { title, description, ...shareLinkPreview(title, description, locale) };
 }

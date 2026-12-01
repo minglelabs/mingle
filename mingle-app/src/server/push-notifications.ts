@@ -9,6 +9,7 @@ import { resolvePushNotificationCopy } from "@/i18n/notification-copy";
 import { resolveOperatorInboxPushCopy } from "@/server/operator-inbox/push-copy";
 import { isTeamNotificationType } from "@/lib/user-notification-types";
 import { messageRecallCopy } from "@/lib/message-recall";
+import { resolvePushFallbackCopy } from "@/i18n/push-fallback-copy";
 
 type PushPlatform = "ios" | "android";
 
@@ -222,7 +223,8 @@ const JOIN_REQUEST_PUSH_COPY: Record<LegalDocumentLocale, { requestTitle: string
 
 /** Title and body shown on the device, in the recipient's language (unknown -> English). */
 export function resolvePushCopy(message: PushMessage): { title: string; body: string } {
-  const label = message.actorLabel || "Someone";
+  const fallback = resolvePushFallbackCopy(message.recipientLanguage);
+  const label = message.actorLabel || fallback.someone;
   if (isTeamNotificationType(message.type)) {
     const text = resolveTeamNotificationText(
       resolveTeamNotificationCopy(message.recipientLanguage),
@@ -274,7 +276,7 @@ export function resolvePushCopy(message: PushMessage): { title: string; body: st
     return resolvePushNotificationCopy(message.recipientLanguage, message.type, label);
   }
 
-  return { title: "HashChat", body: "You have a new notification." };
+  return { title: "HashChat", body: fallback.genericBody };
 }
 
 function createPushData(message: PushMessage): Record<string, string> {
@@ -740,7 +742,7 @@ async function deliverConversationMessagePush(args: {
     },
   });
   const sender = users.find((user) => user.id === args.senderUserId);
-  const senderName = sender?.name?.trim() || (sender?.handle ? `@${sender.handle}` : "Someone");
+  const senderName = sender?.name?.trim() || (sender?.handle ? `@${sender.handle}` : "");
   const senderBadge = resolveAccountBadge(sender);
   const toPreview = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 240);
   if (!args.recalled && !toPreview(args.sourceText)) return;
@@ -767,7 +769,7 @@ async function deliverConversationMessagePush(args: {
       actorId: args.senderUserId,
       // An operator sender is labeled in each recipient's own language:
       // "Mina (운영 계정)" / "Mina (Run by HashChat)".
-      actorLabel: withAccountBadgeLabel(senderName, senderBadge, recipientLanguage),
+      actorLabel: withAccountBadgeLabel(senderName || resolvePushFallbackCopy(recipientLanguage).someone, senderBadge, recipientLanguage),
       recipientLanguage,
       messagePreview,
       collapseKey,
@@ -805,7 +807,7 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
     where: { id: args.starterUserId },
     select: { name: true, handle: true, isOfficial: true, isOperator: true },
   });
-  const starterName = starter?.name?.trim() || (starter?.handle ? `@${starter.handle}` : "Someone");
+  const starterName = starter?.name?.trim() || (starter?.handle ? `@${starter.handle}` : "");
   const starterBadge = resolveAccountBadge(starter);
   await sendPushToUsers(recipientUserIds, (recipient) => {
     const roomLocale = resolveSupportedLocaleTag(recipient.language) ?? "en";
@@ -813,7 +815,7 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
       notificationId: args.callId,
       type: "voice_call_started",
       actorId: args.starterUserId,
-      actorLabel: withAccountBadgeLabel(starterName, starterBadge, recipient.language),
+      actorLabel: withAccountBadgeLabel(starterName || resolvePushFallbackCopy(recipient.language).someone, starterBadge, recipient.language),
       recipientLanguage: recipient.language,
       conversationId: args.channelId,
       navigationUrl: `/${roomLocale}/conversations?conversation=${encodeURIComponent(args.channelId)}`,
@@ -833,7 +835,7 @@ export async function sendPushNotificationForPostCall(args: { callId: string; ca
     where: { id: args.callerUserId },
     select: { name: true, handle: true, isOfficial: true, isOperator: true },
   });
-  const callerName = caller?.name?.trim() || (caller?.handle ? `@${caller.handle}` : "Someone");
+  const callerName = caller?.name?.trim() || (caller?.handle ? `@${caller.handle}` : "");
   const badge = resolveAccountBadge(caller);
   await sendPushToUsers([args.authorUserId], (recipient) => {
     const locale = resolveSupportedLocaleTag(recipient.language) ?? "en";
@@ -841,7 +843,7 @@ export async function sendPushNotificationForPostCall(args: { callId: string; ca
       notificationId: args.callId,
       type: "voice_call_started",
       actorId: args.callerUserId,
-      actorLabel: withAccountBadgeLabel(callerName, badge, recipient.language),
+      actorLabel: withAccountBadgeLabel(callerName || resolvePushFallbackCopy(recipient.language).someone, badge, recipient.language),
       recipientLanguage: recipient.language,
       navigationUrl: `/${locale}/explore`,
       collapseKey: `post-call-${args.callId}`,
@@ -869,7 +871,7 @@ export async function sendPushNotificationForConversationJoinRequest(args: {
     where: { id: args.requesterUserId },
     select: { name: true, handle: true, isOfficial: true, isOperator: true },
   });
-  const requesterName = requester?.name?.trim() || (requester?.handle ? `@${requester.handle}` : "Someone");
+  const requesterName = requester?.name?.trim() || (requester?.handle ? `@${requester.handle}` : "");
   const badge = resolveAccountBadge(requester);
   await sendPushToUsers(recipients, (recipient) => {
     const roomLocale = resolveSupportedLocaleTag(recipient.language) ?? "en";
@@ -877,7 +879,7 @@ export async function sendPushNotificationForConversationJoinRequest(args: {
       notificationId: `${args.requestId}:${args.kind}`,
       type: args.kind === "request" ? "conversation_join_request" : "conversation_join_accepted",
       actorId: args.requesterUserId,
-      actorLabel: withAccountBadgeLabel(requesterName, badge, recipient.language),
+      actorLabel: withAccountBadgeLabel(requesterName || resolvePushFallbackCopy(recipient.language).someone, badge, recipient.language),
       recipientLanguage: recipient.language,
       messagePreview: args.roomTitle,
       conversationId: args.channelId,

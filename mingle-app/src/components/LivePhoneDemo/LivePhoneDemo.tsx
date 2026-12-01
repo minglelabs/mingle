@@ -1437,7 +1437,7 @@ function LivePhoneDemoPanelHeader({
         onClick={onBack}
         className="inline-flex h-[38px] w-10 items-center justify-center text-gray-700 transition hover:text-gray-900 active:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
       >
-        <ChevronLeft size={22} strokeWidth={2.2} />
+        <ChevronLeft className="rtl:-scale-x-100" size={22} strokeWidth={2.2} />
       </button>
       <div className="flex-1 text-center text-[1rem] font-semibold text-gray-950">
         {title}
@@ -9308,14 +9308,14 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
           }}
         >
           {headerMode === 'conversation' && onBack ? (
-            <div className="relative z-20 flex min-w-0 flex-1 items-center gap-2 pr-3">
+            <div className="relative z-20 flex min-w-0 flex-1 items-center gap-2 pe-3">
               <button
                 type="button"
                 onClick={onBack}
                 aria-label={backButtonLabel}
                 className={`inline-flex h-[38px] min-w-[40px] shrink-0 items-center justify-center px-1 text-gray-700 transition-colors hover:text-gray-900 active:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${navSurfaceClassName}`}
               >
-                <ChevronLeft size={24} strokeWidth={2.4} />
+                <ChevronLeft className="rtl:-scale-x-100" size={24} strokeWidth={2.4} />
               </button>
               <div className={conversationTitleBadge ? 'flex min-w-0 flex-1 items-center gap-1.5' : 'min-w-0 flex-1'}>
                 <button
@@ -9323,7 +9323,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                   onClick={openRenameConversationDialog}
                   disabled={!conversationId || isRenamingConversation || isDuoCall}
                   aria-label={roomManagementCopy.renameButtonLabel}
-                  className={`block truncate text-left text-[0.98rem] font-semibold text-gray-950 outline-none transition-colors hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-default disabled:opacity-100 ${
+                  className={`block truncate text-start text-[0.98rem] font-semibold text-gray-950 outline-none transition-colors hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-default disabled:opacity-100 ${
                     conversationTitleBadge ? 'min-w-0' : 'w-full'
                   }`}
                 >
@@ -9343,7 +9343,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
           )}
           <div className="relative z-20 flex items-center gap-1">
             {headerAccessory}
-            <div className="relative mr-1.5">
+            <div className="relative me-1.5">
               <button
                 ref={langSelectorButtonRef}
                 data-qa={LIVE_DEMO_LANGUAGE_BUTTON_DATA_QA}
@@ -9360,7 +9360,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                   {languageSelectorButtonLanguages.slice(0, HEADER_LANGUAGE_FLAG_LIMIT).map((lang, index) => (
                     <span
                       key={lang}
-                      className={`relative text-[1.35rem] ${index > 0 ? '-ml-2' : ''}`}
+                      className={`relative text-[1.35rem] ${index > 0 ? '-ms-2' : ''}`}
                       style={index > 0 ? { zIndex: index, filter: 'drop-shadow(-1.5px 0 0 #ffffff)' } : undefined}
                       title={lang.toUpperCase()}
                     >
@@ -9368,7 +9368,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                     </span>
                   ))}
                   {languageSelectorButtonLanguages.length > HEADER_LANGUAGE_FLAG_LIMIT ? (
-                    <span className="ml-0.5 text-[0.72rem] font-semibold tabular-nums text-gray-500">
+                    <span className="ms-0.5 text-[0.72rem] font-semibold tabular-nums text-gray-500">
                       +{languageSelectorButtonLanguages.length - HEADER_LANGUAGE_FLAG_LIMIT}
                     </span>
                   ) : null}
@@ -9481,13 +9481,13 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               <button
                                 type="button"
                                 onClick={openCoinStore}
-                                className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1 text-left text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                                className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1 text-start text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                               >
                                 <span className="min-w-0 flex-1">{getCoinCopy(coinLocale).storeTitle}</span>
                                 <span className="flex shrink-0 items-center gap-1.5 text-gray-500">
                                   <HashSeedIcon size={16} />
                                   <span className="tabular-nums">{formatCoinCount(coinWallet.balance, coinLocale)}</span>
-                                  <ChevronRight size={18} strokeWidth={2.4} />
+                                  <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                                 </span>
                               </button>
                             )}
@@ -9519,12 +9519,12 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                   type="button"
                                   data-qa="live-demo-menu-people-all"
                                   onClick={handleParticipantsMenuItemPress}
-                                  className="flex w-full items-center justify-between gap-3 text-left text-[0.98rem] font-medium text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                                  className="flex w-full items-center justify-between gap-3 text-start text-[0.98rem] font-medium text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                                 >
                                   <span className="min-w-0 flex-1">{participantsCopy.menuItemLabel}</span>
                                   <span className="flex shrink-0 items-center gap-1 text-gray-500">
                                     <span className="text-[0.9rem] tabular-nums">{initialLanguageSelectorMembers.length}</span>
-                                    <ChevronRight size={18} strokeWidth={2.4} />
+                                    <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                                   </span>
                                 </button>
                                 {/* Faces of the people in the room: a tap opens that person's profile (and from there a message). */}
@@ -9608,11 +9608,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               type="button"
                               data-qa="live-demo-menu-voice-settings"
                               onClick={handleVoiceSettingsMenuItemPress}
-                              className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1 text-left text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                              className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1 text-start text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                             >
                               <span className="min-w-0 flex-1">{voiceSettingsLabel}</span>
                               <span className="shrink-0 text-gray-500">
-                                <ChevronRight size={18} strokeWidth={2.4} />
+                                <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                               </span>
                             </button>
                           </div>
@@ -9622,11 +9622,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                           <button
                             type="button"
                             onClick={handleConversationManagementMenuItemPress}
-                            className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-left text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                            className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-start text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                           >
                             <span className="min-w-0 flex-1">{roomManagementCopy.menuItemLabel}</span>
                             <span className="shrink-0 text-gray-500">
-                              <ChevronRight size={18} strokeWidth={2.4} />
+                              <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                             </span>
                           </button>
                         </div>
@@ -9639,11 +9639,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               // One item; its page holds the game, the computer link,
                               // the rankings and how to play.
                               onClick={handleHashRushPageOpen}
-                              className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-left text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                              className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-start text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                             >
                               <span className="min-w-0 flex-1">{hashRushInviteCopy(uiLocale).menuItem}</span>
                               <span className="shrink-0 text-gray-500">
-                                <ChevronRight size={18} strokeWidth={2.4} />
+                                <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                               </span>
                             </button>
                           </div>
@@ -9655,7 +9655,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               type="button"
                               data-qa="live-demo-picture-in-picture-menu-item"
                               onClick={handlePipMenuItemPress}
-                              className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-left text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                              className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-start text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                             >
                               <span className="min-w-0 flex-1">{roomManagementCopy.pictureInPictureButtonLabel}</span>
                               <span className="shrink-0 text-gray-500">
@@ -9672,7 +9672,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               onClick={() => { void handleExportConversationMenuItemPress() }}
                               disabled={isExportingConversation}
                               aria-busy={isExportingConversation}
-                              className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-left text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 disabled:opacity-60"
+                              className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-start text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 disabled:opacity-60"
                             >
                               <span className="min-w-0 flex-1">{conversationExportCopy.menuLabel}</span>
                               <span className="shrink-0 text-gray-500">
@@ -9688,11 +9688,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                           <button
                             type="button"
                             onClick={handleFeedbackMenuItemPress}
-                            className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-left text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                            className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-start text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                           >
                             <span className="min-w-0 flex-1">{feedbackCopy.feedbackMenuItemLabel}</span>
                             <span className="shrink-0 text-gray-500">
-                              <ChevronRight size={18} strokeWidth={2.4} />
+                              <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                             </span>
                           </button>
                         </div>
@@ -9711,7 +9711,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                             <button
                               type="button"
                               onClick={handleDebugWebViewRemountMenuItemPress}
-                              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-orange-50 px-3.5 py-3 text-left transition duration-200 hover:border-amber-300 hover:shadow-[0_10px_24px_rgba(245,158,11,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
+                              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-orange-50 px-3.5 py-3 text-start transition duration-200 hover:border-amber-300 hover:shadow-[0_10px_24px_rgba(245,158,11,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
                             >
                               <div className="min-w-0 flex-1">
                                 <div className="text-[0.94rem] font-semibold text-gray-900">
@@ -9722,7 +9722,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                 </div>
                               </div>
                               <span className="shrink-0 text-amber-600">
-                                <ChevronRight size={18} strokeWidth={2.4} />
+                                <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                               </span>
                             </button>
                           </div>
@@ -9773,7 +9773,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               <button
                                 type="button"
                                 onClick={handleDefaultDisplayLanguageMenuItemPress}
-                                className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1 text-left text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                                className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1 text-start text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                               >
                                 <span className="min-w-0 flex-1">{defaultDisplayLanguageCopy.menuItemLabel}</span>
                                 <span className="flex shrink-0 items-center gap-2 text-gray-500">
@@ -9781,7 +9781,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                     language={resolvedDefaultDisplayLanguage || ''}
                                     className="text-[0.9rem] leading-none"
                                   />
-                                  <ChevronRight size={18} strokeWidth={2.4} />
+                                  <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                                 </span>
                               </button>
                             )}
@@ -9792,12 +9792,12 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                   type="button"
                                   data-qa="live-demo-menu-earphone-microphone"
                                   onClick={open}
-                                  className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1 text-left text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                                  className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1 text-start text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                                 >
                                   <span className="min-w-0 flex-1">{earphoneModeBaseCopy.microphoneMenuLabel}</span>
                                   <span className="flex shrink-0 items-center gap-1.5 text-gray-500">
                                     <span className="text-[0.9rem]">{valueLabel}</span>
-                                    <ChevronRight size={18} strokeWidth={2.4} />
+                                    <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                                   </span>
                                 </button>
                               )}
@@ -9805,7 +9805,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
 
                             <div className="block">
                               <div className="mb-1 flex items-start justify-between gap-3 text-[0.8125rem] leading-[1.05] text-gray-700">
-                                <span className="min-w-0 flex-1 pl-1 pt-2 text-[0.98rem] font-medium text-gray-900">{textSizeLabel}</span>
+                                <span className="min-w-0 flex-1 ps-1 pt-2 text-[0.98rem] font-medium text-gray-900">{textSizeLabel}</span>
                                 <div ref={textSizeDropdownRef} className="relative flex h-12 max-w-[68%] shrink-0 items-center">
                                   <button
                                     ref={textSizeButtonRef}
@@ -9827,7 +9827,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                         style={{ lineHeight: LIVE_CHAT_BUBBLE_TEXT_LINE_HEIGHT }}
                                         className={`${chatBubbleTextClassName} min-w-0 flex-1 truncate font-normal text-gray-900`}
                                       >
-                                        <span className="mr-1.5 inline-flex items-center gap-1 whitespace-nowrap align-middle rounded-full px-1 py-0.5 text-gray-400">
+                                        <span className="me-1.5 inline-flex items-center gap-1 whitespace-nowrap align-middle rounded-full px-1 py-0.5 text-gray-400">
                                           <LanguageFlag language={textSizePreviewLanguage} className="text-base leading-none" />
                                           <span className="text-[11px] font-semibold uppercase leading-none">
                                             {textSizePreviewBadgeLabel}
@@ -9835,7 +9835,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                         </span>
                                         <span className="align-middle">{textSizePreviewLabel}</span>
                                       </p>
-                                      <span className="ml-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors duration-200 group-hover:text-amber-600">
+                                      <span className="ms-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors duration-200 group-hover:text-amber-600">
                                         <ChevronDown
                                           size={14}
                                           strokeWidth={2.3}
@@ -9853,7 +9853,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                         animate={{ opacity: 1, y: 0, scale: 1 }}
                                         exit={{ opacity: 0, y: -6, scale: 0.985 }}
                                         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                                        className="absolute right-0 top-[calc(100%+0.6rem)] z-30 w-[220px] overflow-hidden rounded-[1.35rem] border border-gray-200/90 bg-white/95 shadow-[0_22px_48px_rgba(15,23,42,0.16)] backdrop-blur-sm"
+                                        className="absolute end-0 top-[calc(100%+0.6rem)] z-30 w-[220px] overflow-hidden rounded-[1.35rem] border border-gray-200/90 bg-white/95 shadow-[0_22px_48px_rgba(15,23,42,0.16)] backdrop-blur-sm"
                                       >
                                         <motion.div
                                           initial={{ opacity: 0, height: 0 }}
@@ -9879,7 +9879,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                                   role="option"
                                                   aria-selected={isSelected}
                                                   onClick={() => handleTextSizeLevelSelect(option)}
-                                                  className={`group flex w-full items-center gap-3 rounded-[1rem] px-3 py-3 text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${
+                                                  className={`group flex w-full items-center gap-3 rounded-[1rem] px-3 py-3 text-start transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${
                                                     isSelected
                                                       ? 'bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 text-gray-950 shadow-[inset_0_0_0_1px_rgba(251,191,36,0.35)]'
                                                       : 'bg-white text-gray-800 hover:bg-gray-50'
@@ -9890,7 +9890,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                                       style={{ lineHeight: LIVE_CHAT_BUBBLE_TEXT_LINE_HEIGHT }}
                                                       className={`${optionTextClassName} truncate font-normal text-gray-900`}
                                                     >
-                                                      <span className="mr-1.5 inline-flex items-center gap-1 whitespace-nowrap align-middle rounded-full px-1 py-0.5 text-gray-400">
+                                                      <span className="me-1.5 inline-flex items-center gap-1 whitespace-nowrap align-middle rounded-full px-1 py-0.5 text-gray-400">
                                                         <LanguageFlag language={textSizePreviewLanguage} className="text-base leading-none" />
                                                         <span className="text-[11px] font-semibold uppercase leading-none">
                                                           {textSizePreviewBadgeLabel}
@@ -9924,16 +9924,16 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               {/* Three stops (short, recommended, long) for the two speech
                                   split settings; "More" opens all five levels and the
                                   settings themselves. */}
-                              <div className="mb-2 flex items-center justify-between gap-3 pl-1 pt-1.5">
+                              <div className="mb-2 flex items-center justify-between gap-3 ps-1 pt-1.5">
                                 <span className="min-w-0 text-[0.98rem] font-medium text-gray-900">{firstRunCopy.lengthMenuLabel}</span>
                                 <button
                                   type="button"
                                   data-qa="speech-length-more"
                                   onClick={handleSpeechLengthMorePress}
-                                  className="-mr-1 inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-1 text-[0.85rem] font-semibold text-gray-500 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                                  className="-me-1 inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-1 text-[0.85rem] font-semibold text-gray-500 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                                 >
                                   {firstRunCopy.lengthMore}
-                                  <ChevronRight size={16} strokeWidth={2.4} aria-hidden />
+                                  <ChevronRight className="rtl:-scale-x-100" size={16} strokeWidth={2.4} aria-hidden />
                                 </button>
                               </div>
                               <div className="relative">
@@ -9966,7 +9966,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
 
                             <div className="block">
                               <div className="mb-1 flex items-start justify-between gap-3 text-[0.8125rem] leading-[1.05] text-gray-700">
-                                <span className="min-w-0 flex-1 pl-1 pt-1.5 text-[0.98rem] font-medium text-gray-900">{translationModelLabel}</span>
+                                <span className="min-w-0 flex-1 ps-1 pt-1.5 text-[0.98rem] font-medium text-gray-900">{translationModelLabel}</span>
                                 <div ref={translationModelDropdownRef} className="relative flex h-10 min-w-[236px] max-w-[72%] shrink-0 items-center">
                                   <button
                                     ref={translationModelButtonRef}
@@ -9981,7 +9981,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                     aria-haspopup="listbox"
                                     aria-expanded={translationModelMenuOpen}
                                     aria-controls={translationModelListboxId}
-                                    className="group relative flex h-full w-full items-center overflow-hidden rounded-[1.35rem] border border-[#E5E7EB] bg-gradient-to-r from-white via-white to-[#F8FAFC] px-3.5 text-left shadow-[0_10px_24px_rgba(15,23,42,0.06)] transition duration-200 hover:border-[#D1D5DB] hover:shadow-[0_14px_30px_rgba(15,23,42,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
+                                    className="group relative flex h-full w-full items-center overflow-hidden rounded-[1.35rem] border border-[#E5E7EB] bg-gradient-to-r from-white via-white to-[#F8FAFC] px-3.5 text-start shadow-[0_10px_24px_rgba(15,23,42,0.06)] transition duration-200 hover:border-[#D1D5DB] hover:shadow-[0_14px_30px_rgba(15,23,42,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
                                   >
                                     <div className="min-w-0 flex-1 text-center">
                                       <div className="truncate text-[0.95rem] font-semibold text-gray-900">
@@ -9989,7 +9989,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                       </div>
                                     </div>
                                     <span
-                                      className={`ml-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${
+                                      className={`ms-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${
                                         translationModelMenuOpen
                                           ? 'bg-transparent text-amber-700'
                                           : 'bg-transparent text-gray-500 group-hover:text-amber-600'
@@ -10011,7 +10011,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                         animate={{ opacity: 1, y: 0, scale: 1 }}
                                         exit={{ opacity: 0, y: -6, scale: 0.985 }}
                                         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                                        className="absolute right-0 top-[calc(100%+0.6rem)] z-30 w-[272px] max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-[1.35rem] border border-gray-200/90 bg-white/95 shadow-[0_22px_48px_rgba(15,23,42,0.16)] backdrop-blur-sm"
+                                        className="absolute end-0 top-[calc(100%+0.6rem)] z-30 w-[272px] max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-[1.35rem] border border-gray-200/90 bg-white/95 shadow-[0_22px_48px_rgba(15,23,42,0.16)] backdrop-blur-sm"
                                       >
                                         <motion.div
                                           initial={{ opacity: 0, height: 0 }}
@@ -10036,7 +10036,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                                   role="option"
                                                   aria-selected={isSelected}
                                                   onClick={() => handleTranslationModelSelect(option.value)}
-                                                  className={`group flex w-full items-center gap-3 rounded-[1rem] px-3 py-3 text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${
+                                                  className={`group flex w-full items-center gap-3 rounded-[1rem] px-3 py-3 text-start transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${
                                                     isSelected
                                                       ? 'bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 text-gray-950 shadow-[inset_0_0_0_1px_rgba(251,191,36,0.35)]'
                                                       : 'bg-white text-gray-800 hover:bg-gray-50'
@@ -10073,7 +10073,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
 
                             <div className="block">
                               <div className="mb-1 flex items-start justify-between gap-3 text-[0.8125rem] leading-[1.05] text-gray-700">
-                                <span className="min-w-0 flex-1 pl-1 pt-1.5 text-[0.98rem] font-medium text-gray-900">{ttsModelLabel}</span>
+                                <span className="min-w-0 flex-1 ps-1 pt-1.5 text-[0.98rem] font-medium text-gray-900">{ttsModelLabel}</span>
                                 <div ref={ttsModelDropdownRef} className="relative flex h-10 min-w-[236px] max-w-[72%] shrink-0 items-center">
                                   <button
                                     ref={ttsModelButtonRef}
@@ -10088,7 +10088,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                     aria-haspopup="listbox"
                                     aria-expanded={ttsModelMenuOpen}
                                     aria-controls={ttsModelListboxId}
-                                    className="group relative flex h-full w-full items-center overflow-hidden rounded-[1.35rem] border border-[#E5E7EB] bg-gradient-to-r from-white via-white to-[#F8FAFC] px-3.5 text-left shadow-[0_10px_24px_rgba(15,23,42,0.06)] transition duration-200 hover:border-[#D1D5DB] hover:shadow-[0_14px_30px_rgba(15,23,42,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
+                                    className="group relative flex h-full w-full items-center overflow-hidden rounded-[1.35rem] border border-[#E5E7EB] bg-gradient-to-r from-white via-white to-[#F8FAFC] px-3.5 text-start shadow-[0_10px_24px_rgba(15,23,42,0.06)] transition duration-200 hover:border-[#D1D5DB] hover:shadow-[0_14px_30px_rgba(15,23,42,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
                                   >
                                     <div className="min-w-0 flex-1 text-center">
                                       <div className="truncate text-[0.95rem] font-semibold text-gray-900">
@@ -10096,7 +10096,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                       </div>
                                     </div>
                                     <span
-                                      className={`ml-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${
+                                      className={`ms-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${
                                         ttsModelMenuOpen
                                           ? 'bg-transparent text-amber-700'
                                           : 'bg-transparent text-gray-500 group-hover:text-amber-600'
@@ -10118,7 +10118,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                         animate={{ opacity: 1, y: 0, scale: 1 }}
                                         exit={{ opacity: 0, y: -6, scale: 0.985 }}
                                         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                                        className="absolute right-0 top-[calc(100%+0.6rem)] z-30 w-[272px] max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-[1.35rem] border border-gray-200/90 bg-white/95 shadow-[0_22px_48px_rgba(15,23,42,0.16)] backdrop-blur-sm"
+                                        className="absolute end-0 top-[calc(100%+0.6rem)] z-30 w-[272px] max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-[1.35rem] border border-gray-200/90 bg-white/95 shadow-[0_22px_48px_rgba(15,23,42,0.16)] backdrop-blur-sm"
                                       >
                                         <motion.div
                                           initial={{ opacity: 0, height: 0 }}
@@ -10143,7 +10143,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                                   role="option"
                                                   aria-selected={isSelected}
                                                   onClick={() => handleTtsModelSelect(option.value)}
-                                                  className={`group flex w-full items-center gap-3 rounded-[1rem] px-3 py-3 text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${
+                                                  className={`group flex w-full items-center gap-3 rounded-[1rem] px-3 py-3 text-start transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${
                                                     isSelected
                                                       ? 'bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 text-gray-950 shadow-[inset_0_0_0_1px_rgba(251,191,36,0.35)]'
                                                       : 'bg-white text-gray-800 hover:bg-gray-50'
@@ -10177,7 +10177,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
 
                             <div className="block">
                               <div className="mb-1 flex items-start justify-between gap-3 text-[0.8125rem] leading-[1.05] text-gray-700">
-                                <span className="min-w-0 flex-1 pl-1 pt-1.5 text-[0.98rem] font-medium text-gray-900">{bubbleDisplayCopy.displayModeLabel}</span>
+                                <span className="min-w-0 flex-1 ps-1 pt-1.5 text-[0.98rem] font-medium text-gray-900">{bubbleDisplayCopy.displayModeLabel}</span>
                                 <div ref={bubbleDisplayModeDropdownRef} className="relative flex h-10 min-w-[236px] max-w-[72%] shrink-0 items-center">
                                   <button
                                     ref={bubbleDisplayModeButtonRef}
@@ -10193,7 +10193,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                     aria-haspopup="listbox"
                                     aria-expanded={bubbleDisplayModeMenuOpen}
                                     aria-controls={bubbleDisplayModeListboxId}
-                                    className="group relative flex h-full w-full items-center overflow-hidden rounded-[1.35rem] border border-[#E5E7EB] bg-gradient-to-r from-white via-white to-[#F8FAFC] px-3.5 text-left shadow-[0_10px_24px_rgba(15,23,42,0.06)] transition duration-200 hover:border-[#D1D5DB] hover:shadow-[0_14px_30px_rgba(15,23,42,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
+                                    className="group relative flex h-full w-full items-center overflow-hidden rounded-[1.35rem] border border-[#E5E7EB] bg-gradient-to-r from-white via-white to-[#F8FAFC] px-3.5 text-start shadow-[0_10px_24px_rgba(15,23,42,0.06)] transition duration-200 hover:border-[#D1D5DB] hover:shadow-[0_14px_30px_rgba(15,23,42,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
                                   >
                                     <div className="min-w-0 flex-1 text-center">
                                       <div className="truncate text-[0.95rem] font-semibold text-gray-900">
@@ -10203,7 +10203,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                       </div>
                                     </div>
                                     <span
-                                      className={`ml-2 inline-flex h-6 w-6 shrink-0 items-center justify-center text-gray-500 transition-colors duration-200 group-hover:text-amber-600 ${
+                                      className={`ms-2 inline-flex h-6 w-6 shrink-0 items-center justify-center text-gray-500 transition-colors duration-200 group-hover:text-amber-600 ${
                                         bubbleDisplayModeMenuOpen ? 'text-amber-700' : ''
                                       }`}
                                     >
@@ -10223,7 +10223,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                         animate={{ opacity: 1, y: 0, scale: 1 }}
                                         exit={{ opacity: 0, y: -6, scale: 0.985 }}
                                         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                                        className="absolute right-0 top-[calc(100%+0.6rem)] z-30 w-[272px] max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-[1.35rem] border border-gray-200/90 bg-white/95 shadow-[0_22px_48px_rgba(15,23,42,0.16)] backdrop-blur-sm"
+                                        className="absolute end-0 top-[calc(100%+0.6rem)] z-30 w-[272px] max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-[1.35rem] border border-gray-200/90 bg-white/95 shadow-[0_22px_48px_rgba(15,23,42,0.16)] backdrop-blur-sm"
                                       >
                                         <motion.div
                                           initial={{ opacity: 0, height: 0 }}
@@ -10251,7 +10251,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                                   role="option"
                                                   aria-selected={isSelected}
                                                   onClick={() => handleBubbleDisplayModeSelect(option.value)}
-                                                  className={`group flex w-full items-center gap-3 rounded-[1rem] px-3 py-3 text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${
+                                                  className={`group flex w-full items-center gap-3 rounded-[1rem] px-3 py-3 text-start transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${
                                                     isSelected
                                                       ? 'bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 text-gray-950 shadow-[inset_0_0_0_1px_rgba(251,191,36,0.35)]'
                                                       : 'bg-white text-gray-800 hover:bg-gray-50'
@@ -10580,11 +10580,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                             type="button"
                             onClick={openRenameConversationDialog}
                             disabled={!conversationId || isRenamingConversation}
-                            className="mb-3 flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-left text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="mb-3 flex w-full items-center justify-between gap-3 rounded-xl px-1 py-3 text-start text-[0.98rem] font-medium text-gray-900 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             <span className="min-w-0 flex-1">{roomManagementCopy.renameButtonLabel}</span>
                             <span className="shrink-0 text-gray-500">
-                              <ChevronRight size={18} strokeWidth={2.4} />
+                              <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                             </span>
                           </button>
 
@@ -10656,7 +10656,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                 className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-0 p-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 disabled:cursor-not-allowed disabled:opacity-60 ${isPublicRoom ? 'bg-emerald-500' : 'bg-gray-300'}`}
                               >
                                 <span
-                                  className="absolute left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
+                                  className="absolute start-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
                                   style={{ transform: isPublicRoom ? 'translateX(20px)' : 'translateX(0px)' }}
                                 />
                               </button>
@@ -10679,7 +10679,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                 className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-0 p-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 disabled:cursor-not-allowed disabled:opacity-60 ${shareEnabled ? 'bg-emerald-500' : 'bg-gray-300'}`}
                               >
                                 <span
-                                  className="absolute left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
+                                  className="absolute start-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
                                   style={{ transform: shareEnabled ? 'translateX(20px)' : 'translateX(0px)' }}
                                 />
                               </button>
@@ -10711,7 +10711,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                             type="button"
                             onClick={handleDeleteConversationMenuItemPress}
                             disabled={isDeletingConversation}
-                            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 px-3.5 py-3 text-left text-[0.98rem] font-medium text-rose-700 transition-colors hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 px-3.5 py-3 text-start text-[0.98rem] font-medium text-rose-700 transition-colors hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             <span className="flex min-w-0 flex-1 items-center gap-2.5">
                               {isMultiMember ? <LogOut size={17} strokeWidth={2.2} /> : <Trash2 size={17} strokeWidth={2.2} />}
@@ -10720,7 +10720,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               </span>
                             </span>
                             <span className="shrink-0 text-rose-500">
-                              <ChevronRight size={18} strokeWidth={2.4} />
+                              <ChevronRight className="rtl:-scale-x-100" size={18} strokeWidth={2.4} />
                             </span>
                           </button>
                         </div>
@@ -10795,7 +10795,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-0 p-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 disabled:cursor-not-allowed disabled:opacity-60 ${speechLengthCustom ? 'bg-amber-500' : 'bg-gray-300'}`}
                             >
                               <span
-                                className="absolute left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
+                                className="absolute start-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
                                 style={{ transform: speechLengthCustom ? 'translateX(20px)' : 'translateX(0px)' }}
                               />
                             </button>
@@ -10814,7 +10814,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                             }
                             return (
                               <div data-qa="speech-length-detail" aria-disabled={locked} className={`mt-4 transition-opacity ${locked ? 'opacity-45' : ''}`}>
-                                <div className="mb-1 pl-1 text-[0.9rem] font-medium text-gray-700">{sttSegmentationModeLabel}</div>
+                                <div className="mb-1 ps-1 text-[0.9rem] font-medium text-gray-700">{sttSegmentationModeLabel}</div>
                                 <div role="radiogroup" aria-label={sttSegmentationModeLabel} className="space-y-2">
                                   {([
                                     { value: 'end' as const, label: sttSegmentationModeEndLabel },
@@ -10832,7 +10832,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                           aria-checked={isSelected}
                                           disabled={locked}
                                           onClick={() => void handleCustomSpeechSplitCommit({ sttSegmentationMode: option.value })}
-                                          className="flex min-h-11 w-full items-center gap-3 px-3.5 py-2.5 text-left disabled:cursor-not-allowed"
+                                          className="flex min-h-11 w-full items-center gap-3 px-3.5 py-2.5 text-start disabled:cursor-not-allowed"
                                         >
                                           <span aria-hidden className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 bg-white ${isSelected ? 'border-amber-500' : 'border-gray-300'}`}>
                                             {isSelected && <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />}
@@ -10841,7 +10841,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                         </button>
                                         {isSelected && option.value === 'end' && (
                                           <label className="block px-3.5 pb-3">
-                                            <span className="flex items-center justify-between gap-3 pl-1 text-[0.9rem] text-gray-800">
+                                            <span className="flex items-center justify-between gap-3 ps-1 text-[0.9rem] text-gray-800">
                                               <span>{endpointTuningLabel}</span>
                                               <span className="shrink-0 font-semibold tabular-nums">{step + 1}/5</span>
                                             </span>
@@ -10868,7 +10868,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                         )}
                                         {isSelected && option.value === 'fin' && (
                                           <label className="block px-3.5 pb-3">
-                                            <span className="flex items-center justify-between gap-3 pl-1 text-[0.9rem] text-gray-800">
+                                            <span className="flex items-center justify-between gap-3 ps-1 text-[0.9rem] text-gray-800">
                                               <span>{silenceFinalizeLabel}</span>
                                               <span className="shrink-0 font-semibold tabular-nums">{(silenceMs / 1000).toFixed(1)}s</span>
                                             </span>
@@ -11241,18 +11241,18 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                 className="flex flex-col gap-1"
               >
                 <div
-                  style={{ borderTopLeftRadius: '1px' }}
-                  className="w-fit max-w-[85%] rounded-2xl rounded-tl-sm border border-gray-200 bg-white/80 px-3.5 py-2.5"
+                  style={{ borderStartStartRadius: '1px' }}
+                  className="w-fit max-w-[85%] rounded-2xl rounded-ss-sm border border-gray-200 bg-white/80 px-3.5 py-2.5"
                 >
                   <div className="min-w-0">
                     <p style={{ lineHeight: LIVE_CHAT_BUBBLE_TEXT_LINE_HEIGHT }} className={`${chatBubbleTextClassName} text-gray-600`}>
-                      <span className="mr-1.5 inline-flex items-center gap-1 whitespace-nowrap align-middle rounded-full px-1 py-0.5 text-gray-500">
+                      <span className="me-1.5 inline-flex items-center gap-1 whitespace-nowrap align-middle rounded-full px-1 py-0.5 text-gray-500">
                         <LanguageFlag language={demoTypingLang} className="text-base leading-none" />
                         <span className="text-[11px] font-semibold uppercase leading-none">{demoTypingLang}</span>
                       </span>
                       <span className="align-middle">
                         {demoTypingText}
-                        <span className="inline-block w-1 h-3 ml-0.5 bg-amber-400 rounded-full align-middle animate-pulse" />
+                        <span className="inline-block w-1 h-3 ms-0.5 bg-amber-400 rounded-full align-middle animate-pulse" />
                       </span>
                     </p>
                   </div>
@@ -11273,7 +11273,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                     >
                       <>
                         {text}
-                        <span className="inline-block w-0.5 h-3 ml-0.5 bg-amber-300 rounded-full animate-pulse" />
+                        <span className="inline-block w-0.5 h-3 ms-0.5 bg-amber-300 rounded-full animate-pulse" />
                       </>
                     </TranslationBubbleRow>
                   </motion.div>
@@ -11315,18 +11315,18 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.2, ease: 'easeOut' }}
-                  className="pointer-events-none absolute inset-y-0 right-1 z-20"
+                  className="pointer-events-none absolute inset-y-0 end-1 z-20"
                 >
                   {scrollDateLabel && (
                     <div
-                      className="absolute right-2.5 -translate-y-1/2 whitespace-nowrap rounded-full border border-black/10 bg-white/48 px-3 py-1 text-[11px] font-medium tracking-tight text-black/[0.46] shadow-sm backdrop-blur-[1px]"
+                      className="absolute end-2.5 -translate-y-1/2 whitespace-nowrap rounded-full border border-black/10 bg-white/48 px-3 py-1 text-[11px] font-medium tracking-tight text-black/[0.46] shadow-sm backdrop-blur-[1px]"
                       style={{ top: scrollDateTop }}
                     >
                       {scrollDateLabel}
                     </div>
                   )}
                   <div
-                    className="absolute right-0 w-[3px] rounded-full bg-black/28"
+                    className="absolute end-0 w-[3px] rounded-full bg-black/28"
                     style={{
                       top: scrollMetrics.thumbTop,
                       height: scrollMetrics.thumbHeight,
@@ -11660,7 +11660,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                     className={isDuoCall
                       // The call screen: the face and "+" step aside while typing, so the text box takes the row.
                       ? `flex shrink-0 items-center gap-2 transition-[max-width,opacity,margin] duration-200 ease-out ${
-                        isComposerTextareaFocused ? 'pointer-events-none -mr-2 max-w-0 overflow-hidden opacity-0' : 'max-w-[120px] opacity-100'
+                        isComposerTextareaFocused ? 'pointer-events-none -me-2 max-w-0 overflow-hidden opacity-0' : 'max-w-[120px] opacity-100'
                       }`
                       : 'flex shrink-0 items-end justify-center self-end'}
                     aria-hidden={isDuoCall && isComposerTextareaFocused ? true : undefined}
@@ -11943,7 +11943,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                           <span
                             aria-hidden="true"
                             data-earphone-mode-read-language-flag={earphoneModeReadLanguage}
-                            className="pointer-events-none absolute bottom-[6px] right-[3px] flex h-[15px] min-w-[19px] items-center justify-center rounded-full bg-white px-[2px] text-[10px] leading-none ring-1 ring-gray-200"
+                            className="pointer-events-none absolute bottom-[6px] end-[3px] flex h-[15px] min-w-[19px] items-center justify-center rounded-full bg-white px-[2px] text-[10px] leading-none ring-1 ring-gray-200"
                           >
                             <LanguageFlag language={earphoneModeReadLanguage} className="text-[10px] leading-none" />
                           </span>
@@ -11952,7 +11952,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                           <span
                             aria-hidden="true"
                             data-earphone-mode-waiting-dot
-                            className="pointer-events-none absolute right-[10px] top-[10px] h-[7px] w-[7px] rounded-full bg-gray-400 ring-2 ring-white"
+                            className="pointer-events-none absolute end-[10px] top-[10px] h-[7px] w-[7px] rounded-full bg-gray-400 ring-2 ring-white"
                           />
                         )}
                       </button>
@@ -12051,7 +12051,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                   >
                     <Headphones size={30} strokeWidth={2.1} />
                   </span>
-                  <span className="absolute -bottom-0.5 -right-0.5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-gray-900 text-white">
+                  <span className="absolute -bottom-0.5 -end-0.5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-gray-900 text-white">
                     <ScreenShare size={15} strokeWidth={2.3} />
                   </span>
                 </span>

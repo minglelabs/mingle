@@ -720,7 +720,7 @@ export default function FeedPostCard({
           data-feed-action
           onClick={follow}
           disabled={followState === "pending"}
-          className={`${HIT_44} !absolute left-[30px] top-[28px] flex h-6 w-6 items-center justify-center rounded-full bg-white text-slate-900 shadow-md ring-2 ring-black/10 transition active:scale-90 disabled:opacity-60`}
+          className={`${HIT_44} !absolute start-[30px] top-[28px] flex h-6 w-6 items-center justify-center rounded-full bg-white text-slate-900 shadow-md ring-2 ring-black/10 transition active:scale-90 disabled:opacity-60`}
           aria-label={copy.follow}
         >
           <Plus size={16} strokeWidth={3} aria-hidden="true" />
@@ -728,7 +728,7 @@ export default function FeedPostCard({
       ) : null}
       {followState === "success" ? (
         <span
-          className="absolute left-[30px] top-[28px] flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md ring-2 ring-white"
+          className="absolute start-[30px] top-[28px] flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md ring-2 ring-white"
           role="status"
           aria-label={copy.followed}
         >

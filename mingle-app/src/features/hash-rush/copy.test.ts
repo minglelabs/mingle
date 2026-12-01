@@ -7,7 +7,7 @@ function words(copy: HashRushGameCopy): string[] {
 }
 
 describe('hash rush app copy', () => {
-  it('has every line in Korean, English and Japanese, and English for every other language', () => {
+  it('has every line in the 15 primary languages, and English for every other language', () => {
     const keys = Object.keys(HASH_RUSH_GAME_COPIES.en).sort()
     for (const [language, copy] of Object.entries(HASH_RUSH_GAME_COPIES)) {
       expect(Object.keys(copy).sort(), language).toEqual(keys)
@@ -16,7 +16,12 @@ describe('hash rush app copy', () => {
         expect(line, language).not.toContain('undefined')
       }
     }
-    expect(hashRushGameCopy('fr-FR')).toBe(HASH_RUSH_GAME_COPIES.en)
+    expect(Object.keys(HASH_RUSH_GAME_COPIES)).toHaveLength(15)
+    expect(hashRushGameCopy('fr-FR')).toBe(HASH_RUSH_GAME_COPIES.fr)
+    expect(hashRushGameCopy('sw')).toBe(HASH_RUSH_GAME_COPIES.en)
+    expect(hashRushGameCopy('zh-Hant')).toBe(HASH_RUSH_GAME_COPIES['zh-TW'])
+    expect(hashRushGameCopy('zh-TW')).toBe(HASH_RUSH_GAME_COPIES['zh-TW'])
+    expect(hashRushGameCopy('zh-CN')).toBe(HASH_RUSH_GAME_COPIES['zh-CN'])
     expect(hashRushGameCopy('ko-KR')).toBe(HASH_RUSH_GAME_COPIES.ko)
     expect(hashRushGameCopy('ja')).toBe(HASH_RUSH_GAME_COPIES.ja)
   })

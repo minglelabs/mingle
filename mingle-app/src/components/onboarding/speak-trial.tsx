@@ -45,7 +45,7 @@ function CountdownRing({ secondsLeft, active, label }: { secondsLeft: number; ac
       aria-label={label.replace("{seconds}", String(shown))}
       data-qa="speak-trial-countdown"
       data-seconds={shown}
-      className="relative mr-1 inline-flex shrink-0 items-center justify-center"
+      className="relative me-1 inline-flex shrink-0 items-center justify-center"
       style={{ width: RING_SIZE, height: RING_SIZE }}
     >
       <svg width={RING_SIZE} height={RING_SIZE} className="-rotate-90" aria-hidden>

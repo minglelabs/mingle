@@ -3,6 +3,7 @@ import { ensureHamzziAccount, HAMZZI_USER_ID } from '@/lib/hamzzi'
 import type { OpenRoomCard } from '@/lib/open-room'
 import { prisma } from '@/lib/prisma'
 import { ROYCE_USER_ID } from '@/lib/signup-welcome-onboarding'
+import { VOICE_LOUNGE_TITLE } from '@/lib/voice-lounge-title'
 
 /**
  * The voice tab's lounge (owner, 2026-11-23): one public room that is always
@@ -55,7 +56,7 @@ export async function resolveVoiceLoungeHost(conversationId: string): Promise<st
   }
   return loungeIdCache.id === conversationId ? VOICE_LOUNGE_HOST_USER_ID : null
 }
-export const VOICE_LOUNGE_TITLE = 'Lounge 라운지'
+export { VOICE_LOUNGE_TITLE }
 
 async function readLoungeId(): Promise<string | null> {
   const row = await prisma.adminSetting.findUnique({ where: { key: VOICE_LOUNGE_SETTING_KEY }, select: { value: true } })

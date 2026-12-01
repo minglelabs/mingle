@@ -125,7 +125,7 @@ function ConversationPeerProfileCard({ member, uiLocale, onOpenProfile }: Conver
           <span className="line-clamp-2 text-[13px] leading-snug text-gray-600">{bio}</span>
         ) : null}
       </span>
-      <ChevronRight size={18} className="shrink-0 text-gray-400" aria-hidden="true" />
+      <ChevronRight size={18} className="rtl:-scale-x-100 shrink-0 text-gray-400" aria-hidden="true" />
     </button>
   )
 }

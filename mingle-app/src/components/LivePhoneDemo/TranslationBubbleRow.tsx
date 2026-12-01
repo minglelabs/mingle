@@ -85,7 +85,7 @@ export default function TranslationBubbleRow({
           copyAllBubblesLabel={copyAllBubblesLabel}
           playPronunciationLabel={playPronunciationLabel}
           onPlayPronunciation={onPlayPronunciation}
-          style={{ maxWidth, borderTopLeftRadius: '1px' }}
+          style={{ maxWidth, borderStartStartRadius: '1px' }}
           className={cn(
             'w-fit rounded-2xl rounded-tl-sm px-3.5 py-2',
             bubbleClassName,
@@ -96,7 +96,7 @@ export default function TranslationBubbleRow({
       ) : inlineMeta ? (
         <div
           data-translation-bubble-body
-          style={{ maxWidth, borderTopLeftRadius: '1px' }}
+          style={{ maxWidth, borderStartStartRadius: '1px' }}
           className={cn(
             'w-fit rounded-2xl rounded-tl-sm px-3.5 py-2',
             bubbleClassName,
@@ -107,7 +107,7 @@ export default function TranslationBubbleRow({
       ) : (
         <div
           data-translation-bubble-body
-          style={{ maxWidth, borderTopLeftRadius: '1px' }}
+          style={{ maxWidth, borderStartStartRadius: '1px' }}
           className={cn(
             'inline-flex w-fit items-center gap-2 rounded-2xl rounded-tl-sm px-3.5 py-2',
             bubbleClassName,

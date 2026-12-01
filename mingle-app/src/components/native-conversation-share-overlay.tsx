@@ -332,7 +332,7 @@ export default function NativeConversationShareOverlay() {
           className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100"
           aria-label={copy.userFallback}
         >
-          <ChevronLeft size={25} strokeWidth={2.1} aria-hidden="true" />
+          <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
         </button>
         <h1 className="truncate text-center text-[17px] font-bold">{roomTitle}</h1>
         <div aria-hidden="true" />

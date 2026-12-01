@@ -52,8 +52,8 @@ describe("language-onboarding.logic", () => {
       expect(resolveUiLocaleForLanguage("zh-CN")).toBe("zh-CN");
     });
 
-    it("falls back to the default locale for unsupported codes", () => {
-      expect(resolveUiLocaleForLanguage("not-a-real-code")).toBe("ko");
+    it("falls back to English for unsupported codes", () => {
+      expect(resolveUiLocaleForLanguage("not-a-real-code")).toBe("en");
     });
   });
 });

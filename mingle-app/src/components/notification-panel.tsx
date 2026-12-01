@@ -500,7 +500,7 @@ export default function NotificationPanel({
         <button
           type="button"
           onClick={() => handleToggleTeamNotification(notification)}
-          className="flex w-full min-w-0 items-start gap-3 rounded-xl text-left transition active:bg-gray-100"
+          className="flex w-full min-w-0 items-start gap-3 rounded-xl text-start transition active:bg-gray-100"
           aria-expanded={expanded}
         >
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-100">
@@ -575,7 +575,7 @@ export default function NotificationPanel({
                 ) : (
                   <>
                     <strong className="font-semibold" aria-hidden="true">{actorName}</strong>
-                    <AccountBadge kind={actorBadge} locale={locale} tone="dark" className="ml-1 align-[1px]" />
+                    <AccountBadge kind={actorBadge} locale={locale} tone="dark" className="ms-1 align-[1px]" />
                     {groupedSuffix ? <span aria-hidden="true">{groupedSuffix}</span> : null}{" "}
                     <span aria-hidden="true">{message}</span>
                   </>
@@ -608,7 +608,7 @@ export default function NotificationPanel({
           ) : null}
         </div>
         {followErrorId === notification.id ? (
-          <p className="mt-1 pl-[60px] text-[12px] text-red-500" role="alert">{copy.followError}</p>
+          <p className="mt-1 ps-[60px] text-[12px] text-red-500" role="alert">{copy.followError}</p>
         ) : null}
       </li>
     );
@@ -638,10 +638,10 @@ export default function NotificationPanel({
                 className="flex min-h-11 min-w-11 items-center justify-center rounded-full transition active:bg-gray-100"
                 aria-label={copy.closeAction}
               >
-                <ArrowLeft size={22} strokeWidth={2} aria-hidden="true" />
+                <ArrowLeft className="rtl:-scale-x-100" size={22} strokeWidth={2} aria-hidden="true" />
               </button>
               <h1 className="truncate text-[17px] font-bold text-slate-900">{copy.title}</h1>
-              {isLoading ? <Loader2 size={17} className="ml-auto animate-spin text-gray-400" aria-label={copy.loadingLabel} /> : null}
+              {isLoading ? <Loader2 size={17} className="ms-auto animate-spin text-gray-400" aria-label={copy.loadingLabel} /> : null}
             </header>
 
             <div
@@ -727,7 +727,7 @@ export default function NotificationPanel({
                 className="flex min-h-11 min-w-11 items-center justify-center rounded-full transition active:bg-gray-100"
                 aria-label={feedbackCopy.backButtonLabel}
               >
-                <ArrowLeft size={22} strokeWidth={2} aria-hidden="true" />
+                <ArrowLeft className="rtl:-scale-x-100" size={22} strokeWidth={2} aria-hidden="true" />
               </button>
               <h1 className="truncate text-[17px] font-bold text-slate-900">{feedbackCopy.pageTitle}</h1>
             </header>
