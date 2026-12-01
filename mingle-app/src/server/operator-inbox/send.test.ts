@@ -298,9 +298,10 @@ describe('sendOperatorMessage', () => {
       originalText: 'Olá, prazer!',
       originalLang: 'pt',
       speakerUserId: 'op_1',
-      speakerBadge: 'operator',
       serverMessageId: 'msg_1',
     }), { timeoutMs: 3000 })
+    // The live frame never says 'operator' (owner, 2026-12-02: operators must not show anywhere).
+    expect(m.notifyConversationMessage.mock.calls[0][2]).not.toHaveProperty('speakerBadge')
     expect(m.sendPush).toHaveBeenCalledWith({
       messageId: 'msg_1',
       sessionKey: 'sess_1',
