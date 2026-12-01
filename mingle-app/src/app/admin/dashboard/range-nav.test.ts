@@ -24,7 +24,7 @@ describe("RangeNav on each dashboard tab", () => {
     expect(html).toContain("사용자별 최근 확인 OS 기준");
   });
 
-  it.each<AdminDashboardTab>(["growth", "sns", "operators"])("hides the OS filter on %s, whose queries ignore it", (tab) => {
+  it.each<AdminDashboardTab>(["growth", "sns", "operators", "rooms"])("hides the OS filter on %s, whose queries ignore it", (tab) => {
     const html = renderRangeNav(tab);
     expect(html).not.toContain('aria-label="OS 선택"');
     expect(html).not.toContain("사용자별 최근 확인 OS 기준");
@@ -33,7 +33,7 @@ describe("RangeNav on each dashboard tab", () => {
 
   it("shows the cache refresh only on 사용량·성능, the one tab that reads the cache", () => {
     expect(renderRangeNav("usage")).toContain("캐시 비우고 다시 계산");
-    for (const tab of ["growth", "models", "sns", "operators"] as const) {
+    for (const tab of ["growth", "models", "sns", "operators", "rooms"] as const) {
       expect(renderRangeNav(tab)).not.toContain("캐시 비우고 다시 계산");
     }
   });
