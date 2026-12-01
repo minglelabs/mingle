@@ -37,6 +37,7 @@ import { isCoinBillingActive, useCoinWallet } from "@/lib/coin-wallet-client";
 import ProfileLocation from "@/components/profile-location";
 import ProfilePostGrid from "@/components/search/profile-post-grid";
 import StaffUserStats from "@/components/staff-user-stats";
+import StaffAccountStatusNote, { type StaffAccountStatus } from "@/components/staff-account-status-note";
 import AccountBadge from "@/components/posts/account-badge";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { isDuplicateReportBody } from "@/components/reports/report-response";
@@ -121,6 +122,8 @@ type PublicUserProfile = {
   readerName?: string;
   /** "Member #N" (see @/server/member-number); absent for staff accounts. */
   memberNumber?: number;
+  /** Staff readers only: the account is deactivated, leaving, deleted or dormant. */
+  staffAccountStatus?: StaffAccountStatus;
 };
 
 type ReportReason = "spam" | "harassment" | "inappropriate" | "impersonation" | "ai_generated" | "other";
@@ -901,6 +904,7 @@ export default function PublicUserProfileScreen({
                   </button>
                 </div>
               ) : null}
+              <StaffAccountStatusNote status={profile.staffAccountStatus} />
               <StaffUserStats userId={profile.id} />
               {actionError ? (
                 <p className="mt-2 text-center text-[13px] text-red-500" role="alert">{copy.blockError}</p>
