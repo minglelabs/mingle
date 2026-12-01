@@ -335,7 +335,7 @@ function buildReplyUtterance(args: {
   }
 }
 
-/** The live committed utterance, in exactly the shape the app's send path publishes (plus `speakerBadge`). */
+/** The live committed utterance, in exactly the shape the app's send path publishes (plus `speakerBadge` for official accounts only). */
 function toLiveUtterance(utterance: OperatorReplyUtterance): Record<string, unknown> {
   return {
     id: utterance.id,
@@ -350,7 +350,9 @@ function toLiveUtterance(utterance: OperatorReplyUtterance): Record<string, unkn
     speakerUserId: utterance.speakerUserId,
     speakerName: utterance.speakerName,
     speakerImage: utterance.speakerImage,
-    speakerBadge: utterance.speakerBadge,
+    // Only HashChat's own accounts carry a badge on the wire; an operator
+    // persona must look like any member, even to someone reading the frames.
+    ...(utterance.speakerBadge === 'official' ? { speakerBadge: 'official' } : {}),
   }
 }
 
