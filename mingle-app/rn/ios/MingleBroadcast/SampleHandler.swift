@@ -40,7 +40,18 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let language = Locale.preferredLanguages.first?.lowercased() ?? ""
         if language.hasPrefix("ko") { return "HashChat 번역을 마쳤어요." }
         if language.hasPrefix("ja") { return "HashChatの翻訳を終了しました。" }
+        if language.hasPrefix("zh-hant") || language.hasPrefix("zh-tw") || language.hasPrefix("zh-hk") || language.hasPrefix("zh-mo") { return "HashChat 翻譯已結束。" }
         if language.hasPrefix("zh") { return "HashChat 翻译已结束。" }
+        if language.hasPrefix("fr") { return "La traduction est terminée dans HashChat." }
+        if language.hasPrefix("de") { return "Die Übersetzung in HashChat ist beendet." }
+        if language.hasPrefix("es") { return "La traducción en HashChat ha terminado." }
+        if language.hasPrefix("pt") { return "A tradução no HashChat terminou." }
+        if language.hasPrefix("it") { return "La traduzione in HashChat è terminata." }
+        if language.hasPrefix("ru") { return "Перевод в HashChat завершён." }
+        if language.hasPrefix("ar") { return "انتهت الترجمة في HashChat." }
+        if language.hasPrefix("hi") { return "HashChat में अनुवाद समाप्त हुआ।" }
+        if language.hasPrefix("th") { return "การแปลใน HashChat สิ้นสุดแล้ว" }
+        if language.hasPrefix("vi") { return "Đã kết thúc dịch trong HashChat." }
         return "Translation ended in HashChat."
     }
 

@@ -78,6 +78,7 @@ import {
 import {
   buildNativeInviteEventScript,
   parseInstallReferrerInvite,
+  buildNativeInstallSourceEventScript,
   parseNativeInviteLink,
   type NativeInvite,
 } from './src/inviteLink';
@@ -122,6 +123,7 @@ import {
   resolveVersionPolicyLocale,
   resolveWebLocaleSegment,
 } from './src/i18n';
+import { getPipAlertCopy } from './src/pip-alert-copy';
 import { pickLoadingMessage, resolveBrandTagline } from '../src/i18n/loading-messages';
 import {
   createCheckingNativeAppUpdateSnapshot,
@@ -2417,9 +2419,17 @@ function AppInner(): React.JSX.Element {
   // the person is signed in, so the shell only has to deliver it once the page
   // can listen; an invite that arrives earlier waits for the next load end.
   const pendingInviteRef = useRef<NativeInvite | null>(null);
+  // The Play install referrer (where the install came from), handed over the same way.
+  const pendingInstallReferrerRef = useRef<string | null>(null);
   const flushPendingInviteToWeb = useCallback(() => {
+    if (!isPageReadyRef.current || !webViewRef.current) return;
+    const referrer = pendingInstallReferrerRef.current;
+    if (referrer) {
+      pendingInstallReferrerRef.current = null;
+      webViewRef.current.injectJavaScript(buildNativeInstallSourceEventScript(referrer));
+    }
     const invite = pendingInviteRef.current;
-    if (!invite || !isPageReadyRef.current || !webViewRef.current) return;
+    if (!invite) return;
     pendingInviteRef.current = null;
     webViewRef.current.injectJavaScript(buildNativeInviteEventScript(invite));
   }, []);
@@ -2443,15 +2453,20 @@ function AppInner(): React.JSX.Element {
     if (!runtimeConfigModule?.consumeInstallReferrer) return;
     let cancelled = false;
     void runtimeConfigModule.consumeInstallReferrer().then((referrer) => {
+      if (cancelled) return;
+      if (typeof referrer === 'string' && referrer.trim()) {
+        pendingInstallReferrerRef.current = referrer.trim();
+        flushPendingInviteToWeb();
+      }
       const invite = parseInstallReferrerInvite(referrer);
-      if (!cancelled && invite) deliverInviteToWeb(invite);
+      if (invite) deliverInviteToWeb(invite);
     }).catch(() => {
       // No Play Store on this device, or the referrer is gone: nothing to carry over.
     });
     return () => {
       cancelled = true;
     };
-  }, [deliverInviteToWeb]);
+  }, [deliverInviteToWeb, flushPendingInviteToWeb]);
   const consumePendingProfileLink = useCallback(async () => {
     const getPendingProfileLink = NATIVE_CONVERSATION_RESTORE_STORAGE.getPendingProfileLink;
     if (!getPendingProfileLink) return;
@@ -4750,7 +4765,8 @@ function AppInner(): React.JSX.Element {
           if (__DEV__) {
             console.warn(`[NativePiP] start failed: ${message}`);
           }
-          Alert.alert('Picture in Picture unavailable', message);
+          const pipAlert = getPipAlertCopy(NATIVE_RUNTIME_CONFIG.deviceLocaleTag ?? '');
+          Alert.alert(pipAlert.title, __DEV__ ? message : pipAlert.body);
         });
       } else if (parsed.type === 'native_pip_update') {
         pictureInPictureModule.update?.(parsed.payload ?? {});

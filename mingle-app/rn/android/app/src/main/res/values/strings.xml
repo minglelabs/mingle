@@ -1,4 +1,17 @@
 <resources>
     <string name="app_name">HashChat</string>
     <string name="mingle_notifications_channel_id">mingle_notifications</string>
+    <string name="notif_channel_name">HashChat notifications</string>
+    <string name="notif_channel_desc">Notifications from HashChat</string>
+    <string name="silent_channel_name">HashChat silent updates</string>
+    <string name="silent_channel_desc">Updates to notifications already shown</string>
+    <string name="push_fallback_body">You have a new notification.</string>
+    <string name="stt_title_device_audio">HashChat is translating device audio</string>
+    <string name="stt_title_voice_talk">HashChat voice talk in progress</string>
+    <string name="stt_title_microphone">HashChat microphone active</string>
+    <string name="stt_text_device_audio">Sound played on this device is being captured</string>
+    <string name="stt_text_voice_talk">Tap to return to the call</string>
+    <string name="stt_text_microphone">Speech translation is running</string>
+    <string name="stt_channel_name">HashChat microphone</string>
+    <string name="stt_channel_desc">Keeps speech translation running in the background</string>
 </resources>

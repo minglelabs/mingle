@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">إشعارات HashChat</string>
+    <string name="notif_channel_desc">إشعارات من HashChat</string>
+    <string name="silent_channel_name">تحديثات HashChat الصامتة</string>
+    <string name="silent_channel_desc">تحديثات لإشعارات معروضة بالفعل</string>
+    <string name="push_fallback_body">لديك إشعار جديد.</string>
+    <string name="stt_title_device_audio">يترجم HashChat صوت الجهاز</string>
+    <string name="stt_title_voice_talk">محادثة صوتية جارية في HashChat</string>
+    <string name="stt_title_microphone">ميكروفون HashChat قيد التشغيل</string>
+    <string name="stt_text_device_audio">يتم التقاط الصوت الذي يُشغَّل على هذا الجهاز</string>
+    <string name="stt_text_voice_talk">انقر للعودة إلى المكالمة</string>
+    <string name="stt_text_microphone">الترجمة الصوتية قيد التشغيل</string>
+    <string name="stt_channel_name">ميكروفون HashChat</string>
+    <string name="stt_channel_desc">يُبقي الترجمة الصوتية تعمل في الخلفية</string>
+</resources>

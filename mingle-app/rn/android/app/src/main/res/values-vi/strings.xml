@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">Thông báo HashChat</string>
+    <string name="notif_channel_desc">Thông báo từ HashChat</string>
+    <string name="silent_channel_name">Cập nhật im lặng của HashChat</string>
+    <string name="silent_channel_desc">Cập nhật cho thông báo đã hiển thị</string>
+    <string name="push_fallback_body">Bạn có thông báo mới.</string>
+    <string name="stt_title_device_audio">HashChat đang dịch âm thanh của thiết bị</string>
+    <string name="stt_title_voice_talk">Đang trò chuyện bằng giọng nói trên HashChat</string>
+    <string name="stt_title_microphone">Micrô HashChat đang bật</string>
+    <string name="stt_text_device_audio">Đang thu âm thanh phát trên thiết bị này</string>
+    <string name="stt_text_voice_talk">Chạm để quay lại cuộc gọi</string>
+    <string name="stt_text_microphone">Đang dịch giọng nói</string>
+    <string name="stt_channel_name">Micrô HashChat</string>
+    <string name="stt_channel_desc">Giữ dịch giọng nói chạy trong nền</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">Notificaciones de HashChat</string>
+    <string name="notif_channel_desc">Notificaciones de HashChat</string>
+    <string name="silent_channel_name">Actualizaciones silenciosas de HashChat</string>
+    <string name="silent_channel_desc">Actualizaciones de notificaciones ya mostradas</string>
+    <string name="push_fallback_body">Tienes una notificación nueva.</string>
+    <string name="stt_title_device_audio">HashChat está traduciendo el audio del dispositivo</string>
+    <string name="stt_title_voice_talk">Charla de voz de HashChat en curso</string>
+    <string name="stt_title_microphone">Micrófono de HashChat activo</string>
+    <string name="stt_text_device_audio">Se está captando el sonido de este dispositivo</string>
+    <string name="stt_text_voice_talk">Toca para volver a la llamada</string>
+    <string name="stt_text_microphone">La traducción de voz está activa</string>
+    <string name="stt_channel_name">Micrófono de HashChat</string>
+    <string name="stt_channel_desc">Mantiene la traducción de voz activa en segundo plano</string>
+</resources>

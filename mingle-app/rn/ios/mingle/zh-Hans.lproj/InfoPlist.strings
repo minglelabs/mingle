@@ -1,0 +1,7 @@
+NSMicrophoneUsageDescription = "HashChat 使用麦克风，实时翻译你和朋友的语音对话。";
+NSLocalNetworkUsageDescription = "HashChat 使用本地网络连接语音通话。";
+NSCameraUsageDescription = "HashChat 使用相机拍摄帖子和头像照片、扫描个人资料二维码，并在你选择时检查自拍以获得认证徽章。";
+NSContactsUsageDescription = "HashChat 只在本设备上读取通讯录，方便你选择要通过短信邀请的朋友。";
+NSLocationWhenInUseUsageDescription = "HashChat 仅在你添加或更新个人资料位置时使用你的位置。";
+NSPhotoLibraryUsageDescription = "HashChat 显示你的照片，方便你选择要发布或在对话中发送的照片。";
+NSPhotoLibraryAddUsageDescription = "HashChat 将二维码和聊天照片保存到“照片”。";

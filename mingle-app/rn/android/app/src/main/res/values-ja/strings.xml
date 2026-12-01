@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">HashChatの通知</string>
+    <string name="notif_channel_desc">HashChatからのお知らせ</string>
+    <string name="silent_channel_name">HashChatのサイレント更新</string>
+    <string name="silent_channel_desc">表示済みの通知の更新</string>
+    <string name="push_fallback_body">新しい通知があります。</string>
+    <string name="stt_title_device_audio">HashChatが端末の音声を翻訳中</string>
+    <string name="stt_title_voice_talk">HashChatで音声トーク中</string>
+    <string name="stt_title_microphone">HashChatがマイクを使用中</string>
+    <string name="stt_text_device_audio">この端末で再生中の音を取り込んでいます</string>
+    <string name="stt_text_voice_talk">タップして通話に戻る</string>
+    <string name="stt_text_microphone">音声翻訳を実行中</string>
+    <string name="stt_channel_name">HashChatのマイク</string>
+    <string name="stt_channel_desc">バックグラウンドでも音声翻訳を続けます</string>
+</resources>

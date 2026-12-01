@@ -70,3 +70,14 @@ export function buildNativeInviteEventScript(invite: NativeInvite): string {
   const serialized = JSON.stringify(invite);
   return `(function () { const detail = ${serialized}; window[${JSON.stringify(NATIVE_INVITE_WINDOW_KEY)}] = detail; window.dispatchEvent(new CustomEvent(${JSON.stringify(NATIVE_INVITE_EVENT)}, { detail })); })(); true;`;
 }
+
+// Where the app was installed from (web side: src/lib/install-source.ts). The
+// whole Play install referrer goes to the page, which keeps it until someone is
+// signed in and then sends it once.
+const NATIVE_INSTALL_SOURCE_EVENT = 'mingle:native-install-source';
+const NATIVE_INSTALL_SOURCE_WINDOW_KEY = '__MINGLE_PENDING_INSTALL_SOURCE';
+
+export function buildNativeInstallSourceEventScript(referrer: string): string {
+  const serialized = JSON.stringify({ store: 'play', referrer: referrer.slice(0, 512) });
+  return `(function () { const detail = ${serialized}; window[${JSON.stringify(NATIVE_INSTALL_SOURCE_WINDOW_KEY)}] = detail; window.dispatchEvent(new CustomEvent(${JSON.stringify(NATIVE_INSTALL_SOURCE_EVENT)}, { detail })); })(); true;`;
+}

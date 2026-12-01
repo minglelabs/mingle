@@ -46,7 +46,7 @@ class MingleFirebaseMessagingService : FirebaseMessagingService() {
     val title = notification?.title?.takeIf { it.isNotBlank() } ?: message.data["title"] ?: "HashChat"
     val body = notification?.body?.takeIf { it.isNotBlank() }
       ?: message.data["body"]
-      ?: "You have a new notification."
+      ?: getString(R.string.push_fallback_body)
     val notificationId = message.data["notificationId"] ?: message.messageId ?: System.currentTimeMillis().toString()
 
     ensureNotificationChannel(this)
@@ -97,27 +97,28 @@ class MingleFirebaseMessagingService : FirebaseMessagingService() {
     fun ensureNotificationChannel(context: Context) {
       if (Build.VERSION.SDK_INT < 26) return
       val manager = context.getSystemService(NotificationManager::class.java)
-      if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+      // Created every time: the same id keeps the user's settings and only updates the name to the device language.
+      run {
         manager.createNotificationChannel(
           NotificationChannel(
             CHANNEL_ID,
-            "HashChat notifications",
+            context.getString(R.string.notif_channel_name),
             NotificationManager.IMPORTANCE_HIGH,
           ).apply {
-            description = "Notifications from HashChat"
+            description = context.getString(R.string.notif_channel_desc)
           },
         )
       }
       // For pushes that only rewrite a notification already shown (an unsent
       // message becomes "deleted message"): no sound, no heads-up.
-      if (manager.getNotificationChannel(SILENT_CHANNEL_ID) == null) {
+      run {
         manager.createNotificationChannel(
           NotificationChannel(
             SILENT_CHANNEL_ID,
-            "HashChat silent updates",
+            context.getString(R.string.silent_channel_name),
             NotificationManager.IMPORTANCE_LOW,
           ).apply {
-            description = "Updates to notifications already shown"
+            description = context.getString(R.string.silent_channel_desc)
           },
         )
       }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">Уведомления HashChat</string>
+    <string name="notif_channel_desc">Уведомления от HashChat</string>
+    <string name="silent_channel_name">Тихие обновления HashChat</string>
+    <string name="silent_channel_desc">Обновления уже показанных уведомлений</string>
+    <string name="push_fallback_body">У вас новое уведомление.</string>
+    <string name="stt_title_device_audio">HashChat переводит звук устройства</string>
+    <string name="stt_title_voice_talk">Идёт голосовой разговор HashChat</string>
+    <string name="stt_title_microphone">Микрофон HashChat включён</string>
+    <string name="stt_text_device_audio">Записывается звук, воспроизводимый на устройстве</string>
+    <string name="stt_text_voice_talk">Нажмите, чтобы вернуться к звонку</string>
+    <string name="stt_text_microphone">Голосовой перевод работает</string>
+    <string name="stt_channel_name">Микрофон HashChat</string>
+    <string name="stt_channel_desc">Поддерживает голосовой перевод в фоновом режиме</string>
+</resources>

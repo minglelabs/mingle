@@ -1,0 +1,7 @@
+NSMicrophoneUsageDescription = "HashChat दोस्तों के साथ आपकी वॉइस बातचीत का रियल-टाइम में अनुवाद करने के लिए माइक्रोफ़ोन का उपयोग करता है।";
+NSLocalNetworkUsageDescription = "HashChat वॉइस कॉल जोड़ने के लिए लोकल नेटवर्क का उपयोग करता है।";
+NSCameraUsageDescription = "HashChat पोस्ट और प्रोफ़ाइल की फ़ोटो लेने, प्रोफ़ाइल QR कोड स्कैन करने और आप चाहें तो वेरिफ़ाइड बैज के लिए सेल्फ़ी जाँचने के लिए कैमरे का उपयोग करता है।";
+NSContactsUsageDescription = "HashChat आपके कॉन्टैक्ट सिर्फ़ इसी डिवाइस पर पढ़ता है, ताकि आप SMS से बुलाने के लिए दोस्त चुन सकें।";
+NSLocationWhenInUseUsageDescription = "HashChat आपकी लोकेशन सिर्फ़ तब इस्तेमाल करता है जब आप प्रोफ़ाइल लोकेशन जोड़ते या बदलते हैं।";
+NSPhotoLibraryUsageDescription = "HashChat आपकी फ़ोटो दिखाता है ताकि आप पोस्ट करने या बातचीत में भेजने के लिए फ़ोटो चुन सकें।";
+NSPhotoLibraryAddUsageDescription = "HashChat QR कोड और चैट फ़ोटो को आपकी फ़ोटो में सेव करता है।";

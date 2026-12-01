@@ -1,0 +1,7 @@
+NSMicrophoneUsageDescription = "친구와의 음성 대화를 실시간으로 통역하려면 마이크가 필요해요.";
+NSLocalNetworkUsageDescription = "음성 대화 통화를 연결하려면 로컬 네트워크가 필요해요.";
+NSCameraUsageDescription = "게시물·프로필 사진을 찍고, 프로필 QR 코드를 스캔하고, 원하면 인증 배지를 위한 셀카 확인에 카메라를 사용해요.";
+NSContactsUsageDescription = "문자로 초대할 친구를 고를 수 있도록 연락처를 이 기기 안에서만 읽어요.";
+NSLocationWhenInUseUsageDescription = "프로필 위치를 추가하거나 바꿀 때만 위치를 사용해요.";
+NSPhotoLibraryUsageDescription = "게시하거나 대화에 보낼 사진을 고를 수 있도록 사진을 보여 줘요.";
+NSPhotoLibraryAddUsageDescription = "QR 코드와 채팅 사진을 사진 앱에 저장해요.";

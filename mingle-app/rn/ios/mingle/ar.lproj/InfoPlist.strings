@@ -1,0 +1,7 @@
+NSMicrophoneUsageDescription = "يستخدم HashChat الميكروفون لترجمة محادثاتك الصوتية مع أصدقائك فوريًا.";
+NSLocalNetworkUsageDescription = "يستخدم HashChat الشبكة المحلية لتوصيل المكالمات الصوتية.";
+NSCameraUsageDescription = "يستخدم HashChat الكاميرا لالتقاط صور منشوراتك وملفك الشخصي، ومسح رموز QR للملفات الشخصية، والتحقق من صورتك الذاتية للحصول على شارة التوثيق إذا اخترت ذلك.";
+NSContactsUsageDescription = "يقرأ HashChat جهات اتصالك على هذا الجهاز فقط، لتختار الأصدقاء الذين تدعوهم برسالة نصية.";
+NSLocationWhenInUseUsageDescription = "يستخدم HashChat موقعك فقط عندما تضيف موقع ملفك الشخصي أو تحدّثه.";
+NSPhotoLibraryUsageDescription = "يعرض HashChat صورك لتختار ما تنشره أو ترسله في المحادثات.";
+NSPhotoLibraryAddUsageDescription = "يحفظ HashChat رموز QR وصور الدردشة في الصور.";

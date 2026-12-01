@@ -34,6 +34,14 @@ import {
   storePendingInvite,
 } from "@/lib/native-invite";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
+import {
+  NATIVE_INSTALL_SOURCE_EVENT,
+  clearPendingInstallSource,
+  consumeWindowInstallSource,
+  parseInstallSourceDetail,
+  readPendingInstallSource,
+  storePendingInstallSource,
+} from "@/lib/install-source";
 
 const ContactSyncScreen = dynamic(() => import("@/components/contacts/contact-sync-screen"), { ssr: false });
 const InviteTicketSheet = dynamic(() => import("@/components/contacts/invite-ticket-sheet"), { ssr: false });
@@ -198,6 +206,36 @@ export default function ContactSyncHost() {
   const signedInRef = useRef(signedIn);
   useEffect(() => {
     signedInRef.current = signedIn;
+  }, [signedIn]);
+
+  // Where the app was installed from (@/lib/install-source): kept until someone
+  // is signed in, then sent once.
+  useEffect(() => {
+    const remember = (detail: ReturnType<typeof parseInstallSourceDetail>) => {
+      if (detail) storePendingInstallSource(detail);
+    };
+    const handle = (event: Event) => {
+      consumeWindowInstallSource();
+      remember(parseInstallSourceDetail((event as CustomEvent<unknown>).detail));
+    };
+    remember(consumeWindowInstallSource());
+    window.addEventListener(NATIVE_INSTALL_SOURCE_EVENT, handle);
+    return () => window.removeEventListener(NATIVE_INSTALL_SOURCE_EVENT, handle);
+  }, []);
+  useEffect(() => {
+    if (!signedIn) return;
+    const pending = readPendingInstallSource();
+    if (!pending) return;
+    void fetch(buildClientApiPath("/account/install-source"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pending),
+    }).then((response) => {
+      // Kept (or already kept, or unreadable): never sent again.
+      if (response.ok || response.status === 400) clearPendingInstallSource();
+    }).catch(() => {
+      // Offline: tried again on the next sign-in or app open.
+    });
   }, [signedIn]);
 
   // Invites from the shell are remembered whether or not anyone is signed in yet.
