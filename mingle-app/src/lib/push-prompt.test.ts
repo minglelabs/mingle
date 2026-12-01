@@ -57,15 +57,13 @@ describe('notification prompt timing', () => {
     expect(read('../app/layout.tsx')).toContain('<PushPermissionPrompt />')
   })
 
-  it('keeps a new account on the Chats tab after sign-in (2026-12-01; it was moved to Explore before), with the say-something card on both', () => {
+  it('keeps a new account on the Chats tab after sign-in (2026-12-01; it was moved to Explore before), with no say-something card anywhere', () => {
     const list = read('../components/conversation-list.tsx')
     expect(list).not.toContain('exploreHref(locale)')
     expect(list).not.toContain('shouldGoHomeAfterSignIn')
     expect(read('../app/[locale]/explore/page.tsx')).toContain('<HomeFeedLayer locale={locale} />')
-    // Explore's own card still opens the first room here.
-    expect(list).toContain('if (params.get("firstSpeak") !== "1") return;')
-    const home = read('../components/home/home-feed-layer.tsx')
-    expect(home).toContain('data-qa="home-first-speak-card"')
-    expect(home).toContain('firstSpeak=1`);')
+    // Owner, 2026-12-01: the "say something" card confused people; the onboarding speak trial is enough.
+    expect(list).not.toContain('firstRunCopy.speakButton')
+    expect(read('../components/home/home-feed-layer.tsx')).not.toContain('home-first-speak')
   })
 })

@@ -92,7 +92,6 @@ import {
   isFirstSpeakPending,
   markFirstSpeakPending,
 } from "@/lib/first-run";
-import { resolveFirstRunCopy } from "@/i18n/first-run-copy";
 import { readLastSignInMethod } from "@/lib/last-sign-in-method";
 import { resolveSpeakTrialCopy } from "@/i18n/speak-trial-copy";
 import { isSpeakTrialDone, markSpeakTrialDone } from "@/lib/speak-trial";
@@ -231,7 +230,6 @@ import type { MingleHomeRef } from "@/components/mingle-home";
 import { resolveAccessibilityCopy } from "@/i18n/accessibility-copy";
 import type { LatestUtterancePayload } from "@/components/LivePhoneDemo/LivePhoneDemo";
 import MingleWordmark from "@/components/mingle-wordmark";
-import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 import { PUSH_PROMPT_CLOSED_EVENT, holdPushPrompt, requestPushPrompt } from "@/lib/push-prompt";
 import AppTopHeader from "@/components/app-top-header";
 import { useIsPostingFeedSupported } from "@/components/feed/use-posting-feed-guard";
@@ -272,7 +270,6 @@ const LIST_PULL_REFRESH_MAX_PX = 108;
 const LIST_PULL_REFRESH_RESISTANCE = 0.45;
 const CONVERSATION_CREATE_BUTTON_HEIGHT_PX = 72;
 /** Bottom first-run card: title, button and its margins. */
-const FIRST_SPEAK_CARD_HEIGHT_PX = 156;
 
 let recentSearchesSnapshot = EMPTY_RECENT_SEARCHES;
 let recentSearchesSnapshotRaw = "__initial__";
@@ -2191,13 +2188,11 @@ export default function ConversationList({
   const languageOnboardingModalOpen = languageOnboardingPhase === "selection";
   const inviteTicketLabel = resolveInviteTicketCopy(locale).sendTicket;
   const inviteOnboarding = useHasPendingInvite();
-  // First run on this device: until the first translation, the list leads
-  // with a "say something" card and every room is ready to show the speech
-  // length choice. Read from storage after mount, so the server render matches.
+  // First run on this device: until the first translation every room is
+  // ready to show the speech length choice. The "say something" card that led
+  // the list is gone (owner, 2026-12-01: it confused people; the onboarding's
+  // ten-second speak trial is enough). Read from storage after mount.
   const [firstSpeakPending, setFirstSpeakPending] = useState(false);
-  const showFirstSpeakCard = firstSpeakPending && sessionStatus === "authenticated";
-  // A new account's first screen: no ad banner (it showed other apps, a rival translator among them) until the first translation.
-  useNativeBannerSuppression(showFirstSpeakCard);
   // Signed out on a device that never signed in: speak for ten seconds first,
   // then the sign-in screen. Read after mount, so the server render matches.
   const [speakTrialPending, setSpeakTrialPending] = useState(false);
@@ -2230,7 +2225,6 @@ export default function ConversationList({
   }, []);
   // Where the user heard of the app, asked once when they leave their first room.
   const [discoveryPromptOpen, setDiscoveryPromptOpen] = useState(false);
-  const firstRunCopy = useMemo(() => resolveFirstRunCopy(locale), [locale]);
   const [nativeSttStatus, setNativeSttStatus] = useState<string | null>(null);
   useEffect(() => {
     // Back on the conversations page: a later room unmount is a normal
@@ -2396,11 +2390,7 @@ export default function ConversationList({
         ? runtimeNativeConversationBottomInsetPx
         : resolveEffectiveNativeBannerInsetPx(runtimeNativeConversationBottomInsetPx, estimatedNativeBannerInsetPx))
     : 0;
-  // The first-run card at the bottom is taller than the new-conversation
-  // button: rooms an existing account already has stay scrollable above it.
-  const conversationListScrollPaddingBottomPx = showFirstSpeakCard
-    ? FIRST_SPEAK_CARD_HEIGHT_PX + 20
-    : CONVERSATION_CREATE_BUTTON_HEIGHT_PX + 20;
+  const conversationListScrollPaddingBottomPx = CONVERSATION_CREATE_BUTTON_HEIGHT_PX + 20;
 
   useEffect(() => {
     if (languageOnboardingPhase !== "ready") return;
@@ -5754,28 +5744,6 @@ export default function ConversationList({
     captureMingleClientEvent("mingle_first_run_step", { step: "first_translation" });
   }, []);
 
-  const handleFirstSpeakRequested = useCallback(() => {
-    captureMingleClientEvent("mingle_first_run_step", { step: "speak_tapped" });
-    void handleCreateConversation();
-  }, [handleCreateConversation]);
-
-  // A new account that just signed in stays here, on the Chats tab, with the
-  // "say something" card on top (owner, 2026-12-01). It used to be moved to
-  // Explore (2026-11-25), which told someone who came to translate a talk that
-  // this is a matching app.
-  // Home's "say something" card lands here with `firstSpeak=1`: open the room at once.
-  const firstSpeakFromHomeHandledRef = useRef(false);
-  useEffect(() => {
-    if (firstSpeakFromHomeHandledRef.current) return;
-    if (sessionStatus !== "authenticated" || languageOnboardingPhase !== "ready" || !firstSpeakPending) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("firstSpeak") !== "1") return;
-    firstSpeakFromHomeHandledRef.current = true;
-    params.delete("firstSpeak");
-    const query = params.toString();
-    window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-    handleFirstSpeakRequested();
-  }, [firstSpeakPending, handleFirstSpeakRequested, languageOnboardingPhase, sessionStatus]);
 
   // Back on the list after the first room: ask where they heard of the app.
   // One thing at a time: leaving the first room is when the contact-sync
@@ -6132,7 +6100,7 @@ export default function ConversationList({
             <div className="flex flex-col items-center py-16 text-gray-400">
               <Loader2 size={28} className="animate-spin" />
             </div>
-          ) : conversationItems.length === 0 && showFirstSpeakCard ? null : conversationItems.length === 0 ? (
+          ) : conversationItems.length === 0 ? (
             <div
               className="flex flex-col items-center px-6 py-16 text-center text-gray-400"
               style={{
@@ -6201,38 +6169,6 @@ export default function ConversationList({
         </div>
       </div>
 
-      {/* Before the first bubble the "say something" card takes the bottom
-          button's place, where the thumb reaches it; the new-conversation
-          button and the empty list's invite stay away. */}
-      {showFirstSpeakCard ? (
-      <div
-        className="absolute inset-x-0 z-20 px-4 pb-3"
-        style={{
-          bottom: `calc(${BOTTOM_TAB_BAR_HEIGHT_PX}px + env(safe-area-inset-bottom, 0px))`,
-        }}
-      >
-        <div className="rounded-[1.6rem] border border-amber-200 bg-amber-50 px-5 pb-5 pt-5 text-center shadow-[0_16px_36px_rgba(245,158,11,0.12)]">
-          <p className="text-[1.2rem] font-extrabold leading-snug tracking-[-0.02em] text-slate-950">
-            {firstRunCopy.speakTitle}
-          </p>
-          <button
-            type="button"
-            onClick={handleFirstSpeakRequested}
-            disabled={actionDisabled}
-            data-testid="conversation-list-first-speak"
-            className="mt-4 flex h-14 w-full items-center justify-center gap-2.5 rounded-full text-[1.05rem] font-bold text-white shadow-[0_16px_32px_rgba(245,158,11,0.3)] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-            style={{ backgroundImage: "linear-gradient(90deg, #f59e0b 0%, #f97316 100%)" }}
-          >
-            {isCreatingConversation ? (
-              <Loader2 size={20} className="animate-spin" strokeWidth={2.25} aria-hidden />
-            ) : (
-              <Mic size={20} strokeWidth={2.4} aria-hidden />
-            )}
-            <span>{firstRunCopy.speakButton}</span>
-          </button>
-        </div>
-      </div>
-      ) : (
       <div
         className="absolute inset-x-0 z-20"
         style={{
@@ -6241,15 +6177,7 @@ export default function ConversationList({
       >
         <button
           type="button"
-          onClick={() => {
-            // Until the first bubble there is nobody to choose yet: open a room
-            // and listen, the same as the "say something" card.
-            if (firstSpeakPending) {
-              handleFirstSpeakRequested();
-              return;
-            }
-            setIsCreateChoiceModalOpen(true);
-          }}
+          onClick={() => setIsCreateChoiceModalOpen(true)}
           disabled={actionDisabled}
           className="relative flex w-full items-center justify-center px-5 pt-4 text-[1rem] font-semibold text-white transition active:scale-[0.995] disabled:cursor-not-allowed disabled:opacity-60"
           aria-label={copy.newConversationButtonLabel}
@@ -6274,7 +6202,6 @@ export default function ConversationList({
           ) : null}
         </button>
       </div>
-      )}
 
       <BottomTabBar
         activeRoute="conversations"

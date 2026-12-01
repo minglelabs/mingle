@@ -43,7 +43,7 @@ describe('first run speaks as the friends app', () => {
     }
   })
 
-  it('keeps one look: brand-coloured buttons, the same wordmark on Home and Chats, no ad on a new account\'s first screen', () => {
+  it('keeps one look: brand-coloured buttons, the same wordmark on Home and Chats', () => {
     const phone = read('../components/contacts/phone-verify-sheet.tsx')
     expect(phone).not.toContain('bg-blue-600')
     expect(phone).toContain('bg-[#FBBC32]')
@@ -53,6 +53,5 @@ describe('first run speaks as the friends app', () => {
     expect(read('../components/mingle-home.tsx')).toContain('rounded-xl bg-[#FBBC32] px-3 text-[0.96rem] font-bold leading-none text-slate-950')
     // The explore tab has no wordmark: its top row is the search field (owner, 2026-11-25).
     expect(read('../components/explore/explore-people-page.tsx')).not.toContain('MingleWordmark')
-    expect(read('../components/conversation-list.tsx')).toContain('useNativeBannerSuppression(showFirstSpeakCard);')
   })
 })
