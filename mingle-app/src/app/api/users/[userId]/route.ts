@@ -220,7 +220,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     // A verified number (never the number itself), shown as a chip.
     ...(user.phoneVerifiedAt ? { phoneVerified: true } : {}),
     ...(typeof user.heightCm === "number" ? { heightCm: user.heightCm } : {}),
-    // "Member #N" (the order the account joined in); staff accounts have none.
+    // "Member #N" (the order the account joined in); the official account has none.
     ...(memberNumber ? { memberNumber } : {}),
     // Only for staff, and only on an account that is not active or is dormant.
     ...(staffAccountStatus ? { staffAccountStatus } : {}),

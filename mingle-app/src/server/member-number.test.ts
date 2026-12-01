@@ -22,10 +22,19 @@ describe("member number", () => {
     expect(JSON.stringify(memberNumberWhere({ id: "u5", createdAt }))).not.toMatch(/isDeleted|bannedAt|mergedIntoUserId/);
   });
 
-  it("gives no number to operator and official accounts", () => {
-    expect(hasMemberNumber({ isOperator: true })).toBe(false);
+  // Owner, 2026-12-01: an operator account shows the place its sign-up time has among the members.
+  it("gives an operator account the number of the members made before it plus one, and the official account none", () => {
+    const createdAt = new Date("2026-11-20T10:00:00Z");
+    expect(hasMemberNumber({ isOperator: true })).toBe(true);
     expect(hasMemberNumber({ isOfficial: true })).toBe(false);
     expect(hasMemberNumber({ isOperator: false, isOfficial: false })).toBe(true);
+    // Operator accounts are still never counted, so no member's number moves.
+    expect(memberNumberWhere({ id: "op1", createdAt, isOperator: true })).toEqual({
+      isOperator: false,
+      isOfficial: false,
+      createdAt: { lt: createdAt },
+    });
+    expect(read("./member-number.ts")).toContain("const number = user.isOperator ? count + 1 : count;");
   });
 
   it("reads naturally in every app language, with grouped digits", () => {
