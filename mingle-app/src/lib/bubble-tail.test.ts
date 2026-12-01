@@ -3,6 +3,7 @@ import {
   buildInterimTailPartialTranslations,
   extendFixedSource,
   isSafeInterimCut,
+  settleInterimCut,
   isTailRestKey,
   joinTailDisplay,
   joinTailTranslations,
@@ -55,7 +56,7 @@ describe('bubble tail', () => {
 
 describe('isSafeInterimCut', () => {
   it('accepts a cut with words after it or ending in punctuation', () => {
-    expect(isSafeInterimCut('it usually means, their work', 17)).toBe(true)
+    expect(isSafeInterimCut('it usually means. their work', 17)).toBe(true)
     expect(isSafeInterimCut('Yes.', 4)).toBe(true)
     expect(isSafeInterimCut('I think,', 8)).toBe(true)
   })
@@ -133,5 +134,28 @@ describe('tail rest helpers', () => {
     expect(pickTailRests({ rest_en: ' and then ', rest_ja: '', en: 'x' }, ['en', 'ja'])).toEqual({ en: 'and then' })
     expect(joinTailDisplay({ en: 'Hi.', ja: 'こんにちは。' }, { en: 'And', ja: 'それで' }, ['en', 'ja']))
       .toEqual({ en: 'Hi. And', ja: 'こんにちは。それで' })
+  })
+})
+
+// Owner, 2026-12-01: "…가능하잖아, 이렇게 되면." was fixed at the comma, so the tail
+// translated "like this" again and the bubble read "like this. , if it goes like this. .".
+describe('settleInterimCut (fix only where a sentence ends)', () => {
+  const blank = '아니, 계속 말을 해 봐야 테스트가 가능하잖아, 이렇게 되면. 내가 지금'
+  it('does not fix a cut at a comma or just before one', () => {
+    const atComma = blank.indexOf('가능하잖아') + '가능하잖아'.length
+    expect(settleInterimCut(blank, atComma).sentenceEnd).toBe(false)
+    expect(settleInterimCut(blank, atComma + 1).sentenceEnd).toBe(false)
+  })
+
+  it('fixes at the sentence end and takes the period with it', () => {
+    const beforePeriod = blank.indexOf('되면') + '되면'.length
+    expect(settleInterimCut(blank, beforePeriod)).toEqual({ length: beforePeriod + 1, sentenceEnd: true })
+    expect(settleInterimCut(blank, beforePeriod + 1)).toEqual({ length: beforePeriod + 1, sentenceEnd: true })
+    expect(settleInterimCut('He said "yes." Then', 12)).toEqual({ length: 14, sentenceEnd: true })
+  })
+
+  it('trusts the model where there is no punctuation at all', () => {
+    expect(settleInterimCut('ok I see we can go now', 8)).toEqual({ length: 8, sentenceEnd: true })
+    expect(settleInterimCut('anything', 0).sentenceEnd).toBe(false)
   })
 })

@@ -188,6 +188,39 @@ export function isSafeInterimCut(remaining: string, coveredLength: number): bool
   return CUT_PUNCTUATION.test(remaining.trimEnd())
 }
 
+const CUT_CLOSERS = '」』”"\')]'
+
+/**
+ * Where an interim answer's cut really lands, and whether it ends a sentence
+ * (owner, 2026-12-01: a part is fixed only once the AI sees its sentence
+ * finished; until then it is only shown, and redone by the next request).
+ *
+ * The sentence mark right after the cut (and any closing quote) belongs to
+ * the fixed part, so the next blank never starts with a stray "." that the
+ * model translates again. A cut at a comma or other clause mark, or just
+ * before one, is not a sentence end: in Korean a sentence often goes on after
+ * the comma ("테스트가 가능하잖아, 이렇게 되면."). Text without punctuation
+ * (some scripts, some transcripts) relies on the model's cut.
+ */
+export function settleInterimCut(remaining: string, coveredLength: number): { length: number, sentenceEnd: boolean } {
+  if (coveredLength <= 0) return { length: coveredLength, sentenceEnd: false }
+  let start = coveredLength
+  while (start < remaining.length && /\s/.test(remaining[start] as string)) start += 1
+  let end = start
+  let sawSentenceMark = false
+  while (end < remaining.length && (SENTENCE_MARKS.includes(remaining[end] as string) || CUT_CLOSERS.includes(remaining[end] as string))) {
+    if (SENTENCE_MARKS.includes(remaining[end] as string)) sawSentenceMark = true
+    end += 1
+  }
+  const length = sawSentenceMark ? end : coveredLength
+  let headEnd = length
+  while (headEnd > 0 && (/\s/.test(remaining[headEnd - 1] as string) || CUT_CLOSERS.includes(remaining[headEnd - 1] as string))) headEnd -= 1
+  const head = remaining.slice(0, headEnd)
+  const next = remaining.slice(length).trimStart().charAt(0)
+  const clauseCut = CLAUSE_MARKS.includes(head.slice(-1)) || (next !== '' && CLAUSE_MARKS.includes(next))
+  return { length, sentenceEnd: !clauseCut }
+}
+
 /** Fixed translations followed by the tail's fill, per language. */
 export function joinTailTranslations(
   plan: BubbleTailPlan,
