@@ -21,6 +21,10 @@ vi.mock("@/lib/auth-options", () => ({
   getAuthOptions: () => ({}),
 }));
 
+// The leaving questions (owner, 2026-12-01): staff see what the account answered.
+const mockReadLatestAccountExitSurvey = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null));
+vi.mock("@/server/account-exit-survey", () => ({ readLatestAccountExitSurvey: mockReadLatestAccountExitSurvey }));
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     user: { findUnique: mockUserFindUnique },
@@ -254,6 +258,7 @@ describe("/api/users/[userId] route", () => {
   it("opens a withdrawn account's profile for staff, with its state", async () => {
     mockUserFindUnique.mockResolvedValue(withdrawnUser);
     mockIsStaffViewer.mockResolvedValue(true);
+    mockReadLatestAccountExitSurvey.mockResolvedValueOnce({ action: "withdraw", satisfied: false, reasons: ["hard_to_use"], answeredAt: "2026-12-01T00:54:00.000Z" });
 
     const response = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
 
@@ -266,6 +271,7 @@ describe("/api/users/[userId] route", () => {
       withdrawnAt: "2026-12-01T00:54:00.000Z",
       deletedAt: null,
       dormantAt: null,
+      exitSurvey: { action: "withdraw", satisfied: false, reasons: ["hard_to_use"], answeredAt: "2026-12-01T00:54:00.000Z" },
     });
   });
 

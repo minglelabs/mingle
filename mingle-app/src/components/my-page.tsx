@@ -64,6 +64,8 @@ import { openInviteScreen } from "@/lib/native-invite";
 import { resolveInviteTicketCopy } from "@/i18n/invite-ticket-copy";
 import { resetMinglePostHogIdentity } from "@/lib/posthog-client";
 import SlideSurface from "@/components/slide-surface";
+import AccountExitSurvey from "@/components/account/account-exit-survey";
+import type { AccountExitAction, AccountExitSurveyAnswer } from "@/lib/account-exit-survey";
 import {
   consumeSlideSurfaceHistoryForScope,
   pushSlideSurfaceHistory,
@@ -468,6 +470,9 @@ function ProfileSettingsPanel({
   const [isSignOutConfirmOpen, setIsSignOutConfirmOpen] = useState(false);
   const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
   const [isWithdrawConfirmModalOpen, setIsWithdrawConfirmModalOpen] = useState(false);
+  // Asked before the confirm step; the answer goes along with the request.
+  const [exitSurveyAction, setExitSurveyAction] = useState<AccountExitAction | null>(null);
+  const exitSurveyAnswerRef = useRef<AccountExitSurveyAnswer | null>(null);
   const [isDeactivating, setIsDeactivating] = useState(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const managementCopy = useMemo(() => resolveProfileManagementCopy(locale), [locale]);
@@ -849,6 +854,10 @@ function ProfileSettingsPanel({
 
   useEffect(() => registerNativeBackHandler(() => {
     if (!open) return false;
+    if (exitSurveyAction) {
+      setExitSurveyAction(null);
+      return true;
+    }
     if (isWithdrawConfirmModalOpen) {
       if (!isWithdrawing) setIsWithdrawConfirmModalOpen(false);
       return true;
@@ -867,6 +876,7 @@ function ProfileSettingsPanel({
   }, 30), [
     closeManagementPage,
     isAccountActionModalOpen,
+    exitSurveyAction,
     isDeactivateModalOpen,
     isDeactivating,
     isWithdrawConfirmModalOpen,
@@ -881,6 +891,8 @@ function ProfileSettingsPanel({
     try {
       const response = await fetch(buildClientApiPath("/account/deactivate"), {
         method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ exitSurvey: exitSurveyAnswerRef.current }),
       });
       if (!response.ok) {
         throw new Error("Failed to deactivate account");
@@ -905,6 +917,8 @@ function ProfileSettingsPanel({
     try {
       const response = await fetch(buildClientApiPath("/account/withdraw"), {
         method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ exitSurvey: exitSurveyAnswerRef.current }),
       });
       if (!response.ok) {
         throw new Error("Failed to withdraw account");
@@ -1259,7 +1273,7 @@ function ProfileSettingsPanel({
                 type="button"
                 onClick={() => {
                   setIsAccountActionModalOpen(false);
-                  setIsWithdrawConfirmModalOpen(true);
+                  setExitSurveyAction("withdraw");
                 }}
                 className="inline-flex h-11 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-[13px] font-medium text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
               >
@@ -1269,7 +1283,7 @@ function ProfileSettingsPanel({
                 type="button"
                 onClick={() => {
                   setIsAccountActionModalOpen(false);
-                  setIsDeactivateModalOpen(true);
+                  setExitSurveyAction("deactivate");
                 }}
                 className="inline-flex h-11 items-center justify-center rounded-xl bg-amber-500 text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-amber-600 active:bg-amber-700"
               >
@@ -1278,6 +1292,19 @@ function ProfileSettingsPanel({
             </div>
           </motion.div>
         </motion.div>
+      ) : null}
+      {open && exitSurveyAction ? (
+        <AccountExitSurvey
+          locale={locale}
+          onClose={() => setExitSurveyAction(null)}
+          onDone={(answer) => {
+            exitSurveyAnswerRef.current = answer;
+            const action = exitSurveyAction;
+            setExitSurveyAction(null);
+            if (action === "withdraw") setIsWithdrawConfirmModalOpen(true);
+            else setIsDeactivateModalOpen(true);
+          }}
+        />
       ) : null}
       {open && isWithdrawConfirmModalOpen ? (
         <motion.div
