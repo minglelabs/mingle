@@ -1,0 +1,7 @@
+NSMicrophoneUsageDescription = "O HashChat usa o microfone para interpretar em tempo real suas conversas de voz com amigos.";
+NSLocalNetworkUsageDescription = "O HashChat usa a rede local para conectar chamadas de voz.";
+NSCameraUsageDescription = "O HashChat usa a câmera para tirar fotos para suas publicações e seu perfil, ler QR codes de perfil e, se você quiser, verificar sua selfie para o selo de verificação.";
+NSContactsUsageDescription = "O HashChat lê seus contatos apenas neste aparelho, para você escolher amigos para convidar por SMS.";
+NSLocationWhenInUseUsageDescription = "O HashChat usa sua localização só quando você adiciona ou atualiza a localização do perfil.";
+NSPhotoLibraryUsageDescription = "O HashChat mostra suas fotos para você escolher quais publicar ou enviar nas conversas.";
+NSPhotoLibraryAddUsageDescription = "O HashChat salva QR codes e fotos do chat no app Fotos.";

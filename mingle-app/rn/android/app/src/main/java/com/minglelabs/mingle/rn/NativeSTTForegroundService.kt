@@ -46,16 +46,16 @@ class NativeSTTForegroundService : Service() {
       .setSmallIcon(R.mipmap.ic_launcher)
       .setContentTitle(
         when {
-          deviceAudio -> "HashChat is translating device audio"
-          voiceCallOnly -> "HashChat voice talk in progress"
-          else -> "HashChat microphone active"
+          deviceAudio -> getString(R.string.stt_title_device_audio)
+          voiceCallOnly -> getString(R.string.stt_title_voice_talk)
+          else -> getString(R.string.stt_title_microphone)
         },
       )
       .setContentText(
         when {
-          deviceAudio -> "Sound played on this device is being captured"
-          voiceCallOnly -> "Tap to return to the call"
-          else -> "Speech translation capture is running"
+          deviceAudio -> getString(R.string.stt_text_device_audio)
+          voiceCallOnly -> getString(R.string.stt_text_voice_talk)
+          else -> getString(R.string.stt_text_microphone)
         },
       )
       .setOngoing(true)
@@ -125,16 +125,13 @@ class NativeSTTForegroundService : Service() {
       return
     }
     val manager = getSystemService(NotificationManager::class.java) ?: return
-    val existing = manager.getNotificationChannel(CHANNEL_ID)
-    if (existing != null) {
-      return
-    }
+    // Created every time: the same id keeps the user's settings and only updates the name to the device language.
     val channel = NotificationChannel(
       CHANNEL_ID,
-      "HashChat microphone",
+      getString(R.string.stt_channel_name),
       NotificationManager.IMPORTANCE_LOW,
     ).apply {
-      description = "Keeps speech translation capture active in the background"
+      description = getString(R.string.stt_channel_desc)
       setShowBadge(false)
       enableVibration(false)
       setSound(null, null)

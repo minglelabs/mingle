@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">HashChat सूचनाएँ</string>
+    <string name="notif_channel_desc">HashChat की सूचनाएँ</string>
+    <string name="silent_channel_name">HashChat साइलेंट अपडेट</string>
+    <string name="silent_channel_desc">पहले से दिखी सूचनाओं के अपडेट</string>
+    <string name="push_fallback_body">आपके लिए एक नई सूचना है।</string>
+    <string name="stt_title_device_audio">HashChat डिवाइस की आवाज़ का अनुवाद कर रहा है</string>
+    <string name="stt_title_voice_talk">HashChat वॉइस बातचीत चल रही है</string>
+    <string name="stt_title_microphone">HashChat माइक्रोफ़ोन चालू है</string>
+    <string name="stt_text_device_audio">इस डिवाइस पर चल रही आवाज़ कैप्चर हो रही है</string>
+    <string name="stt_text_voice_talk">कॉल पर लौटने के लिए टैप करें</string>
+    <string name="stt_text_microphone">वॉइस अनुवाद चल रहा है</string>
+    <string name="stt_channel_name">HashChat माइक्रोफ़ोन</string>
+    <string name="stt_channel_desc">बैकग्राउंड में वॉइस अनुवाद चालू रखता है</string>
+</resources>

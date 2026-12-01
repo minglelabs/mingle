@@ -1,0 +1,7 @@
+NSMicrophoneUsageDescription = "HashChat dùng micrô để phiên dịch theo thời gian thực các cuộc trò chuyện bằng giọng nói của bạn với bạn bè.";
+NSLocalNetworkUsageDescription = "HashChat dùng mạng cục bộ để kết nối cuộc gọi thoại.";
+NSCameraUsageDescription = "HashChat dùng camera để chụp ảnh cho bài đăng và hồ sơ, quét mã QR hồ sơ và, nếu bạn muốn, kiểm tra ảnh selfie để nhận huy hiệu xác minh.";
+NSContactsUsageDescription = "HashChat chỉ đọc danh bạ trên thiết bị này để bạn chọn bạn bè muốn mời qua tin nhắn.";
+NSLocationWhenInUseUsageDescription = "HashChat chỉ dùng vị trí khi bạn thêm hoặc cập nhật vị trí trên hồ sơ.";
+NSPhotoLibraryUsageDescription = "HashChat hiển thị ảnh để bạn chọn ảnh muốn đăng hoặc gửi trong cuộc trò chuyện.";
+NSPhotoLibraryAddUsageDescription = "HashChat lưu mã QR và ảnh trò chuyện vào Ảnh.";

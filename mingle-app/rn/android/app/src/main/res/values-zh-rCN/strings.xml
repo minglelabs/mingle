@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">HashChat 通知</string>
+    <string name="notif_channel_desc">来自 HashChat 的通知</string>
+    <string name="silent_channel_name">HashChat 静默更新</string>
+    <string name="silent_channel_desc">已显示通知的更新</string>
+    <string name="push_fallback_body">你有一条新通知。</string>
+    <string name="stt_title_device_audio">HashChat 正在翻译设备音频</string>
+    <string name="stt_title_voice_talk">HashChat 语音对话中</string>
+    <string name="stt_title_microphone">HashChat 正在使用麦克风</string>
+    <string name="stt_text_device_audio">正在采集本设备播放的声音</string>
+    <string name="stt_text_voice_talk">点按返回通话</string>
+    <string name="stt_text_microphone">语音翻译正在运行</string>
+    <string name="stt_channel_name">HashChat 麦克风</string>
+    <string name="stt_channel_desc">让语音翻译在后台持续运行</string>
+</resources>

@@ -1,0 +1,7 @@
+NSMicrophoneUsageDescription = "HashChat ใช้ไมโครโฟนเพื่อแปลบทสนทนาเสียงกับเพื่อนแบบเรียลไทม์";
+NSLocalNetworkUsageDescription = "HashChat ใช้เครือข่ายเฉพาะที่เพื่อเชื่อมต่อการโทรด้วยเสียง";
+NSCameraUsageDescription = "HashChat ใช้กล้องเพื่อถ่ายรูปสำหรับโพสต์และโปรไฟล์ สแกน QR โค้ดโปรไฟล์ และตรวจเซลฟีเพื่อรับป้ายยืนยันตัวตนหากคุณเลือก";
+NSContactsUsageDescription = "HashChat อ่านรายชื่อติดต่อเฉพาะบนอุปกรณ์นี้ เพื่อให้คุณเลือกเพื่อนที่จะเชิญทาง SMS";
+NSLocationWhenInUseUsageDescription = "HashChat ใช้ตำแหน่งของคุณเฉพาะเมื่อคุณเพิ่มหรืออัปเดตตำแหน่งในโปรไฟล์";
+NSPhotoLibraryUsageDescription = "HashChat แสดงรูปภาพของคุณเพื่อให้เลือกรูปที่จะโพสต์หรือส่งในแชท";
+NSPhotoLibraryAddUsageDescription = "HashChat บันทึก QR โค้ดและรูปจากแชทลงในรูปภาพ";

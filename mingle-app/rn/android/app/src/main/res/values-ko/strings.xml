@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">HashChat 알림</string>
+    <string name="notif_channel_desc">HashChat에서 보내는 알림</string>
+    <string name="silent_channel_name">HashChat 조용한 업데이트</string>
+    <string name="silent_channel_desc">이미 표시된 알림의 업데이트</string>
+    <string name="push_fallback_body">새 알림이 있어요.</string>
+    <string name="stt_title_device_audio">HashChat이 기기 소리를 번역하고 있어요</string>
+    <string name="stt_title_voice_talk">HashChat 음성 대화 중</string>
+    <string name="stt_title_microphone">HashChat 마이크 사용 중</string>
+    <string name="stt_text_device_audio">이 기기에서 재생되는 소리를 듣고 있어요</string>
+    <string name="stt_text_voice_talk">눌러서 통화로 돌아가기</string>
+    <string name="stt_text_microphone">음성 번역이 실행 중이에요</string>
+    <string name="stt_channel_name">HashChat 마이크</string>
+    <string name="stt_channel_desc">백그라운드에서도 음성 번역이 계속되게 해요</string>
+</resources>

@@ -1,0 +1,7 @@
+NSMicrophoneUsageDescription = "友だちとの音声トークをリアルタイムで通訳するためにマイクを使います。";
+NSLocalNetworkUsageDescription = "音声トークの通話をつなぐためにローカルネットワークを使います。";
+NSCameraUsageDescription = "投稿やプロフィールの写真の撮影、プロフィールQRコードの読み取り、希望する場合は認証バッジ用の自撮り確認にカメラを使います。";
+NSContactsUsageDescription = "SMSで招待する友だちを選べるよう、連絡先はこの端末内でのみ読み取ります。";
+NSLocationWhenInUseUsageDescription = "プロフィールの位置を追加・更新するときだけ位置情報を使います。";
+NSPhotoLibraryUsageDescription = "投稿や会話で送る写真を選べるよう、写真を表示します。";
+NSPhotoLibraryAddUsageDescription = "QRコードとチャットの写真を写真アプリに保存します。";
