@@ -90,8 +90,6 @@ import {
   completeFirstSpeak,
   isDiscoveryPromptDue,
   isFirstSpeakPending,
-  markSignedOutHere,
-  shouldGoHomeAfterSignIn,
   markFirstSpeakPending,
 } from "@/lib/first-run";
 import { resolveFirstRunCopy } from "@/i18n/first-run-copy";
@@ -235,14 +233,13 @@ import type { LatestUtterancePayload } from "@/components/LivePhoneDemo/LivePhon
 import MingleWordmark from "@/components/mingle-wordmark";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 import { PUSH_PROMPT_CLOSED_EVENT, holdPushPrompt, requestPushPrompt } from "@/lib/push-prompt";
-import { exploreHref } from "@/lib/home-routes";
 import AppTopHeader from "@/components/app-top-header";
 import { useIsPostingFeedSupported } from "@/components/feed/use-posting-feed-guard";
 import { useUnreadNotifications } from "@/components/notifications/use-unread-notifications";
 import { feedHref } from "@/lib/feed-routes";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import { feedCopy } from "@/i18n/feed-copy";import { getSpeakerAvatar } from "@/components/LivePhoneDemo/speaker-avatar";
-import { buildNativeAwareTabHref, buildNativeAwareTabPath, clearTopLevelTabSwitch, markTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
+import { buildNativeAwareTabHref, clearTopLevelTabSwitch, markTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
 
 const MingleHome = lazy(() => import("@/components/mingle-home"));
 const SpeakTrial = lazy(() => import("@/components/onboarding/speak-trial"));
@@ -5762,28 +5759,10 @@ export default function ConversationList({
     void handleCreateConversation();
   }, [handleCreateConversation]);
 
-  // A new account that just signed in here goes to the Explore tab (owner,
-  // 2026-11-25; was Home): the app is for meeting people, and the lounge may
-  // be empty while few are online. The "say something" card is there as well
-  // and comes back here with `firstSpeak=1`.
-  // The mark is cleared by Home once it is on screen (see shouldGoHomeAfterSignIn):
-  // signing in can reload this page or bring it back here after the first move.
-  useEffect(() => {
-    if (sessionStatus === "unauthenticated") {
-      markSignedOutHere();
-      return;
-    }
-    if (sessionStatus !== "authenticated") return;
-    // The speak-trial room can still be closing right after sign-in: wait for the list.
-    if (activeConversation !== null || !shouldGoHomeAfterSignIn()) return;
-    // "I already have an account": stay until the account has been looked at.
-    if (isHaveAccountSkipPending()) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.has("firstSpeak")) return;
-    captureMingleClientEvent("mingle_first_run_step", { step: "home_after_sign_in" });
-    router.replace(buildNativeAwareTabPath(exploreHref(locale), params, { tabRoot: true }));
-  }, [activeConversation, haveAccountChecked, locale, router, sessionStatus]);
-
+  // A new account that just signed in stays here, on the Chats tab, with the
+  // "say something" card on top (owner, 2026-12-01). It used to be moved to
+  // Explore (2026-11-25), which told someone who came to translate a talk that
+  // this is a matching app.
   // Home's "say something" card lands here with `firstSpeak=1`: open the room at once.
   const firstSpeakFromHomeHandledRef = useRef(false);
   useEffect(() => {

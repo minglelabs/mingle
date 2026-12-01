@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { FIRST_RUN_ONBOARDING_STEPS, INVITE_ONBOARDING_STEPS } from '@/components/LivePhoneDemo/LanguageOnboardingModal'
+import { FIRST_RUN_ONBOARDING_STEPS, INVITE_ONBOARDING_STEPS, PROFILE_SETUP_STEPS } from '@/components/LivePhoneDemo/LanguageOnboardingModal'
 import { PRIMARY_UI_LOCALES } from '@/i18n/mingle-locales'
 import { resolveContactSyncCopy } from '@/i18n/contact-sync-copy'
 import { MAJOR_NATIONALITY_CODES, NATIONALITY_COUNTRY_CODES, supportedLanguageNationalityCodes } from '@/lib/nationality'
@@ -14,15 +14,16 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 // contact sync (inviting friends is the point of it). Who is Korean is asked
 // right after the language, since many Koreans pick English.
 describe('Korean sign-up: asked, phone first, then the contact sync', () => {
-  it('asks the nationality right after the language, Korea and the top visitor countries first', () => {
-    // Owner, 2026-11-25: the country is picked at once instead of "Are you Korean?".
+  it('asks the nationality with the profile, Korea and the top visitor countries first', () => {
+    // Owner, 2026-12-01: the first run asks only what a translation needs; the
+    // profile (nationality first) is asked on the first step toward strangers.
+    expect(FIRST_RUN_ONBOARDING_STEPS).toEqual(['language', 'interest-language', 'voice-intro'])
+    expect(INVITE_ONBOARDING_STEPS).toEqual(['language', 'interest-language', 'voice-intro'])
     // "korea-visit" shows only for a country other than Korea (the modal filters it).
-    expect(FIRST_RUN_ONBOARDING_STEPS).toEqual([
-      'language', 'nationality', 'korea-trip-plan', 'korea-visit', 'korea-visit-past', 'interest-language',
-      'gender', 'height', 'birth-date', 'profile-photo', 'bio', 'discovery-source', 'voice-intro',
+    expect(PROFILE_SETUP_STEPS).toEqual([
+      'nationality', 'korea-trip-plan', 'korea-visit', 'korea-visit-past',
+      'gender', 'height', 'birth-date', 'profile-photo', 'bio',
     ])
-    expect(INVITE_ONBOARDING_STEPS.slice(0, 6)).toEqual(['language', 'nationality', 'korea-trip-plan', 'korea-visit', 'korea-visit-past', 'interest-language'])
-    expect(INVITE_ONBOARDING_STEPS).not.toContain('discovery-source')
     // Five on one screen, then the app languages' countries, then the rest.
     expect(MAJOR_NATIONALITY_CODES).toEqual(['KR', 'JP', 'CN', 'TW', 'US'])
     expect(supportedLanguageNationalityCodes(PRIMARY_UI_LOCALES)).toEqual([

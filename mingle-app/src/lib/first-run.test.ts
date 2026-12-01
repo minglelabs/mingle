@@ -57,9 +57,10 @@ describe('shouldOpenConversationsInsteadOfFeed', () => {
     expect(shouldOpenConversationsInsteadOfFeed(base)).toBe(true)
   })
 
-  // 2026-11-20: a signed-in new account starts on Home (people first); the "say something" card is there too.
-  it('opens Home for a signed-in new account that has not spoken yet', () => {
-    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, firstSpeakPending: true })).toBe(false)
+  // 2026-12-01: until the first translation a new account opens on Chats, where the "say something" card leads.
+  it('opens the conversation list for a signed-in new account that has not spoken yet', () => {
+    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, firstSpeakPending: true })).toBe(true)
+    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, firstSpeakPending: false })).toBe(false)
   })
 
   it('leaves the feed as home once the first run is over, and for existing users', () => {

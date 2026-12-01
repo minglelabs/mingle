@@ -33,13 +33,13 @@ import {
   clearPendingBlockMaleDms,
   readPendingBlockMaleDms,
 } from "@/lib/pending-profile-extras";
+import { PENDING_PROFILE_SYNC_EVENT } from "@/lib/pending-profile-sync-event";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
 
 // Loads the face library: only when it is opened, never on the server.
 const SelfieVerifyScreen = dynamic(() => import("@/components/selfie-verify-screen"), { ssr: false });
 
-/** Asks PendingProfileSync to run again (answers were given while signed in). */
-export const PENDING_PROFILE_SYNC_EVENT = "mingle:pending-profile-sync";
+export { PENDING_PROFILE_SYNC_EVENT };
 
 type ProfileSnapshot = {
   gender?: string | null;
@@ -74,8 +74,9 @@ async function sendWithRetry(send: () => Promise<Response>): Promise<SendResult>
 }
 
 /**
- * Saves what the one-pass onboarding (owner, 2026-11-24) collected before the
- * account existed: gender, birth date, height, 관심 언어, the Korea trip,
+ * Saves what the onboarding screens kept on the device: the first run before
+ * the account existed, and since 2026-12-01 the profile questions asked later
+ * (ProfileBasicsGate): gender, birth date, height, 관심 언어, the Korea trip,
  * where they heard of us, the self-introduction, and the profile photo with
  * its selfie check. Runs on sign-in on any page, and again when the app comes
  * back to the front or online while something is still waiting; only fills

@@ -9,6 +9,9 @@ import type {
 } from "@/components/LivePhoneDemo/LanguageOnboardingModal";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { formatBirthDate } from "@/lib/birth-date";
+import { markKoreanAnswerSynced, readKoreanAnswer, readNationalityAnswer } from "@/lib/korean-signup";
+import { readPendingPhoto } from "@/lib/pending-profile-extras";
+import { PENDING_PROFILE_SYNC_EVENT } from "@/lib/pending-profile-sync-event";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
 import {
   registerProfileBasicsHandler,
@@ -16,11 +19,15 @@ import {
 } from "@/lib/profile-basics";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
 
-// Only someone who still lacks gender or birth date ever needs these screens.
+// Only someone whose profile is not set up yet ever needs these screens.
 const LanguageOnboardingModal = lazy(() => import("@/components/LivePhoneDemo/LanguageOnboardingModal"));
 
 // A tap must not hang on a stalled connection; past this the action goes ahead.
 const PROFILE_READ_TIMEOUT_MS = 4_000;
+// How long "Continue" on the last screen waits for the photo to be on the
+// profile, so the action that asked (a first message) finds it there.
+const PHOTO_SAVE_WAIT_MS = 12_000;
+const PHOTO_SAVE_POLL_MS = 300;
 
 type PendingRequest = {
   steps: OnboardingStep[];
@@ -28,14 +35,22 @@ type PendingRequest = {
 };
 
 /**
- * Shows the gender and birth date screens when `requestProfileBasics()` is
+ * Shows the profile screens (nationality, gender, height, birth date, photo,
+ * self-introduction: whichever are missing) when `requestProfileBasics()` is
  * awaited by a follow, comment, post or profile message and the signed-in
- * profile still lacks one of them. See `@/lib/profile-basics`.
+ * profile is not set up. See `@/lib/profile-basics`.
+ *
+ * Gender, birth date, height and nationality are saved here. The photo with
+ * its selfie check, the self-introduction, the Korea trip and "no chats from
+ * men" are kept on the device by the screens and saved by PendingProfileSync,
+ * the same way as after the first run.
  */
 export default function ProfileBasicsGate() {
   const { status } = useSession();
   const pathname = usePathname();
   const [request, setRequest] = useState<PendingRequest | null>(null);
+  const requestRef = useRef<PendingRequest | null>(null);
+  requestRef.current = request;
   // Once the profile is known to be complete, later actions pass without a fetch.
   const completeRef = useRef(false);
   const statusRef = useRef(status);
@@ -55,7 +70,9 @@ export default function ProfileBasicsGate() {
           signal: AbortSignal.timeout(PROFILE_READ_TIMEOUT_MS),
         });
         if (!response.ok) return null;
-        const missing = resolveMissingProfileBasics(await response.json());
+        const missing = resolveMissingProfileBasics(await response.json(), {
+          nationalityAnswered: readNationalityAnswer() !== null || readKoreanAnswer() !== null,
+        });
         if (missing.length === 0) completeRef.current = true;
         return missing;
       } catch {
@@ -106,22 +123,38 @@ export default function ProfileBasicsGate() {
   }, []);
 
   const handleConfirm = useCallback(async (payload: LanguageOnboardingConfirmPayload) => {
+    const asked = requestRef.current?.steps ?? [];
     const body: Record<string, unknown> = {};
     if (payload.gender) body.gender = payload.gender;
     if (payload.birthDate) body.birthDate = formatBirthDate(payload.birthDate);
     if (payload.heightCm) body.heightCm = payload.heightCm;
-    let saved = false;
-    try {
-      const response = await fetch(buildClientApiPath("/profile"), {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      saved = response.ok;
-    } catch {
-      saved = false;
+    // The country picked on the nationality screen (kept on the device by it).
+    const nationalityCountry = asked.includes("nationality") ? readNationalityAnswer() : null;
+    if (nationalityCountry) body.nationalityCountry = nationalityCountry;
+    let saved = Object.keys(body).length === 0;
+    if (!saved) {
+      try {
+        const response = await fetch(buildClientApiPath("/profile"), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        saved = response.ok;
+      } catch {
+        saved = false;
+      }
     }
     if (!saved) return;
+    if (nationalityCountry) markKoreanAnswerSynced();
+    // The photo, the self-introduction and the trip go up now. The action
+    // that asked waits a moment for the photo: a first message needs it.
+    window.dispatchEvent(new Event(PENDING_PROFILE_SYNC_EVENT));
+    if (asked.includes("profile-photo")) {
+      const deadline = Date.now() + PHOTO_SAVE_WAIT_MS;
+      while (readPendingPhoto() !== null && Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, PHOTO_SAVE_POLL_MS));
+      }
+    }
     completeRef.current = true;
     captureMingleClientEvent("mingle_profile_basics_step", { step: "completed" });
     setRequest((current) => {
