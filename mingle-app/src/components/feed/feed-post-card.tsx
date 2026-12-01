@@ -739,50 +739,33 @@ export default function FeedPostCard({
     </>
   );
 
-  // Text post: "See more" sits right under the centre preview (a large,
-  // easy target) and the body opens there. Image posts keep it in the row
-  // under the snippet.
+  // "See more" and "Collapse" follow the text inline, where it breaks off or
+  // ends (owner, 2026-12-01), like Instagram: on a text post right after the
+  // centre preview's "…" and after the body; on an image post at the end of
+  // the snippet's last line and after the body.
+  const inlineToggleClass = "pointer-events-auto inline font-semibold opacity-70 transition active:opacity-40";
   const centerExpandSlot =
     showExpand && !hasImage ? (
-      <button
-        type="button"
-        data-feed-action
-        onClick={handleExpand}
-        className={`min-h-11 rounded-full px-5 text-base font-semibold underline underline-offset-4 transition active:scale-95 ${fg.textClass}`}
-      >
+      <button type="button" data-feed-action onClick={handleExpand} className={`${inlineToggleClass} text-[1.05rem]`}>
         {copy.expand}
       </button>
     ) : null;
 
   const centerCollapseSlot =
     expanded && !hasImage ? (
-      <button
-        type="button"
-        data-feed-action
-        onClick={handleCollapse}
-        className={`flex min-h-11 items-center gap-1 rounded-full px-5 text-base font-semibold underline underline-offset-4 transition active:scale-95 ${fg.textClass}`}
-      >
-        <ChevronDown size={16} strokeWidth={2.5} className="rotate-180" aria-hidden="true" />
-        <span>{copy.collapse}</span>
+      <button type="button" data-feed-action onClick={handleCollapse} className={`${inlineToggleClass} text-[1.05rem]`}>
+        {copy.collapse}
       </button>
     ) : null;
 
   const showRowExpand = showExpand && hasImage;
   const showRowCollapse = expanded && hasImage;
-  // Pinned to the end of the snippet's last line so it never pushes the
-  // language chips; the backdrop hides the clamped text underneath.
-  const snippetToggleSlot =
-    showRowExpand || showRowCollapse ? (
-      <button
-        type="button"
-        data-feed-action
-        onClick={showRowExpand ? handleExpand : handleCollapse}
-        className={`flex items-center gap-1 rounded-full bg-black/45 px-2 text-sm font-semibold leading-relaxed backdrop-blur-sm transition active:scale-95 ${fg.textClass}`}
-      >
-        {showRowCollapse ? <ChevronDown size={12} strokeWidth={2.5} className="rotate-180" aria-hidden="true" /> : null}
-        <span>{showRowExpand ? copy.expand : copy.collapse}</span>
-      </button>
-    ) : null;
+  const snippetToggleLabel = showRowExpand ? copy.expand : showRowCollapse ? copy.collapse : undefined;
+  const snippetToggleSlot = snippetToggleLabel ? (
+    <button type="button" data-feed-action onClick={showRowExpand ? handleExpand : handleCollapse} className={inlineToggleClass}>
+      {snippetToggleLabel}
+    </button>
+  ) : null;
   const controlSlot =
     showLanguageChips || canReadAloud ? (
       <div className="mt-1 flex items-center gap-1.5">
@@ -934,6 +917,7 @@ export default function FeedPostCard({
           </>
         )}
         snippetToggleSlot={snippetToggleSlot}
+        snippetToggleLabel={snippetToggleLabel}
         overlaySlot={
           <>
             <HeartBurst visible={showBurst && !reducedMotion} onDone={clearBurst} />

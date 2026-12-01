@@ -2,6 +2,7 @@
 
 import { resolveBackgroundPreset } from "@/lib/post-backgrounds";
 import type { ReactNode } from "react";
+import type { CSSProperties } from "react";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 export type FeedPostViewColors = {
@@ -56,6 +57,8 @@ export type FeedPostViewProps = {
   centerExpandSlot?: ReactNode;
   /** Image posts: expand / collapse control pinned to the end of the snippet's last line. */
   snippetToggleSlot?: ReactNode;
+  /** The snippet toggle's text ("See more" / "Collapse"), measured to place it inline. */
+  snippetToggleLabel?: string;
   /** Text-only cards: the "Collapse" control shown right under the expanded body. */
   centerCollapseSlot?: ReactNode;
   /** aria-label describing the card for screen readers. */
@@ -103,6 +106,29 @@ const IMAGE_BODY_COLLAPSED_HEIGHT = "calc(3 * 1.625 * 0.875rem)";
 /** Tallest the expanded image-post body gets before it scrolls. */
 const IMAGE_BODY_EXPANDED_MAX_VH = 40;
 
+/**
+ * The longest start of `text` that, followed by "… " and the "See more" label,
+ * still fits in `maxHeight` inside `measurer` (a hidden copy of the snippet).
+ * Binary search over whole characters (code points), so emoji are never split.
+ */
+function fitSnippetCut(measurer: HTMLElement, textNode: Text, text: string, maxHeight: number): string {
+  const chars = Array.from(text);
+  const fits = (count: number) => {
+    textNode.data = `${chars.slice(0, count).join("").trimEnd()}\u2026 `;
+    return measurer.offsetHeight <= maxHeight + 1;
+  };
+  let low = 0;
+  let high = chars.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (fits(mid)) low = mid;
+    else high = mid - 1;
+  }
+  return chars.slice(0, low).join("").trimEnd();
+}
+
+const SNIPPET_LINES = 3;
+
 function ImageBodyText({
   text,
   expanded,
@@ -112,6 +138,7 @@ function ImageBodyText({
   onBodyScroll,
   bodyTouchAction,
   toggleSlot,
+  toggleLabel,
 }: {
   text: string;
   expanded: boolean;
@@ -121,6 +148,8 @@ function ImageBodyText({
   onBodyScroll?: React.UIEventHandler<HTMLDivElement>;
   bodyTouchAction?: "pan-y" | "none";
   toggleSlot?: ReactNode;
+  /** The toggle's text, to measure where the snippet is cut so it fits after it. */
+  toggleLabel?: string;
 }) {
   const textBoxRef = useRef<HTMLDivElement | null>(null);
   // Full height of the unclamped text, so the box animates to exactly where
@@ -138,14 +167,73 @@ function ImageBodyText({
     return () => ro.disconnect();
   }, [expanded, text]);
 
+  // Collapsed with "See more": the snippet is cut so "… See more" ends its
+  // last line, where the text breaks off (owner, 2026-12-01), like Instagram.
+  const measurerRef = useRef<HTMLParagraphElement | null>(null);
+  const measureTextRef = useRef<Text | null>(null);
+  const [snippetCut, setSnippetCut] = useState<string | null>(null);
+  const inlineSeeMore = !expanded && Boolean(toggleSlot) && Boolean(toggleLabel);
+  useLayoutEffect(() => {
+    // A stale cut is never shown: the render uses it only while inlineSeeMore holds.
+    if (!inlineSeeMore) return;
+    const measurer = measurerRef.current;
+    const textNode = measureTextRef.current;
+    if (!measurer || !textNode) return;
+    const measure = () => {
+      const lineHeight = parseFloat(getComputedStyle(measurer).lineHeight) || 22.75;
+      setSnippetCut(fitSnippetCut(measurer, textNode, text, lineHeight * SNIPPET_LINES));
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    let width = measurer.offsetWidth;
+    const ro = new ResizeObserver(() => {
+      if (measurer.offsetWidth === width) return;
+      width = measurer.offsetWidth;
+      measure();
+    });
+    ro.observe(measurer);
+    return () => ro.disconnect();
+  }, [inlineSeeMore, text, toggleLabel]);
+
   const maxHeight = expanded
     ? fullHeight
       ? `min(${IMAGE_BODY_EXPANDED_MAX_VH}vh, ${fullHeight}px)`
       : `${IMAGE_BODY_EXPANDED_MAX_VH}vh`
     : IMAGE_BODY_COLLAPSED_HEIGHT;
+  const textStyle: CSSProperties = {
+    color: colors.onImageColor,
+    textShadow: colors.textShadow,
+    wordBreak: "break-word",
+    overflowWrap: "anywhere",
+  };
 
   return (
     <div className="relative">
+      {!expanded ? (
+        <>
+          {/* Hidden copies: the 3-line clamp tells the card whether the text
+              overflows at all; the measurer finds where to cut it. */}
+          <p
+            ref={previewClampRef}
+            aria-hidden
+            className="pointer-events-none invisible absolute inset-x-0 top-0 line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed"
+            style={textStyle}
+          >
+            {text}
+          </p>
+          {inlineSeeMore ? (
+            <p
+              ref={measurerRef}
+              aria-hidden
+              className="pointer-events-none invisible absolute inset-x-0 top-0 whitespace-pre-wrap text-sm leading-relaxed"
+              style={textStyle}
+            >
+              <span ref={(node) => { measureTextRef.current = (node?.firstChild as Text | null) ?? null; }}>{text}</span>
+              <span className="font-semibold">{toggleLabel}</span>
+            </p>
+          ) : null}
+        </>
+      ) : null}
       <div
         ref={expanded ? bodyScrollRef : undefined}
         // Only a body taller than its box scrolls by itself; one that fits lets the swipe page
@@ -161,23 +249,16 @@ function ImageBodyText({
       >
         <div ref={textBoxRef}>
         <p
-          ref={expanded ? undefined : previewClampRef}
-          // Expanded: room under the last line for the "Collapse" pill.
-          className={`whitespace-pre-wrap text-sm leading-relaxed${expanded ? " pb-7" : " line-clamp-3"}`}
-          style={{
-            color: colors.onImageColor,
-            textShadow: colors.textShadow,
-            wordBreak: "break-word",
-            overflowWrap: "anywhere",
-          }}
+          // "See more" ends the cut snippet; "Collapse" ends the full text.
+          className={`whitespace-pre-wrap text-sm leading-relaxed${!expanded && !(inlineSeeMore && snippetCut !== null) ? " line-clamp-3" : ""}`}
+          style={textStyle}
         >
-          {text}
+          {inlineSeeMore && snippetCut !== null ? `${snippetCut}\u2026 ` : text}
+          {expanded && toggleSlot ? " " : null}
+          {(inlineSeeMore && snippetCut !== null) || expanded ? toggleSlot : null}
         </p>
         </div>
       </div>
-      {toggleSlot ? (
-        <div className="pointer-events-auto absolute bottom-0 right-0">{toggleSlot}</div>
-      ) : null}
     </div>
   );
 }
@@ -204,6 +285,7 @@ export default function FeedPostView({
   controlSlot,
   centerExpandSlot,
   snippetToggleSlot,
+  snippetToggleLabel,
   centerCollapseSlot,
   ariaLabel,
   overlaySlot,
@@ -316,8 +398,8 @@ export default function FeedPostView({
             }}
           >
             {previewText}
+            {centerExpandSlot ? <> {centerExpandSlot}</> : null}
           </p>
-          {centerExpandSlot ? <div className="pointer-events-auto mt-3">{centerExpandSlot}</div> : null}
         </div>
       ) : null}
 
@@ -358,8 +440,8 @@ export default function FeedPostView({
               }}
             >
               {displayText}
+              {centerCollapseSlot ? <> {centerCollapseSlot}</> : null}
             </p>
-            {centerCollapseSlot ? <div className="mt-3">{centerCollapseSlot}</div> : null}
           </div>
         </div>
       ) : null}
@@ -389,6 +471,7 @@ export default function FeedPostView({
               onBodyScroll={onBodyScroll}
               bodyTouchAction={bodyTouchAction}
               toggleSlot={snippetToggleSlot}
+              toggleLabel={snippetToggleLabel}
             />
           ) : null}
 
