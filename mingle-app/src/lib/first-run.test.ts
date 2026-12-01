@@ -4,6 +4,7 @@ import {
   completeFirstSpeak,
   isDiscoveryPromptDue,
   isFirstSpeakPending,
+  shouldMoveFeedLaunchToHome,
   markFirstSpeakPending,
   isDocumentLoadedOnFeed,
   shouldOpenConversationsInsteadOfFeed,
@@ -135,5 +136,19 @@ describe('going Home after the first sign-in', () => {
     expect(shouldGoHomeAfterSignIn(1_000 + SIGNED_OUT_HERE_TTL_MS + 1, storage)).toBe(false)
     clearSignedOutHere(storage)
     expect(shouldGoHomeAfterSignIn(3_000, storage)).toBe(false)
+  })
+})
+
+// Owner, 2026-12-01: feed -> profile -> edge-swipe back showed the explore tab.
+describe('shouldMoveFeedLaunchToHome', () => {
+  const launch = { launchHome: true, isNativeApp: true, launchedOnFeed: true, hasPostTarget: false }
+  it('moves only an app launch that loaded the feed page itself', () => {
+    expect(shouldMoveFeedLaunchToHome(launch)).toBe(true)
+    expect(shouldMoveFeedLaunchToHome({ ...launch, launchedOnFeed: false })).toBe(false)
+  })
+  it('keeps a post link and the web on the feed', () => {
+    expect(shouldMoveFeedLaunchToHome({ ...launch, hasPostTarget: true })).toBe(false)
+    expect(shouldMoveFeedLaunchToHome({ ...launch, isNativeApp: false })).toBe(false)
+    expect(shouldMoveFeedLaunchToHome({ ...launch, launchHome: false })).toBe(false)
   })
 })
