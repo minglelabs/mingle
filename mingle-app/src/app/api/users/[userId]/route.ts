@@ -15,6 +15,7 @@ import { resolveNationalityCountry } from "@/lib/nationality";
 import { getMemberNumber } from "@/server/member-number";
 import { resolveAccountStatus } from "@/server/account-status";
 import { isStaffViewer } from "@/server/staff-viewer";
+import { readLatestAccountExitSurvey } from "@/server/account-exit-survey";
 
 export const runtime = "nodejs";
 
@@ -139,6 +140,8 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
         withdrawnAt: user.withdrawnAt?.toISOString() ?? null,
         deletedAt: user.deletedAt?.toISOString() ?? null,
         dormantAt: user.dormantAt?.toISOString() ?? null,
+        // What they answered when they deleted or deactivated the account.
+        exitSurvey: await readLatestAccountExitSurvey(user.id).catch(() => null),
       }
     : null;
 

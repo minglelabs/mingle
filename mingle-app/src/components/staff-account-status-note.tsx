@@ -7,6 +7,18 @@ export type StaffAccountStatus = {
   withdrawnAt: string | null;
   deletedAt: string | null;
   dormantAt: string | null;
+  /** The leaving questions (@/lib/account-exit-survey), when the account answered them. */
+  exitSurvey?: { action: "withdraw" | "deactivate"; satisfied: boolean; reasons: string[]; answeredAt: string } | null;
+};
+
+const EXIT_REASON_LABEL: Record<string, string> = {
+  no_match: "만나고 싶은 국적의 사람이 별로 없어서",
+  hard_to_use: "앱 사용법을 잘 몰라서",
+  fake_accounts: "사기·사칭 계정이 많은 것 같아서",
+  expensive: "비싸서",
+  translation: "통번역이 잘 안 돼서",
+  ui: "원하는 화면·사용 방식이 아니어서",
+  other: "그 밖의 이유",
 };
 
 const LABEL: Record<StaffAccountStatus["code"], string> = {
@@ -45,6 +57,17 @@ export default function StaffAccountStatusNote({ status }: { status?: StaffAccou
       {lines.map(([label, time]) => (
         <p key={label} className="mt-1 text-[12px] text-amber-800">{label}: {time}</p>
       ))}
+      {status.exitSurvey ? (
+        <div data-testid="staff-exit-survey" className="mt-2 border-t border-amber-200 pt-2 text-[12px] text-amber-900">
+          <p className="font-semibold">
+            {status.exitSurvey.action === "withdraw" ? "탈퇴" : "비활성화"} 때 답변 ({formatKst(status.exitSurvey.answeredAt)}):{" "}
+            {status.exitSurvey.satisfied ? "만족했어요" : "만족하지 못했어요"}
+          </p>
+          {status.exitSurvey.reasons.map((reason) => (
+            <p key={reason} className="mt-0.5">· {EXIT_REASON_LABEL[reason] ?? reason}</p>
+          ))}
+        </div>
+      ) : null}
       <p className="mt-1 text-[12px] text-amber-700">운영진만 볼 수 있어요 · 한국 시간</p>
     </div>
   );
