@@ -32,6 +32,37 @@ export function verifySttBillingToken(token: unknown, now = Date.now()): { userI
   }
 }
 
+// The speak trial before sign-in (@/lib/speak-trial) has no account to bill.
+// A signed-out wallet read hands out this short-lived token instead; the
+// charge API lets it talk unbilled, and mingle-stt ends the connection after
+// STT_TRIAL_MAX_SECONDS so it is not a way to talk for free.
+const STT_TRIAL_TOKEN_TTL_MS = 30 * 60 * 1000
+export const STT_TRIAL_MAX_SECONDS = 60
+
+export function mintSttTrialToken(now = Date.now()): string | null {
+  const secret = readCoinInternalSecret()
+  if (!secret) return null
+  const body = Buffer.from(JSON.stringify({ trial: 1, exp: now + STT_TRIAL_TOKEN_TTL_MS }), 'utf8').toString('base64url')
+  const signature = createHmac('sha256', secret).update(`stt-trial:${body}`).digest('base64url')
+  return `${body}.${signature}`
+}
+
+export function verifySttTrialToken(token: unknown, now = Date.now()): boolean {
+  const secret = readCoinInternalSecret()
+  if (!secret || typeof token !== 'string') return false
+  const [body, signature, ...rest] = token.split('.')
+  if (!body || !signature || rest.length) return false
+  const expected = Buffer.from(createHmac('sha256', secret).update(`stt-trial:${body}`).digest('base64url'))
+  const provided = Buffer.from(signature)
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return false
+  try {
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { trial?: unknown; exp?: unknown }
+    return payload.trial === 1 && typeof payload.exp === 'number' && payload.exp >= now
+  } catch {
+    return false
+  }
+}
+
 export function isInternalCoinRequestAuthorized(authorizationHeader: string | null): boolean {
   const secret = readCoinInternalSecret()
   if (!secret || !authorizationHeader) return false
