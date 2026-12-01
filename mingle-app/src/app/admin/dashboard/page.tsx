@@ -16,6 +16,7 @@ import { AdminPage, AdminPageHeader } from "../_components/ui";
 import { DashboardTabNav } from "./dashboard-tab-nav";
 import { RangeNav } from "./range-nav";
 import { OperatorPostStatsSection, startOperatorPostStatsLoad } from "./operator-post-stats-section";
+import { RoomListSection, RoomListSectionFallback, startRoomListLoad } from "./room-list-section";
 import { RetentionSection, RetentionSectionFallback, startSignupRetentionLoad } from "./retention-section";
 import { SnsSection, startSnsDashboardLoad } from "./sns-section";
 import {
@@ -118,6 +119,21 @@ function renderOperatorsTab({ range, days }: DashboardTabInput): ReactNode {
   );
 }
 
+function renderRoomsTab({ range, days }: DashboardTabInput): ReactNode {
+  const roomList = startRoomListLoad(range);
+  return (
+    <section className="mt-6">
+      <h2 className="mb-1 text-sm font-semibold text-slate-600">대화방</h2>
+      <p className="mb-2 break-words text-xs text-slate-500">
+        기간 안에 만들어진 대화방을 최신순으로 보여 줍니다. STT는 그 방 메시지의 음성 인식 시간 합이고, 메시지 수에는 삭제된 것도 들어갑니다. 운영 계정이 만든 방도 나옵니다. 플랫폼 필터는 적용되지 않습니다.
+      </p>
+      <Suspense key={`rooms:${days}`} fallback={<RoomListSectionFallback />}>
+        <RoomListSection loadPromise={roomList} />
+      </Suspense>
+    </section>
+  );
+}
+
 /** Keyed by tab, so a new tab without its renderer is a type error. Only the active tab's
  * renderer runs, so a request starts only that tab's queries. */
 const DASHBOARD_TAB_RENDERERS: Record<AdminDashboardTab, (input: DashboardTabInput) => ReactNode> = {
@@ -126,6 +142,7 @@ const DASHBOARD_TAB_RENDERERS: Record<AdminDashboardTab, (input: DashboardTabInp
   models: renderModelsTab,
   sns: renderSnsTab,
   operators: renderOperatorsTab,
+  rooms: renderRoomsTab,
 };
 
 export default async function AdminDashboardPage({ searchParams }: DashboardPageProps) {
