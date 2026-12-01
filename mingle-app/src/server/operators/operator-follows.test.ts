@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/prisma', () => ({ prisma: {} }))
 vi.mock('@/server/feed/starter-feed', () => ({ loadStarterFeed: vi.fn() }))
 
-import { followAppeal, pickByAppeal } from './operator-follows'
+import { FRESH_OPERATOR_WHERE, followAppeal, pickByAppeal } from './operator-follows'
+import { TEAM_USER_IDS } from './team-follows'
 
 describe('operator follows', () => {
   it('rank starter authors and striking faces far above the rest', () => {
@@ -27,5 +28,14 @@ describe('operator follows', () => {
       if (picked.some((candidate) => candidate.id === 'hot')) hot += 1
     }
     expect(hot / 300).toBeGreaterThan(0.6)
+  })
+})
+
+// 2026-12-01: every account made from 11-24 on had 0 operator follows, since
+// the team follows given at creation counted as "already follows someone".
+describe('which operator accounts still need follows', () => {
+  it('ignores follows with the team accounts on both sides', () => {
+    expect(FRESH_OPERATOR_WHERE.followingRelations).toEqual({ none: { following: { isOperator: true, id: { notIn: TEAM_USER_IDS } } } })
+    expect(FRESH_OPERATOR_WHERE.followerRelations).toEqual({ none: { follower: { isOperator: true, id: { notIn: TEAM_USER_IDS } } } })
   })
 })

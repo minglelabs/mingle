@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { loadStarterFeed } from '@/server/feed/starter-feed'
+import { TEAM_USER_IDS } from './team-follows'
 
 /**
  * Operator accounts follow each other (staff 2026-11-24), mostly the
@@ -45,21 +46,30 @@ function followTime(a: Date, b: Date, now: Date, random: Random): Date {
 
 export const NEW_OPERATOR_FOLLOWS_PER_RUN = 5
 
+/**
+ * Which live operator accounts still need their follows: none with another
+ * operator account either way. Follows with the team accounts (@royce and the
+ * mascot) do not count: every operator account gets those at creation
+ * (`team-follows.ts`), and counting them left every account made from
+ * 2026-11-24 on with no operator follows at all.
+ */
+export const FRESH_OPERATOR_WHERE = {
+  isOperator: true, isDeleted: false, isActive: true,
+  operatorAccount: { reviewState: 'approved', personaCountry: { not: null } },
+  followingRelations: { none: { following: { isOperator: true, id: { notIn: TEAM_USER_IDS } } } },
+  followerRelations: { none: { follower: { isOperator: true, id: { notIn: TEAM_USER_IDS } } } },
+} as const
+
 /** Gives follows to live operator accounts that have none yet. Returns how many accounts got them. */
 export async function followForNewOperators(now: Date = new Date(), random: Random = Math.random, limit: number = NEW_OPERATOR_FOLLOWS_PER_RUN): Promise<number> {
   const fresh = await prisma.user.findMany({
-    where: {
-      isOperator: true, isDeleted: false, isActive: true,
-      operatorAccount: { reviewState: 'approved', personaCountry: { not: null } },
-      followingRelations: { none: {} },
-      followerRelations: { none: { follower: { isOperator: true } } },
-    },
+    where: FRESH_OPERATOR_WHERE,
     select: { id: true, createdAt: true },
     take: limit,
   })
   if (fresh.length === 0) return 0
   const operators = await prisma.user.findMany({
-    where: { isOperator: true, isDeleted: false, isActive: true, operatorAccount: { reviewState: 'approved', personaCountry: { not: null } } },
+    where: { isOperator: true, isDeleted: false, isActive: true, id: { notIn: TEAM_USER_IDS }, operatorAccount: { reviewState: 'approved', personaCountry: { not: null } } },
     select: { id: true, createdAt: true, operatorAccount: { select: { avatarSpec: true } } },
   })
   const feed = await loadStarterFeed()
