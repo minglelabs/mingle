@@ -23,19 +23,25 @@ export const ACCOUNT_EXIT_REASONS = [
 export type AccountExitReason = (typeof ACCOUNT_EXIT_REASONS)[number];
 export type AccountExitAction = "withdraw" | "deactivate";
 
+/** Longest free-text feedback kept. */
+export const ACCOUNT_EXIT_FEEDBACK_MAX = 1000;
+
 export type AccountExitSurveyAnswer = {
   satisfied: boolean;
   reasons: AccountExitReason[];
+  /** One line in their own words, asked last (owner, 2026-12-02); absent when skipped. */
+  feedback?: string;
 };
 
 /** What the client sent, kept only if it is a real answer: known reasons, each once. */
 export function sanitizeAccountExitSurvey(raw: unknown): AccountExitSurveyAnswer | null {
   if (!raw || typeof raw !== "object") return null;
-  const input = raw as { satisfied?: unknown; reasons?: unknown };
+  const input = raw as { satisfied?: unknown; reasons?: unknown; feedback?: unknown };
   if (typeof input.satisfied !== "boolean") return null;
   const given = Array.isArray(input.reasons) ? input.reasons : [];
   const reasons = ACCOUNT_EXIT_REASONS.filter((reason) => given.includes(reason));
-  return { satisfied: input.satisfied, reasons };
+  const feedback = typeof input.feedback === "string" ? input.feedback.trim().slice(0, ACCOUNT_EXIT_FEEDBACK_MAX) : "";
+  return feedback ? { satisfied: input.satisfied, reasons, feedback } : { satisfied: input.satisfied, reasons };
 }
 
 export function toggleAccountExitReason(selected: AccountExitReason[], reason: AccountExitReason): AccountExitReason[] {
