@@ -24,6 +24,7 @@ import {
   type ReactNode,
 } from "react";
 import type { SpeechLengthLevel } from "@/lib/speech-length";
+import { countRestartTap, restartOnboarding } from "@/lib/onboarding-restart";
 import PhoneVerifySheet from "@/components/contacts/phone-verify-sheet";
 import { resolvePhoneFriendsCopy } from "@/i18n/phone-friends-copy";
 import { resolvePhoneSignInCopy } from "@/i18n/phone-sign-in-copy";
@@ -389,6 +390,14 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
   }, []);
   const [signingInProvider, setSigningInProvider] =
     useState<NativeAuthProvider | null>(null);
+  // Five taps on the icon: this install forgets its first run and starts over
+  // from the first question (see @/lib/onboarding-restart).
+  const brandIconTapsRef = useRef<number[]>([]);
+  const handleBrandIconTap = useCallback(() => {
+    const next = countRestartTap(brandIconTapsRef.current, Date.now());
+    brandIconTapsRef.current = next.taps;
+    if (next.restart) restartOnboarding(props.locale);
+  }, [props.locale]);
   const [authPanelStep, setAuthPanelStep] = useState<AuthPanelStep>("provider");
   // Sign-in by phone number: offered once the server says it can send codes.
   // null = the server has not answered yet.
@@ -1528,6 +1537,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
             width={96}
             height={96}
             data-qa="login-brand-icon"
+            onClick={handleBrandIconTap}
             className="h-24 w-24 rounded-[1.6rem] shadow-[0_14px_30px_rgba(120,53,15,0.28)]"
           />
           <span className="text-[2.8rem] font-extrabold leading-[1.08] text-[#2D2A1E]">
