@@ -37,6 +37,7 @@ import { isCoinBillingActive, useCoinWallet } from "@/lib/coin-wallet-client";
 import ProfileLocation from "@/components/profile-location";
 import ProfilePostGrid from "@/components/search/profile-post-grid";
 import StaffUserStats from "@/components/staff-user-stats";
+import StaffOperatorTakedown from "@/components/staff-operator-takedown";
 import StaffAccountStatusNote, { type StaffAccountStatus } from "@/components/staff-account-status-note";
 import AccountBadge from "@/components/posts/account-badge";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
@@ -906,6 +907,7 @@ export default function PublicUserProfileScreen({
               ) : null}
               <StaffAccountStatusNote status={profile.staffAccountStatus} />
               <StaffUserStats userId={profile.id} />
+              <StaffOperatorTakedown userId={profile.id} />
               {actionError ? (
                 <p className="mt-2 text-center text-[13px] text-red-500" role="alert">{copy.blockError}</p>
               ) : null}

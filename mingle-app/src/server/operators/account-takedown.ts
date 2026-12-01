@@ -45,7 +45,10 @@ export type AccountTakedownResult = { ok: true; state: 'review' | 'approved' } |
  * Its profile, posts and comments are hidden from the app meanwhile (the
  * moderation hide), unless a report had already hidden the account.
  */
-export async function sendAccountBackToReview(ctx: AdminContext, userId: string): Promise<AccountTakedownResult> {
+/** Who pressed it from the app's profile screen, when that was a staff app account without an admin session. */
+export type AccountTakedownActor = { staffUserId?: string | null }
+
+export async function sendAccountBackToReview(ctx: AdminContext, userId: string, actor: AccountTakedownActor = {}): Promise<AccountTakedownResult> {
   const account = await prisma.operatorAccount.findFirst({ where: { userId, user: { isOperator: true, isDeleted: false } }, select: { userId: true } })
   if (!account) return { ok: false, error: 'not_found' }
   const reviewRank = await frontOfReviewRank()
@@ -56,12 +59,12 @@ export async function sendAccountBackToReview(ctx: AdminContext, userId: string)
     if (hid.count) await changeHidden(tx, (ids) => (ids.includes(userId) ? ids : [...ids, userId]))
     return hid.count > 0
   }, { maxWait: 15_000, timeout: 30_000 })
-  await writeAdminAudit(ctx, { action: 'operator.review', operatorUserId: userId, targetType: 'user', targetId: userId, metadata: { decision: 'back_to_review', hidden } })
+  await writeAdminAudit(ctx, { action: 'operator.review', operatorUserId: userId, targetType: 'user', targetId: userId, metadata: { decision: 'back_to_review', hidden, ...(actor.staffUserId ? { staffUserId: actor.staffUserId } : {}) } })
   return { ok: true, state: 'review' }
 }
 
 /** 다시 올리기: the account is approved and live again without going through the review tab. */
-export async function restoreAccountFromReview(ctx: AdminContext, userId: string): Promise<AccountTakedownResult> {
+export async function restoreAccountFromReview(ctx: AdminContext, userId: string, actor: AccountTakedownActor = {}): Promise<AccountTakedownResult> {
   const account = await prisma.operatorAccount.findFirst({ where: { userId, user: { isOperator: true, isDeleted: false } }, select: { userId: true } })
   if (!account) return { ok: false, error: 'not_found' }
   await prisma.$transaction([
@@ -69,6 +72,6 @@ export async function restoreAccountFromReview(ctx: AdminContext, userId: string
     prisma.user.update({ where: { id: userId }, data: { isActive: true } }),
   ])
   await showAccountHiddenByTakedown(userId)
-  await writeAdminAudit(ctx, { action: 'operator.review', operatorUserId: userId, targetType: 'user', targetId: userId, metadata: { decision: 'restore_from_card' } })
+  await writeAdminAudit(ctx, { action: 'operator.review', operatorUserId: userId, targetType: 'user', targetId: userId, metadata: { decision: 'restore_from_card', ...(actor.staffUserId ? { staffUserId: actor.staffUserId } : {}) } })
   return { ok: true, state: 'approved' }
 }
