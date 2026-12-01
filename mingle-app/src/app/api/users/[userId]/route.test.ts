@@ -5,7 +5,9 @@ const {
   mockGetServerSession,
   mockUserFindUnique,
   mockUserBlockFindFirst,
+  mockIsStaffViewer,
 } = vi.hoisted(() => ({
+  mockIsStaffViewer: vi.fn(),
   mockGetServerSession: vi.fn(),
   mockUserFindUnique: vi.fn(),
   mockUserBlockFindFirst: vi.fn(),
@@ -26,6 +28,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
+vi.mock("@/server/staff-viewer", () => ({ isStaffViewer: mockIsStaffViewer }));
 vi.mock("@/server/profile-bio", () => ({ getPublishedBioText: async (_id: string, bio: string | null) => bio }));
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
@@ -46,6 +49,7 @@ describe("/api/users/[userId] route", () => {
     vi.clearAllMocks();
     mockGetServerSession.mockResolvedValue({ user: { id: "viewer_123" } });
     mockUserBlockFindFirst.mockResolvedValue(null);
+    mockIsStaffViewer.mockResolvedValue(false);
     mockUserFindUnique.mockResolvedValue({
       id: "user_456",
       handle: "mina.song",
@@ -96,8 +100,8 @@ describe("/api/users/[userId] route", () => {
       isFollowing: true,
       isBlocked: false,
     });
-    expect(mockUserFindUnique).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { id: "@Mina.Song", isActive: true } }));
-    expect(mockUserFindUnique).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { handle: "mina.song", isActive: true } }));
+    expect(mockUserFindUnique).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { id: "@Mina.Song" } }));
+    expect(mockUserFindUnique).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { handle: "mina.song" } }));
     expect(mockUserBlockFindFirst).toHaveBeenCalledWith({
       where: {
         OR: [
@@ -214,9 +218,72 @@ describe("/api/users/[userId] route", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(mockUserFindUnique).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { id: "user_456", isActive: true } }));
+    expect(mockUserFindUnique).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { id: "user_456" } }));
     // The second read is the viewer's own languages (the name written for them).
     expect(mockUserFindUnique).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { id: "viewer_123" } }));
     expect(mockUserFindUnique).toHaveBeenCalledTimes(2);
+  });
+
+  const withdrawnUser = {
+    id: "user_456",
+    handle: "khaka",
+    image: null,
+    name: "K HAKA",
+    bio: null,
+    nationality: "ko",
+    primaryLanguages: ["ko"],
+    isActive: false,
+    isDeleted: false,
+    deactivatedAt: new Date("2026-12-01T00:54:00Z"),
+    withdrawnAt: new Date("2026-12-01T00:54:00Z"),
+    deletedAt: null,
+    dormantAt: null,
+    _count: { followerRelations: 0, followingRelations: 0 },
+    followerRelations: [],
+  };
+
+  it("keeps a withdrawn account's profile closed to an ordinary user", async () => {
+    mockUserFindUnique.mockResolvedValue(withdrawnUser);
+
+    const response = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "user_not_found" });
+  });
+
+  it("opens a withdrawn account's profile for staff, with its state", async () => {
+    mockUserFindUnique.mockResolvedValue(withdrawnUser);
+    mockIsStaffViewer.mockResolvedValue(true);
+
+    const response = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.name).toBe("K HAKA");
+    expect(body.staffAccountStatus).toEqual({
+      code: "withdrawal_pending",
+      deactivatedAt: "2026-12-01T00:54:00.000Z",
+      withdrawnAt: "2026-12-01T00:54:00.000Z",
+      deletedAt: null,
+      dormantAt: null,
+    });
+  });
+
+  it("tells staff, and nobody else, that an account is dormant", async () => {
+    const dormant = { ...withdrawnUser, isActive: true, deactivatedAt: null, withdrawnAt: null, dormantAt: new Date("2026-11-25T07:00:00Z") };
+    mockUserFindUnique.mockResolvedValue(dormant);
+
+    const plain = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect(plain.status).toBe(200);
+    expect((await plain.json()).staffAccountStatus).toBeUndefined();
+
+    mockIsStaffViewer.mockResolvedValue(true);
+    const staff = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect((await staff.json()).staffAccountStatus).toMatchObject({ code: "dormant", dormantAt: "2026-11-25T07:00:00.000Z" });
+  });
+
+  it("does not ask who the reader is for an active account", async () => {
+    await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect(mockIsStaffViewer).not.toHaveBeenCalled();
   });
 });

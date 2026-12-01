@@ -13,6 +13,8 @@ import { calculateProfileAge } from "@/server/user-profile";
 import { normalizeProfileGender } from "@/lib/profile-gender";
 import { resolveNationalityCountry } from "@/lib/nationality";
 import { getMemberNumber } from "@/server/member-number";
+import { resolveAccountStatus } from "@/server/account-status";
+import { isStaffViewer } from "@/server/staff-viewer";
 
 export const runtime = "nodejs";
 
@@ -56,6 +58,13 @@ const userProfileSelect = {
   phoneVerifiedAt: true,
   heightCm: true,
   createdAt: true,
+  // Account state: an account that is not active opens for staff only.
+  isActive: true,
+  isDeleted: true,
+  deactivatedAt: true,
+  withdrawnAt: true,
+  deletedAt: true,
+  dormantAt: true,
   _count: {
     select: {
       followerRelations: {
@@ -87,7 +96,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     ? userReference.slice(1)
     : userReference).value;
   const userById = await prisma.user.findUnique({
-    where: { id: userReference, isActive: true },
+    where: { id: userReference },
     select: {
       ...userProfileSelect,
       followerRelations: {
@@ -98,7 +107,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
   });
   const user = userById ?? (normalizedHandle
     ? await prisma.user.findUnique({
-        where: { handle: normalizedHandle, isActive: true },
+        where: { handle: normalizedHandle },
         select: {
           ...userProfileSelect,
           followerRelations: {
@@ -115,6 +124,23 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
   if (user.id === viewerId) {
     return responseJson({ error: "use_profile_endpoint" }, { status: 400 });
   }
+  // A deactivated, withdrawn or deleted account has no profile for other users.
+  // Staff still open it (owner, 2026-12-01), with the state written on it; a
+  // dormant account opens for everyone, and staff see that it is dormant.
+  const inactive = user.isActive === false;
+  const staffViewer = inactive || user.dormantAt ? await isStaffViewer(viewerId) : false;
+  if (inactive && !staffViewer) {
+    return responseJson({ error: "user_not_found" }, { status: 404 });
+  }
+  const staffAccountStatus = staffViewer
+    ? {
+        code: inactive ? resolveAccountStatus(user) : "dormant" as const,
+        deactivatedAt: user.deactivatedAt?.toISOString() ?? null,
+        withdrawnAt: user.withdrawnAt?.toISOString() ?? null,
+        deletedAt: user.deletedAt?.toISOString() ?? null,
+        dormantAt: user.dormantAt?.toISOString() ?? null,
+      }
+    : null;
 
   const block = await prisma.userBlock.findFirst({
     where: {
@@ -196,5 +222,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     ...(typeof user.heightCm === "number" ? { heightCm: user.heightCm } : {}),
     // "Member #N" (the order the account joined in); staff accounts have none.
     ...(memberNumber ? { memberNumber } : {}),
+    // Only for staff, and only on an account that is not active or is dormant.
+    ...(staffAccountStatus ? { staffAccountStatus } : {}),
   });
 }
