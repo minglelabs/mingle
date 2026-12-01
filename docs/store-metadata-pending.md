@@ -15,7 +15,9 @@ Google Play 스토어 정보는 앱 버전과 상관없이 언제든 올릴 수 
 ## 대기 중
 
 - 규칙: 두 스토어 정보는 같은 날 올린다(2026-11-21 사장님 결정).
-- App Store 한국어 부제 `실시간 통번역, 보이스톡, SNS` (2026-12-01 사장님 결정, 전에는 `실시간 통역 언어교환 톡·통화`). 저장소 JSON만 바꿨다. 다음 iOS 버전을 제출할 때 `ios-appstore-sync-metadata`로 올린다. Play에는 부제 칸이 없다(제목과 간단한 설명뿐). 영어·일본어 부제는 그대로다.
+- 스토어 문구 (2026-12-01 사장님 결정). 저장소 JSON만 바꿨다. 두 스토어 같은 날 올린다: 다음 iOS 버전을 제출할 때 `ios-appstore-sync-metadata`, 같은 날 Play는 `google-play-console-sync.mjs --skip-images --skip-details --languages ko`.
+  - App Store 부제: 한국어 `실시간 통번역, 보이스톡, SNS`(전 `실시간 통역 언어교환 톡·통화`), 영어 `Live translation, voice, social`(전 `Voice & chat, interpreted live`), 일본어 `リアルタイム通訳・ボイストーク・SNS`(전 `リアルタイム通訳で言語交換・通話`). 나머지 12개 언어는 그대로.
+  - Play 한국어 간단한 설명: `실시간 통번역, 보이스톡, SNS. 외국인 친구와 각자 내 언어로 대화해요.` Play에는 부제 칸이 없다.
 
 ## 반영 완료
 
