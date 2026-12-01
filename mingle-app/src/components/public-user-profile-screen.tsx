@@ -120,7 +120,7 @@ type PublicUserProfile = {
   phoneVerified?: boolean;
   /** The name written for this reader (李伟 → 리웨이), when it differs from the original. */
   readerName?: string;
-  /** "Member #N" (see @/server/member-number); absent for staff accounts. */
+  /** "Member #N" (see @/server/member-number); absent for the official account. */
   memberNumber?: number;
   /** Staff readers only: the account is deactivated, leaving, deleted or dormant. */
   staffAccountStatus?: StaffAccountStatus;

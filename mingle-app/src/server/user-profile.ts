@@ -129,7 +129,7 @@ export type UserProfile = {
   phoneVerified?: boolean;
   /** Height in cm, as the user typed it; present only when set. */
   heightCm?: number;
-  /** "Member #N": the order the account joined in (see @/server/member-number); absent for staff accounts. */
+  /** "Member #N": the order the account joined in (see @/server/member-number); absent for the official account. */
   memberNumber?: number;
 };
 
