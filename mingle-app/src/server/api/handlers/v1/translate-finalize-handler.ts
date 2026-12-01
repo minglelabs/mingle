@@ -38,6 +38,7 @@ import {
   matchTailCutAfter,
   parseBubbleTail,
   planBubbleTail,
+  settleInterimCut,
   type BubbleTailPlan,
 } from '@/lib/bubble-tail'
 import {
@@ -711,10 +712,12 @@ async function runTranslateFinalize(
       let showTailRests = Boolean(bubbleTailPlan && !isFinal && meta.tailRests)
         && (!meta.usedFallbackFromPreviousState || !meta.tailCutAfter)
       if (bubbleTailPlan && !meta.usedFallbackFromPreviousState) {
-        const coveredLength = isFinal
-          ? bubbleTailPlan.remainingSource.length
-          : matchTailCutAfter(bubbleTailPlan.remainingSource, meta.tailCutAfter || '')
-        const safeCut = isFinal || isSafeInterimCut(bubbleTailPlan.remainingSource, coveredLength)
+        // An interim cut is fixed only where a sentence ends; a clause cut is shown, not fixed.
+        const settledCut = isFinal
+          ? { length: bubbleTailPlan.remainingSource.length, sentenceEnd: true }
+          : settleInterimCut(bubbleTailPlan.remainingSource, matchTailCutAfter(bubbleTailPlan.remainingSource, meta.tailCutAfter || ''))
+        const coveredLength = settledCut.length
+        const safeCut = isFinal || (settledCut.sentenceEnd && isSafeInterimCut(bubbleTailPlan.remainingSource, coveredLength))
         const hasFill = safeCut && coveredLength > 0 && Object.keys(rawTranslations).length > 0
         translations = hasFill
           ? joinTailTranslations(bubbleTailPlan, rawTranslations, targetLanguages)

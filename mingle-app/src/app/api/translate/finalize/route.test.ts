@@ -413,6 +413,52 @@ describe('/api/translate/finalize route', () => {
     expect(json.tailFill.translations).toEqual({ en: 'I met a friend yesterday. And then we went home.' })
   })
 
+  // Owner, 2026-12-01: "…가능하잖아, 이렇게 되면." was fixed at the comma and the tail said "like this" again.
+  it('shows a cut at a comma but does not fix it, since the sentence may go on', async () => {
+    mockGenerateContent.mockResolvedValue({
+      response: {
+        text: () => '{"cutAfter":"테스트가 가능하잖아,","en":"No, we have to keep talking to test it,","rest_en":"if it goes like this."}',
+        usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 5, totalTokenCount: 10 },
+      },
+    })
+    const POST = await importRouteWithEnv()
+
+    const res = await POST(makeJsonRequest({
+      text: '아니, 계속 말을 해 봐야 테스트가 가능하잖아, 이렇게 되면.',
+      sourceLanguage: 'ko',
+      targetLanguages: ['en'],
+      isFinal: false,
+      bubbleTail: { translatedSource: '', translations: {} },
+    }) as never)
+    const json = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(json.translations).toEqual({ en: 'No, we have to keep talking to test it, if it goes like this.' })
+    expect(json.tailFill).toBeUndefined()
+  })
+
+  it('fixes at the sentence end with its period, so the next blank does not start with "."', async () => {
+    mockGenerateContent.mockResolvedValue({
+      response: {
+        text: () => '{"cutAfter":"이렇게 되면","en":"No, we have to keep talking to test it like this.","rest_en":"If I"}',
+        usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 5, totalTokenCount: 10 },
+      },
+    })
+    const POST = await importRouteWithEnv()
+
+    const res = await POST(makeJsonRequest({
+      text: '아니, 계속 말을 해 봐야 테스트가 가능하잖아, 이렇게 되면. 내가 지금',
+      sourceLanguage: 'ko',
+      targetLanguages: ['en'],
+      isFinal: false,
+      bubbleTail: { translatedSource: '', translations: {} },
+    }) as never)
+    const json = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(json.tailFill.translatedSource).toBe('아니, 계속 말을 해 봐야 테스트가 가능하잖아, 이렇게 되면.')
+  })
+
   it('shows the provisional rest when no sentence is finished yet', async () => {
     mockGenerateContent.mockResolvedValue({
       response: {
