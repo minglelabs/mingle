@@ -103,7 +103,10 @@ export function refreshCoinWallet(options: { force?: boolean } = {}): Promise<vo
   inFlight = fetch(`${buildClientApiPath("/coins/wallet")}${query}`, { cache: "no-store" })
     .then(async (response) => {
       if (response.status === 401) {
-        sttBillingToken = null;
+        // Signed out: the server still hands out a short trial token, so the
+        // speak trial before sign-in can reach mingle-stt.
+        const data = await response.json().catch(() => null) as { sttBillingToken?: unknown } | null;
+        sttBillingToken = typeof data?.sttBillingToken === "string" ? data.sttBillingToken : null;
         setState({ status: "idle", wallet: null });
         return;
       }

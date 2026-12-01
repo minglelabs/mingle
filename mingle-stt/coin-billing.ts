@@ -57,6 +57,8 @@ export function createSttCoinMeter(options: SttCoinMeterOptions): SttCoinMeter {
     let stopped = false;
     // The charge API said this connection is not billed (billing not enforced, or an allowed legacy client).
     let unbilled = false;
+    // The speak trial before sign-in: unbilled, but the connection ends after this long.
+    let maxSecondsTimer: ReturnType<typeof setTimeout> | null = null;
 
     const post = async (seconds: number, idempotencyKey: string): Promise<{ ok: boolean; exhausted: boolean }> => {
         try {
@@ -83,8 +85,12 @@ export function createSttCoinMeter(options: SttCoinMeterOptions): SttCoinMeter {
                 return { ok: false, exhausted: false };
             }
             if (!response.ok) return { ok: false, exhausted: false };
-            const body = await response.json() as { balanceExhausted?: unknown; billable?: unknown };
+            const body = await response.json() as { balanceExhausted?: unknown; billable?: unknown; maxSeconds?: unknown };
             if (body.billable === false) unbilled = true;
+            if (typeof body.maxSeconds === 'number' && body.maxSeconds > 0 && !maxSecondsTimer && !stopped) {
+                maxSecondsTimer = setTimeout(markRejected, body.maxSeconds * 1000);
+                maxSecondsTimer.unref?.();
+            }
             return { ok: true, exhausted: body.balanceExhausted === true };
         } catch {
             return { ok: false, exhausted: false };
@@ -150,6 +156,8 @@ export function createSttCoinMeter(options: SttCoinMeterOptions): SttCoinMeter {
             stopped = true;
             if (timer) clearInterval(timer);
             timer = null;
+            if (maxSecondsTimer) clearTimeout(maxSecondsTimer);
+            maxSecondsTimer = null;
             if (unbilled) return;
             // Round the tail up so a short final fragment is still billed as one second.
             if (pendingBytes % bytesPerSecond !== 0 && pendingBytes > 0) {

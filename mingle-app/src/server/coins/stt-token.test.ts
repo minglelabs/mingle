@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { resolveCoinBillingMode, resolveUserCoinBillingMode } from './config'
-import { isInternalCoinRequestAuthorized, mintSttBillingToken, verifySttBillingToken } from './stt-token'
+import { isInternalCoinRequestAuthorized, mintSttBillingToken, mintSttTrialToken, verifySttBillingToken, verifySttTrialToken } from './stt-token'
 
 describe('STT billing token', () => {
   const previous = process.env.COIN_INTERNAL_SECRET
@@ -26,6 +27,22 @@ describe('STT billing token', () => {
     expect(verifySttBillingToken(undefined)).toBeNull()
     process.env.COIN_INTERNAL_SECRET = 'other-secret'
     expect(verifySttBillingToken(token, 2_000)).toBeNull()
+  })
+
+  // Owner, 2026-12-01: the speak trial before sign-in stopped at Start, because
+  // mingle-stt refuses a connection with no token once billing is enforced.
+  it('gives the signed-out speak trial its own short token, never a billing identity', () => {
+    const trial = mintSttTrialToken(1_000)!
+    expect(verifySttTrialToken(trial, 2_000)).toBe(true)
+    expect(verifySttTrialToken(trial, 1_000 + 31 * 60 * 1000)).toBe(false)
+    expect(verifySttBillingToken(trial, 2_000)).toBeNull()
+    expect(verifySttTrialToken(mintSttBillingToken('user-1', 1_000), 2_000)).toBe(false)
+    expect(verifySttTrialToken(`${trial}x`, 2_000)).toBe(false)
+    const controller = readFileSync(new URL('../api/controllers/shared/coins-controller.ts', import.meta.url), 'utf8')
+    expect(controller).toContain("return json({ error: 'unauthorized', sttBillingToken: trialToken }, 401)")
+    expect(controller).toContain('return json({ balanceExhausted: false, billable: false, maxSeconds: STT_TRIAL_MAX_SECONDS })')
+    const client = readFileSync(new URL('../../lib/coin-wallet-client.ts', import.meta.url), 'utf8')
+    expect(client).toContain('sttBillingToken = typeof data?.sttBillingToken === "string" ? data.sttBillingToken : null;')
   })
 
   it('is disabled without a secret', () => {

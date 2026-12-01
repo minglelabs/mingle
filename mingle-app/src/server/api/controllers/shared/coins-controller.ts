@@ -23,7 +23,14 @@ import {
 } from '@/server/coins/purchases'
 import { verifyPolarWebhookSignature } from '@/server/coins/polar'
 import { getCoinHistory, getCoinUsageSummary, getConversationCoinUsage, normalizeCoinUsageRange } from '@/server/coins/queries'
-import { isInternalCoinRequestAuthorized, mintSttBillingToken, verifySttBillingToken } from '@/server/coins/stt-token'
+import {
+  STT_TRIAL_MAX_SECONDS,
+  isInternalCoinRequestAuthorized,
+  mintSttBillingToken,
+  mintSttTrialToken,
+  verifySttBillingToken,
+  verifySttTrialToken,
+} from '@/server/coins/stt-token'
 import type { CoinPriceList } from '@/lib/coin-price-list'
 import { canSpendCoins, chargeCoinUsage, disabledCoinWallet, getCoinWallet } from '@/server/coins/wallet'
 import { resolveCoinBillingMode, resolveUserCoinBillingMode } from '@/server/coins/config'
@@ -67,7 +74,13 @@ function resolveRequestPlatform(request: NextRequest, claimed?: unknown): IapPla
  */
 export async function readCoinWallet(request?: NextRequest) {
   const userId = await readSessionUserId()
-  if (!userId) return json({ error: 'unauthorized' }, 401)
+  if (!userId) {
+    // Signed out: no wallet, but the speak trial before sign-in still has to
+    // reach mingle-stt, which refuses a connection without a token once
+    // billing is enforced (owner, 2026-12-01: the trial room stopped at Start).
+    const trialToken = resolveCoinBillingMode() === 'off' ? null : mintSttTrialToken()
+    return json({ error: 'unauthorized', sttBillingToken: trialToken }, 401)
+  }
   // Off = nothing is recorded: no wallet row, no daily refill, no STT billing identity.
   if (resolveCoinBillingMode() === 'off') return json({ ...disabledCoinWallet(), sttBillingToken: null })
   // Rooms that went unanswered give their Hash back first (see @/server/dm-open-charge).
@@ -272,6 +285,10 @@ export async function chargeCoinsInternally(request: NextRequest) {
   const body = await request.json().catch((): Record<string, unknown> => ({}))
   const identity = verifySttBillingToken(body.billingToken)
   if (!identity) {
+    // The speak trial before sign-in: unbilled, and cut off by mingle-stt after maxSeconds.
+    if (verifySttTrialToken(body.billingToken)) {
+      return json({ balanceExhausted: false, billable: false, maxSeconds: STT_TRIAL_MAX_SECONDS })
+    }
     // No valid billing identity. Until billing is enforced nobody is billed. Once it
     // is, only account-less 1.x clients may still talk unbilled (they cannot have a
     // token); everyone else is refused, so dropping the token is not a free pass.

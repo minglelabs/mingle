@@ -4,7 +4,7 @@ import { createSttCoinMeter, readCoinBillingEnv } from '../coin-billing';
 
 type Call = { seconds: number; idempotencyKey: string };
 
-function meterFixture(responses: Array<{ ok?: boolean; status?: number; error?: string; balanceExhausted?: boolean; billable?: boolean } | 'throw'>) {
+function meterFixture(responses: Array<{ ok?: boolean; status?: number; error?: string; balanceExhausted?: boolean; billable?: boolean; maxSeconds?: number } | 'throw'>) {
     const calls: Call[] = [];
     let exhausted = 0;
     let rejected = 0;
@@ -16,7 +16,7 @@ function meterFixture(responses: Array<{ ok?: boolean; status?: number; error?: 
         return {
             ok: next.ok !== false && !next.status,
             status: next.status ?? 200,
-            json: async () => ({ balanceExhausted: next.balanceExhausted === true, error: next.error, billable: next.billable }),
+            json: async () => ({ balanceExhausted: next.balanceExhausted === true, error: next.error, billable: next.billable, maxSeconds: next.maxSeconds }),
         };
     }) as unknown as typeof fetch;
     const meter = createSttCoinMeter({
@@ -146,4 +146,24 @@ test('a connection whose balance is exhausted is told coin_insufficient and clos
     assert.equal(charges[0].sessionKey, 'room-1');
     assert.equal(charges[0].seconds, 0);
     assert.equal(charges[0].authorization, 'Bearer secret');
+});
+
+// Owner, 2026-12-01: the speak trial before sign-in talks unbilled, for a short while only.
+test('a speak-trial connection is not billed and is ended after its allowed seconds', async () => {
+    const { meter, calls, rejectedCount } = meterFixture([{ billable: false, maxSeconds: 0.03 }]);
+    assert.equal(await meter.start(), true);
+    meter.addAudioBytes(32_000 * 5);
+    assert.equal(rejectedCount(), 0);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(rejectedCount(), 1);
+    await meter.stop();
+    assert.deepEqual(calls, [{ seconds: 0, idempotencyKey: 'conn:start' }]);
+});
+
+test('a speak-trial connection that ends early is not cut off afterwards', async () => {
+    const { meter, rejectedCount } = meterFixture([{ billable: false, maxSeconds: 0.03 }]);
+    await meter.start();
+    await meter.stop();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(rejectedCount(), 0);
 });
