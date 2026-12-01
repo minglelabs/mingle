@@ -6,7 +6,7 @@ import { useSession } from "next-auth/react";
 import { hasConfirmedLanguageOnboarding } from "@/components/LivePhoneDemo/language-onboarding.storage";
 import { conversationsHref } from "@/lib/posting-feed-guard";
 import { homeHref } from "@/lib/home-routes";
-import { isDocumentLoadedOnFeed, isFirstSpeakPending, shouldOpenConversationsInsteadOfFeed, speakTrialNeedsSessionCheck } from "@/lib/first-run";
+import { isDocumentLoadedOnFeed, isFirstSpeakPending, shouldMoveFeedLaunchToHome, shouldOpenConversationsInsteadOfFeed, speakTrialNeedsSessionCheck } from "@/lib/first-run";
 import { readLastSignInMethod } from "@/lib/last-sign-in-method";
 import { isSpeakTrialDone } from "@/lib/speak-trial";
 
@@ -81,9 +81,11 @@ export function useFirstRunHome(locale: string, options: { launchHome?: boolean 
         speakTrialDue: mayOweSpeakTrial && sessionStatus === "unauthenticated",
       });
       if (!moveToConversations) {
-        // Home is the voice rooms tab (2026-11-24). The app shell still opens
-        // the feed on launch, so the launch moves on to home; a post link stays.
-        if (launchHome && base.isNativeApp && !base.hasPostTarget) {
+        // The app shell opens the feed on launch, and the launch moves on to
+        // home (explore); a post link stays. Only a page that was loaded on the
+        // feed: the feed reached later in the same page (back from a profile
+        // after the WebView reloaded on it, or a tab tap) stays on the feed.
+        if (shouldMoveFeedLaunchToHome({ launchHome, ...base })) {
           setStatus("conversations");
           router.replace(`${homeHref(locale)}${window.location.search}`);
           return;

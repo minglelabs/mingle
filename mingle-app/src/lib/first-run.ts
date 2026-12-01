@@ -142,6 +142,21 @@ export function shouldGoHomeAfterSignIn(now: number = Date.now(), storage: First
 }
 
 /**
+ * The feed page's launch move to home (the explore tab): only when this page
+ * was loaded on the feed itself (owner, 2026-12-01: back from a profile opened
+ * from the feed showed explore, because the feed reached later in the page was
+ * judged as a launch and sent on).
+ */
+export function shouldMoveFeedLaunchToHome(input: {
+  launchHome: boolean
+  isNativeApp: boolean
+  launchedOnFeed: boolean
+  hasPostTarget: boolean
+}): boolean {
+  return input.launchHome && input.isNativeApp && input.launchedOnFeed && !input.hasPostTarget
+}
+
+/**
  * True when this document was loaded on the feed, i.e. the app opened there.
  * The Home tab, back from a profile, or a page loaded elsewhere first is not a
  * launch onto the feed and must never be sent to the conversation list.
