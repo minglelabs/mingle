@@ -3,7 +3,7 @@
 import AppTopHeader from "@/components/app-top-header";
 import NotificationPanel from "@/components/notification-panel";
 import ComposeOverlay from "@/components/compose/compose-overlay";
-import { BOTTOM_TAB_BAR_HEIGHT_PX, GLASS_TAB_BAR_INSET } from "@/components/bottom-tab-bar";
+import { BOTTOM_TAB_BAR_HEIGHT_PX, FEED_TAB_RESELECT_EVENT, GLASS_TAB_BAR_INSET } from "@/components/bottom-tab-bar";
 import CommentSheet from "@/components/comments/comment-sheet";
 import PublishStatusBanner from "@/components/compose/publish-status-banner";
 import FeedPostCard from "@/components/feed/feed-post-card";
@@ -479,6 +479,18 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
       setActive(0);
     });
   }, [refreshFromTop, markSeen, activePost, scrollEl, setActive, copy]);
+
+  // The feed tab tapped again: the same refresh as a pull, from wherever the
+  // feed is. The spinner shows over the current post, then the new first post
+  // replaces it in place (scrollTop jumps, it does not scroll up through the feed).
+  useEffect(() => {
+    const onReselect = () => {
+      if (pullBlockedRef.current) return;
+      startPullRefresh();
+    };
+    window.addEventListener(FEED_TAB_RESELECT_EVENT, onReselect);
+    return () => window.removeEventListener(FEED_TAB_RESELECT_EVENT, onReselect);
+  }, [startPullRefresh]);
 
   // Native listeners: touchmove must be non-passive so the pull can replace
   // the browser's own rubber-band (which would show the page behind the feed).
