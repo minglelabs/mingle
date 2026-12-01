@@ -5,8 +5,9 @@ import { prisma } from "@/lib/prisma";
  * 2026-11-25; the setting is on her My page, off unless she turns it on).
  * Only a first room is checked: a room that already exists, and her writing
  * first, are never stopped. A man she follows may still write to her: she
- * chose to hear from him. Staff and the official account writing are never
- * stopped either.
+ * chose to hear from him. The official account writing is never stopped
+ * either. A male operator account is stopped like any man (owner, 2026-12-02:
+ * operator men getting through were the only men's DMs she still got).
  */
 export function blocksNewRoomFrom(
   sender: { gender: string | null; isOperator: boolean; isOfficial: boolean } | null,
@@ -15,7 +16,7 @@ export function blocksNewRoomFrom(
   targetFollowsSender = false,
 ): boolean {
   if (!sender || !target) return false;
-  if (sender.isOperator || sender.isOfficial) return false;
+  if (sender.isOfficial) return false;
   if (!(target.blockMaleDms && target.gender === "female" && sender.gender === "male")) return false;
   return !targetFollowsSender;
 }
