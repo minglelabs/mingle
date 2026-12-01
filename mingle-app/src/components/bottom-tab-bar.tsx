@@ -52,6 +52,13 @@ type NativeBridgeWindow = Window & {
   };
 };
 
+/**
+ * The feed tab tapped while the feed is already open (owner, 2026-12-01): the
+ * feed refreshes and lands on its first post at once, with no long scroll
+ * back up, like TikTok's and Instagram's home tab.
+ */
+export const FEED_TAB_RESELECT_EVENT = "mingle:feed-tab-reselect";
+
 export function buildNativeAwareTabPath(
   pathname: string,
   searchParams: Pick<URLSearchParams, "getAll">,
@@ -357,7 +364,10 @@ export default function BottomTabBar({
         <button
           type="button"
           onClick={() => {
-            if (isOnTabRoute(feedPath)) return;
+            if (isOnTabRoute(feedPath)) {
+              window.dispatchEvent(new Event(FEED_TAB_RESELECT_EVENT));
+              return;
+            }
             markTopLevelTabSwitch();
             router.replace(feedTabHref);
           }}
