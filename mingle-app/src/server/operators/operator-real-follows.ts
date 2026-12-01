@@ -5,7 +5,7 @@ import { TEAM_USER_IDS } from './team-follows'
 /**
  * Operator accounts now and then follow real members too (owner, 2026-12-02:
  * operators only ever followed each other, a closed circle anyone comparing
- * follow lists could spot). A few times an hour one live operator account
+ * follow lists could spot). About once every two hours one live operator account
  * follows one recently active member, the way a real person would, and the
  * member gets the usual follow notification. A member gets at most
  * MAX_OPERATOR_FOLLOWERS of these, at least MIN_DAYS_BETWEEN apart, and never
@@ -14,8 +14,14 @@ import { TEAM_USER_IDS } from './team-follows'
  */
 type Random = () => number
 
-/** The scheduler ticks every minute; about this share of ticks makes one follow (~4 an hour). */
-export const REAL_FOLLOW_CHANCE_PER_RUN = 1 / 15
+/**
+ * The scheduler ticks every minute; about this share of ticks makes one follow
+ * (~1 every 2 hours, ~12 a day). Sized to the member base (owner, 2026-12-02:
+ * ~12 members active in 3 days, so ~4 an hour would follow them all at once).
+ */
+export const REAL_FOLLOW_CHANCE_PER_RUN = 1 / 120
+/** A new member is left alone this long after signing up. */
+export const MIN_MEMBER_AGE_HOURS = 6
 export const MAX_OPERATOR_FOLLOWERS = 3
 export const MIN_DAYS_BETWEEN = 3
 const ACTIVE_WITHIN_DAYS = 3
@@ -48,6 +54,7 @@ export async function followRealMembersByOperators(now: Date = new Date(), rando
       isOperator: false, isOfficial: false, isDeleted: false, isActive: true, bannedAt: null, mergedIntoUserId: null,
       image: { not: null },
       lastSeenAt: { gte: new Date(now.getTime() - ACTIVE_WITHIN_DAYS * DAY_MS) },
+      createdAt: { lte: new Date(now.getTime() - MIN_MEMBER_AGE_HOURS * 60 * 60 * 1000) },
     },
     select: { id: true, nationalityCountry: true, inAppNotificationsEnabled: true },
     orderBy: { lastSeenAt: 'desc' },
