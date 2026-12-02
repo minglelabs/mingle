@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { Ban, ShieldCheck, Smartphone, Unlink, Undo2 } from "lucide-react";
+import { Ban, ExternalLink, ShieldCheck, Smartphone, Unlink, Undo2 } from "lucide-react";
 import { BAN_NOTICE_CATEGORIES, resolveHomeCopy } from "@/i18n/home-copy";
 import { prisma } from "@/lib/prisma";
 import { sanitizeAdminReturnTo } from "@/lib/admin-return-to";
@@ -57,6 +57,11 @@ function takeFirst(value: string | string[] | undefined): string {
   if (typeof value === "string") return value;
   if (Array.isArray(value)) return value[0] ?? "";
   return "";
+}
+
+/** The member's profile in the Hashchat web app (same host), opened in a new tab. */
+function appProfilePath(userId: string): string {
+  return `/ko/users/${encodeURIComponent(userId)}`;
 }
 
 function accountPath(userId: string, result?: string): string {
@@ -182,6 +187,17 @@ export default async function AdminAccountPage({ params, searchParams }: PagePro
           </>
         )}
         back={{ href: "/admin/accounts", label: "계정·퇴출" }}
+        actions={user.isDeleted ? null : (
+          <a
+            href={appProfilePath(user.id)}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            해시챗에서 프로필 보기
+          </a>
+        )}
       />
       {result ? <AdminNotice tone={result.tone} className="mb-3">{result.text}</AdminNotice> : null}
 
