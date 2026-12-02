@@ -16,6 +16,7 @@ import { createPortal } from "react-dom";
 import { liveRoomBubbleCopy } from "@/i18n/live-room-bubble-copy";
 import { voiceTalkCopy } from "@/i18n/voice-talk-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { captureMingleClientEvent } from "@/lib/posthog-client";
 import { replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
 import {
   BUBBLE_DROP_RADIUS,
@@ -29,6 +30,7 @@ import {
   isOverBubbleDrop,
   restBubble,
   setLiveRoomHostImageLoader,
+  isLiveRoomOnScreen,
   useLiveRoomBubble,
   type BubbleArea,
   type BubbleRest,
@@ -73,6 +75,15 @@ export default function LiveRoomBubble({
   conversationListHref: string;
 }) {
   const bubble = useLiveRoomBubble();
+  // Owner, 2026-12-02: the bubble came up once, inside a room, the moment its
+  // speech recognition was turned on, and not again. `onRoom` tells that case
+  // (a bubble for another room while a room is on screen) from the usual one.
+  const shownKind = bubble?.kind ?? null;
+  const shownRoomId = bubble?.conversationId ?? null;
+  useEffect(() => {
+    if (!shownKind || !shownRoomId) return;
+    captureMingleClientEvent("mingle_live_room_bubble", { step: "shown", kind: shownKind, onRoom: isLiveRoomOnScreen() });
+  }, [shownKind, shownRoomId]);
   // The host of a room may not be in its call: the photo comes from the profile.
   useEffect(() => {
     setLiveRoomHostImageLoader(async (userId) => {

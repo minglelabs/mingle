@@ -57,13 +57,36 @@ export function releasePushPrompt(storage: PushPromptStorage | null = resolveBro
 }
 
 /**
+ * The sheet is shown once per device (owner, 2026-12-02: it came back every
+ * time a room was left, for the whole day of the hold). After "Not now" the
+ * hold still runs out, and the app asks at a later launch as before.
+ */
+export const LS_KEY_PUSH_PROMPT_ASKED = 'mingle.pushPrompt.asked'
+
+export function isPushPromptAsked(storage: PushPromptStorage | null = resolveBrowserStorage()): boolean {
+  try {
+    return storage?.getItem(LS_KEY_PUSH_PROMPT_ASKED) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function markPushPromptAsked(storage: PushPromptStorage | null = resolveBrowserStorage()): void {
+  try {
+    storage?.setItem(LS_KEY_PUSH_PROMPT_ASKED, '1')
+  } catch {
+    // Without storage it may be asked again.
+  }
+}
+
+/**
  * After the first conversation: opens the "want to know when a friend
  * replies?" sheet if this device is still held. Returns whether it did, so
  * the caller can wait for PUSH_PROMPT_CLOSED_EVENT before showing its own
  * next prompt.
  */
 export function requestPushPrompt(): boolean {
-  if (typeof window === 'undefined' || !isPushPromptHeld()) return false
+  if (typeof window === 'undefined' || !isPushPromptHeld() || isPushPromptAsked()) return false
   window.dispatchEvent(new CustomEvent(PUSH_PROMPT_DUE_EVENT))
   return true
 }
