@@ -15,11 +15,11 @@ Google Play 스토어 정보는 앱 버전과 상관없이 언제든 올릴 수 
 ## 대기 중
 
 - 규칙: 두 스토어 정보는 같은 날 올린다(2026-11-21 사장님 결정).
-- 스토어 문구 (2026-12-01 사장님 결정). 저장소 JSON만 바꿨다. 두 스토어 같은 날 올린다: 다음 iOS 버전을 제출할 때 `ios-appstore-sync-metadata`, 같은 날 Play는 `google-play-console-sync.mjs --skip-images --skip-details --languages ko`.
-  - App Store 부제: 한국어 `실시간 통번역, 보이스톡, SNS`(전 `실시간 통역 언어교환 톡·통화`), 영어 `Live translation, voice, social`(전 `Voice & chat, interpreted live`), 일본어 `リアルタイム通訳・ボイストーク・SNS`(전 `リアルタイム通訳で言語交換・通話`). 나머지 12개 언어는 그대로.
-  - Play 한국어 간단한 설명: `실시간 통번역, 보이스톡, SNS. 외국인 친구와 각자 내 언어로 대화해요.` Play에는 부제 칸이 없다.
 
 ## 반영 완료
+
+- 2.6.2 (iOS 130, Android 123): 네이티브 문구 15개 언어(권한 안내·알림·화면 번역 종료 문구), Android 설치 경로 기록(#889). 2026-12-02에 두 스토어 같은 날 반영: iOS는 새 버전 기록을 만들어 `ios-appstore-sync-metadata`로 릴리스 노트와 부제를 올리고 심사 제출, Play는 `google-play-console-sync.mjs --skip-images --skip-details --languages ko` 뒤 123을 프로덕션에 올림. 다음 버전은 iOS 131 이상(2.6.2 재빌드 시), Android 124 이상.
+  - 함께 나간 스토어 문구(2026-12-01 사장님 결정): App Store 부제 한국어 `실시간 통번역, 보이스톡, SNS`, 일본어 `リアルタイム通訳・ボイストーク・SNS`, 영어 `Live translate, voice, social`. 영어는 원래 정한 `Live translation, voice, social`이 31자라 App Store 한도(30자)에 걸려 거절돼서 줄였다. Play 한국어 간단한 설명: `실시간 통번역, 보이스톡, SNS. 외국인 친구와 각자 내 언어로 대화해요.`
 
 - 2.6.0 (iOS 128, Android 121): 글쓰기 갤러리(iOS)·1시간/자기소개/1:1 보이스톡 글. 2026-11-29에 두 스토어 같은 날 반영: iOS는 새 버전 기록을 만들어 `ios-appstore-sync-metadata`와 `scripts/ios-appstore-upload.sh`(2번 슬라이드 탐색 탭 사람 카드, 9장)를 올리고 심사 제출, Play는 `google-play-console-sync.mjs --skip-details`(8장) 뒤 121을 프로덕션에 올림. Play는 사진·동영상 권한(READ_MEDIA_*)이 있으면 커밋을 403으로 막으니 Android는 시스템 사진 선택 화면만 쓴다. 아래 대기 항목(같은 날 업로드, 리포지셔닝 문구, 보이스톡 슬라이드)도 이때 함께 나갔다. 다음 버전은 iOS 129 이상(2.6.0 재빌드 시), Android 122 이상.
   - 함께 나간 옛 대기 항목:
