@@ -173,6 +173,32 @@ export function appendCyclePage(list: FeedCycleList, incoming: FeedPostDto[]): F
   return { entries, cycle, cycleIds, pendingPinnedId };
 }
 
+/**
+ * An older kept list was shown at once and a fresh first page has arrived
+ * behind it: the posts up to the one on screen (`keepCount`) stay exactly as
+ * they are (same keys, so nothing on screen moves or remounts) and everything
+ * after them is replaced by the fresh page. Fresh posts already among the kept
+ * ones are left out. The fresh page starts a cycle of its own, so its keys
+ * never collide with a kept one.
+ */
+export function replaceCycleListTail(
+  list: FeedCycleList,
+  keepCount: number,
+  fresh: FeedPostDto[],
+): FeedCycleList {
+  const entries = list.entries.slice(0, Math.max(1, keepCount));
+  const shown = new Set(entries.map((entry) => entry.post.id));
+  const cycle = list.cycle + 1;
+  const cycleIds = new Set<string>();
+  for (const post of fresh) {
+    if (cycleIds.has(post.id)) continue;
+    cycleIds.add(post.id);
+    if (shown.has(post.id)) continue;
+    entries.push({ key: entryKey(cycle, post.id), post });
+  }
+  return { entries, cycle, cycleIds, pendingPinnedId: null };
+}
+
 function mapEntries(list: FeedCycleList, fn: (post: FeedPostDto) => FeedPostDto): FeedCycleList {
   let changed = false;
   const entries = list.entries.map((entry) => {

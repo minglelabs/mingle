@@ -1,5 +1,6 @@
 "use client";
 
+import { canSwapExplorePage, isExplorePageStale } from "@/components/explore/explore-refresh";
 import { resolvePeopleSafetyCopy } from "@/i18n/people-safety-copy";
 import { Check, Loader2, MessageCircle, Search, SlidersHorizontal, Sparkles, UserPlus, UserRound } from "lucide-react";
 import { toast } from "sonner";
@@ -43,6 +44,8 @@ import ExploreFilterSheet, {
 
 /** Pages kept for the session so coming back to the tab neither refetches nor jumps. */
 const pageCache = new Map<string, DiscoveryPage>();
+/** When each kept list's first page was read. */
+const pageFetchedAt = new Map<string, number>();
 /** Scroll offset of each kept list, by the same key. */
 const scrollCache = new Map<string, number>();
 
@@ -96,13 +99,30 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
     const cached = pageCache.get(cacheKey);
     if (cached && reloadKey === 0) {
       setPage(cached);
-      return;
+      if (!isExplorePageStale(pageFetchedAt.get(cacheKey), Date.now())) return;
+      // Shown at once; read again behind the screen. The fresh list is kept
+      // (also when the tab was left meanwhile) unless the reader has moved on:
+      // loaded more, pulled to refresh, or scrolled down.
+      let left = false;
+      void fetchDiscoveryPage(locale, null, filters)
+        .then((first) => {
+          if (pageCache.get(cacheKey) !== cached) return;
+          if (!canSwapExplorePage(scrollCache.get(cacheKey) ?? 0)) return;
+          pageCache.set(cacheKey, first);
+          pageFetchedAt.set(cacheKey, Date.now());
+          if (!left) setPage(first);
+        })
+        .catch(() => {
+          // What is on screen stays.
+        });
+      return () => { left = true; };
     }
     let cancelled = false;
     setFailed(false);
     void fetchDiscoveryPage(locale, null, filters)
       .then((first) => {
         pageCache.set(cacheKey, first);
+        pageFetchedAt.set(cacheKey, Date.now());
         if (!cancelled) setPage(first);
       })
       .catch(() => {
@@ -131,6 +151,7 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
     try {
       const first = await fetchDiscoveryPage(locale, null, filters);
       pageCache.set(cacheKey, first);
+      pageFetchedAt.set(cacheKey, Date.now());
       setPage(first);
       setFailed(false);
     } catch {
