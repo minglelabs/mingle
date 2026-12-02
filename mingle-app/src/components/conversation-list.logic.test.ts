@@ -639,3 +639,18 @@ describe("replaceConversationLists and a finished voice talk", () => {
     expect(mergeConversationLists(current, incoming)[0]?.voiceCallParticipantCount).toBeUndefined();
   });
 });
+
+describe("countChatListUnreadMessages", () => {
+  it("counts only rooms the chat list shows", async () => {
+    const { countChatListUnreadMessages } = await import("./conversation-list.logic");
+    expect(countChatListUnreadMessages([
+      { unreadMessageCount: 2, isPublic: false },
+      { unreadMessageCount: 3, isPublic: true },
+      { unreadMessageCount: 1, isPublic: true, isVoiceRoom: true },
+      { unreadMessageCount: 4, isDuoCall: true },
+      { unreadMessageCount: "5" },
+      null,
+    ])).toBe(5);
+    expect(countChatListUnreadMessages(undefined)).toBe(0);
+  });
+});

@@ -211,6 +211,25 @@ export function isChatListConversation(conversation: Pick<ConversationChannelSum
   return !(conversation.isPublic === true && conversation.isVoiceRoom === true);
 }
 
+/**
+ * The number on the conversations tab: unread messages of the rooms the chat
+ * list shows. A voice room or the hidden room of a 1:1 voice talk has no row
+ * to open, so its messages must not raise a number nobody can clear (owner,
+ * 2026-12-02: the tab showed 1 on other tabs and nothing on the list).
+ */
+export function countChatListUnreadMessages(conversations: unknown): number {
+  if (!Array.isArray(conversations)) return 0;
+  let total = 0;
+  for (const conversation of conversations) {
+    if (!conversation || typeof conversation !== "object") continue;
+    const room = conversation as { unreadMessageCount?: unknown; isPublic?: boolean; isVoiceRoom?: boolean; isDuoCall?: boolean };
+    if (!isChatListConversation(room)) continue;
+    const count = typeof room.unreadMessageCount === "number" ? room.unreadMessageCount : 0;
+    if (Number.isFinite(count)) total += Math.max(0, Math.floor(count));
+  }
+  return total;
+}
+
 /** An open chat: a chat room anyone can find and join (public, and not a voice room). */
 export function isOpenChatConversation(conversation: Pick<ConversationChannelSummary, "isPublic" | "isVoiceRoom">): boolean {
   return conversation.isPublic === true && conversation.isVoiceRoom !== true;
