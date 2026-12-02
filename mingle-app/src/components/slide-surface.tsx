@@ -78,15 +78,29 @@ export function isNativeEdgeSwipeSuppressed(): boolean {
   return nativeSuppressedSurfaceTokens.size > 0;
 }
 
+const nativeSuppressionListeners = new Set<() => void>();
+
+/** Called whenever a surface turns the native edge-swipe off or back on (the iOS edge guard listens). */
+export function subscribeNativeEdgeSwipeSuppression(listener: () => void): () => void {
+  nativeSuppressionListeners.add(listener);
+  return () => { nativeSuppressionListeners.delete(listener); };
+}
+
+function notifyNativeSuppressionListeners(): void {
+  for (const listener of nativeSuppressionListeners) listener();
+}
+
 export function registerNativeEdgeSwipeSuppression(): () => void {
   const token = `slide-surface-${nativeSuppressionTokenSequence}`;
   nativeSuppressionTokenSequence += 1;
   nativeSuppressedSurfaceTokens.add(token);
   postNativeNavigationState(true);
+  notifyNativeSuppressionListeners();
 
   return () => {
     nativeSuppressedSurfaceTokens.delete(token);
     postNativeNavigationState(nativeSuppressedSurfaceTokens.size > 0);
+    notifyNativeSuppressionListeners();
   };
 }
 

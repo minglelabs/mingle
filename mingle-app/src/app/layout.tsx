@@ -19,6 +19,7 @@ import { FIRST_RUN_COVER_SCRIPT } from "@/lib/first-run-cover";
 import FirstMessageGate from "@/components/first-message-gate";
 import DmOpenCoinsGate from "@/components/dm-open-coins-gate";
 import KeyboardInsetVar from "@/components/keyboard-inset-var";
+import IosEdgeSwipeGuard from "@/components/ios-edge-swipe-guard";
 import PushPermissionPrompt from "@/components/push-permission-prompt";
 import LastSignInMethodRecorder from "@/components/last-sign-in-method-recorder";
 import { AuthSessionProvider } from "@/components/auth-session-provider";
@@ -165,6 +166,7 @@ export default async function RootLayout({
                 <FirstMessageGate />
                 <DmOpenCoinsGate />
                 <KeyboardInsetVar />
+                <IosEdgeSwipeGuard />
                 <PushPermissionPrompt />
                 <LastSignInMethodRecorder />
                 <NativePushTapReceiver />
