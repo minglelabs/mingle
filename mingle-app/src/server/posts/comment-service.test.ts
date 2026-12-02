@@ -468,6 +468,10 @@ describe('deleteComment', () => {
     mockPostFindUnique.mockResolvedValue({ authorId: 'user-3' })
 
     await expect(deleteComment('c1', 'user-4')).rejects.toThrow('forbidden')
+    await expect(deleteComment('c1', 'user-4', async () => false)).rejects.toThrow('forbidden')
+    // Staff may delete a comment that is neither theirs nor on their post.
+    mockCommentCount.mockResolvedValue(0)
+    await expect(deleteComment('c1', 'user-4', async () => true)).resolves.toMatchObject({ deleted: true })
   })
 
   it('rejects delete of already deleted comment', async () => {

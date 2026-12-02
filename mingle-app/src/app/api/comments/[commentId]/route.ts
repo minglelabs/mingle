@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { getAuthOptions } from '@/lib/auth-options'
 import { prisma } from '@/lib/prisma'
 import { authorizeCommentEdit, updateComment, deleteComment } from '@/server/posts/comment-service'
+import { isStaffViewer } from '@/server/staff-viewer'
 import { rateLimitGuard } from '@/server/rate-limit/rate-limit'
 import { detectSourceLanguageVerdict } from '@/server/translation/detect-source-language'
 import {
@@ -135,7 +136,7 @@ function mapEditError(err: unknown): NextResponse | null {
 
 /**
  * DELETE — soft-delete a comment.
- * Actor must be comment author or the post author.
+ * Actor must be the comment author, the post author, or staff (any comment).
  */
 export async function DELETE(_request: NextRequest, context: Ctx) {
   const session = await getServerSession(getAuthOptions())
@@ -146,7 +147,7 @@ export async function DELETE(_request: NextRequest, context: Ctx) {
 
   let result
   try {
-    result = await deleteComment(commentId, userId)
+    result = await deleteComment(commentId, userId, () => isStaffViewer(userId))
   } catch (err: unknown) {
     if (err instanceof Error) {
       if (err.message === 'not_found') return json({ error: 'not_found' }, { status: 404 })

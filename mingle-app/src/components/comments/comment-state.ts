@@ -348,10 +348,10 @@ export function canEdit(comment: CommentDto, viewerId: string | null): boolean {
   return !comment.isDeleted && viewerId !== null && comment.authorId === viewerId
 }
 
-/** Author of the comment, or the post author, may delete. */
-export function canDelete(comment: CommentDto, viewerId: string | null, postAuthorId: string): boolean {
+/** Author of the comment, the post author, or staff (any comment; owner, 2026-12-02) may delete. */
+export function canDelete(comment: CommentDto, viewerId: string | null, postAuthorId: string, viewerIsStaff = false): boolean {
   if (comment.isDeleted || viewerId === null) return false
-  return comment.authorId === viewerId || postAuthorId === viewerId
+  return viewerIsStaff || comment.authorId === viewerId || postAuthorId === viewerId
 }
 
 export function canReport(comment: CommentDto, viewerId: string | null): boolean {
