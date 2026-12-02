@@ -220,6 +220,8 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
   const [postsEnabled, setPostsEnabled] = useState(initial.settings.posts.enabled)
   const [chance, setChance] = useState(String(initial.settings.posts.chancePercent))
   const [secondChance, setSecondChance] = useState(String(initial.settings.posts.secondChancePercent))
+  const [refreshEnabled, setRefreshEnabled] = useState(initial.settings.avatarRefresh.enabled)
+  const [refreshPerDay, setRefreshPerDay] = useState(String(initial.settings.avatarRefresh.perDay))
   const [engagementEnabled, setEngagementEnabled] = useState(initial.settings.engagement.enabled)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -235,9 +237,11 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
   const chanceValid = within(chanceValue, 1, 100)
   const secondChanceValue = toInt(secondChance)
   const secondChanceValid = within(secondChanceValue, 0, 100)
-  const valid = intervalValid && perDayValid && totalValid && chanceValid && secondChanceValid
-  const dirty = avatarsEnabled !== saved.avatars.enabled || accountsEnabled !== saved.accounts.enabled || postsEnabled !== saved.posts.enabled || engagementEnabled !== saved.engagement.enabled
-    || (valid && (intervalValue !== saved.avatars.intervalMinutes || perDayValue !== saved.accounts.perDay || totalValue !== saved.accounts.totalTarget || chanceValue !== saved.posts.chancePercent || secondChanceValue !== saved.posts.secondChancePercent))
+  const refreshPerDayValue = toInt(refreshPerDay)
+  const refreshPerDayValid = within(refreshPerDayValue, 1, 20)
+  const valid = intervalValid && perDayValid && totalValid && chanceValid && secondChanceValid && refreshPerDayValid
+  const dirty = avatarsEnabled !== saved.avatars.enabled || accountsEnabled !== saved.accounts.enabled || postsEnabled !== saved.posts.enabled || engagementEnabled !== saved.engagement.enabled || refreshEnabled !== saved.avatarRefresh.enabled
+    || (valid && (intervalValue !== saved.avatars.intervalMinutes || perDayValue !== saved.accounts.perDay || totalValue !== saved.accounts.totalTarget || chanceValue !== saved.posts.chancePercent || secondChanceValue !== saved.posts.secondChancePercent || refreshPerDayValue !== saved.avatarRefresh.perDay))
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -255,6 +259,7 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
           accounts: { enabled: accountsEnabled, perDay: perDayValue, totalTarget: totalValue },
           posts: { enabled: postsEnabled, chancePercent: chanceValue, secondChancePercent: secondChanceValue },
           engagement: { enabled: engagementEnabled },
+          avatarRefresh: { enabled: refreshEnabled, perDay: refreshPerDayValue },
         }),
       })
       if (response.status === 401) {
@@ -319,6 +324,17 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
           국가별 인원을 정해 한 번에 만들기
           <ChevronRight size={18} aria-hidden="true" />
         </Link>
+      </Card>
+
+      <Card title="프사 교체">
+        <Switch
+          checked={refreshEnabled}
+          onChange={setRefreshEnabled}
+          title="가끔 새 프사"
+          on="켜짐: 하루 한 번(한국 시간), 얼굴 사진을 쓰는 승인된 계정 몇 개에 같은 얼굴로 새 프사를 그려 검수에 올립니다. 검수에서 '새 프사로'를 눌러야 바뀝니다. 한 계정은 3주에 한 번까지."
+          off="꺼짐: 프사를 자동으로 바꾸지 않습니다."
+        />
+        <NumberField id="auto-avatar-refresh-per-day" label="하루 교체 수" hint="하루에 새 프사를 그릴 계정 수. 1~20개." value={refreshPerDay} onChange={setRefreshPerDay} unit="개 / 일" invalid={!refreshPerDayValid} />
       </Card>
 
       <Card title="매일 새 글">

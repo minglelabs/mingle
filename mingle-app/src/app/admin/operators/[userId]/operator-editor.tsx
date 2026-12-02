@@ -12,6 +12,13 @@ import { InactiveChip, Notice, OperatorChip } from '../_components/operator-ui'
 import { ZoomableAvatar } from '../_components/zoomable-avatar'
 import { PersonaFields, type PersonaFieldValues } from '../_components/persona-fields'
 import { AVATAR_ACCEPT, getJson, sendJson, uploadOperatorAvatar } from '../_lib/client-api'
+
+const SAME_FACE_ERRORS: Record<string, string> = {
+  not_live: '검수를 통과해 올라간 계정에서만 쓸 수 있습니다.',
+  no_face_photo: '지금 프사가 얼굴 사진이 아니라서(애니·사물·뒷모습 등) 같은 얼굴로 그릴 수 없습니다.',
+  busy: '이미 새 프사를 그리는 중이거나 검수에 올라가 있습니다.',
+  cannot_draw: '지금 서버에서 사진을 그릴 수 없습니다.',
+}
 import { pastedImage } from '../_lib/pasted-image'
 import { bioStatusLabel, fieldErrorMessage, requestErrorMessage } from '../_lib/copy'
 import { koreanLanguageName, type CountryOption, type LanguageOption } from '../_lib/options'
@@ -318,6 +325,21 @@ export function OperatorEditor({
     setMessage({ tone: 'success', text: '새 프사를 그리는 중입니다(30초~2분). 다 그려지면 검수 화면의 계정 탭에 올라옵니다.' })
   }
 
+  /** A new photo of the same person, drawn from the current one, waiting on the review board. */
+  const sameFacePhoto = async () => {
+    if (aiBusy || saving) return
+    if (!window.confirm('지금 프사의 얼굴 그대로 옷·장소·포즈만 바꾼 새 프사를 그려 검수에 올립니다. 검수에서 \'새 프사로\'를 누를 때까지 지금 프사는 그대로입니다.')) return
+    setAiBusy('review')
+    setMessage(null)
+    const started = await sendJson<{ state: string }>(`/admin/operators/api/${encodeURIComponent(account.id)}/avatar/refresh`, {})
+    setAiBusy(null)
+    if (!started.ok) {
+      setMessage({ tone: 'error', text: SAME_FACE_ERRORS[started.error ?? ''] ?? requestErrorMessage(started.error) })
+      return
+    }
+    setMessage({ tone: 'success', text: '같은 얼굴로 새 프사를 그리는 중입니다(30초~2분). 다 그려지면 검수 화면의 계정 탭에 올라옵니다.' })
+  }
+
   /** 전체: a new profile and bio, saved right away, then a photo drawn for the new profile. */
   const remakeAll = async () => {
     if (aiBusy || saving) return
@@ -438,6 +460,11 @@ export function OperatorEditor({
           <button type="button" className={`${SECONDARY_BUTTON} mt-2 w-full px-2`} onClick={photoToReview} disabled={Boolean(aiBusy) || saving}>
             {aiBusy === 'review' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             새 프사 그려서 검수에 올리기
+          </button>
+        ) : null}
+        {account.isActive ? (
+          <button type="button" data-qa="operator-same-face-photo" className={`${SECONDARY_BUTTON} mt-2 w-full px-2`} onClick={sameFacePhoto} disabled={Boolean(aiBusy) || saving}>
+            같은 얼굴로 새 프사 (검수에 올리기)
           </button>
         ) : null}
         <p className="mt-2 text-xs leading-5 text-slate-500">

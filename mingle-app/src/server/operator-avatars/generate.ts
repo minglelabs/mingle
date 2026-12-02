@@ -247,6 +247,24 @@ export async function planOperatorAvatar(
 }
 
 /**
+ * A new profile photo of the same person: the attached photo is only who they
+ * are. Everything else is new, named outright, so the model does not copy the
+ * old shot (the outfit, the place, the pose and the filter all change).
+ */
+export const SAME_FACE_LINE = 'The attached photo is this same person\'s current profile photo. Keep exactly the same face and the same person (face shape, eyes, nose, mouth, skin tone, age), so friends recognise them at once. Everything else is new: a different outfit, a different place, a different pose and camera angle, different light. Do not copy the attached photo\'s composition, background, clothes or colour filter.'
+
+/** A face photo spec for a same-face redraw: the first face shot among a few seeded picks, else the first pick. */
+export function pickSameFaceSpec(persona: AvatarPersona, seed: string): AvatarSpec {
+  let first: AvatarSpec | null = null
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const spec = pickAvatarSpec(persona, seededRandom(`${seed}:same-face:${attempt}`))
+    first ??= spec
+    if (spec.category === 'face' && spec.subtype !== 'id_photo') return spec
+  }
+  return first as AvatarSpec
+}
+
+/**
  * Generates and stores a new AI profile photo for an operator account. A
  * different `nonce` gives the same account a different kind of photo. `ctx`
  * is null for the worker. Never throws.
@@ -262,6 +280,12 @@ export async function generateOperatorAvatar(
     candidate?: boolean
     /** 'seedream' when staff picked Seedream 5.5 for this photo (admin switch only, never a default). */
     engine?: ImageEngine
+    /**
+     * The account's current profile photo: a new photo of the same person
+     * (owner, 2026-12-02: profile photos change now and then, the face never).
+     * Only face photos are picked for it.
+     */
+    sameFace?: AvatarReference
   } = {},
 ): Promise<AvatarGenerationResult> {
   try {
@@ -288,15 +312,17 @@ export async function generateOperatorAvatar(
           'Vertical 3:4 image, one single photo. No watermarks, logos, borders or frames.',
         ].join('\n'),
       }
+      : options.sameFace
+      ? pickSameFaceSpec(persona, `${userId}:${options.nonce ?? now.getTime()}`)
       : pickAvatarSpec(persona, seededRandom(`${userId}:${options.nonce ?? now.getTime()}`))
     const feedback = options.feedback?.trim()
     const prompt = library ? spec.prompt : [
       spec.prompt,
       ...(feedback ? [`Staff feedback on the previous photo of this person, to follow: ${feedback}`] : []),
-      ...(options.reference ? ['The attached photo is a reference staff added to their feedback: use it the way the feedback says (pose, framing, outfit, place, light, mood or style). The face of anyone in it must not be copied: the person keeps the look described above.'] : []),
+      ...(options.sameFace ? [SAME_FACE_LINE] : options.reference ? ['The attached photo is a reference staff added to their feedback: use it the way the feedback says (pose, framing, outfit, place, light, mood or style). The face of anyone in it must not be copied: the person keeps the look described above.'] : []),
     ].join('\n')
     const image = await requestAvatarImage(prompt, {
-      fetchImpl: options.fetchImpl, reference: library?.reference ?? options.reference,
+      fetchImpl: options.fetchImpl, reference: library?.reference ?? options.sameFace ?? options.reference,
       ...(options.engine === 'seedream' ? { model: SEEDREAM_IMAGE_MODEL } : {}),
     })
     if (!image.ok) return image

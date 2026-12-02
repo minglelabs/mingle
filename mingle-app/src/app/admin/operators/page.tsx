@@ -2,7 +2,9 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Plus, Search, UserRound } from 'lucide-react'
 import { requireAdmin } from '@/server/admin/guard'
-import { listOperatorAccounts, normalizeOperatorSearch, parseAccountListScope, type AccountListScope } from '@/server/operators/operator-admin-query'
+import { getCountryDisplayName } from '@/lib/nationality'
+import { listAccountCountries, listOperatorAccounts, normalizeOperatorSearch, parseAccountListCountry, parseAccountListScope, type AccountListScope } from '@/server/operators/operator-admin-query'
+import { CountryFilter } from './country-filter'
 import { OperatorsMain } from './_components/operator-ui'
 import { AccountItems, listHref } from './account-items'
 import { AccountsMore } from './accounts-more'
@@ -33,7 +35,13 @@ export default async function OperatorsPage({ searchParams }: OperatorsPageProps
   const requestedPage = Number.parseInt(takeFirst(params.page), 10) || 1
   const scope = parseAccountListScope(takeFirst(params.who))
 
-  const list = await listOperatorAccounts({ query, page: requestedPage, scope })
+  const country = parseAccountListCountry(takeFirst(params.country))
+
+  const [list, countries] = await Promise.all([
+    listOperatorAccounts({ query, page: requestedPage, scope, country }),
+    listAccountCountries(scope),
+  ])
+  const countryOptions = countries.map((option) => ({ ...option, name: getCountryDisplayName(option.code, 'ko') || option.code }))
 
   return (
     <OperatorsMain>
@@ -53,6 +61,7 @@ export default async function OperatorsPage({ searchParams }: OperatorsPageProps
 
       <form action="/admin/operators" method="get" role="search" className="mt-4 flex gap-2">
         {scope !== 'all' ? <input type="hidden" name="who" value={scope} /> : null}
+        {country ? <input type="hidden" name="country" value={country} /> : null}
         <label htmlFor="operator-search" className="sr-only">이름이나 핸들로 검색</label>
         <input
           id="operator-search"
@@ -78,7 +87,7 @@ export default async function OperatorsPage({ searchParams }: OperatorsPageProps
         {(['all', 'operator', 'live', 'review', 'user'] as const).map((value) => (
           <Link
             key={value}
-            href={listHref(list.query, 1, value)}
+            href={listHref(list.query, 1, value, country)}
             aria-current={scope === value ? 'page' : undefined}
             className={`inline-flex min-h-9 items-center rounded-full px-3 font-semibold ${scope === value ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'}`}
           >
@@ -87,10 +96,12 @@ export default async function OperatorsPage({ searchParams }: OperatorsPageProps
         ))}
       </div>
 
+      <CountryFilter options={countryOptions} value={country} query={list.query} scope={scope} />
+
       {list.query ? (
         <p className="mt-3 break-words text-sm text-slate-600">
           “{list.query}” 검색 결과 {list.total}개 ·{' '}
-          <Link href={listHref('', 1, scope)} className="font-semibold text-sky-700 underline underline-offset-2">전체 보기</Link>
+          <Link href={listHref('', 1, scope, country)} className="font-semibold text-sky-700 underline underline-offset-2">전체 보기</Link>
         </p>
       ) : null}
 
@@ -98,7 +109,7 @@ export default async function OperatorsPage({ searchParams }: OperatorsPageProps
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center">
           <UserRound className="mx-auto h-8 w-8 text-slate-400" aria-hidden="true" />
           <p className="mt-3 text-base font-semibold text-slate-800">
-            {list.query ? '검색 결과가 없습니다' : '아직 계정이 없습니다'}
+            {list.query || country ? '조건에 맞는 계정이 없습니다' : '아직 계정이 없습니다'}
           </p>
           <p className="mt-1 break-words text-sm text-slate-500">
             {list.query ? '다른 이름이나 핸들로 찾아보세요.' : '새 계정 만들기에서 여러 계정을 한 번에 만들 수 있습니다.'}
@@ -107,9 +118,9 @@ export default async function OperatorsPage({ searchParams }: OperatorsPageProps
       ) : (
         <>
           <ul className="mt-4 space-y-3">
-            <AccountItems items={list.items} back={listHref(list.query, list.page, scope)} />
+            <AccountItems items={list.items} back={listHref(list.query, list.page, scope, country)} />
           </ul>
-          <AccountsMore query={list.query} scope={scope} initialCursor={list.page < list.pageCount ? String(list.page + 1) : null} />
+          <AccountsMore query={list.query} scope={scope} country={country} initialCursor={list.page < list.pageCount ? String(list.page + 1) : null} />
         </>
       )}
 
