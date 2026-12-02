@@ -116,6 +116,7 @@ import {
 } from "@/lib/native-back-handler";
 import CoinBalanceChip, { formatCoinCount } from "@/components/coins/coin-balance-chip";
 import HashSeedIcon from "@/components/coins/hash-seed-icon";
+import AttendanceStampSheet from "@/components/coins/attendance-stamp-sheet";
 import { getCoinCopy } from "@/i18n/coin-copy";
 import { isCoinBillingActive, openCoinStore, useCoinWallet } from "@/lib/coin-wallet-client";
 import { resolveContactSyncCopy } from "@/i18n/contact-sync-copy";
@@ -2951,6 +2952,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         dictionary={dictionary}
         locale={locale}
       />
+      <AttendanceStampSheet locale={locale} />
       <ComposeOverlay open={composeOpen} locale={locale} onClose={() => setComposeOpen(false)} />
     </main>
   );
