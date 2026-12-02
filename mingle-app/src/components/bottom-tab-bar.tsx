@@ -6,8 +6,9 @@ import { useSession } from "next-auth/react";
 import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import LiveRoomBubble from "@/components/live-room-bubble";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { FeedGlyphToneContext } from "@/components/feed/feed-glyph-tone";
+import { rememberConversationListFromBadge } from "@/components/conversation-list-cache";
 import { buildConversationRequestIdentityHeaders } from "@/components/conversation-list.logic";
 import { readMyPageProfileCache } from "@/components/my-page-profile-cache";
 import { getOrCreateTrackingUserId } from "@/components/LivePhoneDemo/realtime-storage";
@@ -191,6 +192,11 @@ export default function BottomTabBar({
   const unreadConversationMessageLabel = dictionary.conversations?.notificationsUnreadSectionLabel
     || "Unread messages";
 
+  const badgeUserId = typeof session?.user?.id === "string" ? session.user.id.trim() : "";
+  const badgeUserIdRef = useRef(badgeUserId);
+  useEffect(() => {
+    badgeUserIdRef.current = badgeUserId;
+  }, [badgeUserId]);
   useEffect(() => {
     if (unreadConversationMessageCount !== undefined) return;
 
@@ -208,6 +214,13 @@ export default function BottomTabBar({
         const payload = await response.json() as {
           conversations?: Array<{ unreadMessageCount?: unknown }>;
         };
+        // The conversations tab opens on this same answer, not on an older one.
+        if (badgeUserIdRef.current) {
+          rememberConversationListFromBadge(
+            { apiNamespace: clientApiNamespace, authenticatedUserId: badgeUserIdRef.current, externalUserId: "" },
+            payload.conversations,
+          );
+        }
         const nextCount = Array.isArray(payload.conversations)
           ? payload.conversations.reduce((total, conversation) => {
               const count = typeof conversation.unreadMessageCount === "number"

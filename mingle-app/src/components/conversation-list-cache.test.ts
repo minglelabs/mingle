@@ -213,4 +213,24 @@ describe("conversation list cache", () => {
     expect(reloadedCache.readConversationListCache(identity)).toBeNull();
     expect(localStorage.length).toBe(0);
   });
+
+  // Owner, 2026-12-02: the badge said 1 on the home tab, the conversations tab
+  // opened on an older snapshot (badge gone, nothing new), then the message came.
+  it("keeps the unread badge's fresh list as the conversations tab's snapshot", () => {
+    const identity = { apiNamespace: "ios/v2.0.0", authenticatedUserId: "user-1" };
+    const old = buildConversation();
+    cache.writeConversationListCache(identity, [old], { "conv-1": { usageSec: 60, messageCount: 5 } });
+
+    const fresh = { ...old, latestMessagePreview: "New one", unreadMessageCount: 1 };
+    expect(cache.rememberConversationListFromBadge(identity, [fresh])).toBe(true);
+    const kept = cache.readConversationListMemoryCache(identity);
+    expect(kept?.conversations).toEqual([fresh]);
+    // The rooms' local stats are carried over.
+    expect(kept?.localStats).toEqual({ "conv-1": { usageSec: 60, messageCount: 5 } });
+
+    // An error body or a malformed row never replaces the snapshot.
+    expect(cache.rememberConversationListFromBadge(identity, undefined)).toBe(false);
+    expect(cache.rememberConversationListFromBadge(identity, [{ id: 1 }])).toBe(false);
+    expect(cache.readConversationListMemoryCache(identity)?.conversations).toEqual([fresh]);
+  });
 });
