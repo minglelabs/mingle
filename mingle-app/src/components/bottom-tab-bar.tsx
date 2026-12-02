@@ -9,7 +9,7 @@ import LiveRoomBubble from "@/components/live-room-bubble";
 import { useContext, useEffect, useRef, useState } from "react";
 import { FeedGlyphToneContext } from "@/components/feed/feed-glyph-tone";
 import { rememberConversationListFromBadge } from "@/components/conversation-list-cache";
-import { buildConversationRequestIdentityHeaders } from "@/components/conversation-list.logic";
+import { buildConversationRequestIdentityHeaders, countChatListUnreadMessages } from "@/components/conversation-list.logic";
 import { readMyPageProfileCache } from "@/components/my-page-profile-cache";
 import { getOrCreateTrackingUserId } from "@/components/LivePhoneDemo/realtime-storage";
 import { runAfterStartup } from "@/lib/after-startup";
@@ -221,14 +221,7 @@ export default function BottomTabBar({
             payload.conversations,
           );
         }
-        const nextCount = Array.isArray(payload.conversations)
-          ? payload.conversations.reduce((total, conversation) => {
-              const count = typeof conversation.unreadMessageCount === "number"
-                ? conversation.unreadMessageCount
-                : 0;
-              return total + (Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0);
-            }, 0)
-          : 0;
+        const nextCount = countChatListUnreadMessages(payload.conversations);
         if (!cancelled) setLoadedUnreadConversationMessageCount(nextCount);
       } catch {
         if (!cancelled) setLoadedUnreadConversationMessageCount(0);

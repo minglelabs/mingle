@@ -135,6 +135,7 @@ import {
   CONVERSATION_LIST_SORT_MODES,
   isConversationListSortMode,
   sortConversationsForDisplay,
+  countChatListUnreadMessages,
   isChatListConversation,
   isOpenChatConversation,
   type ConversationListSortMode,
@@ -2549,10 +2550,7 @@ export default function ConversationList({
     }
   }, []);
   const unreadConversationMessageCount = useMemo(
-    () => conversations.filter(isChatListConversation).reduce(
-      (total, conversation) => total + Math.max(0, Math.floor(conversation.unreadMessageCount ?? 0)),
-      0,
-    ),
+    () => countChatListUnreadMessages(conversations),
     [conversations],
   );
   const mountedConversationIds = useMemo(() => {
