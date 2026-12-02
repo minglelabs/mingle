@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCheck, Heart, Loader2, MessageCircle, PenLine, RefreshCw, Reply, UserPlus, type LucideIcon } from 'lucide-react'
-import type { ActivityItem, ActivityListData, ActivityOperatorStat } from '@/server/operator-activity/activity'
+import type { ActivityGoneReason, ActivityItem, ActivityListData, ActivityOperatorStat } from '@/server/operator-activity/activity'
 import { adminProfileHref } from '../../_lib/profile-href'
 import { InboxAvatar, KoreanViewSwitch } from '../../inbox/_components/inbox-ui'
 import { useAdminInboxRealtime } from '../../inbox/_components/use-admin-inbox-realtime'
@@ -55,6 +55,15 @@ const TYPE_COPY: Record<ActivityItem['type'], { icon: LucideIcon; tone: string; 
 }
 
 /** The thread an item opens, read as the operator that received it; null when there is nothing to open. */
+/** Why members no longer see a post or comment that staff still read here. */
+const GONE_LABEL: Record<ActivityGoneReason, string> = {
+  deleted: '작성자가 삭제함 (유저에게는 안 보임)',
+  hidden: '운영에서 숨김 (유저에게는 안 보임)',
+  archived: '작성자가 보관함 (유저에게는 안 보임)',
+  private: '비공개 글 (다른 유저에게는 안 보임)',
+  gone: '기록이 남아 있지 않음',
+}
+
 export function activityItemHref(item: Pick<ActivityItem, 'postId' | 'postUnavailable' | 'commentId' | 'operator'>): string | null {
   if (!item.postId || item.postUnavailable) return null
   const params = new URLSearchParams(item.operator ? { as: item.operator.userId } : {})
@@ -126,6 +135,9 @@ function ActivityCard({ item, nowMs, korean, active }: { item: ActivityItem; now
         ) : item.commentUnavailable ? (
           <span className="mt-1.5 text-xs text-slate-400">삭제되었거나 숨겨진 댓글입니다.</span>
         ) : null}
+        {(commentText || item.commentHasImage) && item.commentGoneReason ? (
+          <span className="mt-1 text-xs font-medium text-rose-600">댓글 · {GONE_LABEL[item.commentGoneReason]}</span>
+        ) : null}
         {item.postHasImage && item.postId ? (
           <span className="mt-1.5 flex min-w-0 items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -136,6 +148,9 @@ function ActivityCard({ item, nowMs, korean, active }: { item: ActivityItem; now
           <span className="mt-1 line-clamp-1 break-words text-xs text-slate-500">글 · {item.postExcerpt}</span>
         ) : item.postUnavailable ? (
           <span className="mt-1 text-xs text-slate-400">삭제되었거나 숨겨진 글입니다.</span>
+        ) : null}
+        {(item.postExcerpt || item.postHasImage) && item.postGoneReason ? (
+          <span className="mt-1 text-xs font-medium text-rose-600">글 · {GONE_LABEL[item.postGoneReason]}</span>
         ) : null}
       </span>
     </>

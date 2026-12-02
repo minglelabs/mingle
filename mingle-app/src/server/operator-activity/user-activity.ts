@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { ROYCE_USER_ID } from '@/lib/signup-welcome-onboarding'
 import { USER_IDENTITY_SELECT } from '@/server/identity/user-identity-select'
 import { STAFF_TRANSLATION_LANGUAGE } from '@/server/operator-inbox/staff-translate'
-import { clipActivityText, storedCommentKorean, toActivityPerson, type ActivityItem } from './activity'
+import { clipActivityText, commentGoneReason, postGoneReason, storedCommentKorean, toActivityPerson, type ActivityItem } from './activity'
 
 /**
  * Real users' activity that never reaches an operator account's notification
@@ -97,13 +97,15 @@ function postUnavailable(post: PostRow | null): boolean {
 
 function commentFields(comment: CommentRow | null) {
   const unavailable = !comment || comment.isDeleted === true || comment.moderationHiddenAt !== null
-  const visible = comment && !unavailable ? comment : null
+  // Staff read it whether or not members still can.
+  const visible = comment ?? null
   return {
     commentId: comment?.id ?? null,
     commentText: visible ? visible.sourceText.trim() || null : null,
     commentKoText: visible ? storedCommentKorean(visible) : null,
     commentHasImage: Boolean(visible?.imageObjectKey),
     commentUnavailable: Boolean(comment) && unavailable,
+    commentGoneReason: comment ? commentGoneReason(comment) : null,
   }
 }
 
@@ -111,9 +113,10 @@ function postFields(post: PostRow | null) {
   const unavailable = postUnavailable(post)
   return {
     postId: post?.id ?? null,
-    postExcerpt: post && !unavailable ? clipActivityText(post.sourceText) : null,
-    postHasImage: Boolean(post && !unavailable && post.imageObjectKey),
+    postExcerpt: post ? clipActivityText(post.sourceText) : null,
+    postHasImage: Boolean(post?.imageObjectKey),
     postUnavailable: Boolean(post) && unavailable,
+    postGoneReason: post ? postGoneReason(post) : null,
   }
 }
 
