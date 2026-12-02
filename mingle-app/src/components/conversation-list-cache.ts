@@ -242,3 +242,22 @@ export function writeConversationListCache(
     // The in-memory snapshot still keeps tab re-entry warm when browser storage is restricted.
   }
 }
+
+/**
+ * The tab bar's unread badge loads the same list the conversations tab shows.
+ * Its answer is kept as that tab's snapshot too (owner, 2026-12-02: the badge
+ * said 1 on the home tab, then the conversations tab opened on an older
+ * snapshot with nothing new, the badge went away, and the message showed up a
+ * moment later). The rooms' local stats are carried over from the snapshot
+ * already kept. Anything that is not a list of rooms is ignored.
+ */
+export function rememberConversationListFromBadge(
+  identity: ConversationListCacheIdentity,
+  conversations: unknown,
+): boolean {
+  if (typeof window === "undefined") return false;
+  if (!Array.isArray(conversations) || !conversations.every(isCachedConversationSummary)) return false;
+  const previous = readConversationListCache(identity);
+  writeConversationListCache(identity, conversations, previous?.localStats ?? {});
+  return true;
+}
