@@ -8,6 +8,7 @@ import { conversationsHref } from "@/lib/posting-feed-guard";
 import { homeHref } from "@/lib/home-routes";
 import { isDocumentLoadedOnFeed, isFirstSpeakPending, shouldMoveFeedLaunchToHome, shouldOpenConversationsInsteadOfFeed, speakTrialNeedsSessionCheck } from "@/lib/first-run";
 import { readLastSignInMethod } from "@/lib/last-sign-in-method";
+import { NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
 import { isSpeakTrialDone } from "@/lib/speak-trial";
 
 export type FirstRunHomeStatus = "checking" | "feed" | "conversations";
@@ -24,6 +25,15 @@ function readDocumentUrl(): string | null {
   try {
     const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     return entry?.name || null;
+  } catch {
+    return null;
+  }
+}
+
+function readNavigationType(): string | null {
+  try {
+    const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    return entry?.type ?? null;
   } catch {
     return null;
   }
@@ -85,7 +95,12 @@ export function useFirstRunHome(locale: string, options: { launchHome?: boolean 
         // home (explore); a post link stays. Only a page that was loaded on the
         // feed: the feed reached later in the same page (back from a profile
         // after the WebView reloaded on it, or a tab tap) stays on the feed.
-        if (shouldMoveFeedLaunchToHome({ launchHome, ...base })) {
+        if (shouldMoveFeedLaunchToHome({
+          launchHome,
+          ...base,
+          navigationType: readNavigationType(),
+          isTabRoot: params.get(NATIVE_TAB_ROOT_QUERY_KEY) === "1",
+        })) {
           setStatus("conversations");
           router.replace(`${homeHref(locale)}${window.location.search}`);
           return;

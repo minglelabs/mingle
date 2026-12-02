@@ -152,7 +152,18 @@ export function shouldMoveFeedLaunchToHome(input: {
   isNativeApp: boolean
   launchedOnFeed: boolean
   hasPostTarget: boolean
+  /**
+   * How this document was loaded (`PerformanceNavigationTiming.type`). Back
+   * or reload onto the feed is not a launch (owner, 2026-12-02: feed tab ->
+   * profile -> back still showed explore, the WebView loading the feed page
+   * again on the way back).
+   */
+  navigationType?: string | null
+  /** The feed reached by the tab bar (`nativeTabRoot=1`), never the app's launch URL. */
+  isTabRoot?: boolean
 }): boolean {
+  if (input.navigationType === 'back_forward' || input.navigationType === 'reload') return false
+  if (input.isTabRoot) return false
   return input.launchHome && input.isNativeApp && input.launchedOnFeed && !input.hasPostTarget
 }
 
