@@ -3260,6 +3260,17 @@ export default function ConversationList({
   }, []);
 
   const handleConversationRunningChange = useCallback((conversationId: string, isRunning: boolean) => {
+    // A room that is not on screen says its speech recognition started: this
+    // is what puts the live room bubble over another room (seen once by the
+    // owner, 2026-12-02, cause not found yet), so it is recorded.
+    const onScreenId = activeConversationRef.current?.id ?? null;
+    if (isRunning && onScreenId && onScreenId !== conversationId) {
+      captureMingleClientEvent("mingle_live_room_bubble", {
+        step: "hidden_room_running",
+        wasLive: liveConversationIdRef.current === conversationId,
+        hadLive: liveConversationIdRef.current !== null,
+      });
+    }
     if (deletingConversationIdsRef.current.has(conversationId)) {
       conversationRunningStateRef.current.set(conversationId, isRunning);
       if (!isRunning) {

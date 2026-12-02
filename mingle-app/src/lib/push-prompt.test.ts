@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { PRIMARY_UI_LOCALES } from '@/i18n/mingle-locales'
 import { PUSH_PROMPT_COPY_LOCALES, resolvePushPromptCopy } from '@/i18n/push-prompt-copy'
-import { LS_KEY_PUSH_PROMPT_HOLD_UNTIL, PUSH_PROMPT_HOLD_MS, holdPushPrompt, isPushPromptHeld, releasePushPrompt } from './push-prompt'
+import { LS_KEY_PUSH_PROMPT_HOLD_UNTIL, PUSH_PROMPT_HOLD_MS, holdPushPrompt, isPushPromptAsked, isPushPromptHeld, markPushPromptAsked, releasePushPrompt } from './push-prompt'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -65,5 +65,22 @@ describe('notification prompt timing', () => {
     // Owner, 2026-12-01: the "say something" card confused people; the onboarding speak trial is enough.
     expect(list).not.toContain('firstRunCopy.speakButton')
     expect(read('../components/home/home-feed-layer.tsx')).not.toContain('home-first-speak')
+  })
+
+  // Owner, 2026-12-02: the sheet came back every time a room was left.
+  it('shows the sheet once per device, whatever the answer', () => {
+    const data = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => void data.set(key, value),
+      removeItem: (key: string) => void data.delete(key),
+    }
+    expect(isPushPromptAsked(storage)).toBe(false)
+    markPushPromptAsked(storage)
+    expect(isPushPromptAsked(storage)).toBe(true)
+    const lib = read('./push-prompt.ts')
+    expect(lib).toContain('!isPushPromptHeld() || isPushPromptAsked()')
+    const sheet = read('../components/push-permission-prompt.tsx')
+    expect(sheet).toContain('markPushPromptAsked();')
   })
 })

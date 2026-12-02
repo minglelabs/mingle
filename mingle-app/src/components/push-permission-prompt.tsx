@@ -8,7 +8,7 @@ import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
 import { resolvePushPromptCopy } from "@/i18n/push-prompt-copy";
 import { postNativePushRegister } from "@/lib/native-push";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
-import { PUSH_PROMPT_CLOSED_EVENT, PUSH_PROMPT_DUE_EVENT, isPushPromptHeld, releasePushPrompt } from "@/lib/push-prompt";
+import { PUSH_PROMPT_CLOSED_EVENT, PUSH_PROMPT_DUE_EVENT, isPushPromptAsked, isPushPromptHeld, markPushPromptAsked, releasePushPrompt } from "@/lib/push-prompt";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 
 /**
@@ -29,7 +29,8 @@ export default function PushPermissionPrompt() {
   useEffect(() => {
     if (status !== "authenticated") return;
     const handleDue = () => {
-      if (!isPushPromptHeld()) return;
+      if (!isPushPromptHeld() || isPushPromptAsked()) return;
+      markPushPromptAsked();
       setOpen(true);
       captureMingleClientEvent("mingle_push_prompt", { step: "shown" });
     };

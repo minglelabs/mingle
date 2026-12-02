@@ -251,6 +251,11 @@ function subscribe(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
+/** Whether a room is on screen now (for the bubble's "shown" record). */
+export function isLiveRoomOnScreen(): boolean {
+  return state.visibleRoomId !== null
+}
+
 /** The bubble to draw, or null. */
 export function useLiveRoomBubble(): LiveRoomBubbleView | null {
   return useSyncExternalStore(subscribe, () => view, () => null)
