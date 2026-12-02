@@ -189,14 +189,19 @@ describe('bio styles', () => {
 })
 
 describe('self-introductions in bios', () => {
-  it('make about a quarter of bios a real self-introduction, and most say what the person does', () => {
-    const slots = planPersonaSlots({ ...REQUEST, count: 200, countries: ['JP', 'KR', 'US'] }, { random: seeded(5), now: NOW })
+  it('make few bios a self-introduction, and about a third say what the person does, with a server-picked job', () => {
+    const slots = planPersonaSlots({ ...REQUEST, count: 300, countries: ['JP', 'KR', 'US'] }, { random: seeded(5), now: NOW })
     const intros = slots.filter((slot) => /self-introduction/.test(slot.bioStyle)).length / slots.length
-    expect(intros).toBeGreaterThan(0.15)
-    expect(intros).toBeLessThan(0.4)
+    expect(intros).toBeGreaterThan(0.03)
+    expect(intros).toBeLessThan(0.2)
     const jobs = slots.filter((slot) => slot.bioMentionsJob).length / slots.length
-    expect(jobs).toBeGreaterThan(0.45)
-    expect(jobs).toBeLessThan(0.75)
+    expect(jobs).toBeGreaterThan(0.2)
+    expect(jobs).toBeLessThan(0.5)
+    expect(slots.every((slot) => (slot.job !== null) === slot.bioMentionsJob)).toBe(true)
+    // Varied: no single job takes more than a tenth of the bios that name one.
+    const counts = new Map<string, number>()
+    for (const slot of slots) if (slot.job) counts.set(slot.job, (counts.get(slot.job) ?? 0) + 1)
+    expect(Math.max(...counts.values())).toBeLessThan(slots.filter((slot) => slot.job).length / 10)
   })
 })
 

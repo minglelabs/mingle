@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from 'react'
 import ImageZoomOverlay from '@/components/feed/image-zoom-overlay'
+import { stepZoomablePhoto, ZOOM_SRC_ATTR } from '../../_lib/zoom-step'
 
 /**
  * How far off screen a photo stays loaded. Beyond it the photo is swapped for
@@ -34,7 +35,7 @@ export function ZoomableImage({ src, alt, ...rest }: ImgHTMLAttributes<HTMLImage
 
   return (
     <>
-      <button ref={box} type="button" onClick={() => setOpen(true)} aria-label="사진 크게 보기" className="block w-full">
+      <button ref={box} type="button" onClick={() => setOpen(true)} aria-label="사진 크게 보기" className="block w-full" {...{ [ZOOM_SRC_ATTR]: src }}>
         {near || !sized ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={src} alt={alt} {...rest} />
@@ -42,7 +43,7 @@ export function ZoomableImage({ src, alt, ...rest }: ImgHTMLAttributes<HTMLImage
           <div aria-hidden="true" className={rest.className} style={{ ...rest.style, aspectRatio: `${width} / ${height}` }} />
         )}
       </button>
-      <ImageZoomOverlay open={open} src={src} alt={alt} closeLabel="닫기" reducedMotion={false} onClose={() => setOpen(false)} />
+      <ImageZoomOverlay open={open} src={src} alt={alt} closeLabel="닫기" reducedMotion={false} onClose={() => setOpen(false)} onStep={(direction) => { stepZoomablePhoto(src, direction, () => setOpen(false)) }} />
     </>
   )
 }
