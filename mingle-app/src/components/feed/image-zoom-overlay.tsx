@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ZoomableConversationImage } from "@/components/LivePhoneDemo/ZoomableConversationImage";
 import { backdropOpacityForProgress } from "@/components/LivePhoneDemo/swipe-to-dismiss.logic";
 
@@ -12,7 +12,7 @@ type ImageZoomOverlayProps = {
   closeLabel: string;
   reducedMotion: boolean;
   onClose: () => void;
-  /** ← / → on a keyboard: the previous / next photo (the operator tool). */
+  /** ← / → on a keyboard, or a sideways swipe on a phone: the previous / next photo (the operator tool). */
   onStep?: (direction: 1 | -1) => void;
 };
 
@@ -59,8 +59,20 @@ export default function ImageZoomOverlay({
       closeLabel={closeLabel}
       reducedMotion={reducedMotion}
       onClose={onClose}
+      onStep={onStep}
     />
   );
+}
+
+/** A sideways swipe this far (or this fast, px/ms) turns to the next photo. */
+const STEP_SWIPE_PX = 60;
+const STEP_SWIPE_VELOCITY = 0.35;
+
+/** Which way a released sideways swipe steps: left swipe → next (1), right → previous (-1), short → none. */
+export function stepForSwipe(offsetX: number, velocityX: number): 1 | -1 | 0 {
+  const fast = Math.abs(velocityX) >= STEP_SWIPE_VELOCITY && Math.abs(offsetX) >= 20;
+  if (Math.abs(offsetX) < STEP_SWIPE_PX && !fast) return 0;
+  return offsetX < 0 ? 1 : -1;
 }
 
 function ImageZoomOverlayContent({
@@ -69,7 +81,19 @@ function ImageZoomOverlayContent({
   closeLabel,
   reducedMotion,
   onClose,
+  onStep,
 }: Omit<ImageZoomOverlayProps, "open">) {
+  // Phones have no ← / →: a sideways swipe at base zoom steps instead (staff, 2026-12-03).
+  const [swipeX, setSwipeX] = useState(0);
+  const pager = useMemo(() => (onStep ? {
+    onDrag: (offsetX: number) => setSwipeX(offsetX),
+    onRelease: ({ offsetX, velocityX }: { offsetX: number; velocityX: number }) => {
+      setSwipeX(0);
+      const step = stepForSwipe(offsetX, velocityX);
+      if (step) onStep(step);
+    },
+    onCancel: () => setSwipeX(0),
+  } : undefined), [onStep]);
   // The zoom stage needs the photo's natural size for its contain-fit rect.
   const [size, setSize] = useState<NaturalSize | null>(null);
   const [failed, setFailed] = useState(false);
@@ -114,7 +138,10 @@ function ImageZoomOverlayContent({
         className="absolute inset-0 bg-black"
         style={{ opacity: backdropOpacityForProgress(dragProgress), transition: fadeTransition }}
       />
-      <div className="absolute inset-0">
+      <div
+        className="absolute inset-0"
+        style={swipeX ? { transform: `translate3d(${swipeX}px, 0, 0)` } : { transition: "transform 160ms ease-out" }}
+      >
         {size && !failed ? (
           <ZoomableConversationImage
             src={size.src}
@@ -125,6 +152,7 @@ function ImageZoomOverlayContent({
             onDismiss={onClose}
             onDragProgress={handleDragProgress}
             onSettleChange={handleSettleChange}
+            pager={pager}
           />
         ) : null}
       </div>
