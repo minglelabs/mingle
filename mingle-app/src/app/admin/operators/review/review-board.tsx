@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import ImageZoomOverlay from '@/components/feed/image-zoom-overlay'
 import { ZoomableImage } from '../../feed/_components/zoomable-image'
+import { stepZoomablePhoto, ZOOM_SRC_ATTR } from '../../_lib/zoom-step'
 import { OPERATOR_POST_STAT_KEYS, conversionRate, formatConversionRate, formatStatCount, type OperatorPostStats } from '@/lib/operator-post-stats'
 import { OPERATOR_POST_STAT_LABELS, OperatorPostStatsRow } from '../../_components/operator-post-stats-row'
 import { InfiniteMore } from '../../_components/infinite-more'
@@ -884,11 +885,12 @@ export function ReviewPhotos({ photos, onEdited }: {
             decoding="async"
             onClick={() => setZoomed(reviewImageUrl(photo.objectKey))}
             className="h-auto max-h-[85svh] w-full shrink-0 cursor-zoom-in snap-center bg-slate-100 object-contain"
+            {...{ [ZOOM_SRC_ATTR]: reviewImageUrl(photo.objectKey) }}
           />
         ))}
       </div>
       <PhotoEngineBadge id={photos[Math.min(index, photos.length - 1)]?.objectKey} className="absolute left-2 top-12 z-[1]" />
-      <ImageZoomOverlay open={zoomed !== null} src={zoomed ?? ''} alt="" closeLabel="닫기" reducedMotion={false} onClose={() => setZoomed(null)} />
+      <ImageZoomOverlay open={zoomed !== null} src={zoomed ?? ''} alt="" closeLabel="닫기" reducedMotion={false} onClose={() => setZoomed(null)} onStep={(direction) => { stepZoomablePhoto(zoomed ?? '', direction, () => setZoomed(null)) }} />
       {onEdited && zoomed && zoomedIndex >= 0 && typeof document !== 'undefined' ? createPortal(
         <button
           type="button"

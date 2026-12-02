@@ -64,6 +64,8 @@ export type PersonaSlot = {
   bioMentionsLearning: boolean
   /** Whether the bio says what they do (a job or what they study). */
   bioMentionsJob: boolean
+  /** What they do, picked by the server (null when the bio leaves it out). */
+  job: string | null
   /** A plan or wish about Korea the bio mentions (accounts outside Korea only). */
   koreaPlan: string | null
 }
@@ -112,11 +114,47 @@ const BIO_STYLES: ReadonlyArray<{ key: string; female: number; male: number; bri
   { key: 'earnest', female: 1, male: 1.5, brief: 'three to five earnest sentences: what they do, what they care about and what kind of people or conversations they hope to find; no emoji' },
   { key: 'dry', female: 1, male: 1.3, brief: 'a single dry, slightly funny remark about themself, no emoji' },
   // Staff 2026-11-25: some bios should read like a real self-introduction (hello, what I do, why Korea), each in its own words.
-  { key: 'intro', female: 4, male: 4, brief: 'a real self-introduction in two or three sentences, the kind people write on a language-exchange app: a greeting, what they do (their job or what they study, said concretely), and why they are here (outside Korea: what draws them to Korea or Korean; in Korea: the country or language they are curious about). In their own words and order, never a fill-in template; one emoji at most' },
+  // Rarer since 2026-12-02 (owner): every intro had become "hello! I'm a third-year X student in CITY, curious about A and B culture 😊".
+  { key: 'intro', female: 1.5, male: 1.5, brief: 'a short self-introduction in two sentences: one thing about their days or what they like, and why they are here (outside Korea: what draws them to Korea or Korean; in Korea: what they are curious about). Do not open with a greeting, do not name their city, never list two cultures they are curious about; one emoji at most' },
 ]
 
-/** Share of bios that say what the person does (staff 2026-11-25: almost none did). */
-export const BIO_JOB_SHARE = 0.6
+/**
+ * Share of bios that say what the person does (staff 2026-11-25: almost none
+ * did; owner 2026-12-02: then nearly all did, as students of nursing or
+ * mechanical engineering with their year). The job itself is now picked by the
+ * server from PERSONA_JOBS, so the model cannot fall back on the same two.
+ */
+export const BIO_JOB_SHARE = 0.35
+
+/**
+ * What a persona does, by age. Students are a few among many, and a year of
+ * study is never written.
+ */
+export const PERSONA_JOBS: { young: readonly string[]; adult: readonly string[] } = {
+  // 19-24
+  young: [
+    'university student (fashion design)', 'university student (economics)', 'university student (film)', 'university student (Korean language and literature, or their own country\'s literature)',
+    'university student (physical education)', 'university student (music)', 'university student (tourism)', 'university student (statistics)',
+    'part-time barista', 'part-time convenience store clerk', 'works at a clothing shop', 'works at a bakery', 'trainee hairdresser', 'gym front desk part-timer',
+    'cram-school assistant', 'vocational school student (cooking)', 'vocational school student (beauty)', 'taking a gap year and working part time', 'delivery rider', 'call centre agent',
+    'junior office worker', 'game QA tester', 'nail artist', 'dance teacher for kids',
+  ],
+  // 25+
+  adult: [
+    'office worker in sales', 'accountant', 'graphic designer', 'web developer', 'marketing at a small company', 'elementary school teacher', 'kindergarten teacher',
+    'physical therapist', 'pharmacist', 'dental hygienist', 'nurse', 'civil servant', 'bank teller', 'hotel front desk', 'flight attendant', 'chef at a restaurant',
+    'runs a small online shop', 'freelance illustrator', 'freelance translator', 'video editor', 'photographer', 'real estate agent', 'logistics coordinator',
+    'factory production manager', 'mechanical engineer', 'architect', 'researcher at a lab', 'insurance planner', 'personal trainer', 'florist', 'barber',
+    'HR at a mid-size company', 'customer support', 'travel agent', 'car mechanic', 'English tutor', 'yoga instructor', 'pet groomer', 'between jobs, taking a break',
+  ],
+}
+
+/** One job fitting the age, or null when the bio leaves the job out. */
+export function pickPersonaJob(age: number, mentions: boolean, random: () => number): string | null {
+  if (!mentions) return null
+  const pool = age <= 24 ? PERSONA_JOBS.young : PERSONA_JOBS.adult
+  return pool[Math.floor(random() * pool.length)] ?? null
+}
 /** Share of bios that mention a language being learned. */
 const BIO_LEARNING_SHARE = 0.25
 
@@ -286,20 +324,24 @@ export function planPersonaSlots(request: PersonaDraftRequest, options: { random
     const pinnedCity = request.pin?.city ? country.cities.find(candidate => candidate.name === request.pin?.city) : undefined
     const city = pinnedCity ?? pickCity(country, usedCities, random)
     usedCities.add(`${country.code}:${city.name}`)
+    const birthYear = request.pin?.birthYear ?? currentYear - randomInt(random, request.ageMin, request.ageMax)
+    const bioMentionsJob = random() < BIO_JOB_SHARE
     return {
       index,
       country,
       city,
-      birthYear: request.pin?.birthYear ?? currentYear - randomInt(random, request.ageMin, request.ageMax),
+      birthYear,
       gender: genders[index],
       nameStyle: styles[index],
       nameSeed: country.code === 'KR' ? pickKoreanGivenName(genders[index], random) : null,
       bioStyle: pickBioStyle(genders[index], random),
       bioMentionsLearning: random() < BIO_LEARNING_SHARE,
-      bioMentionsJob: random() < BIO_JOB_SHARE,
+      bioMentionsJob,
+      // Drawn after the others, so the existing rolls stay what they were.
+      job: null as string | null,
       koreaPlan: country.code !== 'KR' && random() < BIO_KOREA_SHARE ? BIO_KOREA_PLANS[Math.floor(random() * BIO_KOREA_PLANS.length)] : null,
     }
-  })
+  }).map((slot) => ({ ...slot, job: pickPersonaJob(currentYear - slot.birthYear, slot.bioMentionsJob, random) }))
 }
 
 const PERSONA_INSTRUCTIONS = `You write profiles for accounts that the HashChat team runs openly inside a chat app where people from different countries talk with live translation. Every one of these accounts is publicly labeled "Run by HashChat", so each persona must read like an ordinary, believable app user — never deceptive.
@@ -313,7 +355,7 @@ For each item in "personas" return one object with the same "slot" and these fie
   When an item has "nameSeed", its given name is that word: build the name on it (a Korean full name with a surname you pick, or the same given name alone, a nickname made from it, or its Latin spelling);, never swap it for another name.
   At most 40 characters, matching "gender" when one is given. Use common names only: never the name of a real public figure, celebrity, influencer or fictional character.
 - handle: a natural username for that person using only lower-case a-z, 0-9, "_" and "."; 3 to 30 characters, starting with a letter (e.g. yuki.tnk, minjun_0412, lucas.silva).
-- bio: the self-description this person types into a chat-app profile, at most 140 characters, written in primaryLanguage. Follow the item's "bioStyle" literally: it sets the length, the form and whether there is an emoji. Mention a language they are learning only when "bioMentionsLearning" is true. When "bioMentionsJob" is true (and always in a self-introduction bioStyle), the bio says what this person does: a concrete job or field of study fitting their age and city (nurse, barista, office worker in sales, third-year architecture student, freelance illustrator), never the name of an employer or school; when it is false, leave the job out. When the item has "koreaPlan", the bio says that this person does it (a trip to Korea or Seoul, studying there next year, a working holiday...), in their own words and in the bioStyle form; Korea and Seoul may be named, never a real school or business. The bio never says this person lives in Korea now: they live in their own city, and Korea is a plan. Never use the stock pattern of a short line, an emoji, then a longer line about studying a language or wanting to chat; bios in one batch must not share a shape or an opening.
+- bio: the self-description this person types into a chat-app profile, at most 140 characters, written in primaryLanguage. Follow the item's "bioStyle" literally: it sets the length, the form and whether there is an emoji. Mention a language they are learning only when "bioMentionsLearning" is true. When the item has "job", the bio says that this person does that, in their own words (it may be loose: "cafe part-time", "design work"), never the name of an employer or school, never a school year or grade ("3학년", "大三", "third-year") and never the word "major"; without "job", leave what they do out entirely, also in a self-introduction. When the item has "koreaPlan", the bio says that this person does it (a trip to Korea or Seoul, studying there next year, a working holiday...), in their own words and in the bioStyle form; Korea and Seoul may be named, never a real school or business. The bio never says this person lives in Korea now: they live in their own city, and Korea is a plan. Never use the stock pattern of a short line, an emoji, then a longer line about studying a language or wanting to chat; bios in one batch must not share a shape or an opening.
 - primaryLanguage: the language this person writes in; exactly one code from the item's "languages" (normally the first).
 - gender: "female" or "male"; the item's gender when it has one.
 
@@ -391,6 +433,7 @@ async function requestChunk(
         bioStyle: slot.bioStyle,
         bioMentionsLearning: slot.bioMentionsLearning,
         bioMentionsJob: slot.bioMentionsJob,
+        ...(slot.job ? { job: slot.job } : {}),
         ...(slot.koreaPlan ? { koreaPlan: slot.koreaPlan } : {}),
         languages: slot.country.languages,
       })),

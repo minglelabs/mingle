@@ -12,6 +12,8 @@ type ImageZoomOverlayProps = {
   closeLabel: string;
   reducedMotion: boolean;
   onClose: () => void;
+  /** ← / → on a keyboard: the previous / next photo (the operator tool). */
+  onStep?: (direction: 1 | -1) => void;
 };
 
 type NaturalSize = { src: string; width: number; height: number };
@@ -32,15 +34,20 @@ export default function ImageZoomOverlay({
   closeLabel,
   reducedMotion,
   onClose,
+  onStep,
 }: ImageZoomOverlayProps) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      else if (onStep && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+        e.preventDefault();
+        onStep(e.key === "ArrowRight" ? 1 : -1);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, onStep]);
 
   if (!open || !src) return null;
   // Keyed by src so each photo starts at base zoom with no leftover drag.
