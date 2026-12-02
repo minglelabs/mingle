@@ -4,6 +4,7 @@ import { Ban, Search } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/server/admin/guard";
+import { findUserIdByMemberNumber } from "@/server/member-number";
 import { AdminCard, AdminChip, AdminEmptyState, AdminFilterLink, AdminPage, AdminPageHeader, adminInputClassName } from "../_components/ui";
 
 export const dynamic = "force-dynamic";
@@ -32,12 +33,16 @@ export default async function AdminAccountsPage({ searchParams }: PageProps) {
   await requireAdmin(view === "banned" ? "/admin/accounts?view=banned" : "/admin/accounts");
 
   const digits = query.replace(/\D/g, "");
+  // "477" or "#477": the member number shown on the profile.
+  const memberNumberMatch = /^#?\s*(\d{1,7})(번)?$/.exec(query);
+  const memberUserId = view === "search" && memberNumberMatch ? await findUserIdByMemberNumber(Number(memberNumberMatch[1])) : null;
   const where: Prisma.UserWhereInput | null = view === "banned"
     ? { bannedAt: { not: null } }
     : query
       ? {
         OR: [
           { id: query },
+          ...(memberUserId ? [{ id: memberUserId }] : []),
           { name: { contains: query, mode: "insensitive" } },
           { handle: { contains: query, mode: "insensitive" } },
           { email: { contains: query, mode: "insensitive" } },
@@ -66,7 +71,7 @@ export default async function AdminAccountsPage({ searchParams }: PageProps) {
         <AdminFilterLink href="/admin/accounts?view=banned" active={view === "banned"}>퇴출된 계정</AdminFilterLink>
         {view === "search" ? (
           <form action="/admin/accounts" className="ml-auto flex min-w-0 flex-1 gap-2 sm:max-w-xs">
-            <input name="q" defaultValue={query} placeholder="이름·핸들·이메일·번호·ID" className={adminInputClassName} />
+            <input name="q" defaultValue={query} placeholder="이름·핸들·이메일·번호·#가입번호·ID" className={adminInputClassName} />
           </form>
         ) : null}
       </div>

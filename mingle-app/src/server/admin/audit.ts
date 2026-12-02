@@ -29,6 +29,8 @@ export type AdminAuditAction =
   | 'activity.comment_generated'
   | 'activity.reply_generated'
   | 'comment.deleted_by_staff'
+  | 'user.dormant_by_staff'
+  | 'user.woken_by_staff'
   | 'inbox.auto_reply'
   | 'settings.auto_reply'
   | 'settings.post_reserve'
