@@ -151,4 +151,11 @@ describe('shouldMoveFeedLaunchToHome', () => {
     expect(shouldMoveFeedLaunchToHome({ ...launch, isNativeApp: false })).toBe(false)
     expect(shouldMoveFeedLaunchToHome({ ...launch, launchHome: false })).toBe(false)
   })
+  // Owner, 2026-12-02: feed tab -> profile -> back still showed explore.
+  it('never moves a feed loaded again by back or reload, nor the tab-bar feed', () => {
+    expect(shouldMoveFeedLaunchToHome({ ...launch, navigationType: 'navigate' })).toBe(true)
+    expect(shouldMoveFeedLaunchToHome({ ...launch, navigationType: 'back_forward' })).toBe(false)
+    expect(shouldMoveFeedLaunchToHome({ ...launch, navigationType: 'reload' })).toBe(false)
+    expect(shouldMoveFeedLaunchToHome({ ...launch, isTabRoot: true })).toBe(false)
+  })
 })
