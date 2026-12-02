@@ -436,7 +436,7 @@ function PersonCard({
               <UserRound size={48} className="text-gray-300" />
             </span>
           )}
-          {/* Active in the last hour (owner, 2026-11-25): a light green dot, explained nowhere on purpose. */}
+          {/* Online now: a light green dot, explained nowhere on purpose. */}
           {person.live ? (
             <span data-qa="explore-live-dot" className="absolute end-2 top-2 flex h-3.5 w-3.5 items-center justify-center">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-lime-400 opacity-60 [animation-duration:2.4s]" />
