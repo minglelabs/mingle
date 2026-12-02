@@ -45,3 +45,15 @@ export async function getMemberNumber(user: MemberNumberInput): Promise<number |
     return null;
   }
 }
+
+/** The account holding member number `n` (staff search, owner 2026-12-02: "#477" is how they know an account). */
+export async function findUserIdByMemberNumber(n: number): Promise<string | null> {
+  if (!Number.isInteger(n) || n < 1 || n > 10_000_000) return null;
+  const user = await prisma.user.findFirst({
+    where: { isOfficial: false },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    skip: n - 1,
+    select: { id: true },
+  });
+  return user?.id ?? null;
+}
