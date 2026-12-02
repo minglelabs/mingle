@@ -163,10 +163,12 @@ export type OnboardingStep = "language" | "bio" | "nationality" | "korea-trip-pl
 // what a translation needs is asked before sign-in; the profile is asked the
 // first time the person does something with strangers (PROFILE_SETUP_STEPS,
 // see @/lib/profile-basics).
-// Where they heard of the app is asked after the first room again (the list's
-// discovery prompt): answered here, the "say something" card never showed.
+// Where they heard of the app is asked here again, and must be answered
+// ("I don't remember" is one of the answers): asked after the first room, most
+// people never saw it, and a sheet popping up there felt out of place (owner,
+// 2026-12-02). The "say something" card it used to get in the way of is gone.
 export const FIRST_RUN_ONBOARDING_STEPS: readonly OnboardingStep[] = [
-  "language", "interest-language", "voice-intro",
+  "language", "interest-language", "discovery-source", "voice-intro",
 ];
 /** The profile questions, in the order they are asked (see @/lib/profile-basics). */
 export const PROFILE_SETUP_STEPS: readonly OnboardingStep[] = [

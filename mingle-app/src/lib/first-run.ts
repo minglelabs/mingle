@@ -64,7 +64,7 @@ export function isDiscoveryPromptDue(storage: FirstRunStorage | null = resolveBr
   return readFlag(LS_KEY_DISCOVERY_PROMPT_DUE, storage)
 }
 
-/** Asked once: answered or closed, it does not come back. */
+/** The first room was left; the question itself is asked in onboarding now, so this only clears the flag. */
 export function clearDiscoveryPromptDue(storage: FirstRunStorage | null = resolveBrowserStorage()): void {
   writeFlag(LS_KEY_DISCOVERY_PROMPT_DUE, false, storage)
 }

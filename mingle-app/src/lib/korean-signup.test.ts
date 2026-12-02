@@ -17,7 +17,8 @@ describe('Korean sign-up: asked, phone first, then the contact sync', () => {
   it('asks the nationality with the profile, Korea and the top visitor countries first', () => {
     // Owner, 2026-12-01: the first run asks only what a translation needs; the
     // profile (nationality first) is asked on the first step toward strangers.
-    expect(FIRST_RUN_ONBOARDING_STEPS).toEqual(['language', 'interest-language', 'voice-intro'])
+    // Owner, 2026-12-02: where they heard of the app is asked here again, and must be answered.
+    expect(FIRST_RUN_ONBOARDING_STEPS).toEqual(['language', 'interest-language', 'discovery-source', 'voice-intro'])
     expect(INVITE_ONBOARDING_STEPS).toEqual(['language', 'interest-language', 'voice-intro'])
     // "korea-visit" shows only for a country other than Korea (the modal filters it).
     expect(PROFILE_SETUP_STEPS).toEqual([
