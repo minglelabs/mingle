@@ -25,8 +25,9 @@ function kstDay(now: number): string {
 /**
  * Hash for new rooms and for showing up (owner, 2026-11-26): the question
  * before a man opens a new room with a woman (@/lib/dm-open-coins), and,
- * once a day when the app opens, the attendance pay and the Hash of rooms
- * that went unanswered (POST /coins/attendance), each told in a toast.
+ * once a day when the app opens, the Hash of rooms that went unanswered
+ * (POST /coins/attendance), told in a toast. Attendance itself is stamped on
+ * my page (@/components/coins/attendance-stamp-sheet).
  */
 export default function DmOpenCoinsGate() {
   const pathname = usePathname();
@@ -58,7 +59,7 @@ export default function DmOpenCoinsGate() {
     if (ok) void refreshCoinWallet({ force: true });
   }, []);
 
-  // ---- once a day: attendance, and Hash back from unanswered rooms ----
+  // ---- once a day: Hash back from unanswered rooms ----
   const { status } = useSession();
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -71,28 +72,18 @@ export default function DmOpenCoinsGate() {
     let cancelled = false;
     void fetch(buildClientApiPath("/coins/attendance"), { method: "POST" })
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: { attendance?: { status?: string; day?: number; coins?: number; bonus?: number }; refunded?: { refundedCoins?: number } } | null) => {
+      .then((body: { refunded?: { refundedCoins?: number } } | null) => {
         if (cancelled || !body) return;
         try {
           window.localStorage.setItem(ATTENDANCE_DAY_KEY, today);
         } catch {
           // Asked again next time; nothing is paid twice.
         }
-        const attendance = body.attendance;
-        let changed = false;
-        if (attendance?.status === "granted" && typeof attendance.day === "number" && typeof attendance.coins === "number") {
-          toast(fillDmOpenCoins(copy.attendance, { day: attendance.day, coins: attendance.coins }));
-          if (typeof attendance.bonus === "number" && attendance.bonus > 0) {
-            toast(fillDmOpenCoins(copy.attendanceBonus, { bonus: attendance.bonus }));
-          }
-          changed = true;
-        }
         const refundedCoins = body.refunded?.refundedCoins ?? 0;
         if (refundedCoins > 0) {
           toast(fillDmOpenCoins(copy.refunded, { coins: refundedCoins }));
-          changed = true;
+          void refreshCoinWallet({ force: true });
         }
-        if (changed) void refreshCoinWallet({ force: true });
       })
       .catch(() => {});
     return () => {

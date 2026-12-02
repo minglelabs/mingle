@@ -1,11 +1,14 @@
 import { coinsToMicro } from '@/lib/coin-units'
+import { prisma } from '@/lib/prisma'
 import { resolveUserCoinBillingMode } from '@/server/coins/config'
 import { isFreeCoinGrantEligible } from '@/server/coins/free-grants'
 import { grantLot, hasLedgerEntry, withLockedWallet } from '@/server/coins/ledger'
 
-// Daily attendance (owner, 2026-11-26): opening the app on a day (Korea time)
-// pays 100 Hash; the seventh day in a row pays 300 more, and the count starts
-// again. A missed day starts it again at one. Like every free Hash, only for
+// Daily attendance (owner, 2026-11-26): a day (Korea time) pays 100 Hash; the
+// seventh day in a row pays 300 more, and the count starts again. It is not
+// paid by opening the app any more (owner, 2026-12-02): my page shows a stamp
+// card for the week, and the member stamps the day there (GET status, POST
+// stamp on /coins/attendance), so they see the streak and the day-7 bonus. A missed day starts it again at one. Like every free Hash, only for
 // accounts signed in with Apple or Google (@/server/coins/free-grants), and
 // only where Hash is really charged. Each day is one ledger key, so a retry
 // or a second phone pays nothing more.
@@ -57,6 +60,43 @@ function readMark(meta: unknown): { date: string; day: number } | null {
   if (typeof meta !== 'object' || meta === null) return null
   const record = meta as Record<string, unknown>
   return typeof record.date === 'string' && typeof record.day === 'number' ? { date: record.date, day: record.day } : null
+}
+
+export type AttendanceStatus =
+  | { status: 'off' }
+  /**
+   * `day`: today's place in the week (1–7). `stamped`: true once today is
+   * stamped. Days before `day` are stamped; with `stamped`, `day` is too.
+   */
+  | { status: 'on'; day: number; stamped: boolean; coins: number; weekBonus: number }
+
+/** What the stamp card shows; pays nothing. */
+export async function readAttendanceStatus(userId: string, now: Date = new Date()): Promise<AttendanceStatus> {
+  const amounts = readAttendanceCoins()
+  if (!userId || amounts.daily <= 0) return { status: 'off' }
+  if (resolveUserCoinBillingMode(userId) !== 'enforce') return { status: 'off' }
+  if (!(await isFreeCoinGrantEligible(userId))) return { status: 'off' }
+  const lastLot = await prisma.appCoinLot.findFirst({
+    where: { userId, source: ATTENDANCE_SOURCE },
+    orderBy: { createdAt: 'desc' },
+    select: { meta: true },
+  })
+  return attendanceStatusFrom(readMark(lastLot?.meta), kstDate(now), amounts)
+}
+
+export function attendanceStatusFrom(
+  last: { date: string; day: number } | null,
+  today: string,
+  amounts: { daily: number; weekBonus: number },
+): AttendanceStatus {
+  const stamped = last?.date === today
+  return {
+    status: 'on',
+    day: stamped && last ? last.day : nextStreakDay(last, today),
+    stamped,
+    coins: amounts.daily,
+    weekBonus: amounts.weekBonus,
+  }
 }
 
 export async function claimAttendance(userId: string, now: Date = new Date()): Promise<AttendanceResult> {
