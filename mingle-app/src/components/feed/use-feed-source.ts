@@ -15,6 +15,7 @@ import {
   prependDeepLinkPost,
   removeAuthorFromCycleList,
   removeFromCycleList,
+  replaceCycleListTail,
   type FeedCycleList,
   type FeedEntry,
 } from "./feed-list";
@@ -204,6 +205,30 @@ export function resumeFeedList(
 }
 
 /**
+ * A kept list older than the server snapshot is still shown at once on return
+ * (owner, 2026-12-02: switching tabs meant waiting for a loading screen), up
+ * to this age; a fresh first page is fetched behind it and replaces what
+ * comes after the post on screen. Older than this, the feed loads normally.
+ */
+export const FEED_LIST_STALE_MAX_MS = 6 * 60 * 60_000;
+
+/**
+ * Like `resumeFeedList`, for a kept list past its TTL but not older than
+ * `FEED_LIST_STALE_MAX_MS`. Its cursor belongs to an expired snapshot, so the
+ * caller must fetch a fresh first page behind it.
+ */
+export function resumeStaleFeedList(
+  entry: FeedListCacheEntry | undefined,
+  restorePostId: string,
+  now: number,
+): FeedListCacheEntry | null {
+  if (!entry) return null;
+  const age = now - entry.savedAt;
+  if (age <= FEED_LIST_CACHE_TTL_MS || age > FEED_LIST_STALE_MAX_MS) return null;
+  return resumeFeedList({ ...entry, savedAt: now }, restorePostId, now);
+}
+
+/**
  * `fetch` with a hard timeout. Aborts the request after `timeoutMs` and rejects
  * with `feed_timeout`, so a stalled network surfaces as an error + retry
  * instead of an endless spinner.
@@ -302,11 +327,16 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
   // Returning to this feed (a remembered post, no deep link): resume the kept
   // list instead of loading. Read once, at mount.
   const listCacheKey = `${JSON.stringify(source)}|${displayLanguage ?? ""}`;
-  const [resumed] = useState<FeedListCacheEntry | null>(() =>
-    restorePostId && !deepLinkPostId && !startPostId
-      ? resumeFeedList(feedListCache.get(listCacheKey), restorePostId, Date.now())
-      : null,
-  );
+  const [resumedFrom] = useState<{ entry: FeedListCacheEntry; staleSavedAt: number | null } | null>(() => {
+    if (!restorePostId || deepLinkPostId || startPostId) return null;
+    const kept = feedListCache.get(listCacheKey);
+    const now = Date.now();
+    const fresh = resumeFeedList(kept, restorePostId, now);
+    if (fresh) return { entry: fresh, staleSavedAt: null };
+    const stale = resumeStaleFeedList(kept, restorePostId, now);
+    return stale && kept ? { entry: stale, staleSavedAt: kept.savedAt } : null;
+  });
+  const resumed = resumedFrom?.entry ?? null;
 
   const [list, setList] = useState<FeedCycleList>(resumed?.list ?? EMPTY_LIST);
   const [phase, setPhase] = useState<FeedLoadPhase>(resumed ? "ready" : "loading");
@@ -331,6 +361,38 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
   );
 
   const resumedKeyRef = useRef<string | null>(resumed ? sourceKey : null);
+  // A list resumed past its TTL: until the fresh first page arrives, its old
+  // cursor is not paged, and the kept copy keeps its original age.
+  const staleSavedAtRef = useRef<number | null>(resumedFrom?.staleSavedAt ?? null);
+  const [staleRefreshDone, setStaleRefreshDone] = useState(resumedFrom?.staleSavedAt == null);
+
+  useEffect(() => {
+    if (staleSavedAtRef.current === null) return;
+    const generation = generationRef.current;
+    const controller = new AbortController();
+    let unmounted = false;
+    void (async () => {
+      try {
+        const first = await fetchList(feedSourceEndpoint(source, { limit, displayLanguage }), controller.signal);
+        if (unmounted || generation !== generationRef.current) return;
+        staleSavedAtRef.current = null;
+        cursorRef.current = first.nextCursor;
+        setHasMore(Boolean(first.nextCursor));
+        setLoadMoreError(false);
+        setList((prev) => replaceCycleListTail(prev, visibleIndexRef.current + 1, first.posts));
+      } catch {
+        // The kept list stays; its own cursor is tried when the reader reaches the end.
+        if (!unmounted && generation === generationRef.current) staleSavedAtRef.current = null;
+      } finally {
+        if (!unmounted) setStaleRefreshDone(true);
+      }
+    })();
+    return () => {
+      unmounted = true;
+    };
+    // Runs once, for the list resumed at mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const runInitialLoad = useCallback(
     async (generation: number) => {
@@ -405,6 +467,7 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
     // across a dev double-invoked effect); any later input change loads.
     if (resumedKeyRef.current === sourceKey) return;
     resumedKeyRef.current = null;
+    staleSavedAtRef.current = null;
     const generation = ++generationRef.current;
     loadingRef.current = false;
     setLoadingMore(false);
@@ -415,6 +478,7 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
 
   const loadMore = useCallback(() => {
     if (loadingRef.current) return;
+    if (!staleRefreshDone) return;
     if (!hasMore || !cursorRef.current) return;
     if (phase !== "ready") return;
 
@@ -451,13 +515,18 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
         }
       }
     })();
-  }, [hasMore, phase, source, displayLanguage, limit]);
+  }, [hasMore, phase, source, displayLanguage, limit, staleRefreshDone]);
 
   // Keep the on-screen list for a later return (home / list feeds only; a
   // viewer opened at a selected post always loads its own order).
   useEffect(() => {
     if (startPostId || phase !== "ready" || list.entries.length === 0) return;
-    feedListCache.set(listCacheKey, { list, cursor: cursorRef.current, hasMore, savedAt: Date.now() });
+    feedListCache.set(listCacheKey, {
+      list,
+      cursor: cursorRef.current,
+      hasMore,
+      savedAt: staleSavedAtRef.current ?? Date.now(),
+    });
   }, [listCacheKey, startPostId, phase, list, hasMore]);
 
   const count = list.entries.length;
@@ -481,6 +550,8 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
     const generation = ++generationRef.current;
     loadingRef.current = false;
     setLoadingMore(false);
+    staleSavedAtRef.current = null;
+    setStaleRefreshDone(true);
     void runInitialLoad(generation);
   }, [runInitialLoad]);
 
@@ -493,6 +564,8 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
     try {
       const first = await fetchList(feedSourceEndpoint(source, { limit, displayLanguage }), controller.signal);
       if (generation !== generationRef.current) return false;
+      staleSavedAtRef.current = null;
+      setStaleRefreshDone(true);
       feedListCache.delete(listCacheKey);
       cursorRef.current = first.nextCursor;
       visibleIndexRef.current = 0;
