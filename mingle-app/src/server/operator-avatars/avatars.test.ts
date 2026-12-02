@@ -504,3 +504,35 @@ describe('profile mix (staff 2026-11-24)', () => {
     }
   })
 })
+
+describe('Korean men', () => {
+  const man: AvatarPersona = { gender: 'male', name: '지호', age: 24, country: 'KR', countryName: 'South Korea', city: 'Seoul', bio: null }
+  const faces = Array.from({ length: 3000 }, (_, index) => pickAvatarSpec(man, seededRandom(`kr-man:${index}`)))
+    .filter((spec) => spec.attributes.facialHair)
+  const share = (test: (spec: (typeof faces)[number]) => boolean, from = faces) => from.filter(test).length / from.length
+
+  it('are mostly clean-shaven, rarely bearded, and never wear a hairband', () => {
+    expect(share((spec) => spec.attributes.facialHair === 'none')).toBeGreaterThan(0.7)
+    expect(share((spec) => ['beard', 'full_beard', 'mustache'].includes(spec.attributes.facialHair))).toBeLessThan(0.06)
+    expect(faces.some((spec) => spec.attributes.accessory === 'hairband')).toBe(false)
+  })
+
+  it('wear real Korean cuts and never thinning hair while young', () => {
+    const korean = new Set(['garma', 'shadow', 'leaf', 'dandy', 'two_block', 'down_perm', 'messy'])
+    const styled = faces.filter((spec) => spec.attributes.hairStyle)
+    expect(styled.length).toBeGreaterThan(0)
+    expect(share((spec) => korean.has(spec.attributes.hairStyle) || spec.attributes.hairLength === 'buzz', styled)).toBe(1)
+    expect(faces.some((spec) => spec.attributes.hairLength === 'thinning')).toBe(false)
+  })
+
+  it('keep a striking face whole: no grooming flaws, playful faces or many glasses', () => {
+    const striking = faces.filter((spec) => spec.attributes.attractiveness === 'striking')
+    const others = faces.filter((spec) => spec.attributes.attractiveness && spec.attributes.attractiveness !== 'striking')
+    expect(striking.length).toBeGreaterThan(100)
+    expect(striking.some((spec) => spec.attributes.grooming)).toBe(false)
+    expect(others.some((spec) => spec.attributes.grooming)).toBe(true)
+    expect(striking.some((spec) => ['puffed', 'pout', 'tongue', 'mock_shock'].includes(spec.attributes.expression))).toBe(false)
+    const glasses = (spec: (typeof faces)[number]) => /_glasses$/.test(spec.attributes.accessory ?? '')
+    expect(share(glasses, striking)).toBeLessThan(share(glasses, others) / 2)
+  })
+})
