@@ -1,6 +1,6 @@
 export const EXPECTED_API_NAMESPACE_BY_OS = {
-  android: 'android/v2.6.1',
-  ios: 'ios/v2.6.1',
+  android: 'android/v2.6.2',
+  ios: 'ios/v2.6.2',
 } as const
 
 export type ApiNamespaceVersion = {

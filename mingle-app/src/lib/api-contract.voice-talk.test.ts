@@ -7,7 +7,7 @@ describe('namespaceSupportsVoiceTalk', () => {
     expect(namespaceSupportsVoiceTalk('android/v2.5.0')).toBe(true)
     expect(namespaceSupportsVoiceTalk('ios/v2.6.0')).toBe(true)
     expect(namespaceSupportsVoiceTalk('ios/v2.6.1')).toBe(true)
-    expect(namespaceSupportsVoiceTalk('ios/v2.6.1')).toBe(true)
+    expect(namespaceSupportsVoiceTalk('ios/v2.6.2')).toBe(true)
     expect(namespaceSupportsVoiceTalk('ios/v2.4.3')).toBe(false)
     expect(namespaceSupportsVoiceTalk('android/v2.4.2')).toBe(false)
     expect(namespaceSupportsVoiceTalk('')).toBe(false)
