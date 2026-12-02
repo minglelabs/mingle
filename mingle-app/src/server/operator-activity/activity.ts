@@ -51,6 +51,13 @@ export type ActivityItem = {
   postHasImage?: boolean
   /** The post was deleted, hidden or archived: there is no thread to open. */
   postUnavailable: boolean
+  /**
+   * Why members no longer see it. Staff still see its text and photo (owner,
+   * 2026-12-02: the list only said "deleted or hidden"). 'gone': the row
+   * itself no longer exists, so there is nothing to show.
+   */
+  postGoneReason?: ActivityGoneReason | null
+  commentGoneReason?: ActivityGoneReason | null
   /** comment / comment_reply: the actor's new comment. comment_like: the operator's liked comment. */
   commentId: string | null
   commentText: string | null
@@ -174,6 +181,22 @@ export function storedCommentKorean(comment: {
   return ready?.text?.trim() ?? null
 }
 
+export type ActivityGoneReason = 'deleted' | 'hidden' | 'archived' | 'private' | 'gone'
+
+export function postGoneReason(post: { isDeleted: boolean | null; moderationHiddenAt: Date | null; archivedAt: Date | null; visibility: string } | null): ActivityGoneReason | null {
+  if (!post) return 'gone'
+  if (post.isDeleted === true) return 'deleted'
+  if (post.moderationHiddenAt !== null) return 'hidden'
+  if (post.archivedAt !== null) return 'archived'
+  return post.visibility !== 'public' ? 'private' : null
+}
+
+export function commentGoneReason(comment: { isDeleted: boolean | null; moderationHiddenAt: Date | null } | null): ActivityGoneReason | null {
+  if (!comment) return 'gone'
+  if (comment.isDeleted === true) return 'deleted'
+  return comment.moderationHiddenAt !== null ? 'hidden' : null
+}
+
 function toActivityItem(row: ActivityRow): ActivityItem {
   const post = row.post
   const postUnavailable = Boolean(row.postId) && (
@@ -181,7 +204,8 @@ function toActivityItem(row: ActivityRow): ActivityItem {
   )
   const comment = row.comment
   const commentUnavailable = Boolean(row.commentId) && (!comment || comment.isDeleted === true || comment.moderationHiddenAt !== null)
-  const commentVisible = comment && !commentUnavailable ? comment : null
+  // Staff read it whether or not members still can.
+  const commentVisible = comment ?? null
   return {
     id: row.id,
     type: row.type as OperatorActivityType,
@@ -191,9 +215,11 @@ function toActivityItem(row: ActivityRow): ActivityItem {
     // operatorActivityWhere only matches rows with a (non-operator) actor.
     actor: toActivityPerson(row.actor!),
     postId: row.postId,
-    postExcerpt: post && !postUnavailable ? clipActivityText(post.sourceText) : null,
-    postHasImage: Boolean(post && !postUnavailable && post.imageObjectKey),
+    postExcerpt: post ? clipActivityText(post.sourceText) : null,
+    postHasImage: Boolean(post?.imageObjectKey),
     postUnavailable,
+    postGoneReason: row.postId ? postGoneReason(post) : null,
+    commentGoneReason: row.commentId ? commentGoneReason(comment) : null,
     commentId: row.commentId,
     commentText: commentVisible ? commentVisible.sourceText.trim() || null : null,
     commentKoText: commentVisible ? storedCommentKorean(commentVisible) : null,

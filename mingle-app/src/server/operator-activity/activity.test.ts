@@ -103,13 +103,17 @@ describe('operator activity', () => {
     })
   })
 
-  it('withholds the text of a deleted post or comment', async () => {
+  // Owner, 2026-12-02: the admin list only said "deleted or hidden"; staff must still read it.
+  it('keeps the text of a deleted post or comment for staff, and says why members no longer see it', async () => {
     mockFindMany.mockResolvedValue([row({
       post: { sourceText: 'x', isDeleted: true, moderationHiddenAt: null, archivedAt: null, visibility: 'public' },
       comment: { sourceText: 'y', sourceLanguage: 'pt', bodyVersion: 1, imageObjectKey: null, isDeleted: true, moderationHiddenAt: null, translations: [] },
     })])
     const { items } = await listOperatorActivity()
-    expect(items[0]).toMatchObject({ postUnavailable: true, postExcerpt: null, commentUnavailable: true, commentText: null })
+    expect(items[0]).toMatchObject({
+      postUnavailable: true, postExcerpt: 'x', postGoneReason: 'deleted',
+      commentUnavailable: true, commentText: 'y', commentGoneReason: 'deleted',
+    })
   })
 
   it('counts unread rows only', async () => {
