@@ -326,7 +326,12 @@ export async function updateComment(args: UpdateCommentArgs) {
  * - In both cases, decrement post.commentCount by 1 (only for this comment,
  *   not its replies).
  */
-export async function deleteComment(commentId: string, actorId: string): Promise<DeleteCommentResult> {
+export async function deleteComment(
+  commentId: string,
+  actorId: string,
+  /** Asked only when the actor is neither author: staff may delete any comment (owner, 2026-12-02). */
+  isStaff: () => Promise<boolean> = async () => false,
+): Promise<DeleteCommentResult> {
   return prisma.$transaction(async (tx) => {
     const comment = await tx.postComment.findUnique({
       where: { id: commentId },
@@ -342,13 +347,13 @@ export async function deleteComment(commentId: string, actorId: string): Promise
     if (!comment) throw new Error('not_found')
     if (comment.isDeleted) throw new Error('already_deleted')
 
-    // Check permission: author or post author
+    // Check permission: author, post author, or staff
     if (comment.authorId !== actorId) {
       const post = await tx.post.findUnique({
         where: { id: comment.postId },
         select: { authorId: true },
       })
-      if (!post || post.authorId !== actorId) {
+      if ((!post || post.authorId !== actorId) && !(await isStaff())) {
         throw new Error('forbidden')
       }
     }

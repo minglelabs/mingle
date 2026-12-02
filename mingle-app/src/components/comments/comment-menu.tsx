@@ -8,6 +8,7 @@ import { getSttLanguageDisplayName } from "@/lib/stt-languages";
 import { cn } from "@/lib/utils";
 import { commentsCopy } from "@/i18n/comments-copy";
 import type { CommentNode } from "./comment-types";
+import { useStaffViewer } from "@/components/use-staff-viewer";
 import { canDelete, canEdit, canReport } from "./comment-state";
 
 type Props = {
@@ -25,7 +26,7 @@ type Props = {
 /**
  * The comment ⋯ menu.
  * - own comment: Edit, Delete
- * - other's comment: Report, plus Delete when the viewer owns the post
+ * - other's comment: Report, plus Delete when the viewer owns the post or is staff
  * - any comment already translated into other languages: one flag row per
  *   language ("view in another language"), like the post's flag chips
  */
@@ -45,7 +46,9 @@ export default function CommentMenu({
   const ref = useRef<HTMLDivElement | null>(null);
 
   const editable = canEdit(comment, viewerId);
-  const deletable = canDelete(comment, viewerId, postAuthorId);
+  // Staff may delete any comment, a member's or an operator account's.
+  const viewerIsStaff = useStaffViewer(viewerId !== null);
+  const deletable = canDelete(comment, viewerId, postAuthorId, viewerIsStaff);
   const reportable = canReport(comment, viewerId);
   const languages = comment.isDeleted ? [] : (comment.otherTranslations ?? []).map((t) => t.language);
 

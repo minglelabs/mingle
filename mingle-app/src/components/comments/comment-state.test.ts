@@ -236,6 +236,9 @@ describe('permissions', () => {
     expect(canDelete(others, 'me', 'me')).toBe(true) // I own the post
     expect(canDelete(others, 'me', 'other')).toBe(false)
     expect(canDelete(others, null, 'me')).toBe(false)
+    // Staff: anyone's comment, on anyone's post.
+    expect(canDelete(others, 'me', 'other', true)).toBe(true)
+    expect(canDelete(others, null, 'other', true)).toBe(false)
   })
 
   it('canReport only others live comment when signed in', () => {

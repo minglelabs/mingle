@@ -33,6 +33,7 @@ vi.mock('@/server/posts/comment-service', () => ({
   authorizeCommentEdit: mockAuthorizeCommentEdit,
   deleteComment: mockDeleteComment,
 }))
+vi.mock('@/server/staff-viewer', () => ({ isStaffViewer: vi.fn(async () => true) }))
 vi.mock('@/server/translation/detect-source-language', () => ({
   detectSourceLanguage: mockDetectSourceLanguage,
   // Callers read the verdict; `mixed` is false unless a test returns an object.
@@ -192,6 +193,13 @@ describe('DELETE /api/comments/{commentId}', () => {
       makeCtx('c1'),
     )
     expect(res.status).toBe(404)
+  })
+
+  it('lets the service ask whether the actor is staff', async () => {
+    mockDeleteComment.mockResolvedValue({ deleted: true, commentId: 'c1', hadReplies: false })
+    await DELETE(new NextRequest('http://localhost/api/comments/c1', { method: 'DELETE' }), makeCtx('c1'))
+    const isStaff = mockDeleteComment.mock.calls[0][2] as () => Promise<boolean>
+    await expect(isStaff()).resolves.toBe(true)
   })
 
   it('returns hadReplies=false when no replies', async () => {
