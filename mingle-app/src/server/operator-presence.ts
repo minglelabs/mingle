@@ -10,8 +10,11 @@ import { prisma } from '@/lib/prisma'
  * `lastSeenAt`, so the explore cards, their dot and filters and the profile
  * all agree with no special case. Run from the operator automation worker.
  */
-export const PRESENCE_SHARE_MIN = 0.1
-export const PRESENCE_SHARE_MAX = 0.3
+// Was 10–30 %: with every operator account "online" that often the cards all
+// said so and it read as fake (owner, 2026-12-02). Now 3–8 %; the others show
+// as recently active.
+export const PRESENCE_SHARE_MIN = 0.03
+export const PRESENCE_SHARE_MAX = 0.08
 /** One set of online accounts per half hour; within it, lastSeenAt is kept fresh. */
 export const PRESENCE_SLOT_MS = 30 * 60_000
 /** How often the chosen accounts are touched: under the 5-minute "online" window. */
@@ -49,7 +52,7 @@ export function seededUnit(seed: string): number {
   return hash / 0x100000000
 }
 
-/** The share of operator accounts online during this half hour: random, 10–30 %. */
+/** The share of operator accounts online during this half hour: random, 3–8 %. */
 export function presenceShareForSlot(slot: number): number {
   return PRESENCE_SHARE_MIN + seededUnit(`presence-share:${slot}`) * (PRESENCE_SHARE_MAX - PRESENCE_SHARE_MIN)
 }

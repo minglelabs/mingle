@@ -30,7 +30,7 @@ describe("people-discovery", () => {
     expect(decodePeopleDiscoveryCursor(null)).toBeNull();
     expect(decodePeopleDiscoveryCursor("nope")).toBe("invalid");
     expect(decodePeopleDiscoveryCursor("x".repeat(600))).toBe("invalid");
-    const outOfRange = Buffer.from(JSON.stringify({ tier: 8, lastSeenAt: cursor.lastSeenAt.toISOString(), id: "u1" })).toString("base64url");
+    const outOfRange = Buffer.from(JSON.stringify({ tier: 20, lastSeenAt: cursor.lastSeenAt.toISOString(), id: "u1" })).toString("base64url");
     expect(decodePeopleDiscoveryCursor(outOfRange)).toBe("invalid");
   });
 
@@ -66,10 +66,13 @@ describe("people-discovery", () => {
   it("puts people who are online now (seen in the last 5 minutes) in the first tiers", () => {
     const now = new Date("2026-11-14T12:00:00.000Z");
     const sql = buildPeopleDiscoverySql({ viewerId: "v", viewerIsKorean: false, cursor: null, take: 5, now });
-    expect(sql.sql.replace(/\s+/g, " ")).toMatch(/CASE WHEN u\.last_seen_at >= \(\?::timestamptz AT TIME ZONE 'UTC'\) THEN 0 ELSE 4 END/);
+    const text = sql.sql.replace(/\s+/g, " ");
+    // Online, then seen in the last 12 hours, then the rest; a real member before an operator account in the first two.
+    expect(text).toContain("THEN (CASE WHEN u.is_operator THEN 4 ELSE 0 END) WHEN u.last_seen_at >= (?::timestamptz AT TIME ZONE 'UTC') THEN (CASE WHEN u.is_operator THEN 12 ELSE 8 END) ELSE 16 END");
     expect(sql.values).toContain(new Date(now.getTime() - 5 * 60_000).toISOString());
-    const offlineCursor = Buffer.from(JSON.stringify({ tier: 7, lastSeenAt: now.toISOString(), id: "u1" })).toString("base64url");
-    expect(decodePeopleDiscoveryCursor(offlineCursor)).toMatchObject({ tier: 7 });
+    expect(sql.values).toContain(new Date(now.getTime() - 12 * 3_600_000).toISOString());
+    const offlineCursor = Buffer.from(JSON.stringify({ tier: 19, lastSeenAt: now.toISOString(), id: "u1" })).toString("base64url");
+    expect(decodePeopleDiscoveryCursor(offlineCursor)).toMatchObject({ tier: 19 });
   });
 
   it("cuts a bio to one card line", () => {
@@ -79,12 +82,12 @@ describe("people-discovery", () => {
     expect(bioCardLine("a".repeat(100), 10)).toBe(`${"a".repeat(9)}…`);
   });
 
-  it("badges online first, then new users (7 days), then recently active ones (24 hours)", () => {
+  it("badges online first, then new users (7 days), then recently active ones (12 hours)", () => {
     const now = new Date("2026-11-14T12:00:00.000Z");
     const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000);
     expect(resolveDiscoveryBadge({ createdAt: hoursAgo(24 * 3), lastSeenAt: new Date(now.getTime() - 60_000) }, now)).toBe("online");
     expect(resolveDiscoveryBadge({ createdAt: hoursAgo(24 * 3), lastSeenAt: hoursAgo(1) }, now)).toBe("new");
     expect(resolveDiscoveryBadge({ createdAt: hoursAgo(24 * 30), lastSeenAt: hoursAgo(2) }, now)).toBe("active");
-    expect(resolveDiscoveryBadge({ createdAt: hoursAgo(24 * 30), lastSeenAt: hoursAgo(48) }, now)).toBeNull();
+    expect(resolveDiscoveryBadge({ createdAt: hoursAgo(24 * 30), lastSeenAt: hoursAgo(13) }, now)).toBeNull();
   });
 });

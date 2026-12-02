@@ -11,8 +11,11 @@ import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
  * before `lastSeenAt`:
  *   0 = other side + photo, 1 = other side, no photo,
  *   2 = same side + photo,  3 = same side, no photo,
- * plus 4 for anyone not online (seen more than ONLINE_WINDOW_MS ago), so
- * tiers 0-3 are the people online now and 4-7 everyone else.
+ * plus 4 for an operator account while it is online or recently active (a
+ * real member comes before the operator accounts of the same group; owner,
+ * 2026-12-02), plus 8 for "recently active" (seen in the last
+ * RECENTLY_ACTIVE_WINDOW_MS but not online) or 16 for everyone else. So
+ * tiers 0-7 are online now, 8-15 recently active, 16-19 the rest.
  * Pagination is keyset on (tier asc, lastSeenAt desc, id desc). Someone can go
  * offline between two pages and show up again; the client drops repeats.
  *
@@ -22,10 +25,11 @@ import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
  */
 
 export const NEW_USER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-export const RECENTLY_ACTIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** "Recently active": seen within the last twelve hours (owner, 2026-12-02; it was a day). */
+export const RECENTLY_ACTIVE_WINDOW_MS = 12 * 60 * 60 * 1000;
 /** "Online": seen within the last five minutes (lastSeenAt moves with every tracked request). */
 export const ONLINE_WINDOW_MS = 5 * 60 * 1000;
-export const MAX_DISCOVERY_TIER = 7;
+export const MAX_DISCOVERY_TIER = 19;
 export const MAX_DISCOVERY_CURSOR_LENGTH = 512;
 
 export type PeopleDiscoveryCursor = {
@@ -181,7 +185,13 @@ export function buildPeopleDiscoverySql({
     : Prisma.sql`CASE WHEN ${isKorean} THEN 0 ELSE 2 END`;
   const photoRank = Prisma.sql`CASE WHEN coalesce(btrim(u.image), '') <> '' THEN 0 ELSE 1 END`;
   const onlineSince = new Date(now.getTime() - ONLINE_WINDOW_MS).toISOString();
-  const onlineRank = Prisma.sql`CASE WHEN u.last_seen_at >= (${onlineSince}::timestamptz AT TIME ZONE 'UTC') THEN 0 ELSE 4 END`;
+  const recentSince = new Date(now.getTime() - RECENTLY_ACTIVE_WINDOW_MS).toISOString();
+  // Online, then recently active, then the rest; inside the first two a real
+  // member comes before an operator account.
+  const onlineRank = Prisma.sql`CASE
+    WHEN u.last_seen_at >= (${onlineSince}::timestamptz AT TIME ZONE 'UTC') THEN (CASE WHEN u.is_operator THEN 4 ELSE 0 END)
+    WHEN u.last_seen_at >= (${recentSince}::timestamptz AT TIME ZONE 'UTC') THEN (CASE WHEN u.is_operator THEN 12 ELSE 8 END)
+    ELSE 16 END`;
 
   // Born between these dates = the age range (today in UTC).
   const yearsAgo = (years: number) => {
@@ -241,7 +251,7 @@ export function buildPeopleDiscoverySql({
   `;
 }
 
-/** "Online" (seen in the last 5 minutes) wins over "new" (joined in the last 7 days), which wins over "recently active" (seen in the last 24 hours). */
+/** "Online" (seen in the last 5 minutes) wins over "new" (joined in the last 7 days), which wins over "recently active" (seen in the last 12 hours). */
 export function resolveDiscoveryBadge(
   user: { createdAt: Date; lastSeenAt: Date },
   now: Date = new Date(),

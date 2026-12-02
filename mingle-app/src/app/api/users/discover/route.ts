@@ -17,7 +17,7 @@ import {
   decodePeopleDiscoveryCursor,
   encodePeopleDiscoveryCursor,
   bioCardLine,
-  isNewDiscoveryUser, resolveDiscoveryActivityBadge,
+  isNewDiscoveryUser, resolveDiscoveryActivityBadge, ONLINE_WINDOW_MS,
   resolveViewerIsKorean,
   type PeopleDiscoveryRow,
 } from "@/server/people-discovery";
@@ -86,7 +86,8 @@ async function readPublishedBios(
  * GET /api/users/discover?locale=ko&cursor=…
  * People cards for the home tab (see `@/server/people-discovery`).
  */
-const LIVE_WINDOW_MS = 60 * 60 * 1000;
+// The live dot means "online now": the same five minutes as the badge (owner, 2026-12-02; it was an hour, so too many cards looked online).
+const LIVE_WINDOW_MS = ONLINE_WINDOW_MS;
 
 export async function GET(request: NextRequest) {
   const viewerId = getSessionUserId(await getServerSession(getAuthOptions()));
@@ -182,7 +183,7 @@ export async function GET(request: NextRequest) {
       const gender = normalizeProfileGender(user.gender);
       const badge = resolveDiscoveryActivityBadge(user, now);
       const isNew = isNewDiscoveryUser(user, now);
-      // Seen in the last hour: a live dot on the card (owner, 2026-11-25; no label anywhere).
+      // Online now: a live dot on the card.
       const live = now.getTime() - user.lastSeenAt.getTime() <= LIVE_WINDOW_MS;
       return {
         id: user.id,

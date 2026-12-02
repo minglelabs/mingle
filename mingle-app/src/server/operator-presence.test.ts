@@ -15,13 +15,13 @@ const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 const people = (country: string, count: number) => Array.from({ length: count }, (_, index) => ({ id: `${country}-${index}`, country }))
 
 describe('operator presence', () => {
-  it('keeps 10–30 % online, a share picked anew each half hour', () => {
+  it('keeps 3–8 % online, a share picked anew each half hour', () => {
     const shares = Array.from({ length: 200 }, (_, slot) => presenceShareForSlot(slot))
     for (const share of shares) {
       expect(share).toBeGreaterThanOrEqual(PRESENCE_SHARE_MIN)
       expect(share).toBeLessThan(PRESENCE_SHARE_MAX)
     }
-    expect(new Set(shares.map((share) => share.toFixed(3))).size).toBeGreaterThan(50)
+    expect(new Set(shares.map((share) => share.toFixed(4))).size).toBeGreaterThan(50)
     const operators = people('KR', 200)
     const now = new Date('2026-11-25T12:00:00Z')
     const online = selectOnlineOperators(operators, now)
