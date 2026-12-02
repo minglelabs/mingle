@@ -83,7 +83,6 @@ import {
 import { resolveLivePhoneDemoRoomManagementCopy } from "@/components/LivePhoneDemo/live-phone-demo.room-management-copy";
 import LanguageOnboardingModal, {
   type LanguageOnboardingConfirmPayload,
-  type OnboardingStep,
 } from "@/components/LivePhoneDemo/LanguageOnboardingModal";
 import {
   clearDiscoveryPromptDue,
@@ -282,7 +281,6 @@ type SearchOverlayTransitionMode = "animate" | "instant";
 const INVITE_TICKET_BANNER_MAX_CONVERSATIONS = 3;
 
 type LanguageOnboardingPhase = "resolving" | "selection" | "locale-switching" | "ready";
-const DISCOVERY_PROMPT_STEPS: readonly OnboardingStep[] = ["discovery-source"];
 let resolvedLanguageOnboardingPhase: Exclude<LanguageOnboardingPhase, "resolving" | "locale-switching"> | null = null;
 type ConversationHistoryPopStateTarget = {
   conversationId: string | null;
@@ -2225,7 +2223,6 @@ export default function ConversationList({
     setSpeakTrialJustDone(true);
   }, []);
   // Where the user heard of the app, asked once when they leave their first room.
-  const [discoveryPromptOpen, setDiscoveryPromptOpen] = useState(false);
   const [nativeSttStatus, setNativeSttStatus] = useState<string | null>(null);
   useEffect(() => {
     // Back on the conversations page: a later room unmount is a normal
@@ -5775,31 +5772,10 @@ export default function ConversationList({
       requestContactSyncPromptCheck();
       return;
     }
-    setDiscoveryPromptOpen(true);
-    captureMingleClientEvent("mingle_first_run_step", { step: "discovery_shown" });
+    // Where they heard of the app is asked in onboarding now, never here
+    // (owner, 2026-12-02: a sheet popping up on the list felt out of place).
+    clearDiscoveryPromptDue();
   }, [hasActiveConversation]);
-
-  const handleDiscoveryPromptClose = useCallback(() => {
-    clearDiscoveryPromptDue();
-    setDiscoveryPromptOpen(false);
-    captureMingleClientEvent("mingle_first_run_step", { step: "discovery_closed" });
-  }, []);
-
-  const handleDiscoveryPromptConfirm = useCallback(async (payload: LanguageOnboardingConfirmPayload) => {
-    clearDiscoveryPromptDue();
-    setDiscoveryPromptOpen(false);
-    if (!payload.discoverySource) return;
-    captureMingleClientEvent("mingle_first_run_step", { step: "discovery_answered" });
-    try {
-      await fetch(buildClientApiPath("/profile"), {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ discoverySource: payload.discoverySource }),
-      });
-    } catch {
-      // The answer is only for our own reporting; a failed save is not shown.
-    }
-  }, []);
 
   const languageOnboardingDefaultLanguage = useMemo(() => {
     const fallbackLanguages = deriveDefaultSttLanguagesForLocale(locale);
@@ -6628,16 +6604,6 @@ export default function ConversationList({
           invite={inviteOnboarding}
           onConfirm={handleLanguageOnboardingConfirm}
           onHaveAccount={sessionStatus === "unauthenticated" ? handleHaveAccount : undefined}
-        />
-      ) : null}
-      {discoveryPromptOpen && !languageOnboardingModalOpen ? (
-        <LanguageOnboardingModal
-          dismissible
-          onClose={handleDiscoveryPromptClose}
-          initialLanguage={locale}
-          uiLocale={locale}
-          steps={DISCOVERY_PROMPT_STEPS}
-          onConfirm={handleDiscoveryPromptConfirm}
         />
       ) : null}
     </main>
