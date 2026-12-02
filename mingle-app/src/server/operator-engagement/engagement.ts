@@ -115,12 +115,16 @@ export type PostEngagementPlan = {
 /** What a post draws: photos more than text, a striking face (미남미녀) a lot more (staff, 2026-11-23). */
 export type PostAppeal = { photo: boolean; attractive: boolean }
 
-/** Likes: `likesMin` plus up to `likesSpread` more (higher `skew`: big counts rarer). Comments: weights for 0, 1, 2… */
+/**
+ * Likes: `likesMin` plus up to `likesSpread` more (higher `skew`: big counts rarer). Comments: weights for 0, 1, 2…
+ * Comments were cut (owner, 2026-12-02): several on every post, all about the
+ * same word of it, read as staged. Most posts now get none or one.
+ */
 const APPEAL_REACTIONS: Record<'text' | 'photo' | 'attractiveText' | 'attractivePhoto', { likesMin: number; likesSpread: number; skew: number; comments: readonly number[] }> = {
-  text: { likesMin: 1, likesSpread: 11, skew: 1.8, comments: [40, 35, 17, 6, 2] },
-  photo: { likesMin: 1, likesSpread: 24, skew: 1.7, comments: [22, 36, 25, 12, 5] },
-  attractiveText: { likesMin: 3, likesSpread: 24, skew: 1.5, comments: [18, 32, 27, 14, 6, 3] },
-  attractivePhoto: { likesMin: 8, likesSpread: 40, skew: 1.3, comments: [4, 12, 20, 20, 16, 12, 8, 5, 3] },
+  text: { likesMin: 1, likesSpread: 11, skew: 1.8, comments: [62, 28, 8, 2] },
+  photo: { likesMin: 1, likesSpread: 24, skew: 1.7, comments: [45, 37, 14, 4] },
+  attractiveText: { likesMin: 3, likesSpread: 24, skew: 1.5, comments: [40, 35, 17, 6, 2] },
+  attractivePhoto: { likesMin: 8, likesSpread: 40, skew: 1.3, comments: [15, 27, 26, 17, 9, 4, 2] },
 }
 
 /** How a post's reactions build up. */
@@ -156,8 +160,12 @@ export function planCommentEngagement(commentId: string, isRoot: boolean): Comme
   }
   if (isRoot) {
     return {
-      authorReply: chance(0.45, 10 * MINUTE_MS, 12 * HOUR_MS),
-      otherReply: chance(0.15, 30 * MINUTE_MS, 24 * HOUR_MS),
+      // The author answers about one comment in five (was 45 %), and a third
+      // account joins a thread only rarely (was 15 %): operator accounts
+      // chatting under each other's comments was the most staged-looking part
+      // (owner, 2026-12-02).
+      authorReply: chance(0.22, 10 * MINUTE_MS, 12 * HOUR_MS),
+      otherReply: chance(0.04, 30 * MINUTE_MS, 24 * HOUR_MS),
       closeLike: chance(0.6, 5 * MINUTE_MS, 10 * HOUR_MS),
       otherLikes: Array.from({ length: weightedCount(random, [50, 30, 15, 5]) }, () => delay(random, 20 * MINUTE_MS, 30 * HOUR_MS)).sort((a, b) => a - b),
     }
@@ -200,8 +208,8 @@ export type RealPostEngagementPlan = {
 
 /** Real posts: likes `likesMin` plus up to `likesSpread` more (higher `skew`: big counts rarer); comments: weights for 0, 1, 2… */
 const REAL_POST_REACTIONS: Record<'text' | 'photo', { likesMin: number; likesSpread: number; skew: number; comments: readonly number[] }> = {
-  text: { likesMin: 1, likesSpread: 4, skew: 1.6, comments: [30, 55, 15] },
-  photo: { likesMin: 2, likesSpread: 9, skew: 1.4, comments: [10, 45, 33, 12] },
+  text: { likesMin: 1, likesSpread: 4, skew: 1.6, comments: [38, 54, 8] },
+  photo: { likesMin: 2, likesSpread: 9, skew: 1.4, comments: [18, 56, 22, 4] },
 }
 
 /**
