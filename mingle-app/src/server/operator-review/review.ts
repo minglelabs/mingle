@@ -301,7 +301,7 @@ const REVIEW_POST_STATES = ['review', 'regenerating']
  * of the same group, so the queue deals one post per account in turn.
  * `authorAt`: the author's sign-up time, the order within a round.
  */
-type TimelineRow = { rank: number; ref: number; late: boolean; round: number; authorAt: Date; kindOrder: number; kind: 'profile' | 'post'; id: string; at: Date; userId: string }
+type TimelineRow = { rank: number; ref: number; late: boolean; round: number; authorAt: Date; kindOrder: number; kind: 'profile' | 'post'; id: string; at: Date; userId: string; updatedAt: Date }
 
 /** Rank of an item staff did not move: after every ranked one. */
 const UNRANKED = 2147483647
@@ -312,57 +312,55 @@ const UNRANKED = 2147483647
 const REFERENCE_IMAGE_KEYS_SQL = `SELECT e->'usedBy'->>'imageKey' FROM app.app_admin_settings s, jsonb_array_elements(s.value->'items') e WHERE s.key = 'reference_library' AND e->'usedBy'->>'imageKey' IS NOT NULL`
 
 const TIMELINE_SQL = `
-  SELECT rank, ref, late, round, "authorAt", "kindOrder", kind, id, at, "userId" FROM (
-    SELECT COALESCE(o.review_rank, ${UNRANKED})::bigint AS rank, 1 AS ref, false AS late, 1::bigint AS round, u.created_at AS "authorAt", 0 AS "kindOrder", 'profile' AS kind, u.id, u.created_at AS at, u.id AS "userId"
+  SELECT rank, ref, late, round, "authorAt", "kindOrder", kind, id, at, "userId", "updatedAt" FROM (
+    SELECT COALESCE(o.review_rank, ${UNRANKED})::bigint AS rank, 1 AS ref, false AS late, 1::bigint AS round, u.created_at AS "authorAt", 0 AS "kindOrder", 'profile' AS kind, u.id, u.created_at AS at, u.id AS "userId",
+      date_trunc('milliseconds', o.updated_at) AS "updatedAt"
     FROM app.app_users u JOIN app.app_operator_accounts o ON o.user_id = u.id
     WHERE u.is_operator AND NOT u.is_deleted AND (o.review_state <> 'approved' OR o.pending_image IS NOT NULL OR o.pending_drawing_at IS NOT NULL)
     UNION ALL
-    SELECT rank, ref, late, round, "authorAt", 1 AS "kindOrder", 'post' AS kind, id, at, "userId" FROM (
+    SELECT rank, ref, late, round, "authorAt", 1 AS "kindOrder", 'post' AS kind, id, at, "userId", "updatedAt" FROM (
       SELECT COALESCE(r.review_rank, ${UNRANKED})::bigint AS rank,
         CASE WHEN r.image_object_key IN (${REFERENCE_IMAGE_KEYS_SQL}) THEN 0 ELSE 1 END AS ref,
         r.image_object_key IS NULL AS late,
         ROW_NUMBER() OVER (PARTITION BY r.operator_user_id, r.image_object_key IS NULL ORDER BY r.created_at, r.id) AS round,
-        u.created_at AS "authorAt", r.id, r.created_at AS at, r.state, u.is_deleted, r.operator_user_id AS "userId"
+        u.created_at AS "authorAt", r.id, r.created_at AS at, r.state, u.is_deleted, r.operator_user_id AS "userId",
+        date_trunc('milliseconds', r.updated_at) AS "updatedAt"
       FROM app.app_operator_post_reserve r JOIN app.app_users u ON u.id = r.operator_user_id
     ) p
     WHERE state IN ('review', 'regenerating', 'scheduled') AND NOT is_deleted
   ) t`
 
-/** Cursor = `<rank>|<0 reference, 1 other>|<0|1 late>|<round>|<author iso time>|<0 profile, 1 post>|<id>` of the last item shown. */
-export function encodeReviewCursor(row: TimelineRow): string {
-  return `${row.rank}|${row.ref}|${row.late ? 1 : 0}|${row.round}|${row.authorAt.toISOString()}|${row.kindOrder}|${row.id}`
+/** Cursor = `<rank>|<updated iso time>|<id>` of the last item shown. */
+export function encodeReviewCursor(row: Pick<TimelineRow, 'rank' | 'updatedAt' | 'id'>): string {
+  return `${row.rank}|${row.updatedAt.toISOString()}|${row.id}`
 }
 
-export function decodeReviewCursor(value: string | undefined): Pick<TimelineRow, 'rank' | 'ref' | 'late' | 'round' | 'authorAt' | 'kindOrder' | 'id'> | null {
-  const [rank, ref, late, round, iso, kindOrder, id] = (value ?? '').split('|')
-  const authorAt = new Date(iso ?? '')
+export function decodeReviewCursor(value: string | undefined): Pick<TimelineRow, 'rank' | 'updatedAt' | 'id'> | null {
+  const [rank, iso, id, extra] = (value ?? '').split('|')
+  const updatedAt = new Date(iso ?? '')
   const rankNumber = Number(rank)
-  const roundNumber = Number(round)
-  if (!id || !Number.isInteger(rankNumber) || (ref !== '0' && ref !== '1') || (late !== '0' && late !== '1') || (kindOrder !== '0' && kindOrder !== '1') || !Number.isInteger(roundNumber) || roundNumber < 0 || Number.isNaN(authorAt.getTime())) return null
-  return { rank: rankNumber, ref: Number(ref), late: late === '1', round: roundNumber, authorAt, kindOrder: Number(kindOrder), id }
+  if (!id || extra !== undefined || !Number.isInteger(rankNumber) || Number.isNaN(updatedAt.getTime())) return null
+  return { rank: rankNumber, updatedAt, id }
 }
 
 /**
  * Every account and post waiting for review. Items staff moved up come first,
- * in their order; then the default order: accounts and photo posts come
- * first, then the posts without a photo; within each, one item per account
- * in turn (accounts by sign-up time), so no single account fills a page. An
- * account under review sits in the first turn, right before its first post.
- * Paged by cursor, so items answered on one page never push unseen ones
- * past the next.
+ * in their order; then the most recently updated on top (a new profile photo
+ * or a redrawn post photo lands first). Paged by cursor.
  */
 export async function listReviewQueue(options: { cursor?: string; now?: Date; userId?: string; kind?: ReviewItem['kind'] } = {}): Promise<ReviewQueue> {
   const now = options.now ?? new Date()
   const after = decodeReviewCursor(options.cursor)
-  // Posts drawn from the reference library come first of all, then everything with its photo
-  // ready before posts still waiting for one, pinned ones first within each (staff, 2026-11-25).
-  const order = `ORDER BY ref, late, rank, round, "authorAt", "kindOrder", id`
+  // Always the most recently updated on top (staff, 2026-12-03: a new profile photo waiting
+  // for review was buried under the old pinned/round-robin order, where nearly every item had a rank).
+  // 맨 앞으로 still works: moving an item writes its row, so it becomes the newest.
+  const order = `ORDER BY "updatedAt" DESC, id`
   // `userId`: one account's own items only (its profile page).
   const conditions: string[] = []
   const params: unknown[] = []
   if (after) {
-    conditions.push(`(ref, late, rank, round, "authorAt", "kindOrder", id) > ($2::int, $3::boolean, $1::bigint, $4::bigint, $5::timestamp, $6::int, $7::text)`)
-    params.push(after.rank, after.ref, after.late, after.round, after.authorAt, after.kindOrder, after.id)
+    conditions.push(`("updatedAt" < $1::timestamp OR ("updatedAt" = $1::timestamp AND id > $2::text))`)
+    params.push(after.updatedAt, after.id)
   }
   if (options.userId) {
     params.push(options.userId)
