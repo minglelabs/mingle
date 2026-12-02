@@ -5,11 +5,11 @@ import { InfiniteMore } from '../_components/infinite-more'
 import { loadMoreAccounts } from './actions'
 
 /** The accounts tab's following pages, appended as staff scroll down. */
-export function AccountsMore({ query, scope, initialCursor }: { query: string; scope: string; initialCursor: string | null }) {
+export function AccountsMore({ query, scope, country = '', initialCursor }: { query: string; scope: string; country?: string; initialCursor: string | null }) {
   const load = useCallback(async (cursor: string) => {
-    const { node, nextCursor } = await loadMoreAccounts(query, scope, Number(cursor))
+    const { node, nextCursor } = await loadMoreAccounts(query, scope, Number(cursor), country)
     return { value: node, nextCursor }
-  }, [query, scope])
+  }, [query, scope, country])
   return (
     <InfiniteMore
       initialCursor={initialCursor}

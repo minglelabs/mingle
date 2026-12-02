@@ -57,6 +57,42 @@ function scopeWhere(scope: AccountListScope): Prisma.UserWhereInput {
   }
 }
 
+/** A 국적 filter value: ISO 3166-1 alpha-2, upper case, or '' for none. */
+export function parseAccountListCountry(value: unknown): string {
+  const code = typeof value === 'string' ? value.trim().toUpperCase() : ''
+  return /^[A-Z]{2}$/.test(code) ? code : ''
+}
+
+/**
+ * 국적: the profile's nationality (what the app shows as the flag). An operator
+ * account without one yet counts by its persona country.
+ */
+function countryWhere(country: string): Prisma.UserWhereInput {
+  if (!country) return {}
+  return {
+    OR: [
+      { nationalityCountry: { equals: country, mode: 'insensitive' } },
+      { nationalityCountry: null, operatorAccount: { is: { personaCountry: { equals: country, mode: 'insensitive' } } } },
+    ],
+  }
+}
+
+export type AccountCountryOption = { code: string; count: number }
+
+/** The countries the 국적 filter offers within a scope, most accounts first. */
+export async function listAccountCountries(scope: AccountListScope = 'all'): Promise<AccountCountryOption[]> {
+  const rows = await prisma.user.findMany({
+    where: { ...scopeWhere(scope), isDeleted: false },
+    select: { nationalityCountry: true, operatorAccount: { select: { personaCountry: true } } },
+  })
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    const code = parseAccountListCountry(row.nationalityCountry ?? row.operatorAccount?.personaCountry)
+    if (code) counts.set(code, (counts.get(code) ?? 0) + 1)
+  }
+  return [...counts.entries()].map(([code, count]) => ({ code, count })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code))
+}
+
 export type OperatorListPage = {
   items: OperatorListItem[]
   total: number
@@ -64,6 +100,7 @@ export type OperatorListPage = {
   pageCount: number
   query: string
   scope: AccountListScope
+  country: string
 }
 
 export function normalizeOperatorSearch(value: unknown): string {
@@ -71,22 +108,26 @@ export function normalizeOperatorSearch(value: unknown): string {
 }
 
 /** The 계정 tab's list: every account (operator or real user) by default, newest first, searchable. */
-export async function listOperatorAccounts(args: { query?: string; page?: number; scope?: AccountListScope } = {}): Promise<OperatorListPage> {
+export async function listOperatorAccounts(args: { query?: string; page?: number; scope?: AccountListScope; country?: string } = {}): Promise<OperatorListPage> {
   const query = normalizeOperatorSearch(args.query)
   const scope = args.scope ?? 'all'
+  const country = parseAccountListCountry(args.country)
   const where: Prisma.UserWhereInput = {
     ...scopeWhere(scope),
     isDeleted: false,
-    ...(query
-      ? {
-          OR: [
-            { name: { contains: query, mode: 'insensitive' } },
-            { handle: { contains: query.toLowerCase() } },
-            // Real users are often found by their sign-in email.
-            ...(query.includes('@') || query.includes('.') ? [{ email: { contains: query, mode: 'insensitive' as const } }] : []),
-          ],
-        }
-      : {}),
+    AND: [
+      countryWhere(country),
+      query
+        ? {
+            OR: [
+              { name: { contains: query, mode: 'insensitive' } },
+              { handle: { contains: query.toLowerCase() } },
+              // Real users are often found by their sign-in email.
+              ...(query.includes('@') || query.includes('.') ? [{ email: { contains: query, mode: 'insensitive' as const } }] : []),
+            ],
+          }
+        : {},
+    ],
   }
   const total = await prisma.user.count({ where })
   const pageCount = Math.max(1, Math.ceil(total / OPERATOR_LIST_PAGE_SIZE))
@@ -142,6 +183,7 @@ export async function listOperatorAccounts(args: { query?: string; page?: number
     pageCount,
     query,
     scope,
+    country,
   }
 }
 

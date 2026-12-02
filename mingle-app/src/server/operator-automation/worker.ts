@@ -15,6 +15,7 @@ import type { ImageEngine } from '@/server/seedream/client'
 import { runOperatorEngagement, type EngagementRunResult } from '@/server/operator-engagement/engagement'
 import { getAutomationSettings, getAutomationState, saveAutomationState } from './settings'
 import { refreshOperatorPresence } from '@/server/operator-presence'
+import { refreshOperatorAvatarsForDay } from '@/server/operator-avatars/avatar-refresh'
 
 /**
  * The automatic generation rules staff set in `/admin/settings/automation`:
@@ -208,6 +209,7 @@ export type AutomationRunSummary = {
   account: 'off' | 'waiting' | 'target_reached' | 'created' | 'failed'
   posts: 'off' | 'waiting' | { accounts: number; written: number; failed: number }
   engagement: 'off' | 'waiting' | EngagementRunResult | 'failed'
+  avatarRefresh: 'off' | 'waiting' | 'none' | 'started'
 }
 
 export type DailyPostsResult = { accounts: number; written: number; failed: number }
@@ -292,8 +294,8 @@ export async function runOperatorAutomation(options: { now?: () => Date } = {}):
     console.warn('[operator-automation] presence_failed', { error: error instanceof Error ? error.name : 'unknown' })
   })
   const settings = await getAutomationSettings()
-  const summary: AutomationRunSummary = { avatar: 'off', account: 'off', posts: 'off', engagement: 'off' }
-  if (!settings.avatars.enabled && !settings.accounts.enabled && !settings.posts.enabled && !settings.engagement.enabled) return summary
+  const summary: AutomationRunSummary = { avatar: 'off', account: 'off', posts: 'off', engagement: 'off', avatarRefresh: 'off' }
+  if (!settings.avatars.enabled && !settings.accounts.enabled && !settings.posts.enabled && !settings.engagement.enabled && !settings.avatarRefresh.enabled) return summary
   const state = await getAutomationState()
 
   if (settings.accounts.enabled) {
@@ -326,6 +328,20 @@ export async function runOperatorAutomation(options: { now?: () => Date } = {}):
         console.warn('[operator-automation] engagement_failed', { error: error instanceof Error ? error.name : 'unknown' })
         return 'failed' as const
       })
+    }
+  }
+
+  if (settings.avatarRefresh.enabled) {
+    const today = koreanDay(now())
+    if (state.lastAvatarRefreshDay === today) summary.avatarRefresh = 'waiting'
+    else {
+      // Marked first, as for the daily posts: a restart must not start a second batch the same day.
+      await saveAutomationState({ lastAvatarRefreshDay: today })
+      const started = await refreshOperatorAvatarsForDay(now(), settings.avatarRefresh.perDay).catch((error) => {
+        console.warn('[operator-automation] avatar_refresh_failed', { error: error instanceof Error ? error.name : 'unknown' })
+        return 0
+      })
+      summary.avatarRefresh = started > 0 ? 'started' : 'none'
     }
   }
 

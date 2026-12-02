@@ -9,10 +9,11 @@ import { InactiveChip, OperatorAvatar, OperatorChip } from './_components/operat
 import { countryLabel } from './_lib/options'
 import { AccountTakedownButton } from './account-takedown-button'
 
-export function listHref(query: string, page: number, scope: AccountListScope = 'all'): string {
+export function listHref(query: string, page: number, scope: AccountListScope = 'all', country = ''): string {
   const params = new URLSearchParams()
   if (query) params.set('q', query)
   if (scope !== 'all') params.set('who', scope)
+  if (country) params.set('country', country)
   if (page > 1) params.set('page', String(page))
   const search = params.toString()
   return search ? `/admin/operators?${search}` : '/admin/operators'

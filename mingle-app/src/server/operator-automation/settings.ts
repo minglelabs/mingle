@@ -43,6 +43,14 @@ export type AutomationSettings = {
   engagement: {
     enabled: boolean
   }
+  /**
+   * Once a day (Korean time), this many live accounts with a face photo get a
+   * new photo of the same person, put on the review board (avatar-refresh.ts).
+   */
+  avatarRefresh: {
+    enabled: boolean
+    perDay: number
+  }
 }
 
 export const AUTOMATION_DEFAULTS: AutomationSettings = {
@@ -50,6 +58,8 @@ export const AUTOMATION_DEFAULTS: AutomationSettings = {
   accounts: { enabled: false, perDay: 5, totalTarget: 100 },
   posts: { enabled: false, chancePercent: 20, secondChancePercent: 0 },
   engagement: { enabled: false },
+  // On unless staff turn it off (owner asked for it, 2026-12-02).
+  avatarRefresh: { enabled: true, perDay: 2 },
 }
 
 export const AUTOMATION_LIMITS = {
@@ -58,6 +68,7 @@ export const AUTOMATION_LIMITS = {
   totalTarget: { min: 1, max: 2000 },
   chancePercent: { min: 1, max: 100 },
   secondChancePercent: { min: 0, max: 100 },
+  refreshPerDay: { min: 1, max: 20 },
 } as const
 
 /** A whole number within the field's limits, or null. */
@@ -78,6 +89,7 @@ export function normalizeAutomationSettings(value: unknown): AutomationSettings 
   const accounts = record(record(value).accounts)
   const posts = record(record(value).posts)
   const engagement = record(record(value).engagement)
+  const avatarRefresh = record(record(value).avatarRefresh)
   return {
     avatars: {
       enabled: avatars.enabled === true,
@@ -94,6 +106,10 @@ export function normalizeAutomationSettings(value: unknown): AutomationSettings 
       secondChancePercent: parseAutomationInt(posts.secondChancePercent, 'secondChancePercent') ?? AUTOMATION_DEFAULTS.posts.secondChancePercent,
     },
     engagement: { enabled: engagement.enabled === true },
+    avatarRefresh: {
+      enabled: typeof avatarRefresh.enabled === 'boolean' ? avatarRefresh.enabled : AUTOMATION_DEFAULTS.avatarRefresh.enabled,
+      perDay: parseAutomationInt(avatarRefresh.perDay, 'refreshPerDay') ?? AUTOMATION_DEFAULTS.avatarRefresh.perDay,
+    },
   }
 }
 
@@ -118,6 +134,11 @@ export function parseAutomationSettings(value: unknown): { ok: true; settings: A
   // Optional: a body from before this rule existed leaves it off.
   const engagement = record(record(value).engagement)
   if (engagement.enabled !== undefined && typeof engagement.enabled !== 'boolean') return { ok: false, error: 'invalid_enabled' }
+  // Optional: a body from before this rule existed keeps the default.
+  const refresh = record(record(value).avatarRefresh)
+  if (refresh.enabled !== undefined && typeof refresh.enabled !== 'boolean') return { ok: false, error: 'invalid_enabled' }
+  const refreshPerDay = refresh.perDay === undefined ? AUTOMATION_DEFAULTS.avatarRefresh.perDay : parseAutomationInt(refresh.perDay, 'refreshPerDay')
+  if (refreshPerDay === null) return { ok: false, error: 'invalid_per_day' }
   return {
     ok: true,
     settings: {
@@ -125,6 +146,7 @@ export function parseAutomationSettings(value: unknown): { ok: true; settings: A
       accounts: { enabled: accounts.enabled, perDay, totalTarget },
       posts: { enabled: posts.enabled, chancePercent, secondChancePercent },
       engagement: { enabled: engagement.enabled === true },
+      avatarRefresh: { enabled: typeof refresh.enabled === 'boolean' ? refresh.enabled : AUTOMATION_DEFAULTS.avatarRefresh.enabled, perDay: refreshPerDay },
     },
   }
 }
@@ -144,7 +166,7 @@ export async function updateAutomationSettings(ctx: AdminContext, next: Automati
     action: 'settings.automation',
     targetType: 'setting',
     targetId: AUTOMATION_SETTING_KEY,
-    metadata: { avatars: next.avatars, accounts: next.accounts, posts: next.posts, engagement: next.engagement },
+    metadata: { avatars: next.avatars, accounts: next.accounts, posts: next.posts, engagement: next.engagement, avatarRefresh: next.avatarRefresh },
   })
   return next
 }
@@ -156,6 +178,8 @@ export type AutomationState = {
   /** The Korean calendar day ("2026-11-01") the daily posts last ran for. */
   lastPostsDay: string | null
   lastEngagementAt: string | null
+  /** The Korean calendar day the profile photo refresh last ran for. */
+  lastAvatarRefreshDay: string | null
 }
 
 function isoOrNull(value: unknown): string | null {
@@ -171,6 +195,7 @@ export async function getAutomationState(): Promise<AutomationState> {
     lastAccountAt: isoOrNull(value.lastAccountAt),
     lastPostsDay: typeof value.lastPostsDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.lastPostsDay) ? value.lastPostsDay : null,
     lastEngagementAt: isoOrNull(value.lastEngagementAt),
+    lastAvatarRefreshDay: typeof value.lastAvatarRefreshDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.lastAvatarRefreshDay) ? value.lastAvatarRefreshDay : null,
   }
 }
 
