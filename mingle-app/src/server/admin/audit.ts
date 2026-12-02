@@ -28,6 +28,7 @@ export type AdminAuditAction =
   | 'activity.comment_unlike'
   | 'activity.comment_generated'
   | 'activity.reply_generated'
+  | 'comment.deleted_by_staff'
   | 'inbox.auto_reply'
   | 'settings.auto_reply'
   | 'settings.post_reserve'

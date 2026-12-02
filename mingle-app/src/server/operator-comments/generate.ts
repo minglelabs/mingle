@@ -40,6 +40,8 @@ export function resolveRealUserReplyModel(env: NodeJS.ProcessEnv = process.env, 
 }
 
 export const COMMENT_KINDS: ReadonlyArray<{ key: string; weight: number; brief: string }> = [
+  // The largest share (owner, 2026-12-02): most real comments are a word or two, yet about this very post.
+  { key: 'tiny', weight: 8, brief: 'the shortest reaction this exact post would get: one to three words, or laughter, or one emoji with a word. It must name or clearly react to the one thing in this post (a food post: the dish and a craving; a tired post: a groan back), never a reaction that fits any post' },
   { key: 'answer', weight: 4, brief: 'answer what the post asks in a few words (just the answer, no explanation)' },
   { key: 'reaction', weight: 4, brief: 'react in two to five words to the specific thing in the post, not a generic compliment' },
   { key: 'offer', weight: 2, brief: 'offer to talk, in a few words' },
@@ -52,14 +54,17 @@ type Random = () => number
 
 /** What a reply in a comment thread does: the post's author answering a comment, or another reader joining in. */
 export const AUTHOR_REPLY_KINDS: ReadonlyArray<{ key: string; weight: number; brief: string }> = [
-  { key: 'answer', weight: 4, brief: 'answer what the comment asks, or say one concrete thing back about what it says' },
-  { key: 'thanks', weight: 2.5, brief: 'a short thank-you in their own words that picks up one detail of the comment' },
+  // Short first (owner, 2026-12-02): an author mostly answers in a few words, and rarely asks back.
+  { key: 'tiny', weight: 6, brief: 'two to four words back that fit this exact comment: laughter and a word, a short "right?", a quick yes or no. No question back, no second clause' },
+  { key: 'answer', weight: 4, brief: 'answer what the comment asks in a few words, or say one concrete thing back about what it says' },
+  { key: 'thanks', weight: 1.5, brief: 'a thank-you of two or three words in their own words' },
   { key: 'reaction', weight: 2.5, brief: 'react in a few words to what the comment says' },
-  { key: 'ask_back', weight: 1.5, brief: 'ask the commenter one short question back' },
+  { key: 'ask_back', weight: 0.5, brief: 'ask the commenter one short question back' },
   { key: 'joke', weight: 1.2, brief: 'joke along with the comment' },
 ]
 
 export const OTHER_REPLY_KINDS: ReadonlyArray<{ key: string; weight: number; brief: string }> = [
+  { key: 'tiny', weight: 5, brief: 'two to four words that fit this exact comment: laughter and a word, a short agreement, a quick "same". No second clause' },
   { key: 'agree', weight: 3, brief: 'agree with the comment in their own words, adding one small thing' },
   { key: 'add', weight: 2.5, brief: 'add one small fact or experience of their own to what the comment says' },
   { key: 'joke', weight: 2, brief: 'joke along with the comment' },
@@ -121,8 +126,9 @@ export function buildCommentInstructions(language: string, reply = false): strin
           'The input JSON has "commenter" (who is writing), "voice" (their typing habits), "post" (the text, its language and, if it has one, what its photo shows), "existingComments" and "kind" (what this comment does).',
         ]),
     `Write the ${reply ? 'reply' : 'comment'} in ${languageName} (${language}). If "asLearner" is true the commenter is still learning that language, at the level in "learnerLevel": keep it very simple and let the level show. Otherwise write the way a native speaker of the commenter's age types on their phone.`,
+    `One language only (owner, 2026-12-02): every word is ${languageName}. Never add a second language, a translation of yourself, or a phrase in the commenter's own language after it, even when "asLearner" is true; a learner who lacks a word says less. A name or a word everyone borrows (a brand, "ok") is fine.`,
     reply
-      ? 'Length: as long as the answer needs and no longer: usually one short sentence; two short sentences only when it really answers a question. Never a paragraph, no small talk added around it.'
+      ? 'Length: a few words, often not even a full sentence; one short sentence at most, and a second one only when a real question needs it. Never a paragraph, no small talk added around it, and do not close with a polite question to keep the chat going.'
       : 'Length: as short as possible (staff, 2026-11-25): a few words, one line, no second sentence. Most real comments are under 15 characters and none here may pass 40. No lead-in, no explanation, no story from their own life.',
     reply
       ? 'Answer the comment in "replyingTo" directly and do what "kind" says. When "asPostAuthor" is true you are the person who wrote the post, answering someone under it; otherwise you are another reader joining in. No stock "thanks for the comment", and do not repeat anything already in "thread".'
@@ -130,6 +136,7 @@ export function buildCommentInstructions(language: string, reply = false): strin
     ...(reply
       ? ['When "replyingTo" is rude, mocking, condescending or trolling, forget "kind" and answer the way a real person with some backbone would: a dry or sarcastic comeback, teasing it right back, or an unbothered brush-off ("ok lol", "sure, if you say so"). Never moralize, lecture, explain why it was rude, apologize, or stay sweet about it. Keep it light and short; no swearing or slurs, and never go after their looks, nationality, race, gender, age or body, and no threats.']
       : []),
+    'It does not have to be a tidy sentence: fragments, dropped particles and plain laughter are how people comment. Do not echo the post\'s own words back as the whole comment, and do not end with a trailing "..." or "~" out of habit.',
     'Follow "voice" for register, laughter, emoji and punctuation, lightly: a quirk from "voice" appears in at most one comment in three, so usually leave it out. No hashtags.',
     'Do not claim to have visited a place the post mentions, and do not name a specific shop, restaurant or business unless the post already names it.',
     'Only say what the post, its photo description, the thread or the commenter\'s profile supports. When the comment asks about something you cannot know (a detail of the photo, what exactly is in it, a fact you are not sure of), answer vaguely or casually, or turn it back with a question; never invent a confident specific.',
@@ -143,6 +150,41 @@ const RESPONSE_SCHEMA: ResponseSchema = {
   type: SchemaType.OBJECT,
   properties: { text: { type: SchemaType.STRING } },
   required: ['text'],
+}
+
+const SCRIPT_GROUPS: ReadonlyArray<readonly [string, RegExp]> = [
+  ['hangul', /\p{Script=Hangul}/u],
+  ['kana', /[\p{Script=Hiragana}\p{Script=Katakana}]/u],
+  ['han', /\p{Script=Han}/u],
+  ['thai', /\p{Script=Thai}/u],
+  ['cyrillic', /\p{Script=Cyrillic}/u],
+  ['arabic', /\p{Script=Arabic}/u],
+  ['devanagari', /\p{Script=Devanagari}/u],
+  ['latin', /\p{Script=Latin}/u],
+]
+
+/**
+ * True when a comment is written in two scripts at once ("치마 예뻐요~ 格子裙很適合",
+ * "7층 진짜 no gracias"): every learner account did it the same way, which
+ * read as machine-written (owner, 2026-12-02). Japanese keeps its kanji with
+ * its kana; a short borrowed word (a brand, "ok", "MBTI") is not a second
+ * language.
+ */
+export function mixesScripts(text: string): boolean {
+  const counts = new Map<string, number>()
+  for (const char of text) {
+    const group = SCRIPT_GROUPS.find(([, pattern]) => pattern.test(char))?.[0]
+    if (group) counts.set(group, (counts.get(group) ?? 0) + 1)
+  }
+  if (counts.has('kana') && counts.has('han')) {
+    counts.set('kana', (counts.get('kana') ?? 0) + (counts.get('han') ?? 0))
+    counts.delete('han')
+  }
+  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1])
+  if (ranked.length < 2) return false
+  const total = ranked.reduce((sum, [, count]) => sum + count, 0)
+  // Any second script of three letters or more; Latin letters need more, since words are borrowed in them.
+  return ranked.slice(1).some(([group, count]) => (group === 'latin' ? count >= 6 && count / total >= 0.25 : count >= 3))
 }
 
 /** A usable comment text, or null. */
@@ -174,8 +216,8 @@ export async function generateOperatorComment(args: {
   const learner = reserveLearnerPlan(args.commenter.id, args.commenter.language, args.commenter.learning)
   const random = args.random ?? Math.random
   const kind = args.replyTo ? pickKind(args.replyTo.asPostAuthor ? AUTHOR_REPLY_KINDS : OTHER_REPLY_KINDS, random) : pickCommentKind(random)
-  // A comment that comes out too long is written once more before giving up.
-  for (let attempt = 0; attempt < (args.replyTo ? 1 : 2); attempt += 1) {
+  // A comment that mixes two languages, or comes out too long, is written once more before giving up.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     const answer = await (args.generate ?? generateJson)({
       instructions: buildCommentInstructions(choice.language, Boolean(args.replyTo)),
       input: {
@@ -198,6 +240,7 @@ export async function generateOperatorComment(args: {
       timeoutMs: CALL_TIMEOUT_MS,
     })
     const text = cleanGeneratedComment(answer)
+    if (text && mixesScripts(text)) continue
     // A long comment is never posted.
     if (text && !args.replyTo && Array.from(text).length > OPERATOR_TOP_COMMENT_MAX_CHARS) continue
     return text ? { text, language: choice.language, kind: kind.key } : null

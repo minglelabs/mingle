@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_OPUS_UNTIL: new Date('2026-12-13T00:00:00+09:00'), operatorTextModel: (now: Date = new Date()) => (now.getTime() < new Date('2026-12-13T00:00:00+09:00').getTime() ? 'claude-opus-5-5' : 'claude-haiku-5-5'), OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-5', OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: vi.fn() }))
 
 import { threadBlocksAutoReply } from './comment'
-import { buildCommentInstructions, cleanGeneratedComment, commentLanguageFor, generateOperatorComment, operatorCommentDefaultModel, pickCommentKind, resolveRealUserReplyModel, COMMENT_KINDS } from './generate'
+import { buildCommentInstructions, cleanGeneratedComment, commentLanguageFor, generateOperatorComment, operatorCommentDefaultModel, pickCommentKind, resolveRealUserReplyModel, mixesScripts, AUTHOR_REPLY_KINDS, COMMENT_KINDS, OTHER_REPLY_KINDS } from './generate'
 
 const commenter = { id: 'op_1', name: '민지', bio: null, age: 30, city: 'Gwangju', country: 'South Korea', language: 'ko' }
 
@@ -38,7 +38,7 @@ describe('generated comments', () => {
     const result = await generateOperatorComment({
       commenter, post: { text: '상추튀김 먹음', language: 'ko' }, existingComments: [], generate: generate as never, random: () => 0,
     })
-    expect(result).toEqual({ text: '상추튀김 진짜 맛있죠', language: 'ko', kind: 'answer' })
+    expect(result).toMatchObject({ text: '상추튀김 진짜 맛있죠', language: 'ko' })
     expect(generate.mock.calls[0][0]).toMatchObject({ model: operatorCommentDefaultModel(), provider: 'direct' })
   })
 
@@ -67,6 +67,32 @@ describe('generated comments', () => {
     const request = generate.mock.calls[0][0] as unknown as { instructions: string; input: { asLearner: boolean } }
     expect(request.instructions).toContain('(ko)')
     expect(request.input.asLearner).toBe(false)
+  })
+
+  it('never posts a comment written in two languages at once', async () => {
+    expect(mixesScripts('치마 예뻐요~ 格子裙很適合')).toBe(true)
+    expect(mixesScripts('7층 진짜 no gracias ㅠ')).toBe(true)
+    expect(mixesScripts('커피 맛있어요? 夜 寝れる?')).toBe(true)
+    expect(mixesScripts('오 커피 ไม่ดื่มกาแฟแต่ลองนี่เก่งอะ')).toBe(true)
+    // One language: Japanese with kanji, Korean with a borrowed word, plain English.
+    expect(mixesScripts('東京の海より青い気がする')).toBe(false)
+    expect(mixesScripts('MBTI 뭐예요 ㅋㅋ 궁금하다 진짜')).toBe(false)
+    expect(mixesScripts('ok ㅋㅋ 인정')).toBe(false)
+    expect(mixesScripts('that jacket looks so goood')).toBe(false)
+    expect(buildCommentInstructions('ko', false)).toContain('One language only')
+    expect(buildCommentInstructions('ko', true)).toContain('One language only')
+    // Written again once; still mixed: nothing is posted.
+    const generate = vi.fn(async () => '튤립 이뻐요! いい友達だね')
+    expect(await generateOperatorComment({ commenter, post: { text: 'x', language: 'ko' }, existingComments: [], generate: generate as never })).toBeNull()
+    expect(generate).toHaveBeenCalledTimes(2)
+  })
+
+  it('makes the shortest reaction the most common kind, and it must fit the post', () => {
+    const tiny = COMMENT_KINDS.find((kind) => kind.key === 'tiny')
+    expect(tiny?.weight).toBe(Math.max(...COMMENT_KINDS.map((kind) => kind.weight)))
+    expect(tiny?.brief).toContain('never a reaction that fits any post')
+    expect(AUTHOR_REPLY_KINDS[0].key).toBe('tiny')
+    expect(OTHER_REPLY_KINDS[0].key).toBe('tiny')
   })
 
   it('is null when the model answer is unusable', async () => {

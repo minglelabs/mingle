@@ -28,8 +28,8 @@ describe('post engagement plan', () => {
     expect(likes[1000]).toBeGreaterThanOrEqual(4)
     expect(likes[1000]).toBeLessThanOrEqual(10)
     const withComments = plans.filter((plan) => plan.comments.length > 0).length / plans.length
-    expect(withComments).toBeGreaterThan(0.7)
-    expect(withComments).toBeLessThan(0.85)
+    expect(withComments).toBeGreaterThan(0.48)
+    expect(withComments).toBeLessThan(0.62)
     for (const plan of plans.slice(0, 50)) {
       expect([...plan.likes].sort((a, b) => a - b)).toEqual(plan.likes)
       expect(Math.min(...plan.likes)).toBeGreaterThanOrEqual(3 * 60_000)
@@ -52,11 +52,11 @@ describe('post engagement plan', () => {
 })
 
 describe('comment engagement plan', () => {
-  it('has the author answer about half of the comments, others now and then, and likes on comments and replies', () => {
+  it('has the author answer about one comment in five, others rarely, and likes on comments and replies', () => {
     const roots = Array.from({ length: 2000 }, (_, index) => planCommentEngagement(`c-${index}`, true))
     const share = (pick: (plan: ReturnType<typeof planCommentEngagement>) => boolean) => roots.filter(pick).length / roots.length
-    expect(share((plan) => plan.authorReply !== null)).toBeCloseTo(0.45, 1)
-    expect(share((plan) => plan.otherReply !== null)).toBeCloseTo(0.15, 1)
+    expect(share((plan) => plan.authorReply !== null)).toBeCloseTo(0.22, 1)
+    expect(share((plan) => plan.otherReply !== null)).toBeLessThan(0.07)
     expect(share((plan) => plan.closeLike !== null)).toBeCloseTo(0.6, 1)
     expect(share((plan) => plan.otherLikes.length > 0)).toBeCloseTo(0.5, 1)
     const replies = Array.from({ length: 2000 }, (_, index) => planCommentEngagement(`r-${index}`, false))
