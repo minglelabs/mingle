@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
   const check = await checkOperatorForPosting(operatorUserId)
   if (!check.ok) return adminJson({ error: check.reason }, CHECK_STATUS[check.reason])
 
-  const stored = await storeUploadedPostImage(form, check.account.id)
+  const stored = await storeUploadedPostImage(form, check.account.id, { stripMetadata: true })
   if (!stored.ok) return adminJson({ error: stored.error }, stored.status)
 
   return adminJson(

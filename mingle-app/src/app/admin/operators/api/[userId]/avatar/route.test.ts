@@ -7,10 +7,11 @@ const mocks = vi.hoisted(() => {
   pipeline.rotate = vi.fn(() => pipeline)
   pipeline.resize = vi.fn(() => pipeline)
   pipeline.flatten = vi.fn(() => pipeline)
-  pipeline.jpeg = vi.fn(() => pipeline)
-  pipeline.toBuffer = vi.fn(async () => Buffer.from('rendered-jpeg'))
+  pipeline.png = vi.fn(() => pipeline)
+  pipeline.toBuffer = vi.fn(async () => Buffer.from('rendered'))
   return {
     pipeline,
+    stripImageMetadata: vi.fn(async (bytes: Buffer) => ({ data: Buffer.from(`${bytes.toString()}-jpeg`), width: 1024, height: 1365 })),
     sharp: vi.fn(() => pipeline),
     requireAdminApi: vi.fn(),
     requireOperatorAccount: vi.fn(),
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('sharp', () => ({ default: mocks.sharp }))
+vi.mock('@/server/images/strip-metadata', () => ({ stripImageMetadata: mocks.stripImageMetadata }))
 vi.mock('@/server/admin/guard', () => ({ requireAdminApi: mocks.requireAdminApi }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: mocks.writeAdminAudit }))
 vi.mock('@/server/profile-image-storage', () => ({ putProfileImage: mocks.putProfileImage, deleteProfileImage: mocks.deleteProfileImage }))
@@ -104,7 +106,8 @@ describe('POST /admin/operators/api/[userId]/avatar', () => {
     expect(mocks.sharp).toHaveBeenCalledWith(expect.any(Buffer), expect.objectContaining({ animated: false }))
     expect(mocks.pipeline.rotate).toHaveBeenCalled()
     expect(mocks.pipeline.resize).toHaveBeenCalledWith(expect.objectContaining({ width: 1024, height: 1536, fit: 'inside' }))
-    expect(mocks.pipeline.jpeg).toHaveBeenCalledWith({ quality: 85 })
+    // Owner, 2026-12-03: every operator photo is stored with no metadata.
+    expect(mocks.stripImageMetadata).toHaveBeenCalledWith(Buffer.from('rendered'))
 
     const put = mocks.putProfileImage.mock.calls[0][0]
     expect(put.objectKey).toMatch(/^profiles\/op_1\/[0-9a-f-]{36}\.jpg$/)
