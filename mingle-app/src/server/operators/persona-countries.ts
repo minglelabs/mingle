@@ -37,12 +37,13 @@ function city(name: string, latitude: number, longitude: number, weight = 1): Pe
 export const PERSONA_COUNTRIES: readonly PersonaCountry[] = [
   {
     code: 'KR', nameKo: '대한민국', nameEn: 'South Korea', languages: ['ko'],
-    cities: [city('Seoul', 37.57, 126.98, 5), city('Busan', 35.18, 129.08, 2), city('Incheon', 37.46, 126.71), city('Daegu', 35.87, 128.6), city('Daejeon', 36.35, 127.38), city('Gwangju', 35.16, 126.85)],
+    // Seoul by far the most (owner, 2026-12-03).
+    cities: [city('Seoul', 37.57, 126.98, 40), city('Busan', 35.18, 129.08, 2), city('Incheon', 37.46, 126.71), city('Daegu', 35.87, 128.6), city('Daejeon', 36.35, 127.38), city('Gwangju', 35.16, 126.85)],
   },
   {
     code: 'JP', nameKo: '일본', nameEn: 'Japan', languages: ['ja'],
-    // More cities (owner, 2026-12-02: the same few kept coming back).
-    cities: [city('Tokyo', 35.68, 139.69, 5), city('Osaka', 34.69, 135.5, 3), city('Yokohama', 35.44, 139.64, 2), city('Nagoya', 35.18, 136.91), city('Fukuoka', 33.59, 130.4, 0.6), city('Sapporo', 43.06, 141.35), city('Kyoto', 35.01, 135.77), city('Kobe', 34.69, 135.2), city('Saitama', 35.86, 139.65), city('Chiba', 35.61, 140.12), city('Sendai', 38.27, 140.87, 0.8), city('Hiroshima', 34.39, 132.46, 0.8), city('Kawasaki', 35.53, 139.7, 0.8), city('Shizuoka', 34.98, 138.38, 0.5), city('Kanazawa', 36.56, 136.66, 0.5), city('Naha', 26.21, 127.68, 0.4)],
+    // More cities (owner, 2026-12-02: the same few kept coming back). Tokyo far ahead, Yokohama rare (owner, 2026-12-03).
+    cities: [city('Tokyo', 35.68, 139.69, 30), city('Osaka', 34.69, 135.5, 3), city('Yokohama', 35.44, 139.64, 0.5), city('Nagoya', 35.18, 136.91), city('Fukuoka', 33.59, 130.4, 0.6), city('Sapporo', 43.06, 141.35), city('Kyoto', 35.01, 135.77), city('Kobe', 34.69, 135.2), city('Saitama', 35.86, 139.65), city('Chiba', 35.61, 140.12), city('Sendai', 38.27, 140.87, 0.8), city('Hiroshima', 34.39, 132.46, 0.8), city('Kawasaki', 35.53, 139.7, 0.8), city('Shizuoka', 34.98, 138.38, 0.5), city('Kanazawa', 36.56, 136.66, 0.5), city('Naha', 26.21, 127.68, 0.4)],
   },
   {
     code: 'TW', nameKo: '대만', nameEn: 'Taiwan', languages: ['zh-TW'],
