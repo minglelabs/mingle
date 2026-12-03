@@ -125,7 +125,7 @@ async function rankSnapshot(
       ...visiblePostWhere(viewerId),
       publishedAt: { lte: snapshotAt },
     },
-    select: { id: true, authorId: true, publishedAt: true, likeCount: true },
+    select: { id: true, authorId: true, publishedAt: true, likeCount: true, author: { select: { isOperator: true, isOfficial: true } } },
     orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
   })
 
@@ -147,7 +147,7 @@ async function rankSnapshot(
   const engagement = await loadRealEngagement(postIds, snapshotAt)
   const authorById = new Map(posts.map((p) => [p.id, p.authorId]))
   const ranked = rankByRealEngagement(
-    posts.map((p) => ({ id: p.id, authorId: p.authorId, publishedAt: p.publishedAt, viewed: viewed.has(p.id), score: realEngagementScore(engagement.get(p.id)) })),
+    posts.map((p) => ({ id: p.id, authorId: p.authorId, publishedAt: p.publishedAt, viewed: viewed.has(p.id), score: realEngagementScore(engagement.get(p.id)), realAuthor: !p.author.isOperator && !p.author.isOfficial })),
     // Seen posts come in a new order each snapshot (each refresh), fixed within it for paging.
     { avoidFirstAuthorId, seenShuffleSeed: `${viewerId ?? ''}|${snapshotAt.toISOString()}` },
   )
