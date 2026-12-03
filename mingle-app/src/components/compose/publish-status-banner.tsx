@@ -29,9 +29,11 @@ import {
  */
 export type PublishStatusBannerProps = {
   locale: string;
+  /** Opens the new post; the feed's own view (replacing the route) when absent. */
+  onViewPost?: (postId: string) => void;
 };
 
-export default function PublishStatusBanner({ locale }: PublishStatusBannerProps) {
+export default function PublishStatusBanner({ locale, onViewPost }: PublishStatusBannerProps) {
   const job = useSyncExternalStore(subscribePublishJob, getPublishJob, () => null);
   const router = useRouter();
   const copy = composeCopy(locale);
@@ -83,7 +85,9 @@ export default function PublishStatusBanner({ locale }: PublishStatusBannerProps
             onClick={() => {
               const target = job.postId;
               clearPublishJob();
-              if (target) router.replace(homeFeedRootHref(locale, { postId: target }));
+              if (!target) return;
+              if (onViewPost) onViewPost(target);
+              else router.replace(homeFeedRootHref(locale, { postId: target }));
             }}
             className="inline-flex h-8 items-center rounded-full bg-slate-900 px-3.5 text-[13px] font-semibold text-white transition active:scale-95"
           >

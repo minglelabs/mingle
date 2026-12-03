@@ -136,8 +136,10 @@ import { DEFAULT_HEIGHT_CM, normalizeHeightCm } from "@/lib/profile-height";
 import ProfileHeightWheel, { NO_HEIGHT } from "@/components/profile-height-wheel";
 import dynamic from "next/dynamic";
 const SelfieVerifyScreen = dynamic(() => import("@/components/selfie-verify-screen"), { ssr: false });
-import { myPostsHref } from "@/lib/feed-routes";
+import { myPostsHref, postViewerHref } from "@/lib/feed-routes";
 import ComposeOverlay from "@/components/compose/compose-overlay";
+import PublishStatusBanner from "@/components/compose/publish-status-banner";
+import { clearPublishJob, onPublishSuccess } from "@/components/compose/publish-store";
 import { feedCopy } from "@/i18n/feed-copy";
 import { composeCopy } from "@/i18n/compose-copy";
 import AccountBadge from "@/components/posts/account-badge";
@@ -2097,6 +2099,25 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
   const sessionUserId = session?.user?.id ?? "";
   const currentAccountRef = useRef(sessionUserId);
   currentAccountRef.current = sessionUserId;
+  // A post written from My page stays here (owner, 2026-12-03): the grid
+  // reloads with it, and the post opens over My page, so back returns here.
+  const [postsVersion, setPostsVersion] = useState(0);
+  const publishedHereRef = useRef(false);
+  const openOwnPost = useCallback((postId: string) => {
+    if (!sessionUserId) return;
+    router.push(postViewerHref(locale, { kind: "author", authorId: sessionUserId }, postId));
+  }, [locale, router, sessionUserId]);
+  useEffect(() => onPublishSuccess(({ postId }) => {
+    setPostsVersion((current) => current + 1);
+    if (!publishedHereRef.current) return;
+    publishedHereRef.current = false;
+    clearPublishJob();
+    openOwnPost(postId);
+  }), [openOwnPost]);
+  const handleComposePublished = useCallback(() => {
+    publishedHereRef.current = true;
+    setComposeOpen(false);
+  }, []);
   // The profile's real scroller; the post grid restores its offset on return.
   const profileScrollRef = useRef<HTMLDivElement | null>(null);
   const fallbackName = session?.user?.name?.trim() || dictionary.titles.my;
@@ -2941,7 +2962,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
 
           {sessionUserId && postingFeedSupported !== false ? (
           <section className="border-t border-gray-100 pt-0.5">
-            <ProfilePostGrid locale={locale} authorId={sessionUserId} scrollContainerRef={profileScrollRef} />
+            <ProfilePostGrid key={postsVersion} locale={locale} authorId={sessionUserId} scrollContainerRef={profileScrollRef} />
           </section>
         ) : null}
 
@@ -2953,7 +2974,13 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         locale={locale}
       />
       <AttendanceStampSheet locale={locale} />
-      <ComposeOverlay open={composeOpen} locale={locale} onClose={() => setComposeOpen(false)} />
+      {/* Posting progress over My page, under its header. */}
+      <div className="pointer-events-none fixed inset-x-0 z-[25]" style={{ top: "calc(54px + env(safe-area-inset-top, 44px))" }}>
+        <div className="pointer-events-auto">
+          <PublishStatusBanner locale={locale} onViewPost={openOwnPost} />
+        </div>
+      </div>
+      <ComposeOverlay open={composeOpen} locale={locale} onClose={() => setComposeOpen(false)} onPublished={handleComposePublished} />
     </main>
   );
 }
