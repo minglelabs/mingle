@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 type RouteContext = { params: Promise<{ conversationId: string }> }
 
 /**
- * Reply AS an operator account (or as Hamzzi). Body: `{ text, as?, clientRequestId?, translate? }`;
+ * Reply AS an operator account (or as Hamzzi). Body: `{ text, as?, clientRequestId?, translate?, replyTo?: { id } }`;
  * `translate: false` (자동 번역 off) sends the text as typed instead of converting it.
  * `as` is required when the room has several operators. A retry with the
  * same `clientRequestId` returns the stored reply (200) instead of sending
@@ -51,6 +51,8 @@ export async function POST(request: Request, context: RouteContext) {
       text: body.text,
       clientRequestId,
       translate: body.translate !== false,
+      // `{ id }` of the message staff answered (답장); checked against this room.
+      replyTo: body.replyTo ?? undefined,
     }
     // Hamzzi: an official account, sent in the language the room is talking in.
     const result = isStaffAnsweredOfficialId(input.operatorUserId)

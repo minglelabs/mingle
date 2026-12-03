@@ -11,7 +11,10 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
+  type ReactNode,
 } from 'react'
+import { MessageReplyComposerBar, MessageReplyProvider } from '@/components/LivePhoneDemo/MessageReply'
+import type { MessageReplyReference } from '@/lib/message-reply'
 import { ArrowDown, ChevronLeft, Loader2, MoreVertical, SendHorizontal, Trash2 } from 'lucide-react'
 import ChatBubble from '@/components/LivePhoneDemo/ChatBubble'
 import {
@@ -205,7 +208,7 @@ const RoomMessageList = memo(function RoomMessageList({
         const koId = korean ? staffKoreanCandidateId(item.utterance) : null
         const deleted = isRevealedUnsent(item.utterance)
         return (
-          <div key={item.key} className="px-3 py-1">
+          <div key={item.key} data-utterance-id={item.utterance.id} className="px-3 py-1">
             <ChatBubble
               deletedForOthers={deleted}
               utterance={koId ? withStaffKorean(bubble, koById[koId], !(koId in koById)) : bubble}
@@ -240,10 +243,14 @@ const RoomMessageList = memo(function RoomMessageList({
 })
 
 /** The reply box. Owns its draft, so typing re-renders only this. */
-function ReplyComposer({ hint, keyboardOpen, onSend }: {
+function ReplyComposer({ hint, keyboardOpen, onSend, replyKey, replyBar }: {
   hint: string
   keyboardOpen: boolean
   onSend: (text: string, translate: boolean) => void
+  /** Id of the message being answered; picking one puts the cursor in the box. */
+  replyKey: string | null
+  /** "Replying to …" strip, above the box. */
+  replyBar: ReactNode
 }) {
   const [draft, setDraft] = useState('')
   // 자동 번역: on by default; off sends the text exactly as typed. Stays as set between messages.
@@ -251,6 +258,9 @@ function ReplyComposer({ hint, keyboardOpen, onSend }: {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const trimmedLength = draft.trim().length
   const tooLong = trimmedLength > REPLY_MAX_LENGTH
+  useEffect(() => {
+    if (replyKey) textareaRef.current?.focus()
+  }, [replyKey])
 
   const submit = useCallback(() => {
     const text = draft.trim()
@@ -292,6 +302,7 @@ function ReplyComposer({ hint, keyboardOpen, onSend }: {
           자동 번역
         </label>
       </div>
+      {replyBar}
       <div className="flex items-end gap-2">
         <label htmlFor="admin-inbox-reply" className="sr-only">답장 입력</label>
         <textarea
@@ -575,7 +586,10 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: reply.text, as: operatorId, clientRequestId: reply.requestId, translate: reply.translate !== false }),
+        body: JSON.stringify({
+          text: reply.text, as: operatorId, clientRequestId: reply.requestId, translate: reply.translate !== false,
+          ...(reply.replyTo ? { replyTo: { id: reply.replyTo.id } } : {}),
+        }),
       })
       const payload = await response.json().catch(() => null) as { message?: SendOperatorMessageResult; error?: string } | null
       if (!response.ok || !payload?.message) {
@@ -591,10 +605,34 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
     }
   }, [conversationId, operatorId])
 
+  // 답장: the message picked from a bubble's menu; the next reply quotes it (staff, 2026-12-03).
+  const [replyTarget, setReplyTarget] = useState<MessageReplyReference | null>(null)
   const onSend = useCallback((text: string, translate: boolean) => {
     scrollToBottomRef.current = true
-    void sendReply({ requestId: createReplyRequestId(), text, createdAtMs: Date.now(), status: 'sending', error: null, translate })
-  }, [sendReply])
+    void sendReply({ requestId: createReplyRequestId(), text, createdAtMs: Date.now(), status: 'sending', error: null, translate, replyTo: replyTarget })
+    setReplyTarget(null)
+  }, [replyTarget, sendReply])
+  const jumpToMessage = useCallback((id: string) => {
+    const row = scrollerRef.current?.querySelector<HTMLElement>(`[data-utterance-id="${CSS.escape(id)}"]`)
+    if (!row) return
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    row.animate?.(
+      [{ backgroundColor: 'rgba(251, 191, 36, 0.28)' }, { backgroundColor: 'rgba(251, 191, 36, 0)' }],
+      { duration: 1400, easing: 'ease-out' },
+    )
+  }, [])
+  const recalledIds = useMemo(
+    () => new Set(utterances.filter((utterance) => utterance.recalled).map((utterance) => utterance.id)),
+    [utterances],
+  )
+  const replyRoom = useMemo(() => ({
+    locale: 'ko',
+    viewerUserId: operatorId,
+    displayLanguages: [displayLanguage],
+    recalledIds,
+    onReply: setReplyTarget,
+    onJumpTo: jumpToMessage,
+  }), [displayLanguage, jumpToMessage, operatorId, recalledIds])
 
   const discardReply = useCallback((requestId: string) => {
     setPending((current) => removePendingReply(current, requestId))
@@ -659,6 +697,7 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
     : room.replyUnavailableReason ? UNAVAILABLE_COPY[room.replyUnavailableReason] : null
 
   return (
+    <MessageReplyProvider value={replyRoom}>
     <div
       ref={rootRef}
       className="fixed inset-x-0 z-[60] flex flex-col bg-slate-50 text-slate-900 lg:absolute lg:inset-0 lg:z-0"
@@ -808,8 +847,11 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
           hint={`${operatorName} 이름으로 전송 · ${personaLanguageName} 번역`}
           keyboardOpen={box?.keyboardOpen === true}
           onSend={onSend}
+          replyKey={replyTarget?.id ?? null}
+          replyBar={replyTarget ? <MessageReplyComposerBar reference={replyTarget} onCancel={() => setReplyTarget(null)} /> : null}
         />
       )}
     </div>
+    </MessageReplyProvider>
   )
 }
