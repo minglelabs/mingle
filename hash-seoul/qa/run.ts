@@ -1,0 +1,1265 @@
+// `pnpm qa`: walks through Hash Seoul the way a visitor on a phone would, in
+// a real Chrome at 375 x 812 with touch, against servers this script starts
+// itself (the production build of the page, the world server, and a stand-in
+// for HashChat's backend), and writes what it saw to qa/out/.
+//
+//   pnpm qa             everything but real voice (no keys, no cost, ~1 min)
+//   pnpm qa:voice       the real stack (local LiveKit + HashChat + the interpreter):
+//                       two visitors talk, one of them through a spoken recording
+//   --headed            watch it happen
+//   --only=<word>       only the checks whose name contains the word
+//
+// Nothing is played through the speakers: Chrome runs muted, and the
+// "microphone" is a file.
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from 'playwright-core';
+import WebSocket from 'ws';
+import { PLACES } from '../shared/map.ts';
+import { CHAT_RADIUS, CHAT_TRANSLATION_COST_SEC, TALK_JOIN_RADIUS } from '../shared/protocol.ts';
+import { signSeoulTicket } from '../server/ticket.ts';
+import { COPY_TABLES } from '../src/i18n/copy.ts';
+import { STORE_URL } from '../src/config.ts';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const out = join(root, 'qa', 'out');
+const shots = join(out, 'shots');
+const logs = join(out, 'logs');
+
+const flags = process.argv.slice(2);
+const VOICE = flags.includes('--voice');
+const HEADED = flags.includes('--headed');
+const ONLY = flags.find((flag) => flag.startsWith('--only='))?.slice('--only='.length) ?? '';
+
+const PORTS = { web: 4410, world: 4411, botWorld: 4412, backend: 4420, agent: 4421, livekit: 7990 };
+const BASE = `http://localhost:${PORTS.web}`;
+const WORLD = `http://127.0.0.1:${PORTS.world}`;
+const TICKET_SECRET = 'qa-ticket-secret';
+const INTERNAL_SECRET = 'qa-internal-secret';
+/** Small, so the sign-in sheet can be reached in a test: four translated messages, or this many seconds of an interpreted talk. */
+const AI_LIMIT_SEC = VOICE ? 75 : CHAT_TRANSLATION_COST_SEC * 4;
+
+const ko = COPY_TABLES.ko as Record<string, string>;
+const en = COPY_TABLES.en as Record<string, string>;
+
+// ------------------------------------------------------------------ processes
+
+const children: ChildProcess[] = [];
+
+function start(name: string, command: string, args: string[], env: Record<string, string> = {}, onLine?: (line: string) => void): ChildProcess {
+  const child = spawn(command, args, { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  child.on('error', (error) => console.error(`[qa] ${name} could not start: ${error.message}`));
+  const file = createWriteStream(join(logs, `${name}.log`));
+  for (const stream of [child.stdout, child.stderr]) {
+    let rest = '';
+    stream?.on('data', (chunk: Buffer) => {
+      file.write(chunk);
+      const lines = (rest + chunk.toString()).split('\n');
+      rest = lines.pop() ?? '';
+      for (const line of lines) onLine?.(line);
+    });
+  }
+  child.on('exit', (code) => {
+    if (!finished && code !== null && code !== 0) console.error(`[qa] ${name} exited with ${code} (see qa/out/logs/${name}.log)`);
+  });
+  children.push(child);
+  return child;
+}
+
+let finished = false;
+function stopAll(): void {
+  finished = true;
+  // SIGTERM: scripts/dev-stack.mjs passes it on to everything it started.
+  for (const child of children) child.kill('SIGTERM');
+}
+process.on('SIGINT', () => {
+  stopAll();
+  process.exit(130);
+});
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+async function waitHttp(url: string, timeoutMs: number, init?: RequestInit): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const response = await fetch(url, { ...init, signal: AbortSignal.timeout(3000) });
+      if (response.ok) return;
+    } catch {
+      // not up yet
+    }
+    if (Date.now() > deadline) throw new Error(`${url} did not answer in ${timeoutMs / 1000} s`);
+    await sleep(300);
+  }
+}
+
+async function portBusy(port: number): Promise<boolean> {
+  try {
+    await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(800) });
+    return true;
+  } catch (error) {
+    return !/ECONNREFUSED|fetch failed/.test(String((error as Error).cause ?? error));
+  }
+}
+
+const bin = (name: string) => join(root, 'node_modules', '.bin', name);
+
+async function startCoreStack(): Promise<void> {
+  console.log('[qa] building the page…');
+  execFileSync(bin('vite'), ['build', '--outDir', join(out, 'dist'), '--emptyOutDir', '--logLevel', 'warn'], {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, VITE_HASHCHAT_API: `http://localhost:${PORTS.backend}`, VITE_SEOUL_SERVER: `ws://localhost:${PORTS.world}` },
+  });
+  const shared = { SEOUL_TICKET_SECRET: TICKET_SECRET, SEOUL_INTERNAL_SECRET: INTERNAL_SECRET, HASHCHAT_API_URL: `http://127.0.0.1:${PORTS.backend}`, SEOUL_DEBUG: '1' };
+  start('backend', bin('tsx'), ['qa/fake-backend.ts'], { PORT: String(PORTS.backend), SEOUL_TICKET_SECRET: TICKET_SECRET, SEOUL_INTERNAL_SECRET: INTERNAL_SECRET });
+  start('world', bin('tsx'), ['server/index.ts'], { ...shared, PORT: String(PORTS.world), SEOUL_BOTS: '0', SEOUL_GUEST_AI_LIMIT_SEC: String(AI_LIMIT_SEC), SEOUL_DATA_DIR: join(out, 'data') });
+  // A second world with the demo visitors in it, to meet one.
+  start('world-bots', bin('tsx'), ['server/index.ts'], { ...shared, PORT: String(PORTS.botWorld), SEOUL_BOTS: '6', SEOUL_DATA_DIR: '' });
+  start('web', bin('vite'), ['preview', '--outDir', join(out, 'dist'), '--port', String(PORTS.web), '--strictPort']);
+  await waitHttp(`http://127.0.0.1:${PORTS.backend}/calls`, 20_000);
+  await waitHttp(`${WORLD}/health`, 20_000);
+  await waitHttp(`http://127.0.0.1:${PORTS.botWorld}/health`, 20_000);
+  await waitHttp(`${BASE}/`, 20_000);
+  // The world server asks the backend what it offers when it starts; wait until it knows.
+  for (const port of [PORTS.world, PORTS.botWorld]) {
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      const status = (await (await fetch(`http://127.0.0.1:${port}/instances`)).json()) as { backend: { ai: boolean } };
+      if (status.backend.ai) break;
+      if (Date.now() > deadline) throw new Error('the world server never heard from the backend');
+      await sleep(200);
+    }
+  }
+}
+
+async function startVoiceStack(): Promise<void> {
+  console.log('[qa] starting the real stack (LiveKit, HashChat, interpreter): the first start compiles HashChat and can take a minute…');
+  let ready: () => void = () => undefined;
+  let failed: (error: Error) => void = () => undefined;
+  const isReady = new Promise<void>((resolve, reject) => {
+    ready = resolve;
+    failed = reject;
+  });
+  const child = start(
+    'stack',
+    'node',
+    ['scripts/dev-stack.mjs'],
+    {
+      WEB_PORT: String(PORTS.web),
+      SEOUL_PORT: String(PORTS.world),
+      APP_PORT: String(PORTS.backend),
+      AGENT_PORT: String(PORTS.agent),
+      LIVEKIT_PORT: String(PORTS.livekit),
+      SEOUL_BOTS: '0',
+      SEOUL_GUEST_AI_LIMIT_SEC: String(AI_LIMIT_SEC),
+      SEOUL_DATA_DIR: join(out, 'data-voice'),
+      SEOUL_TICKET_SECRET: TICKET_SECRET,
+    },
+    (line) => {
+      if (line.includes('[stack] READY')) ready();
+    },
+  );
+  child.on('exit', (code) => failed(new Error(`the stack stopped (${code}); see qa/out/logs/stack.log`)));
+  const timer = setTimeout(() => failed(new Error('the stack was not ready in 5 minutes; see qa/out/logs/stack.log')), 300_000);
+  await isReady;
+  clearTimeout(timer);
+}
+
+/** A spoken sentence as a WAV file Chrome can use for a microphone, with silence after it so the sentence ends. */
+function speechFile(name: string, voice: string, text: string): string | null {
+  const raw = join(out, `${name}-raw.wav`);
+  const file = join(out, `${name}.wav`);
+  try {
+    // `say -o` writes the file without playing anything.
+    execFileSync('say', ['-v', voice, '-o', raw, '--data-format=LEI16@48000', text], { stdio: 'ignore' });
+  } catch {
+    return null;
+  }
+  const source = readFileSync(raw);
+  let offset = 12;
+  let data: Buffer | null = null;
+  while (offset + 8 <= source.length) {
+    const id = source.toString('ascii', offset, offset + 4);
+    const size = source.readUInt32LE(offset + 4);
+    if (id === 'data') data = source.subarray(offset + 8, Math.min(source.length, offset + 8 + size));
+    offset += 8 + size + (size % 2);
+  }
+  if (!data) return null;
+  const silence = Buffer.alloc(48_000 * 2 * 4); // 4 s
+  const body = Buffer.concat([Buffer.alloc(48_000 * 2 * 1), data, silence]);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + body.length, 4);
+  header.write('WAVEfmt ', 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(48_000, 24);
+  header.writeUInt32LE(96_000, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(body.length, 40);
+  writeFileSync(file, Buffer.concat([header, body]));
+  return file;
+}
+
+// ------------------------------------------------------------------ a visitor
+
+type Seen = {
+  phase: string;
+  me: { id: number; kind: string; instance: number } | null;
+  people: number;
+  ai: { available: boolean; limitSec: number | null; usedSec: number; exhausted: boolean };
+  talk: { room: string; members: number[]; names: string[] } | null;
+  voice: string;
+  voiceOffered: boolean;
+  interpreting: boolean;
+  micOn: boolean;
+  nearbyChat: number;
+  sheet: string | null;
+  reconnecting: boolean;
+  profile: { name: string; lang: string };
+  lines: Array<{ name: string; mine: boolean; via: string; lang: string; text: string; translated?: string; pending?: boolean }>;
+};
+
+type Hook = { session: any; store: { get(): any } };
+declare global {
+  interface Window {
+    __seoul: Hook;
+    __posted: string[];
+  }
+}
+
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
+
+/**
+ * The page's microphone, replaced before the page runs: a recording played
+ * into a stream (or "no microphone" for a visitor without one). The real
+ * getUserMedia would open the computer's microphone and bring up the
+ * system's permission prompt, which no test may answer.
+ */
+const MICROPHONE = String(function microphone(hasRecording: boolean) {
+  let stream: Promise<MediaStream> | null = null;
+  const play = async () => {
+    const context = new AudioContext({ sampleRate: 48000 });
+    const data = await (await fetch('/__qa/speech.wav')).arrayBuffer();
+    const source = context.createBufferSource();
+    source.buffer = await context.decodeAudioData(data);
+    source.loop = true;
+    const destination = context.createMediaStreamDestination();
+    source.connect(destination);
+    source.start();
+    await context.resume();
+    return destination.stream;
+  };
+  navigator.mediaDevices.getUserMedia = async (constraints?: MediaStreamConstraints) => {
+    if (!hasRecording || !constraints || !constraints.audio) throw new DOMException('no microphone in this test', 'NotFoundError');
+    stream ??= play();
+    // A copy each time: the page stops the tracks it was given.
+    return new MediaStream((await stream).getAudioTracks().map((track) => track.clone()));
+  };
+});
+
+const browsers: Browser[] = [];
+const problems: string[] = [];
+
+class Visitor {
+  readonly label: string;
+  readonly page: Page;
+  readonly context: BrowserContext;
+  private cdp: CDPSession | null = null;
+
+  private constructor(label: string, context: BrowserContext, page: Page) {
+    this.label = label;
+    this.context = context;
+    this.page = page;
+    page.on('pageerror', (error) => problems.push(`${label}: page error: ${error.message}`));
+    page.on('console', (message) => {
+      if (message.type() !== 'error') return;
+      const text = message.text();
+      // A dropped connection is what the reconnect check causes on purpose.
+      if (/WebSocket connection to|ERR_CONNECTION_REFUSED|favicon/.test(text)) return;
+      problems.push(`${label}: console error: ${text}`);
+    });
+  }
+
+  static async open(label: string, options: { viewport?: { width: number; height: number }; micFile?: string | null; userAgent?: string } = {}): Promise<Visitor> {
+    // Muted, and no capture device is ever opened (see MICROPHONE below): nothing here asks the computer for its microphone.
+    const args = ['--mute-audio', '--autoplay-policy=no-user-gesture-required'];
+    const browser = await chromium.launch({ channel: 'chrome', headless: !HEADED, args });
+    browsers.push(browser);
+    const context = await browser.newContext({
+      viewport: options.viewport ?? { width: 375, height: 812 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      locale: 'en-US',
+      userAgent: options.userAgent ?? IPHONE,
+    });
+    if (options.micFile) {
+      const file = options.micFile;
+      await context.route('**/__qa/speech.wav', (route) => route.fulfill({ path: file, contentType: 'audio/wav' }));
+    }
+    // tsx wraps functions written for the page (here and in page.evaluate) in a helper the page does not have: give it one first.
+    await context.addInitScript(`globalThis.__name = (value) => value;\n(${MICROPHONE})(${options.micFile ? 'true' : 'false'});`);
+    const page = await context.newPage();
+    return new Visitor(label, context, page);
+  }
+
+  async goto(path: string): Promise<void> {
+    await this.page.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded' });
+    await this.page.waitForFunction(() => !!window.__seoul, undefined, { timeout: 15_000 });
+  }
+
+  /** The entry screen, the way a person fills it in. */
+  async enter(name: string, lang: string, withMic = false): Promise<void> {
+    await this.page.locator('.entry').waitFor({ timeout: 15_000 });
+    await this.page.locator('.entry select[name="language"]').selectOption(lang);
+    await this.page.locator('.entry input[name="nickname"]').fill(name);
+    await this.page.getByTestId(withMic ? 'enter-mic' : 'enter-nomic').tap();
+    await this.until((seen) => seen.phase === 'world', 'entering the world', 20_000);
+  }
+
+  async seen(): Promise<Seen> {
+    return this.page.evaluate(() => {
+      const state = window.__seoul.store.get();
+      return {
+        phase: state.phase,
+        me: state.me,
+        people: state.people,
+        ai: state.ai,
+        talk: state.talk,
+        voice: state.voice,
+        voiceOffered: state.voiceOffered,
+        interpreting: state.interpreting,
+        micOn: state.micOn,
+        nearbyChat: state.nearbyChat,
+        sheet: state.sheet,
+        reconnecting: state.reconnecting,
+        profile: { name: state.profile.name, lang: state.profile.lang },
+        lines: state.lines.map((line: any) => ({ name: line.name, mine: line.mine, via: line.via, lang: line.lang, text: line.text, translated: line.translated, pending: line.pending })),
+      };
+    });
+  }
+
+  async until(test: (seen: Seen) => boolean, what: string, timeoutMs = 8000): Promise<Seen> {
+    const deadline = Date.now() + timeoutMs;
+    let last: Seen | null = null;
+    for (;;) {
+      last = await this.seen();
+      if (test(last)) return last;
+      if (Date.now() > deadline) {
+        const brief = { ...last, lines: last.lines.slice(-4) };
+        throw new Error(`${this.label}: timed out waiting for ${what}. State: ${JSON.stringify(brief)}`);
+      }
+      await sleep(120);
+    }
+  }
+
+  pose(): Promise<{ x: number; z: number; r: number }> {
+    return this.page.evaluate(() => {
+      const self = window.__seoul.session.engine.self();
+      return { x: self.x, z: self.z, r: self.r };
+    });
+  }
+
+  /** Puts the visitor somewhere at once (the map's landmark buttons do the same). */
+  async place(x: number, z: number, r = 0): Promise<void> {
+    const ok = await this.page.evaluate(([px, pz, pr]) => {
+      const engine = window.__seoul.session.engine;
+      if (!engine.canStand(px, pz)) return false;
+      engine.teleport(px, pz, pr);
+      return true;
+    }, [x, z, r] as const);
+    assert.ok(ok, `${this.label}: (${x}, ${z}) is not open ground`);
+    await sleep(350);
+  }
+
+  /** Turns the camera (not the avatar) toward a point on the ground. */
+  async lookAt(target: { x: number; z: number }): Promise<void> {
+    await this.page.evaluate(([tx, tz]) => {
+      const engine = window.__seoul.session.engine;
+      const self = engine.self();
+      // The camera sits behind the visitor along (sin yaw, cos yaw) and looks the other way.
+      engine.yaw = Math.atan2(-(tx - self.x), -(tz - self.z));
+    }, [target.x, target.z] as const);
+    await sleep(450);
+  }
+
+  /** Waits until whatever is sliding or fading in has arrived (a sheet, the entry card). */
+  async still(): Promise<void> {
+    await this.page.waitForFunction(
+      () => document.getAnimations().every((animation) => animation.playState !== 'running' || animation.effect?.getComputedTiming().iterations === Infinity),
+      undefined,
+      { timeout: 5000 },
+    );
+  }
+
+  /** Back to the plain walking screen, whatever an earlier check left open. */
+  async tidy(): Promise<void> {
+    await this.page.evaluate(() => {
+      const hook = window.__seoul;
+      if (hook && hook.store.get().sheet) hook.session.openSheet(null);
+    }).catch(() => undefined);
+  }
+
+  private async touch(): Promise<CDPSession> {
+    this.cdp ??= await this.context.newCDPSession(this.page);
+    return this.cdp;
+  }
+
+  /** One finger down, along the points, up. */
+  async drag(points: Array<{ x: number; y: number }>, options: { holdMs?: number; stepMs?: number } = {}): Promise<void> {
+    const cdp = await this.touch();
+    const [first, ...rest] = points;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: first.x, y: first.y, id: 1 }] });
+    for (const point of rest) {
+      await sleep(options.stepMs ?? 30);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: point.x, y: point.y, id: 1 }] });
+    }
+    if (options.holdMs) await sleep(options.holdMs);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+
+  async pinch(center: { x: number; y: number }, fromSpan: number, toSpan: number): Promise<void> {
+    const cdp = await this.touch();
+    const at = (span: number) => [
+      { x: center.x - span / 2, y: center.y, id: 1 },
+      { x: center.x + span / 2, y: center.y, id: 2 },
+    ];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(fromSpan) });
+    for (let step = 1; step <= 8; step++) {
+      await sleep(30);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(fromSpan + ((toSpan - fromSpan) * step) / 8) });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+
+  async box(testId: string): Promise<{ x: number; y: number; width: number; height: number }> {
+    const box = await this.page.getByTestId(testId).first().boundingBox();
+    assert.ok(box, `${this.label}: ${testId} is not on the screen`);
+    return box;
+  }
+
+  async say(text: string): Promise<void> {
+    const input = this.page.getByTestId('chat-input');
+    await input.fill(text);
+    await this.page.getByTestId('chat-send').tap();
+  }
+
+  async shot(name: string): Promise<void> {
+    await this.page.screenshot({ path: join(shots, `${name}.png`) });
+  }
+
+  camera(): Promise<{ yaw: number; pitch: number; distance: number; frames: number }> {
+    return this.page.evaluate(() => {
+      const engine = window.__seoul.session.engine;
+      return { yaw: engine.yaw, pitch: engine.pitch, distance: engine.distance, frames: engine.frames };
+    });
+  }
+}
+
+// ------------------------------------------------------------------ checks
+
+type Result = { name: string; ok: boolean; ms: number; error?: string };
+const results: Result[] = [];
+
+async function check(name: string, run: () => Promise<void>, visitors: Visitor[] = []): Promise<boolean> {
+  if (ONLY && !name.toLowerCase().includes(ONLY.toLowerCase())) return true;
+  const startedAt = Date.now();
+  try {
+    for (const visitor of visitors) await visitor.tidy();
+    await run();
+    results.push({ name, ok: true, ms: Date.now() - startedAt });
+    console.log(`  ok    ${name}`);
+    return true;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    results.push({ name, ok: false, ms: Date.now() - startedAt, error: message });
+    console.log(`  FAIL  ${name}\n        ${message.split('\n').join('\n        ')}`);
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60);
+    for (const visitor of visitors) await visitor.shot(`FAIL-${slug}-${visitor.label}`).catch(() => undefined);
+    return false;
+  }
+}
+
+async function debug(port = PORTS.world): Promise<{ instances: Array<{ index: number; people: number; players: Array<{ id: number; name: string; x: number; z: number; talk: string | null; interpret: boolean; voice: string }>; talks: Array<{ id: string; room: string; members: number[] }> }> }> {
+  return (await fetch(`http://127.0.0.1:${port}/debug`)).json() as never;
+}
+
+const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** An open stretch of the square between the two statues, away from where newcomers arrive. */
+const MEET = { x: 0, z: 292 };
+
+async function coreChecks(): Promise<void> {
+  const a = await Visitor.open('A');
+  const b = await Visitor.open('B');
+
+  console.log('\nEntry screen');
+  await a.goto('/');
+  await check('the entry screen fits a phone and reads in the chosen language', async () => {
+    await a.page.locator('.entry').waitFor();
+    await a.still(); // the card slides in
+    assert.equal(await a.page.locator('.entry h1').innerText(), 'Hash Seoul');
+    await a.page.locator('.entry select[name="language"]').selectOption('ko');
+    await a.still();
+    assert.equal((await a.page.getByTestId('enter-mic').innerText()).trim(), ko['entry.enterMic']);
+    assert.equal((await a.page.getByTestId('enter-nomic').innerText()).trim(), ko['entry.enterNoMic']);
+    assert.equal(await a.page.evaluate(() => document.documentElement.lang || document.querySelector('.app')?.getAttribute('data-lang')), 'ko');
+    const layout = await a.page.evaluate(() => {
+      const tooSmall: string[] = [];
+      for (const element of document.querySelectorAll<HTMLElement>('.entry input, .entry select')) {
+        if (parseFloat(getComputedStyle(element).fontSize) < 16) tooSmall.push(`${element.tagName} ${getComputedStyle(element).fontSize}`);
+      }
+      const lowTargets: string[] = [];
+      for (const element of document.querySelectorAll<HTMLElement>('.entry button, .entry select, .entry input')) {
+        const box = element.getBoundingClientRect();
+        if (box.height < 39.5 || box.width < 39.5) lowTargets.push(`${element.className || element.tagName} ${Math.round(box.width)}x${Math.round(box.height)}`);
+      }
+      const outside: string[] = [];
+      for (const element of document.querySelectorAll<HTMLElement>('.entry *')) {
+        const box = element.getBoundingClientRect();
+        if (box.width > 0 && (box.left < -1 || box.right > innerWidth + 1)) outside.push(`${element.className || element.tagName}`);
+      }
+      return { tooSmall, lowTargets, outside, scrollX: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.deepEqual(layout.tooSmall, [], 'a field under 16px makes iOS zoom the page');
+    assert.deepEqual(layout.lowTargets, [], 'tap targets under 40px');
+    assert.deepEqual(layout.outside, [], 'something sticks out of the screen');
+    assert.ok(layout.scrollX <= 0, 'the page scrolls sideways');
+    // The button that lets you in must be reachable without hunting for it.
+    for (const id of ['enter-mic', 'enter-nomic']) {
+      const enterBox = await a.box(id);
+      assert.ok(enterBox.y + enterBox.height <= 812, `${id} is below the fold: ${JSON.stringify(enterBox)}`);
+    }
+    await a.shot('01-entry');
+  }, [a]);
+
+  await check('a small phone (320 x 568) still reaches the enter button', async () => {
+    await a.page.setViewportSize({ width: 320, height: 568 });
+    await sleep(300);
+    const enter = a.page.getByTestId('enter-nomic');
+    await enter.scrollIntoViewIfNeeded();
+    const box = await a.box('enter-nomic');
+    assert.ok(box.y >= 0 && box.y + box.height <= 568 && box.x >= 0 && box.x + box.width <= 320, `enter button at ${JSON.stringify(box)}`);
+    assert.ok((await a.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'the page scrolls sideways');
+    await a.shot('01-entry-small');
+    await a.page.setViewportSize({ width: 375, height: 812 });
+  }, [a]);
+
+  console.log('\nEntering and moving');
+  await check('a visitor without a ticket is refused by the world server', async () => {
+    const reply = await new Promise<string>((resolve, reject) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${PORTS.world}/world?instance=auto`);
+      socket.on('message', (raw) => resolve(String(raw)));
+      socket.on('error', reject);
+      setTimeout(() => reject(new Error('no answer')), 4000);
+    });
+    assert.deepEqual(JSON.parse(reply), { t: 'nope', code: 'ticket' });
+  });
+
+  await check('entering shows the world, the top bar and the free-interpretation clock', async () => {
+    await a.enter('하늘', 'ko');
+    const seen = await a.seen();
+    assert.equal(seen.me?.kind, 'guest');
+    assert.deepEqual(seen.ai, { available: true, limitSec: AI_LIMIT_SEC, usedSec: 0, exhausted: false });
+    assert.equal(seen.profile.name, '하늘');
+    assert.equal((await a.page.locator('.server-name').innerText()).trim(), ko['hud.server'].replace('{n}', '01'));
+    assert.ok((await a.page.getByTestId('ai-chip').innerText()).includes('0:12'));
+    for (const id of ['leave', 'open-map', 'open-servers', 'toggle-sound', 'open-settings', 'joystick', 'emote-toggle', 'chat-input', 'world']) await a.box(id);
+    assert.ok(await a.page.getByTestId('chat-input').isDisabled(), 'the message box should wait until somebody is near');
+    assert.equal(await a.page.getByTestId('chat-input').getAttribute('placeholder'), ko['chat.placeholderAlone']);
+    const before = await a.camera();
+    await sleep(1000);
+    const after = await a.camera();
+    assert.ok(after.frames - before.frames > 10, `the 3D view is not drawing (${after.frames - before.frames} frames in a second)`);
+    await a.shot('02-world');
+  }, [a]);
+
+  await check('the 3D view really shows a scene (not a blank canvas)', async () => {
+    const stats = await a.page.evaluate(async () => {
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas.world')!;
+      await new Promise(requestAnimationFrame);
+      const copy = document.createElement('canvas');
+      copy.width = 64;
+      copy.height = 64;
+      const context = copy.getContext('2d')!;
+      // Drawn right after a frame: the WebGL buffer is still there.
+      await new Promise<void>((done) => requestAnimationFrame(() => {
+        context.drawImage(canvas, 0, 0, 64, 64);
+        done();
+      }));
+      const pixels = context.getImageData(0, 0, 64, 64).data;
+      const colors = new Set<number>();
+      for (let index = 0; index < pixels.length; index += 4) colors.add(((pixels[index] >> 4) << 8) | ((pixels[index + 1] >> 4) << 4) | (pixels[index + 2] >> 4));
+      return colors.size;
+    });
+    assert.ok(stats > 20, `only ${stats} colors on the canvas`);
+  }, [a]);
+
+  await check('the joystick walks, relative to where the camera looks', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    const from = await a.pose();
+    const stick = await a.box('joystick');
+    const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 };
+    await a.drag([center, { x: center.x, y: center.y - 20 }, { x: center.x, y: center.y - 44 }], { holdMs: 1200 });
+    await sleep(200);
+    const to = await a.pose();
+    assert.ok(from.z - to.z > 3, `pushed forward for 1.2 s and moved ${(from.z - to.z).toFixed(2)} m north`);
+    assert.ok(Math.abs(to.x - from.x) < 1.5, 'forward should not drift sideways');
+    const knob = await a.page.locator('.stick-knob').evaluate((element) => (element as HTMLElement).style.transform);
+    assert.ok(/translate\(0(\.0)?px, 0(\.0)?px\)/.test(knob), `the knob did not spring back (${knob})`);
+    const still = await a.pose();
+    await sleep(400);
+    assert.ok(distance(still, await a.pose()) < 0.3, 'kept walking after letting go');
+  }, [a]);
+
+  await check('a tap on the ground walks there; a drag turns the view; a pinch zooms', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    const from = await a.pose();
+    await a.page.touchscreen.tap(188, 330);
+    await sleep(1800);
+    const to = await a.pose();
+    assert.ok(distance(from, to) > 2, `tapped ahead and moved ${distance(from, to).toFixed(2)} m`);
+    assert.ok(to.z < from.z, 'a tap above the avatar should walk away from the camera');
+    const before = await a.camera();
+    await a.drag([{ x: 120, y: 300 }, { x: 160, y: 302 }, { x: 220, y: 304 }, { x: 280, y: 306 }]);
+    await sleep(200);
+    const turned = await a.camera();
+    assert.ok(Math.abs(turned.yaw - before.yaw) > 0.2, `the view turned ${(turned.yaw - before.yaw).toFixed(3)} rad`);
+    await a.pinch({ x: 188, y: 320 }, 80, 220);
+    await sleep(200);
+    const zoomed = await a.camera();
+    assert.ok(zoomed.distance < turned.distance - 0.5, `pinching out should zoom in (${turned.distance.toFixed(1)} -> ${zoomed.distance.toFixed(1)})`);
+    assert.ok((await a.page.evaluate(() => window.scrollY + window.scrollX)) === 0, 'the page itself moved');
+  }, [a]);
+
+  await check('walls stop a walker, and the server knows where everybody stands', async () => {
+    // Just south of the palace wall, east of the gate; walking north must not get through.
+    await a.page.evaluate(() => {
+      const engine = window.__seoul.session.engine;
+      engine.yaw = 0;
+    });
+    await a.place(20, 9, 0);
+    const stick = await a.box('joystick');
+    const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 };
+    await a.drag([center, { x: center.x, y: center.y - 44 }], { holdMs: 2200 });
+    await sleep(300);
+    const pose = await a.pose();
+    assert.ok(pose.z > 2 && pose.z < 9, `expected to be stopped at the palace wall, got z = ${pose.z.toFixed(2)}`);
+    const seen = await a.seen();
+    const world = await debug();
+    const onServer = world.instances[0].players.find((player) => player.id === seen.me?.id);
+    assert.ok(onServer, 'the server does not list the visitor');
+    assert.ok(distance(onServer, pose) < 1, `server has (${onServer.x}, ${onServer.z}), page has (${pose.x.toFixed(1)}, ${pose.z.toFixed(1)})`);
+  }, [a]);
+
+  console.log('\nMeeting somebody');
+  await b.goto('/');
+  await check('a second visitor shows up with their name over their head', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    await b.enter('Emma', 'en');
+    await b.place(MEET.x + 30, MEET.z, 0);
+    await a.until((seen) => seen.people === 2, 'the count of people to reach 2');
+    assert.equal((await a.page.locator('.server-people').innerText()).trim(), '2');
+    await a.lookAt({ x: MEET.x + 30, z: MEET.z });
+    const names = await a.page.locator('.tag-name').allInnerTexts();
+    assert.ok(names.includes('Emma'), `name tags on A's screen: ${names.join(', ')}`);
+    const seen = await a.seen();
+    assert.equal(seen.talk, null, '30 m apart is not a talk');
+    assert.equal(seen.nearbyChat, 0);
+  }, [a, b]);
+
+  await check('walking up to somebody starts a talk; walking away ends it', async () => {
+    await b.place(MEET.x + TALK_JOIN_RADIUS - 2, MEET.z, 0);
+    const seenA = await a.until((seen) => seen.talk?.members.length === 2, 'a talk of two');
+    const seenB = await b.until((seen) => seen.talk?.members.length === 2, 'a talk of two');
+    assert.equal(seenA.talk?.room, seenB.talk?.room);
+    assert.deepEqual(seenA.talk?.names, ['Emma']);
+    assert.deepEqual(seenB.talk?.names, ['하늘']);
+    const chip = (await a.page.getByTestId('talk-chip').innerText()).trim();
+    assert.ok(chip.includes('Emma'), `the talk chip says "${chip}"`);
+    assert.equal((await debug()).instances[0].talks.length, 1);
+    assert.ok(await a.page.getByTestId('chat-input').isEnabled(), 'the message box should open once somebody is near');
+    assert.equal(await a.page.locator('.tag.in-talk').count() >= 1, true, 'no talk ring on the name tags');
+    await a.shot('03-talk');
+    // Between the two radii the talk holds; beyond it ends.
+    await b.place(MEET.x + 8, MEET.z, 0);
+    await sleep(700);
+    assert.ok((await a.seen()).talk, 'the talk ended inside the leave radius');
+    await b.place(MEET.x + 12, MEET.z, 0);
+    await a.until((seen) => seen.talk === null, 'the talk to end');
+    await b.until((seen) => seen.talk === null, 'the talk to end');
+    assert.ok(await b.page.getByTestId('chat-input').isEnabled(), `12 m is still within the ${CHAT_RADIUS} m chat reach`);
+  }, [a, b]);
+
+  console.log('\nChat and translation');
+  await check('a message reaches the person nearby in their language, with the original under it', async () => {
+    await b.place(MEET.x + 4, MEET.z, 0);
+    await a.until((seen) => seen.nearbyChat >= 1, 'somebody in chat reach');
+    await a.say('안녕하세요, 반가워요!');
+    const mine = await a.until((seen) => seen.lines.some((line) => line.mine && line.text === '안녕하세요, 반가워요!'), "A's own line");
+    assert.equal(mine.lines.at(-1)?.translated, undefined, 'your own message is not translated for you');
+    assert.equal(await a.page.getByTestId('chat-input').inputValue(), '', 'the box should empty after sending');
+    const theirs = await b.until((seen) => seen.lines.some((line) => line.translated === '[en] 안녕하세요, 반가워요!'), "the translation on B's screen");
+    const line = theirs.lines.find((entry) => entry.text === '안녕하세요, 반가워요!')!;
+    assert.deepEqual({ name: line.name, mine: line.mine, via: line.via, lang: line.lang }, { name: '하늘', mine: false, via: 'chat', lang: 'ko' });
+    const shown = b.page.getByTestId('chat-line').last();
+    assert.equal((await shown.locator('.line-text').innerText()).trim(), '[en] 안녕하세요, 반가워요!');
+    assert.equal((await shown.locator('.line-original').innerText()).trim(), '안녕하세요, 반가워요!');
+    // And over the speaker's head.
+    await b.lookAt(MEET);
+    const bubbles = await b.page.locator('.tag-bubble').allInnerTexts();
+    assert.ok(bubbles.some((text) => text.includes('안녕하세요') ), `speech bubbles on B's screen: ${JSON.stringify(bubbles)}`);
+    const ai = (await b.seen()).ai;
+    assert.equal(ai.usedSec, CHAT_TRANSLATION_COST_SEC, 'a translated message costs 3 s of the free allowance');
+    assert.ok((await b.page.getByTestId('ai-chip').innerText()).includes('0:09'));
+    await b.shot('04-chat-translated');
+  }, [a, b]);
+
+  await check('the answer comes back translated the other way', async () => {
+    await b.say('Nice to meet you. Is this your first time here?');
+    await a.until((seen) => seen.lines.some((line) => line.translated === '[ko] Nice to meet you. Is this your first time here?'), "the translation on A's screen");
+    await a.shot('04-chat-reply');
+    const calls = (await (await fetch(`http://127.0.0.1:${PORTS.backend}/calls`)).json()) as { calls: Array<{ path: string; body: { sourceLanguage?: string; targetLanguages?: string[] } }> };
+    const translations = calls.calls.filter((call) => call.path.endsWith('/translate'));
+    assert.deepEqual(translations.map((call) => [call.body.sourceLanguage, call.body.targetLanguages]), [['ko', ['en']], ['en', ['ko']]]);
+  }, [a, b]);
+
+  await check('the conversation opens to its full length on a tap', async () => {
+    await a.page.getByTestId('chat-log').tap();
+    await sleep(300);
+    assert.ok(await a.page.locator('.log.expanded').count(), 'the log did not expand');
+    const box = await a.box('chat-log');
+    assert.ok(box.y >= 0 && box.x >= 0 && box.x + box.width <= 375, `the open log is off the screen: ${JSON.stringify(box)}`);
+    await a.shot('04-chat-log-open');
+    await a.page.getByTestId('chat-log').tap();
+    await sleep(200);
+    assert.equal(await a.page.locator('.log.expanded').count(), 0);
+  }, [a]);
+
+  await check('a message does not reach somebody far away', async () => {
+    await b.place(MEET.x + CHAT_RADIUS + 6, MEET.z, 0);
+    await a.until((seen) => seen.nearbyChat === 0, 'nobody in chat reach');
+    assert.ok(await a.page.getByTestId('chat-input').isDisabled());
+    const before = (await b.seen()).lines.length;
+    await a.page.evaluate(() => window.__seoul.session.sendChat('아무도 못 듣는 말'));
+    await sleep(900);
+    assert.equal((await b.seen()).lines.length, before, 'B got a message from 20 m away');
+  }, [a, b]);
+
+  await check('a gesture shows over the avatar for the other person', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    await b.place(MEET.x + 4, MEET.z, 0);
+    await b.lookAt(MEET);
+    await a.page.getByTestId('emote-toggle').tap();
+    await a.page.getByTestId('emote-heart').waitFor();
+    await a.shot('05-emotes');
+    await a.page.getByTestId('emote-heart').tap();
+    await b.page.locator('.tag:not(.me) .tag-emote:not([hidden])').waitFor({ timeout: 3000 });
+    assert.equal((await b.page.locator('.tag:not(.me) .tag-emote:not([hidden])').innerText()).trim(), '💛');
+    await b.shot('05-emote-seen');
+    assert.equal(await a.page.getByTestId('emote-heart').count(), 0, 'the gesture menu should close after a pick');
+  }, [a, b]);
+
+  await check('typing with the keyboard open keeps the message box on screen', async () => {
+    await a.page.getByTestId('chat-input').tap();
+    await sleep(200);
+    assert.ok(await a.page.evaluate(() => document.activeElement === document.querySelector('[data-testid="chat-input"]')));
+    // A phone's keyboard shrinks the visual viewport; Chrome's emulation does the same when the window gets shorter.
+    await a.page.setViewportSize({ width: 375, height: 480 });
+    await sleep(400);
+    const box = await a.box('chat-input');
+    assert.ok(box.y + box.height <= 480, `the message box is under the keyboard (${Math.round(box.y + box.height)} > 480)`);
+    // What is left of the screen must not pile the conversation onto the top bar.
+    const pile = await a.page.evaluate(() => {
+      const log = document.querySelector('[data-testid="chat-log"]')?.getBoundingClientRect();
+      const top = document.querySelector('.top')!.getBoundingClientRect();
+      const chips = [...document.querySelectorAll('.status .chip')].map((chip) => chip.getBoundingClientRect().bottom);
+      return { logTop: log ? log.top : null, topBar: top.bottom, chips: Math.max(top.bottom, ...chips) };
+    });
+    if (pile.logTop !== null) assert.ok(pile.logTop >= pile.chips - 1, `the conversation covers the status chips: ${JSON.stringify(pile)}`);
+    await a.shot('05-typing');
+    await a.page.setViewportSize({ width: 375, height: 812 });
+    await a.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await sleep(300);
+  }, [a]);
+
+  console.log('\nThe free allowance and the way into HashChat');
+  await check('the clock sheet explains the allowance and leads to sign-in', async () => {
+    await b.page.getByTestId('ai-chip').tap();
+    await b.page.getByTestId('sheet-ai').waitFor();
+    assert.ok((await b.page.getByTestId('sheet-ai').locator('h2').innerText()).includes('0:09'));
+    await b.still();
+    await b.shot('06-ai-sheet');
+    await b.page.getByTestId('ai-close').tap();
+    await b.until((seen) => seen.sheet === null, 'the sheet to close');
+  }, [b]);
+
+  await check('after the free allowance a guest is asked to sign in, and translation stops for them', async () => {
+    // B has used 3 s; three more translated messages reach the limit of 12 s.
+    for (const text of ['첫 번째', '두 번째', '세 번째']) {
+      await sleep(800);
+      await a.say(text);
+      await b.until((seen) => seen.lines.some((line) => line.text === text), `"${text}" to arrive`);
+    }
+    const gated = await b.until((seen) => seen.sheet === 'gate', 'the sign-in sheet');
+    assert.deepEqual(gated.ai, { available: true, limitSec: AI_LIMIT_SEC, usedSec: AI_LIMIT_SEC, exhausted: true });
+    assert.equal((await b.page.getByTestId('sheet-gate').locator('h2').innerText()).trim(), en['gate.title']);
+    await b.still();
+    await b.shot('07-gate');
+    await b.page.getByTestId('gate-later').tap();
+    await b.until((seen) => seen.sheet === null, 'the sheet to close');
+    assert.equal((await b.page.getByTestId('ai-chip').innerText()).trim(), en['ai.done']);
+    await sleep(800);
+    await a.say('네 번째');
+    await b.until((seen) => seen.lines.some((line) => line.text === '네 번째'), 'the next message to arrive');
+    await sleep(900);
+    const line = (await b.seen()).lines.find((entry) => entry.text === '네 번째')!;
+    assert.equal(line.translated, undefined, 'a message was still translated after the allowance ran out');
+    // A, who has allowance left, is still translated to.
+    await sleep(800);
+    await b.say('Still there?');
+    await a.until((seen) => seen.lines.some((entry) => entry.translated === '[ko] Still there?'), "A's translation");
+  }, [a, b]);
+
+  await check('"sign in" leads to the HashChat app in the store of the phone in hand', async () => {
+    await b.page.getByTestId('ai-chip').tap();
+    await b.page.getByTestId('sheet-gate').waitFor();
+    await b.page.getByTestId('gate-login').tap();
+    await b.page.getByTestId('sheet-download').waitFor();
+    // An iPhone is offered the App Store, and nothing it cannot use.
+    assert.equal(await b.page.getByTestId('store-ios').getAttribute('href'), STORE_URL.ios);
+    assert.equal(await b.page.getByTestId('store-ios').getAttribute('target'), '_blank');
+    assert.equal(await b.page.getByTestId('store-android').count(), 0);
+    assert.ok((await b.page.getByTestId('open-app').getAttribute('href'))?.startsWith('mingle://'));
+    await sleep(350);
+    const sheet = await b.box('sheet-download');
+    assert.ok(sheet.y >= 0 && sheet.y + sheet.height <= 812 + 1, `the download sheet does not fit: ${JSON.stringify(sheet)}`);
+    await b.shot('07-download');
+    await b.page.getByTestId('sheet-download').locator('..').tap({ position: { x: 20, y: 20 } });
+    await b.until((seen) => seen.sheet === null, 'a tap outside to close the sheet');
+
+    const android = await Visitor.open('Android', { userAgent: ANDROID });
+    try {
+      await android.goto('/?auto=1');
+      await android.until((seen) => seen.phase === 'world', 'entering on Android', 20_000);
+      await android.page.getByTestId('open-settings').tap();
+      await android.page.getByTestId('get-app').tap();
+      await android.page.getByTestId('sheet-download').waitFor();
+      assert.equal(await android.page.getByTestId('store-android').getAttribute('href'), STORE_URL.android);
+      assert.equal(await android.page.getByTestId('store-ios').count(), 0);
+      await android.still();
+      await android.shot('07-download-android');
+    } finally {
+      await android.context.browser()?.close();
+    }
+    await a.until((seen) => seen.people === 2, 'the Android visitor to be gone');
+  }, [a, b]);
+
+  await check('the used-up allowance is still used up after coming back', async () => {
+    await b.goto('/?auto=1');
+    const seen = await b.until((state) => state.phase === 'world', 'entering again', 20_000);
+    assert.equal(seen.ai.exhausted, true);
+    assert.equal(seen.profile.name, 'Emma', 'the nickname should be remembered');
+    assert.equal((await b.page.getByTestId('ai-chip').innerText()).trim(), en['ai.done']);
+  }, [b]);
+
+  console.log('\nMap, servers, settings, leaving');
+  await check('the map jumps to a landmark', async () => {
+    await a.page.getByTestId('open-map').tap();
+    await a.page.getByTestId('sheet-map').waitFor();
+    for (const place of PLACES) assert.equal(await a.page.getByTestId(`place-${place.id}`).count(), 1, `${place.id} is not on the map`);
+    assert.equal((await a.page.getByTestId('place-geunjeongjeon').innerText()).trim(), ko['place.geunjeongjeon']);
+    await a.page.locator('.map-dot.mine').waitFor({ state: 'attached', timeout: 3000 });
+    await a.still();
+    await a.shot('08-map');
+    const target = PLACES.find((place) => place.id === 'geunjeongjeon')!;
+    await a.page.getByTestId('place-geunjeongjeon').tap();
+    await a.until((seen) => seen.sheet === null, 'the map to close');
+    await sleep(500);
+    assert.ok(distance(await a.pose(), target) < 5, 'not at the throne hall');
+    assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['place.geunjeongjeon']));
+    await sleep(900);
+    await a.shot('08-geunjeongjeon');
+    for (const place of ['gwanghwamun', 'gyeonghoeru', 'hyangwonjeong', 'sejong']) {
+      await a.page.evaluate((id) => window.__seoul.session.goTo(id), place);
+      await sleep(1100);
+      await a.shot(`08-${place}`);
+    }
+  }, [a]);
+
+  await check('the server list shows this copy of the map and lets you move to another', async () => {
+    await a.page.getByTestId('open-servers').tap();
+    await a.page.getByTestId('server-0').waitFor();
+    await sleep(350);
+    const row = (await a.page.getByTestId('server-0').innerText()).replace(/\s+/g, ' ');
+    assert.ok(row.includes(ko['hud.server'].replace('{n}', '01')) && row.includes('2/50') && row.includes(ko['servers.current']), `the row says "${row}"`);
+    await a.shot('09-servers');
+    await a.page.getByTestId('sheet-close').tap();
+    // A link can name a copy of the map; the list then shows both.
+    const c = await Visitor.open('C');
+    try {
+      await c.goto('/?i=1&auto=1');
+      const seen = await c.until((state) => state.phase === 'world', 'entering copy 02', 20_000);
+      assert.equal(seen.me?.instance, 1);
+      assert.equal(seen.people, 1, 'copy 02 should be empty but for the visitor');
+      assert.ok((await c.page.locator('.server-name').innerText()).includes('02'));
+      await c.page.getByTestId('open-servers').tap();
+      await c.page.getByTestId('server-0').waitFor();
+      await c.page.getByTestId('server-0').tap();
+      const moved = await c.until((state) => state.phase === 'world' && state.me?.instance === 0, 'moving to copy 01', 15_000);
+      assert.equal(moved.people, 3);
+      await a.until((state) => state.people === 3, 'A to see the newcomer');
+    } finally {
+      await c.context.browser()?.close();
+    }
+    await a.until((state) => state.people === 2, 'the newcomer to be gone again');
+  }, [a]);
+
+  await check('settings change the language of the whole screen and the name others see', async () => {
+    await a.page.getByTestId('open-settings').tap();
+    await a.page.getByTestId('sheet-settings').waitFor();
+    await a.still();
+    await a.shot('10-settings');
+    await a.page.getByTestId('setting-lang').selectOption('ja');
+    await a.page.locator('[data-testid="sheet-settings"] input[name="nickname"]').fill('ハヌル');
+    assert.equal(await a.page.getByTestId('setting-sound').getAttribute('aria-checked'), 'true');
+    await a.page.getByTestId('setting-sound').tap();
+    assert.equal(await a.page.getByTestId('setting-sound').getAttribute('aria-checked'), 'false');
+    await a.page.getByTestId('setting-sound').tap();
+    await a.page.getByTestId('settings-save').tap();
+    await a.until((seen) => seen.sheet === null && seen.profile.lang === 'ja', 'the settings to apply');
+    assert.equal(await a.page.getByTestId('leave').getAttribute('aria-label'), (COPY_TABLES.ja as Record<string, string>)['hud.leave']);
+    await b.page.waitForFunction(() => [...document.querySelectorAll('.tag-name')].some((tag) => tag.textContent === 'ハヌル') || window.__seoul.session.players && [...window.__seoul.session.players.values()].some((player: any) => player.name === 'ハヌル'), undefined, { timeout: 5000 });
+    // Back to Korean for the rest.
+    await a.page.getByTestId('open-settings').tap();
+    await a.page.getByTestId('setting-lang').selectOption('ko');
+    await a.page.locator('[data-testid="sheet-settings"] input[name="nickname"]').fill('하늘');
+    await a.page.getByTestId('settings-save').tap();
+    await a.until((seen) => seen.sheet === null && seen.profile.lang === 'ko', 'the settings to apply');
+  }, [a, b]);
+
+  await check('a dropped connection comes back by itself, in the same spot', async () => {
+    await a.place(MEET.x - 6, MEET.z + 8, 0);
+    const before = await a.pose();
+    await a.page.evaluate(() => window.__seoul.session.client.socket.close());
+    await a.until((seen) => seen.reconnecting, 'the "reconnecting" notice', 4000);
+    await a.shot('11-reconnecting');
+    const back = await a.until((seen) => !seen.reconnecting && seen.phase === 'world' && seen.people === 2, 'the connection to return', 12_000);
+    assert.ok(back.me, 'no identity after reconnecting');
+    assert.ok(distance(await a.pose(), before) < 1, 'reconnecting moved the visitor');
+    const world = await debug();
+    const onServer = world.instances[0].players.find((player) => player.id === back.me?.id);
+    assert.ok(onServer && distance(onServer, before) < 1.5, 'the server put the visitor back at the statue');
+  }, [a]);
+
+  await check('leaving asks first, and goes back to the entry screen', async () => {
+    await a.page.getByTestId('leave').tap();
+    await a.page.getByTestId('sheet-leave').waitFor();
+    await a.still();
+    await a.shot('12-leave');
+    await a.page.getByTestId('leave-stay').tap();
+    await a.until((seen) => seen.sheet === null && seen.phase === 'world', 'staying');
+    await a.page.getByTestId('leave').tap();
+    await a.page.getByTestId('leave-go').tap();
+    await a.until((seen) => seen.phase === 'entry', 'the entry screen');
+    await b.until((seen) => seen.people === 1, 'B to see A gone');
+    assert.equal((await debug()).instances[0].people, 1);
+    assert.equal(await a.page.locator('.entry input[name="nickname"]').inputValue(), '하늘', 'the nickname should be remembered');
+  }, [a, b]);
+
+  console.log('\nInside HashChat (embedded) and as a member');
+  await check('embedded in the app: no store links, and sign-in is handed to the app', async () => {
+    await b.page.addInitScript(() => {
+      window.__posted = [];
+      window.addEventListener('message', (event) => {
+        if (event.data && event.data.source === 'hash-seoul') window.__posted.push(event.data.type);
+      });
+    });
+    await b.goto('/?embed=1&auto=1');
+    await b.until((seen) => seen.phase === 'world', 'entering embedded', 20_000);
+    await b.page.waitForFunction(() => window.__posted.includes('ready'), undefined, { timeout: 5000 });
+    await b.page.getByTestId('open-settings').tap();
+    await b.page.getByTestId('sheet-settings').waitFor();
+    assert.equal(await b.page.getByTestId('get-app').count(), 0, 'the app is offered inside the app');
+    await b.page.getByTestId('sheet-close').tap();
+    await b.page.getByTestId('ai-chip').tap();
+    await b.page.getByTestId('gate-login').tap();
+    await b.page.waitForFunction(() => window.__posted.includes('need_login'), undefined, { timeout: 5000 });
+    assert.equal((await b.seen()).sheet, null, 'the download sheet must not show inside the app');
+    await b.page.getByTestId('leave').tap();
+    await b.page.getByTestId('leave-go').tap();
+    await b.page.waitForFunction(() => window.__posted.includes('close'), undefined, { timeout: 5000 });
+  }, [b]);
+
+  await check('a signed-in HashChat member walks in under their own name, with no limit', async () => {
+    const ticket = signSeoulTicket({ sub: 'user_qa_member_1', kind: 'member', name: '민지', exp: Math.floor(Date.now() / 1000) + 600 }, TICKET_SECRET);
+    await a.goto(`/?embed=1#ticket=${encodeURIComponent(ticket)}`);
+    await a.page.locator('.entry').waitFor();
+    assert.equal(await a.page.locator('.entry input[name="nickname"]').count(), 0, 'a member cannot pick another name');
+    await a.page.getByTestId('enter-nomic').tap();
+    const seen = await a.until((state) => state.phase === 'world', 'entering as a member', 20_000);
+    assert.equal(seen.me?.kind, 'member');
+    assert.equal(seen.profile.name, '민지');
+    assert.equal(seen.ai.limitSec, null);
+    assert.equal(await a.page.getByTestId('ai-chip').count(), 0, 'a member has no countdown');
+    await a.shot('13-member');
+    // A forged ticket is turned away with a message, not a blank screen.
+    const forged = `${ticket.split('.')[0]}.AAAA`;
+    await a.goto(`/?auto=1#ticket=${encodeURIComponent(forged)}`);
+    await a.until((state) => state.phase === 'error', 'the error screen', 25_000);
+    assert.ok((await a.page.getByTestId('error-text').innerText()).trim().length > 0);
+    await a.shot('13-bad-ticket');
+  }, [a]);
+
+  console.log('\nThe demo visitors');
+  await check('a demo visitor greets whoever walks up, translated and free of charge', async () => {
+    await a.goto(`/?server=${encodeURIComponent(`ws://localhost:${PORTS.botWorld}`)}&auto=1`);
+    const seen = await a.until((state) => state.phase === 'world', 'entering the world with demo visitors', 20_000);
+    assert.equal(seen.people, 7, 'six demo visitors and the guest');
+    const bots = (await debug(PORTS.botWorld)).instances[0].players.filter((player) => player.name !== seen.profile.name);
+    const bot = bots.find((player) => player.name === 'Emma') ?? bots[0];
+    await a.page.evaluate(([x, z]) => {
+      const engine = window.__seoul.session.engine;
+      for (const [dx, dz] of [[2, 2], [-2, 2], [2, -2], [-2, -2], [3, 0], [0, 3]]) {
+        if (engine.canStand(x + dx, z + dz)) return engine.teleport(x + dx, z + dz, 0);
+      }
+    }, [bot.x, bot.z] as const);
+    const greeted = await a.until((state) => state.lines.some((line) => !line.mine && line.translated?.startsWith('[ko] ')), 'a translated greeting', 15_000);
+    assert.equal(greeted.talk, null, 'demo visitors do not start voice talks');
+    assert.equal(greeted.ai.usedSec, 0, 'what a demo visitor says must not use the allowance');
+    await sleep(600);
+    await a.shot('14-bot-greeting');
+  }, [a]);
+
+  console.log('\nOther screens');
+  await check('landscape and a small phone keep every control on screen and apart', async () => {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 812, height: 375 }, { width: 430, height: 932 }]) {
+      await a.page.setViewportSize(viewport);
+      await sleep(500);
+      const boxes = await a.page.evaluate(() => {
+        const read = (selector: string) => {
+          const element = document.querySelector(selector);
+          if (!element) return null;
+          const box = element.getBoundingClientRect();
+          return { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+        };
+        return {
+          top: read('.top'),
+          stick: read('[data-testid="joystick"]'),
+          emote: read('[data-testid="emote-toggle"]'),
+          chat: read('.chatbar'),
+          input: read('[data-testid="chat-input"]'),
+        };
+      });
+      for (const [name, box] of Object.entries(boxes)) {
+        assert.ok(box, `${name} is missing at ${viewport.width}x${viewport.height}`);
+        assert.ok(box.left >= -1 && box.top >= -1 && box.right <= viewport.width + 1 && box.bottom <= viewport.height + 1, `${name} sticks out at ${viewport.width}x${viewport.height}: ${JSON.stringify(box)}`);
+      }
+      const overlap = (first: NonNullable<typeof boxes.top>, second: NonNullable<typeof boxes.top>) => first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom;
+      assert.ok(!overlap(boxes.stick!, boxes.chat!), `the joystick covers the message box at ${viewport.width}x${viewport.height}`);
+      assert.ok(!overlap(boxes.stick!, boxes.emote!), `the joystick covers the gesture button at ${viewport.width}x${viewport.height}`);
+      assert.ok(!overlap(boxes.top!, boxes.stick!), `the top bar covers the joystick at ${viewport.width}x${viewport.height}`);
+      assert.ok(boxes.input!.right - boxes.input!.left >= 120, `the message box is only ${Math.round(boxes.input!.right - boxes.input!.left)} px wide at ${viewport.width}x${viewport.height}`);
+      await a.shot(`15-${viewport.width}x${viewport.height}`);
+    }
+    await a.page.setViewportSize({ width: 375, height: 812 });
+  }, [a]);
+
+  await check('every language of the interface fits its buttons', async () => {
+    await a.goto('/');
+    await a.page.locator('.entry').waitFor();
+    await a.still(); // the card slides in
+    for (const lang of ['ko', 'en', 'ja', 'zh-CN', 'zh-TW', 'de', 'vi', 'ar']) {
+      await a.page.locator('.entry select[name="language"]').selectOption(lang);
+      await sleep(150);
+      await a.still();
+      const clipped = await a.page.evaluate(() => {
+        const bad: string[] = [];
+        for (const element of document.querySelectorAll<HTMLElement>('.entry .button, .entry h1, .entry .field > span')) {
+          if (element.scrollWidth > element.clientWidth + 1) bad.push(`${element.className}: "${element.textContent?.trim()}"`);
+        }
+        return bad;
+      });
+      assert.deepEqual(clipped, [], `text is cut off in ${lang}`);
+      const enterBox = await a.box('enter-nomic');
+      const viewportHeight = await a.page.evaluate(() => innerHeight);
+      assert.ok(enterBox.y + enterBox.height <= viewportHeight + 0.5, `the second enter button is below the fold in ${lang}: ${JSON.stringify(enterBox)} in a ${viewportHeight}px tall screen`);
+      if (lang === 'en' || lang === 'ja') await a.shot(`16-entry-${lang}`);
+    }
+  }, [a]);
+}
+
+async function voiceChecks(): Promise<void> {
+  const korean = speechFile('speech-ko', 'Flo (Korean (South Korea))', '안녕하세요. 저는 서울에 살고 있어요. 오늘 날씨가 정말 좋네요. 같이 경복궁을 걸어 볼까요?')
+    ?? speechFile('speech-ko', 'Yuna', '안녕하세요. 저는 서울에 살고 있어요. 오늘 날씨가 정말 좋네요. 같이 경복궁을 걸어 볼까요?');
+  const english = speechFile('speech-en', 'Samantha', 'Hello there. This is my first time in Seoul. The palace is really beautiful today.');
+  assert.ok(korean && english, 'could not make the spoken recordings (macOS `say`)');
+
+  const a = await Visitor.open('A', { micFile: korean });
+  const b = await Visitor.open('B', { micFile: english });
+
+  console.log('\nVoice talk with live interpretation (real LiveKit, HashChat and interpreter)');
+  await a.goto('/');
+  await b.goto('/');
+  const entered = await check('both enter with the microphone on', async () => {
+    await a.enter('하늘', 'ko', true);
+    await b.enter('Emma', 'en', true);
+    const seen = await a.seen();
+    assert.equal(seen.voiceOffered, true, 'the world server says voice is not available');
+    assert.equal(seen.micOn, true);
+    assert.equal(seen.ai.limitSec, AI_LIMIT_SEC);
+    await a.box('toggle-mic');
+  }, [a, b]);
+  if (!entered) return;
+
+  await check('walking up to each other connects a voice talk, interpreted', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    await b.place(MEET.x + 3, MEET.z, 0);
+    const seenA = await a.until((seen) => seen.voice === 'on', 'A in the voice room', 25_000);
+    const seenB = await b.until((seen) => seen.voice === 'on', 'B in the voice room', 25_000);
+    assert.equal(seenA.talk?.room, seenB.talk?.room);
+    assert.ok(seenA.talk?.room.startsWith('voice-seoul-0-'));
+    assert.equal(seenA.interpreting, true);
+    assert.equal(seenB.interpreting, true);
+    const world = await debug();
+    assert.deepEqual(world.instances[0].players.map((player) => [player.voice, player.interpret]), [['joined', true], ['joined', true]]);
+    assert.ok((await a.page.getByTestId('interpret-badge').innerText()).includes(ko['talk.interpretOn']));
+    await a.shot('v1-talk');
+  }, [a, b]);
+
+  await check("each hears the other's microphone", async () => {
+    for (const visitor of [a, b]) {
+      await visitor.page.waitForFunction(() => document.querySelectorAll('audio[data-seoul-voice]').length === 1, undefined, { timeout: 15_000 });
+      const live = await visitor.page.evaluate(() => {
+        const element = document.querySelector<HTMLAudioElement>('audio[data-seoul-voice]')!;
+        const track = (element.srcObject as MediaStream | null)?.getAudioTracks()[0];
+        return { state: track?.readyState, muted: track?.muted, from: element.dataset.seoulVoice };
+      });
+      assert.equal(live.state, 'live', `${visitor.label}: the other's audio track is ${live.state}`);
+      assert.ok(!live.from?.startsWith('interpreter-'), 'subscribed to the interpreter instead of a person');
+    }
+  }, [a, b]);
+
+  await check('speech turns into captions, translated into the listener\'s language', async () => {
+    // A speaks Korean (the recording); B reads English. A whole sentence, not
+    // the "어." the recogniser sometimes hears before the recording starts.
+    const sentence = (line: { via?: string; mine?: boolean; translated?: string | null; text: string }) =>
+      line.via === 'voice' && !line.mine && !!line.translated && [...line.text].length >= 8;
+    const seenB = await b.until((seen) => seen.lines.some(sentence), 'a translated caption on B\'s screen', 60_000);
+    const caption = seenB.lines.find(sentence)!;
+    console.log(`        A said: "${caption.text}"  ->  B read: "${caption.translated}"`);
+    assert.equal(caption.name, '하늘');
+    assert.ok(/[가-힣]/.test(caption.text), `the caption is not Korean: "${caption.text}"`);
+    assert.ok(/[A-Za-z]{3,}/.test(caption.translated!) && !/[가-힣]/.test(caption.translated!), `the translation is not English: "${caption.translated}"`);
+    const seenA = await a.until((seen) => seen.lines.some(sentence), 'a translated caption on A\'s screen', 60_000);
+    const back = seenA.lines.find(sentence)!;
+    console.log(`        B said: "${back.text}"  ->  A read: "${back.translated}"`);
+    assert.ok(/[가-힣]/.test(back.translated!), `the translation is not Korean: "${back.translated}"`);
+    // Your own words show as you said them.
+    assert.ok(seenA.lines.some((line) => line.via === 'voice' && line.mine && /[가-힣]/.test(line.text)), 'A does not see their own words');
+    await b.shot('v2-captions-en');
+    await a.shot('v2-captions-ko');
+  }, [a, b]);
+
+  await check('the microphone button mutes and unmutes', async () => {
+    await a.page.getByTestId('toggle-mic').tap();
+    await a.until((seen) => !seen.micOn, 'the microphone to switch off');
+    await sleep(600);
+    assert.equal(await a.page.evaluate(() => window.__seoul.session.voice.room.localParticipant.isMicrophoneEnabled), false);
+    await a.page.getByTestId('toggle-mic').tap();
+    await a.until((seen) => seen.micOn, 'the microphone to switch on');
+    await sleep(600);
+    assert.equal(await a.page.evaluate(() => window.__seoul.session.voice.room.localParticipant.isMicrophoneEnabled), true);
+  }, [a]);
+
+  await check('the free minutes run down during the talk, then the sign-in sheet comes and interpretation stops', async () => {
+    const seen = await a.seen();
+    assert.ok(seen.ai.usedSec > 0, 'no time was counted during the talk');
+    const gated = await a.until((state) => state.sheet === 'gate', 'the sign-in sheet', (AI_LIMIT_SEC + 20) * 1000);
+    assert.equal(gated.ai.exhausted, true);
+    await a.shot('v3-gate');
+    await a.page.getByTestId('gate-later').tap();
+    await a.until((state) => state.sheet === null && !state.interpreting, 'interpretation to be off');
+    await b.until((state) => state.ai.exhausted, 'B to run out too', 20_000);
+    // They still hear each other: the voice talk is HashChat's free part.
+    const after = await a.seen();
+    assert.equal(after.voice, 'on');
+    assert.ok((await a.page.getByTestId('interpret-badge').innerText()).includes(ko['talk.interpretOff']));
+    const world = await debug();
+    assert.deepEqual(world.instances[0].players.map((player) => player.interpret), [false, false]);
+    // No new captions arrive.
+    const count = after.lines.length;
+    await sleep(12_000);
+    assert.equal((await a.seen()).lines.length, count, 'captions kept coming after the allowance ran out');
+  }, [a, b]);
+
+  await check('walking away ends the voice talk', async () => {
+    if ((await b.seen()).sheet) await b.page.getByTestId('gate-later').tap();
+    await b.place(MEET.x + 30, MEET.z, 0);
+    await a.until((seen) => seen.talk === null && seen.voice === 'off', 'A to leave the room', 10_000);
+    await b.until((seen) => seen.talk === null && seen.voice === 'off', 'B to leave the room', 10_000);
+    assert.equal(await a.page.locator('audio[data-seoul-voice]').count(), 0);
+    assert.equal((await debug()).instances[0].talks.length, 0);
+  }, [a, b]);
+}
+
+// ------------------------------------------------------------------ run
+
+async function main(): Promise<void> {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(shots, { recursive: true });
+  mkdirSync(logs, { recursive: true });
+  const taken: number[] = [];
+  for (const port of VOICE ? [PORTS.web, PORTS.world, PORTS.backend, PORTS.agent, PORTS.livekit] : [PORTS.web, PORTS.world, PORTS.botWorld, PORTS.backend]) {
+    if (await portBusy(port)) taken.push(port);
+  }
+  if (taken.length) throw new Error(`port(s) ${taken.join(', ')} are in use (an earlier QA run still going?)`);
+  if (VOICE && !existsSync(join(root, '..', 'mingle-app', 'node_modules'))) throw new Error('mingle-app has no node_modules: the voice run needs the HashChat backend');
+
+  const startedAt = Date.now();
+  if (VOICE) await startVoiceStack();
+  else await startCoreStack();
+  console.log(`[qa] servers up in ${((Date.now() - startedAt) / 1000).toFixed(1)} s; running ${VOICE ? 'voice' : 'core'} checks at 375 x 812`);
+
+  if (VOICE) await voiceChecks();
+  else await coreChecks();
+
+  await check('nothing was logged as an error in any page', async () => {
+    assert.deepEqual(problems, []);
+  });
+
+  const failed = results.filter((result) => !result.ok);
+  const lines = [
+    `# Hash Seoul QA (${VOICE ? 'voice, real stack' : 'core'})`,
+    '',
+    `${results.length - failed.length} of ${results.length} checks passed in ${((Date.now() - startedAt) / 1000).toFixed(0)} s. Screenshots: qa/out/shots/.`,
+    '',
+    ...results.map((result) => `- ${result.ok ? 'ok  ' : 'FAIL'} ${result.name} (${(result.ms / 1000).toFixed(1)} s)${result.error ? `\n  ${result.error.split('\n')[0]}` : ''}`),
+    '',
+  ];
+  writeFileSync(join(out, VOICE ? 'report-voice.md' : 'report.md'), lines.join('\n'));
+  writeFileSync(join(out, VOICE ? 'report-voice.json' : 'report.json'), JSON.stringify({ results, problems }, null, 2));
+  console.log(`\n[qa] ${results.length - failed.length}/${results.length} passed${failed.length ? `, ${failed.length} FAILED` : ''}`);
+  process.exitCode = failed.length ? 1 : 0;
+}
+
+main()
+  .catch((error) => {
+    console.error(`[qa] ${error instanceof Error ? error.stack : error}`);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    for (const browser of browsers) await browser.close().catch(() => undefined);
+    stopAll();
+    setTimeout(() => process.exit(process.exitCode ?? 0), VOICE ? 3500 : 1500);
+  });

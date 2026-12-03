@@ -1,0 +1,270 @@
+// Everything on top of the 3D view while walking around: the two pills at the
+// top, who you are talking with, the conversation, the message box, the
+// gestures and the walking stick.
+
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { CHAT_MAX, EMOTES, instanceLabel, type Emote } from '../../shared/protocol.ts';
+import { t } from '../i18n/copy.ts';
+import { session, store } from '../session.ts';
+import { useStore, type Line } from '../store.ts';
+import { Joystick } from './Joystick.tsx';
+import { ChevronDown, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+
+const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
+
+function clock(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+function TopBar() {
+  const me = useStore(store, (state) => state.me);
+  const people = useStore(store, (state) => state.people);
+  const soundOn = useStore(store, (state) => state.soundOn);
+  return (
+    <div className="top">
+      <div className="pill">
+        <button type="button" className="icon-button" aria-label={t('hud.leave')} data-testid="leave" onClick={() => session.openSheet('leave')}>
+          <LeaveIcon />
+        </button>
+        <button type="button" className="icon-button" aria-label={t('hud.map')} data-testid="open-map" onClick={() => session.openSheet('map')}>
+          <MapIcon />
+        </button>
+        <button type="button" className="server-button" data-testid="open-servers" onClick={() => session.openSheet('servers')}>
+          <span className="server-name">{t('hud.server', { n: instanceLabel(me?.instance ?? 0) })}</span>
+          <span className="server-people">
+            <PeopleIcon />
+            {people}
+          </span>
+          <ChevronDown />
+        </button>
+      </div>
+      <div className="pill">
+        <button type="button" className="icon-button" aria-label={t('hud.sound')} aria-pressed={soundOn} data-testid="toggle-sound" onClick={() => session.toggleSound()}>
+          {soundOn ? <SoundOnIcon /> : <SoundOffIcon />}
+        </button>
+        <button type="button" className="icon-button" aria-label={t('hud.settings')} data-testid="open-settings" onClick={() => session.openSheet('settings')}>
+          <SettingsIcon />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Who the visitor is talking with, and whether the interpreter is on. */
+function Status() {
+  const talk = useStore(store, (state) => state.talk);
+  const voice = useStore(store, (state) => state.voice);
+  const voiceOffered = useStore(store, (state) => state.voiceOffered);
+  const interpreting = useStore(store, (state) => state.interpreting);
+  const ai = useStore(store, (state) => state.ai);
+  const kind = useStore(store, (state) => state.me?.kind);
+  const soundBlocked = useStore(store, (state) => state.soundBlocked);
+  const reconnecting = useStore(store, (state) => state.reconnecting);
+  const hintSeen = useStore(store, (state) => state.hintSeen);
+  const nearest = useStore(store, (state) => state.nearest);
+  const people = useStore(store, (state) => state.people);
+
+  const names = talk ? (talk.names.length <= 2 ? talk.names.join(', ') : `${talk.names.slice(0, 2).join(', ')} ${t('talk.more', { n: talk.names.length - 2 })}`) : '';
+  const guest = kind === 'guest';
+  const left = ai.limitSec === null ? 0 : ai.limitSec - ai.usedSec;
+
+  return (
+    <div className="status">
+      {reconnecting && <div className="chip warn">{t('toast.reconnecting')}</div>}
+      {talk && (
+        <div className={voice === 'on' ? 'chip talk live' : 'chip talk'} data-testid="talk-chip">
+          <span className="talk-dot" />
+          <span className="talk-text">{!voiceOffered ? t('talk.textOnly', { names }) : voice === 'connecting' ? t('talk.connecting') : t('talk.with', { names })}</span>
+          {voiceOffered && voice === 'on' && (
+            <span className={interpreting ? 'badge on' : 'badge'} data-testid="interpret-badge">
+              <TranslateIcon />
+              {interpreting ? t('talk.interpretOn') : t('talk.interpretOff')}
+            </span>
+          )}
+        </div>
+      )}
+      {guest && ai.available && (
+        <button type="button" className={ai.exhausted ? 'chip ai done' : left <= 60 ? 'chip ai low' : 'chip ai'} data-testid="ai-chip" onClick={() => session.openSheet(ai.exhausted ? 'gate' : 'ai')}>
+          <TranslateIcon />
+          {ai.exhausted ? t('ai.done') : t('ai.free', { time: clock(left) })}
+        </button>
+      )}
+      {soundBlocked && (
+        <button type="button" className="chip warn" onClick={() => session.unblockSound()}>
+          <SoundOnIcon />
+          {t('hud.sound')}
+        </button>
+      )}
+      {!talk && !hintSeen && <div className="chip hint">{t('hint.move')}</div>}
+      {!talk && hintSeen && people > 1 && nearest > 14 && nearest < 60 && <div className="chip hint">{t('hint.approach')}</div>}
+    </div>
+  );
+}
+
+function LineView({ line }: { line: Line }) {
+  const shown = line.translated ?? line.text;
+  return (
+    <div className={line.mine ? 'line mine' : 'line'} data-testid="chat-line" data-via={line.via}>
+      <span className="line-name">
+        {line.via === 'voice' && <MicIcon size={12} />}
+        {line.name}
+      </span>
+      <span className={line.pending ? 'line-text pending' : 'line-text'}>{shown}</span>
+      {line.translated && <span className="line-original">{line.text}</span>}
+      {line.waitingTranslation && !line.translated && <span className="line-original">{t('chat.translating')}</span>}
+    </div>
+  );
+}
+
+function ChatLog({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+  const lines = useStore(store, (state) => state.lines);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  // Old lines fade out of the small log; the full one keeps them.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 2000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [lines, expanded]);
+
+  const visible = expanded ? lines : lines.filter((line) => now - line.ts < 22_000 || line.pending).slice(-4);
+  if (visible.length === 0) return null;
+  return (
+    <div ref={scrollRef} className={expanded ? 'log expanded' : 'log'} data-testid="chat-log" onClick={onToggle}>
+      {visible.map((line) => (
+        <LineView key={line.id} line={line} />
+      ))}
+    </div>
+  );
+}
+
+function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void }) {
+  const nearbyChat = useStore(store, (state) => state.nearbyChat);
+  const micOn = useStore(store, (state) => state.micOn);
+  const voiceOffered = useStore(store, (state) => state.voiceOffered);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // The text is kept in the input itself, not in React state: re-rendering a field mid-composition breaks Korean and Japanese typing.
+  const [hasText, setHasText] = useState(false);
+  const alone = nearbyChat === 0;
+
+  const submit = () => {
+    const input = inputRef.current;
+    if (!input) return;
+    if (session.sendChat(input.value)) {
+      input.value = '';
+      setHasText(false);
+    }
+    input.focus();
+  };
+
+  return (
+    <form
+      className="chatbar"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      {voiceOffered && (
+        <button type="button" className={micOn ? 'round mic on' : 'round mic'} aria-label={t('hud.mic')} aria-pressed={micOn} data-testid="toggle-mic" onClick={() => session.toggleMic()}>
+          {micOn ? <MicIcon /> : <MicOffIcon />}
+        </button>
+      )}
+      <input
+        ref={inputRef}
+        className="chat-input"
+        data-testid="chat-input"
+        name="message"
+        maxLength={CHAT_MAX}
+        placeholder={alone ? t('chat.placeholderAlone') : t('chat.placeholder')}
+        disabled={alone}
+        autoComplete="off"
+        autoCorrect="off"
+        enterKeyHint="send"
+        onInput={(event) => setHasText(event.currentTarget.value.trim().length > 0)}
+        onFocus={() => onFocusChange(true)}
+        onBlur={() => onFocusChange(false)}
+      />
+      <button type="submit" className="round send" aria-label={t('chat.send')} data-testid="chat-send" disabled={alone || !hasText} onPointerDown={(event) => event.preventDefault()}>
+        <SendIcon />
+      </button>
+    </form>
+  );
+}
+
+function Emotes() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={open ? 'emotes open' : 'emotes'}>
+      {open &&
+        EMOTES.map((emote) => (
+          <button
+            key={emote}
+            type="button"
+            className="round emote"
+            aria-label={t(`emote.${emote}`)}
+            data-testid={`emote-${emote}`}
+            onClick={() => {
+              session.emote(emote);
+              setOpen(false);
+            }}
+          >
+            {EMOTE_GLYPH[emote]}
+          </button>
+        ))}
+      <button type="button" className="round emote-toggle" aria-label="emotes" aria-expanded={open} data-testid="emote-toggle" onClick={() => setOpen(!open)}>
+        <SmileIcon />
+      </button>
+    </div>
+  );
+}
+
+/** How far the on-screen keyboard pushes the bottom of the page up (iOS does not resize the layout for it). */
+function useKeyboardInset(): number {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => setInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)));
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, []);
+  return inset;
+}
+
+export function Hud() {
+  const [typing, setTyping] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const inset = useKeyboardInset();
+  const keyboard = typing && inset > 80;
+
+  return (
+    <div className={keyboard ? 'hud typing' : 'hud'} style={{ '--keyboard': `${inset}px` } as CSSProperties}>
+      <TopBar />
+      <Status />
+      <div className="bottom">
+        <ChatLog expanded={expanded} onToggle={() => setExpanded(!expanded)} />
+        <div className="controls">
+          <Joystick />
+          <Emotes />
+        </div>
+        <ChatBar
+          onFocusChange={(focused) => {
+            setTyping(focused);
+            session.setTyping(focused);
+          }}
+        />
+      </div>
+    </div>
+  );
+}

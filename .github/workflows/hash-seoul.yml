@@ -1,0 +1,54 @@
+name: Hash Seoul
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "hash-seoul/**"
+      - ".github/workflows/hash-seoul.yml"
+  pull_request:
+    paths:
+      - "hash-seoul/**"
+      - ".github/workflows/hash-seoul.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hash-seoul-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Types, unit tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          # Vite 8 needs Node 20.19+ or 22.12+.
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: hash-seoul/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir hash-seoul install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm --dir hash-seoul typecheck
+
+      - name: Unit tests
+        run: pnpm --dir hash-seoul test
+
+      - name: Build the page and the server
+        run: pnpm --dir hash-seoul build && pnpm --dir hash-seoul build:server

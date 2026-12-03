@@ -1,0 +1,583 @@
+// The one object that ties the parts together: the 3D engine, the connection
+// to the world server, the voice talk and the state the interface reads.
+// Components call its methods; it never touches React.
+
+import {
+  EMOTES,
+  GUEST_AI_LIMIT_SEC,
+  TALK_LEAVE_RADIUS,
+  languageBase,
+  normalizeLanguage,
+  sanitizeLook,
+  sanitizeName,
+  type AvatarLook,
+  type Emote,
+  type PlayerInfo,
+  type ServerMessage,
+  type TalkState,
+  type VoiceGrant,
+} from '../shared/protocol.ts';
+import { PLACES, freePointNear } from '../shared/map.ts';
+import { config } from './config.ts';
+import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
+import { WorldClient, fetchInstances } from './net/client.ts';
+import { createStore, type AppState, type Line, type Profile, type SheetName } from './store.ts';
+import { Voice, type Caption } from './voice/voice.ts';
+import type { Engine } from './world/engine.ts';
+
+const PROFILE_KEY = 'hash-seoul:profile';
+const HINT_KEY = 'hash-seoul:hint';
+const MAX_LINES = 60;
+
+const NAME_PREFIX: Record<string, string> = { ko: '여행자', ja: '旅人', 'zh-CN': '旅人', 'zh-TW': '旅人' };
+
+export function randomLook(): AvatarLook {
+  const pick = (count: number) => Math.floor(Math.random() * count);
+  return { fur: pick(6), top: pick(8), bottom: pick(8), hat: pick(5) };
+}
+
+function loadProfile(): Profile {
+  const lang = normalizeLanguage(typeof navigator === 'undefined' ? 'en' : navigator.language, 'en');
+  const fallbackName = `${NAME_PREFIX[lang] ?? 'Traveler'}${100 + Math.floor(Math.random() * 900)}`;
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null') as Partial<Profile> | null;
+    if (saved && typeof saved === 'object') {
+      return { name: sanitizeName(saved.name, fallbackName), lang: normalizeLanguage(saved.lang, lang), look: saved.look ? sanitizeLook(saved.look) : randomLook() };
+    }
+  } catch {
+    // a broken or blocked storage: start fresh
+  }
+  return { name: fallbackName, lang, look: randomLook() };
+}
+
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+const profile = loadProfile();
+setCopyLanguage(profile.lang);
+
+export const store = createStore<AppState>({
+  phase: 'entry',
+  errorCode: null,
+  profile,
+  nameLocked: false,
+  me: null,
+  people: 0,
+  ai: { available: false, limitSec: GUEST_AI_LIMIT_SEC, usedSec: 0, exhausted: false },
+  voiceOffered: false,
+  talk: null,
+  voice: 'off',
+  micOn: false,
+  micDenied: false,
+  soundOn: true,
+  soundBlocked: false,
+  interpreting: false,
+  nearbyChat: 0,
+  nearest: Infinity,
+  lines: [],
+  sheet: null,
+  toast: null,
+  instances: [],
+  reconnecting: false,
+  typing: false,
+  hintSeen: readFlag(HINT_KEY),
+});
+
+function joinNames(names: string[]): string {
+  if (names.length <= 2) return names.join(', ');
+  return `${names.slice(0, 2).join(', ')} ${t('talk.more', { n: names.length - 2 })}`;
+}
+
+class Session {
+  engine: Engine | null = null;
+  private readonly client: WorldClient;
+  private readonly voice: Voice;
+  private readonly players = new Map<number, PlayerInfo>();
+  private readonly byVid = new Map<string, number>();
+  private speaking: number[] = [];
+  private toastSeq = 0;
+  private toastTimer = 0;
+  private secondTimer = 0;
+  private wasInside = false;
+  private pendingTranslation = new Map<string, number>();
+
+  constructor() {
+    this.client = new WorldClient({
+      onMessage: (message) => this.onMessage(message),
+      onReconnecting: (reconnecting) => {
+        store.set({ reconnecting });
+        if (reconnecting) {
+          // The talk is the server's to hand out again once we are back.
+          this.voice.leave();
+          store.set({ talk: null, voice: 'off', interpreting: false });
+          this.engine?.setTalk([], []);
+        } else {
+          this.toast('toast.reconnected');
+        }
+      },
+      onClosed: (reason) => {
+        this.voice.leave();
+        this.wasInside = false;
+        store.set({ phase: 'error', errorCode: reason, reconnecting: false, talk: null, voice: 'off', sheet: null });
+      },
+    });
+    this.voice = new Voice({
+      onState: (state, room) => {
+        // A late report about a room we already left must not overwrite the current one.
+        const current = store.get().talk;
+        if (state === 'off' && current && current.room !== room) return;
+        store.set({ voice: state });
+        if (room) this.client.send({ t: 'voice', state: state === 'on' ? 'joined' : state === 'failed' ? 'failed' : 'left', room });
+        if (state === 'failed') this.toast('toast.voiceFailed');
+      },
+      onSpeakers: (identities) => {
+        const me = store.get().me;
+        const own = this.voice.identity;
+        this.speaking = identities.map((identity) => (identity === own && me ? me.id : (this.byVid.get(identity) ?? -1))).filter((id) => id >= 0);
+        this.engine?.setTalk(store.get().talk?.members ?? [], this.speaking);
+      },
+      onCaption: (caption) => this.onCaption(caption),
+      onMicDenied: () => {
+        store.set({ micOn: false, micDenied: true });
+        this.toast('toast.micDenied');
+      },
+      onPlaybackBlocked: (blocked) => store.set({ soundBlocked: blocked && store.get().soundOn }),
+    });
+    if (config.local && typeof window !== 'undefined') (window as unknown as { __seoul?: unknown }).__seoul = { session: this, store };
+  }
+
+  // ------------------------------------------------------------ engine
+
+  attach(engine: Engine): void {
+    this.engine = engine;
+    window.clearInterval(this.secondTimer);
+    this.secondTimer = window.setInterval(() => this.everySecond(), 1000);
+  }
+
+  detach(): void {
+    this.engine = null;
+    window.clearInterval(this.secondTimer);
+  }
+
+  onPose(pose: { x: number; z: number; r: number; m: 0 | 1 | 2 }): void {
+    const round = (value: number) => Math.round(value * 100) / 100;
+    this.client.send({ t: 'pos', x: round(pose.x), z: round(pose.z), r: round(pose.r), m: pose.m });
+    if (!store.get().hintSeen && pose.m !== 0) {
+      store.set({ hintSeen: true });
+      try {
+        localStorage.setItem(HINT_KEY, '1');
+      } catch {
+        // fine without
+      }
+    }
+  }
+
+  onNearby(nearby: { chat: number; nearest: number }): void {
+    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest });
+  }
+
+  // ------------------------------------------------------------ entering and leaving
+
+  setProfile(patch: Partial<Profile>): void {
+    const current = store.get().profile;
+    const next: Profile = {
+      name: patch.name !== undefined ? patch.name : current.name,
+      lang: patch.lang !== undefined ? normalizeLanguage(patch.lang, current.lang) : current.lang,
+      look: patch.look !== undefined ? sanitizeLook(patch.look) : current.look,
+    };
+    store.set({ profile: next });
+    if (patch.lang !== undefined) setCopyLanguage(next.lang);
+  }
+
+  private saveProfile(): Profile {
+    const current = store.get().profile;
+    const saved: Profile = { ...current, name: sanitizeName(current.name, `Traveler${100 + Math.floor(Math.random() * 900)}`) };
+    store.set({ profile: saved });
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(saved));
+    } catch {
+      // fine without
+    }
+    return saved;
+  }
+
+  /** From the entry screen. Must be called straight from a tap: the microphone prompt and sound need one. */
+  async enter(withMic: boolean): Promise<void> {
+    const saved = this.saveProfile();
+    store.set({ phase: 'connecting', errorCode: null, micOn: withMic, micDenied: false, lines: [], sheet: null });
+    this.unlockSound();
+    if (withMic) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        for (const track of stream.getTracks()) track.stop();
+      } catch {
+        store.set({ micOn: false, micDenied: true });
+        this.toast('toast.micDenied');
+      }
+    }
+    this.voice.setMic(store.get().micOn);
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look }, config.instance ?? 'auto');
+  }
+
+  retry(): void {
+    const saved = store.get().profile;
+    store.set({ phase: 'connecting', errorCode: null });
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look }, config.instance ?? 'auto');
+  }
+
+  leave(): void {
+    this.client.close();
+    this.voice.leave();
+    this.wasInside = false;
+    this.players.clear();
+    this.byVid.clear();
+    this.engine?.clearPlayers();
+    this.engine?.clearSelf();
+    this.engine?.setTalk([], []);
+    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false });
+    if (config.embed) this.tellHost('close');
+  }
+
+  async switchInstance(index: number): Promise<void> {
+    const state = store.get();
+    if (state.me?.instance === index) {
+      store.set({ sheet: null });
+      return;
+    }
+    this.client.close();
+    this.voice.leave();
+    this.wasInside = false;
+    this.players.clear();
+    this.byVid.clear();
+    this.engine?.clearPlayers();
+    this.engine?.setTalk([], []);
+    store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false });
+    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look }, index);
+  }
+
+  /** A silent blip inside the tap, so voices may play later without another touch. */
+  private unlockSound(): void {
+    try {
+      const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextClass) return;
+      const context = new AudioContextClass();
+      const source = context.createBufferSource();
+      source.buffer = context.createBuffer(1, 1, 22050);
+      source.connect(context.destination);
+      source.start(0);
+      void context.resume();
+      window.setTimeout(() => void context.close().catch(() => undefined), 600);
+    } catch {
+      // no sound unlock; the "tap for sound" chip covers it
+    }
+  }
+
+  // ------------------------------------------------------------ server messages
+
+  private onMessage(message: ServerMessage): void {
+    const engine = this.engine;
+    switch (message.t) {
+      case 'welcome': {
+        this.players.clear();
+        this.byVid.clear();
+        engine?.clearPlayers();
+        const current = store.get().profile;
+        // After a dropped connection: stay where we stood instead of jumping back to the statue.
+        const pose = this.wasInside ? (engine?.self() ?? message.spawn) : message.spawn;
+        engine?.setSelf(message.id, message.name, current.look, pose);
+        if (this.wasInside) this.client.send({ t: 'pos', x: pose.x, z: pose.z, r: pose.r, m: 0 });
+        for (const player of message.players) this.addPlayer(player);
+        this.wasInside = true;
+        store.set({
+          phase: 'world',
+          me: { id: message.id, kind: message.kind, instance: message.instance },
+          nameLocked: message.kind === 'member',
+          profile: { ...current, name: message.name, lang: message.lang },
+          people: message.players.length + 1,
+          ai: message.ai,
+          voiceOffered: message.voice,
+          reconnecting: false,
+        });
+        if (config.embed) this.tellHost('ready');
+        return;
+      }
+      case 'join':
+        this.addPlayer(message.p);
+        store.set({ people: this.players.size + 1 });
+        return;
+      case 'leave': {
+        const player = this.players.get(message.id);
+        if (player) this.byVid.delete(player.vid);
+        this.players.delete(message.id);
+        engine?.removePlayer(message.id);
+        store.set({ people: this.players.size + 1 });
+        return;
+      }
+      case 'state':
+        engine?.applyState(message.p);
+        return;
+      case 'profile': {
+        const player = this.players.get(message.id);
+        if (player) {
+          player.name = message.name;
+          player.lang = message.lang;
+          player.look = message.look;
+        }
+        engine?.updateProfile(message.id, message.name, message.look);
+        this.refreshTalkNames();
+        return;
+      }
+      case 'chat': {
+        const me = store.get().me;
+        const mine = !!me && message.m.from === me.id;
+        const state = store.get();
+        const foreign = !mine && languageBase(message.m.lang) !== languageBase(state.profile.lang);
+        const waiting = foreign && state.ai.available && !state.ai.exhausted;
+        this.pushLine({ id: message.m.id, from: message.m.from, name: message.m.name, mine, via: 'chat', lang: message.m.lang, text: message.m.text, ts: message.m.ts, waitingTranslation: waiting });
+        engine?.say(message.m.from, message.m.text);
+        if (waiting) {
+          // No translation after a while (the same words, or the backend is slow): stop the "translating" dots.
+          const timer = window.setTimeout(() => {
+            this.pendingTranslation.delete(message.m.id);
+            this.patchLine(message.m.id, { waitingTranslation: false });
+          }, 9000);
+          this.pendingTranslation.set(message.m.id, timer);
+        }
+        return;
+      }
+      case 'chat_tr': {
+        const timer = this.pendingTranslation.get(message.id);
+        if (timer) window.clearTimeout(timer);
+        this.pendingTranslation.delete(message.id);
+        const line = store.get().lines.find((entry) => entry.id === message.id);
+        this.patchLine(message.id, { translated: message.text, waitingTranslation: false });
+        if (line) engine?.say(line.from, message.text);
+        return;
+      }
+      case 'emote':
+        engine?.emote(message.id, message.e);
+        return;
+      case 'talk':
+        this.onTalk(message.talk, message.grant);
+        if (message.talk && message.interpret !== undefined) store.set({ interpreting: message.interpret });
+        return;
+      case 'ai':
+        store.set({ ai: message.ai });
+        return;
+      case 'gate':
+        store.set({ sheet: 'gate', interpreting: false });
+        if (config.embed) this.tellHost('need_login');
+        return;
+      case 'nope':
+        if (message.code === 'rate') this.toast('toast.rate');
+        return;
+      default:
+        return;
+    }
+  }
+
+  private addPlayer(player: PlayerInfo): void {
+    this.players.set(player.id, player);
+    this.byVid.set(player.vid, player.id);
+    this.engine?.addPlayer(player);
+  }
+
+  private talkNames(members: number[]): string[] {
+    const me = store.get().me;
+    return members.filter((id) => !me || id !== me.id).map((id) => this.players.get(id)?.name ?? '…');
+  }
+
+  private refreshTalkNames(): void {
+    const talk = store.get().talk;
+    if (talk) store.set({ talk: { ...talk, names: this.talkNames(talk.members) } });
+  }
+
+  private onTalk(talk: TalkState | null, grant?: VoiceGrant): void {
+    const previous = store.get().talk;
+    if (!talk) {
+      this.voice.leave();
+      if (previous && store.get().voiceOffered) this.toast('toast.talkLeft');
+      store.set({ talk: null, interpreting: false, voice: 'off' });
+      this.speaking = [];
+      this.engine?.setTalk([], []);
+      return;
+    }
+    const names = this.talkNames(talk.members);
+    const changedRoom = !previous || previous.room !== talk.room;
+    store.set({ talk: { room: talk.room, members: talk.members, names } });
+    if (changedRoom && !grant) {
+      // Walked from one group into another: the old room goes now, the new one comes with its grant.
+      this.voice.leave();
+      store.set({ interpreting: false });
+    }
+    if (grant) {
+      store.set({ interpreting: grant.interpret });
+      this.voice.join(grant);
+      if (changedRoom || store.get().voice === 'off') this.toast('toast.talkJoined', { names: joinNames(names) });
+    }
+    this.engine?.setTalk(talk.members, this.speaking);
+  }
+
+  // ------------------------------------------------------------ captions (speech to text + translation)
+
+  private onCaption(caption: Caption): void {
+    const state = store.get();
+    const me = state.me;
+    if (!me) return;
+    // The free minutes are over: the interpreter may still be running for others in the talk, but not for this visitor.
+    if (state.ai.exhausted) return;
+    if (caption.type === 'translation') {
+      const line = state.lines.find((entry) => entry.id === `v:${caption.id}`);
+      if (!line || line.mine) return;
+      if (languageBase(caption.lang) !== languageBase(state.profile.lang)) return;
+      this.patchLine(line.id, { translated: caption.text, waitingTranslation: false });
+      this.engine?.say(line.from, caption.text);
+      return;
+    }
+    const mine = caption.speaker === this.voice.identity;
+    const from = mine ? me.id : (this.byVid.get(caption.speaker) ?? -1);
+    if (from < 0) return;
+    const name = mine ? state.profile.name : (this.players.get(from)?.name ?? '');
+    const lang = caption.lang ?? (mine ? state.profile.lang : (this.players.get(from)?.lang ?? ''));
+    const text = caption.text.trim();
+    if (!text) return;
+    if (caption.type === 'partial') {
+      const id = `v:${caption.id}`;
+      if (state.lines.some((entry) => entry.id === id)) this.patchLine(id, { text });
+      else this.pushLine({ id, from, name, mine, via: 'voice', lang, text, pending: true, ts: Date.now() });
+      this.engine?.say(from, text);
+      return;
+    }
+    const foreign = !mine && languageBase(lang) !== languageBase(state.profile.lang);
+    const partialId = `v:${caption.partialId ?? caption.id}`;
+    const finalId = `v:${caption.id}`;
+    const existing = state.lines.find((entry) => entry.id === partialId);
+    if (existing) this.patchLine(partialId, { id: finalId, text, pending: false, waitingTranslation: foreign });
+    else this.pushLine({ id: finalId, from, name, mine, via: 'voice', lang, text, ts: Date.now(), waitingTranslation: foreign });
+    this.engine?.say(from, text);
+    if (foreign) window.setTimeout(() => this.patchLine(finalId, { waitingTranslation: false }), 9000);
+  }
+
+  private pushLine(line: Line): void {
+    const lines = [...store.get().lines, line];
+    store.set({ lines: lines.length > MAX_LINES ? lines.slice(lines.length - MAX_LINES) : lines });
+  }
+
+  private patchLine(id: string, patch: Partial<Line>): void {
+    const lines = store.get().lines;
+    const index = lines.findIndex((entry) => entry.id === id);
+    if (index < 0) return;
+    const next = lines.slice();
+    next[index] = { ...lines[index], ...patch };
+    store.set({ lines: next });
+  }
+
+  // ------------------------------------------------------------ what the visitor does
+
+  sendChat(text: string): boolean {
+    const trimmed = text.trim();
+    if (!trimmed || !this.client.connected) return false;
+    this.client.send({ t: 'chat', text: trimmed, cid: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` });
+    return true;
+  }
+
+  emote(kind: Emote): void {
+    if (!EMOTES.includes(kind)) return;
+    this.client.send({ t: 'emote', e: kind });
+  }
+
+  toggleMic(): void {
+    const next = !store.get().micOn;
+    store.set({ micOn: next, micDenied: false });
+    this.voice.setMic(next);
+  }
+
+  toggleSound(): void {
+    const next = !store.get().soundOn;
+    store.set({ soundOn: next, soundBlocked: false });
+    this.voice.setSound(next);
+    if (next) this.voice.unblock();
+  }
+
+  unblockSound(): void {
+    this.voice.unblock();
+    store.set({ soundBlocked: false });
+  }
+
+  /** Jumps to a landmark picked on the map. */
+  goTo(placeId: string): void {
+    const place = PLACES.find((entry) => entry.id === placeId);
+    if (!place || !this.engine) return;
+    const spot = freePointNear(place.x, place.z, 2.5);
+    this.engine.teleport(spot.x, spot.z, place.r);
+    store.set({ sheet: null });
+    this.toast('toast.moved', { place: t(`place.${place.id}` as CopyKey) });
+  }
+
+  /** Saves a changed nickname, language or look while inside. */
+  applyProfile(): void {
+    const saved = this.saveProfile();
+    this.client.send({ t: 'profile', name: saved.name, lang: saved.lang, look: saved.look });
+    const me = store.get().me;
+    if (me) this.engine?.updateProfile(me.id, saved.name, saved.look);
+  }
+
+  openSheet(sheet: SheetName): void {
+    store.set({ sheet });
+    if (sheet === 'servers') void fetchInstances().then((instances) => store.set({ instances }));
+  }
+
+  /** "Sign in": inside the HashChat app that is the app's own screen; on the web it is the app download. */
+  login(): void {
+    if (config.embed) {
+      this.tellHost('need_login');
+      store.set({ sheet: null });
+      return;
+    }
+    store.set({ sheet: 'download' });
+  }
+
+  setTyping(typing: boolean): void {
+    store.set({ typing });
+  }
+
+  toast(key: CopyKey, vars?: Record<string, string | number>): void {
+    window.clearTimeout(this.toastTimer);
+    store.set({ toast: { id: ++this.toastSeq, text: t(key, vars) } });
+    this.toastTimer = window.setTimeout(() => store.set({ toast: null }), 2800);
+  }
+
+  private tellHost(type: 'ready' | 'need_login' | 'close'): void {
+    try {
+      window.parent?.postMessage({ source: 'hash-seoul', type }, '*');
+    } catch {
+      // not embedded after all
+    }
+  }
+
+  private everySecond(): void {
+    const state = store.get();
+    const engine = this.engine;
+    if (!engine || !state.me) return;
+    // Voices get quieter toward the edge of the talk.
+    if (state.talk && state.voice === 'on') {
+      for (const id of state.talk.members) {
+        const player = this.players.get(id);
+        if (!player) continue;
+        const distance = engine.distanceTo(id);
+        this.voice.setVolume(player.vid, Math.max(0.35, Math.min(1, 1.2 - (distance / TALK_LEAVE_RADIUS) * 0.8)));
+      }
+    }
+    // The server counts the free AI minutes; between its reports the clock keeps ticking here.
+    if (state.interpreting && state.talk && state.ai.limitSec !== null && !state.ai.exhausted && state.voice === 'on') {
+      store.set({ ai: { ...state.ai, usedSec: Math.min(state.ai.limitSec, state.ai.usedSec + 1) } });
+    }
+  }
+}
+
+export const session = new Session();
