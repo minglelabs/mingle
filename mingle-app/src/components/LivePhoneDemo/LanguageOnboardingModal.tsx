@@ -167,8 +167,20 @@ export type OnboardingStep = "language" | "bio" | "nationality" | "korea-trip-pl
 // ("I don't remember" is one of the answers): asked after the first room, most
 // people never saw it, and a sheet popping up there felt out of place (owner,
 // 2026-12-02). The "say something" card it used to get in the way of is gone.
+// One pass again (owner, 2026-12-03): the whole profile is asked before
+// sign-in. Quick taps first (languages, nationality, gender, height, birth
+// date), then where they heard of the app (answered before the photo, where
+// most people would leave), then the photo with its selfie check and the
+// self-introduction, then the microphone. The profile questions asked on the
+// first step toward strangers (PROFILE_SETUP_STEPS) stay for accounts made
+// before this, and ask nothing of a profile set up here.
 export const FIRST_RUN_ONBOARDING_STEPS: readonly OnboardingStep[] = [
-  "language", "interest-language", "discovery-source", "voice-intro",
+  "language", "interest-language",
+  "nationality", "korea-trip-plan", "korea-visit", "korea-visit-past",
+  "gender", "height", "birth-date",
+  "discovery-source",
+  "profile-photo", "bio",
+  "voice-intro",
 ];
 /** The profile questions, in the order they are asked (see @/lib/profile-basics). */
 export const PROFILE_SETUP_STEPS: readonly OnboardingStep[] = [
