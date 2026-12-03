@@ -145,7 +145,6 @@ export default function BottomTabBar({
   const isNativeTabRoot = searchParams.get(NATIVE_TAB_ROOT_QUERY_KEY) === "1";
 
   const conversationsPath = `/${locale}/conversations`;
-  const connectPath = `/${locale}/connect`;
   const mypagePath = `/${locale}/mypage`;
   const voicePath = `/${locale}/voice`;
   // Tabs (owner, 2026-11-24): voice rooms are home and come first, then the
@@ -166,25 +165,19 @@ export default function BottomTabBar({
   // A screen can highlight a tab without living under its route (the post
   // viewer opened from My page): tapping that tab must still go to it.
   const isOnTabRoute = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
-  const isFeedActive = activeRoute === "feed"
-    || pathname === feedPath
-    || pathname.startsWith(`${feedPath}/`);
-  const isConversationsActive = activeRoute === "conversations"
-    || pathname === conversationsPath
-    || pathname.startsWith(`${conversationsPath}/`);
-  const isConnectActive = activeRoute === "connect"
-    // Home is the explore tab.
-    || activeRoute === "home"
-    || pathname === explorePath
-    || pathname.startsWith(`${explorePath}/`)
-    || pathname === connectPath
-    || pathname.startsWith(`${connectPath}/`);
-  const isVoiceActive = activeRoute === "voice"
-    || pathname === voicePath
-    || pathname.startsWith(`${voicePath}/`);
-  const isMypageActive = activeRoute === "mypage"
-    || pathname === mypagePath
-    || pathname.startsWith(`${mypagePath}/`);
+  // The tab lit is the one of the screen that drew this bar, never the URL too
+  // (owner report, 2026-12-04): during a slow tab switch the URL was already the
+  // chats tab while the voice rooms were still on screen, so two tabs were lit
+  // and a tap on chats did nothing. Every screen passes its own activeRoute.
+  const isFeedActive = activeRoute === "feed";
+  const isConversationsActive = activeRoute === "conversations";
+  // Home is the explore tab.
+  const isConnectActive = activeRoute === "connect" || activeRoute === "home";
+  const isVoiceActive = activeRoute === "voice";
+  const isMypageActive = activeRoute === "mypage";
+  // A tap is ignored only when that tab is both on screen and in the URL; any
+  // mismatch navigates again, which also frees a switch that got stuck.
+  const isShownTab = (active: boolean, path: string) => active && isOnTabRoute(path);
   const visibleUnreadConversationMessageCount = Math.max(
     0,
     Math.floor(unreadConversationMessageCount ?? loadedUnreadConversationMessageCount),
@@ -370,7 +363,7 @@ export default function BottomTabBar({
         <button
           type="button"
           onClick={() => {
-            if (isOnTabRoute(feedPath)) {
+            if (isShownTab(isFeedActive, feedPath)) {
               window.dispatchEvent(new Event(FEED_TAB_RESELECT_EVENT));
               return;
             }
@@ -394,7 +387,7 @@ export default function BottomTabBar({
       <button
         type="button"
         onClick={() => {
-          if (isConversationsActive) return;
+          if (isShownTab(isConversationsActive, conversationsPath)) return;
           markTopLevelTabSwitch();
           router.replace(conversationsHref);
         }}
@@ -425,7 +418,7 @@ export default function BottomTabBar({
       <button
         type="button"
         onClick={() => {
-          if (isOnTabRoute(explorePath)) return;
+          if (isShownTab(isConnectActive, explorePath)) return;
           markTopLevelTabSwitch();
           router.replace(connectHref);
         }}
@@ -451,7 +444,7 @@ export default function BottomTabBar({
         type="button"
         data-qa="tab-voice"
         onClick={() => {
-          if (isOnTabRoute(voicePath)) return;
+          if (isShownTab(isVoiceActive, voicePath)) return;
           markTopLevelTabSwitch();
           router.replace(voiceHref);
         }}
@@ -482,7 +475,7 @@ export default function BottomTabBar({
       <button
         type="button"
         onClick={() => {
-          if (isOnTabRoute(mypagePath)) return;
+          if (isShownTab(isMypageActive, mypagePath)) return;
           markTopLevelTabSwitch();
           router.replace(mypageHref);
         }}
