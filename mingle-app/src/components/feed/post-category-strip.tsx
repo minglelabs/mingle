@@ -1,7 +1,8 @@
 "use client";
 
 import { Clock, Phone } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { shouldBlockBodyTouchMove } from "@/lib/feed-gesture";
 import FlagEmoji from "@/components/flag-emoji";
 import PostCallButton from "@/components/feed/post-call-button";
 import { resolvePostCategoryCopy } from "@/i18n/post-category-copy";
@@ -80,27 +81,93 @@ export default function PostCategoryStrip({
     );
   }
   if (category === "intro" && intro) {
+    // One row per part, label then values (owner, 2026-12-03: a run of hashtags was hard to read).
+    const rows = [
+      { key: "hobbies", icon: "🎯", label: copy.hobbiesLabel, values: intro.hobbies.map((hobby) => copy.hobbies[hobby]) },
+      { key: "job", icon: "💼", label: extrasCopy.labels.job, values: intro.job ? [extrasCopy.jobs[intro.job]] : [] },
+      { key: "personality", icon: "🙂", label: extrasCopy.labels.personality, values: (intro.personality ?? []).map((entry) => extrasCopy.personality[entry]) },
+      { key: "foods", icon: "🍽", label: extrasCopy.labels.foods, values: (intro.foods ?? []).map((entry) => extrasCopy.foods[entry]) },
+      { key: "animals", icon: "🐾", label: extrasCopy.labels.animals, values: (intro.animals ?? []).map((entry) => extrasCopy.animals[entry]) },
+      { key: "drink", icon: "🍷", label: extrasCopy.labels.drink, values: intro.drink ? [extrasCopy.drinks[intro.drink]] : [] },
+      { key: "interests", icon: "✨", label: extrasCopy.labels.interests, values: (intro.interests ?? []).map((entry) => extrasCopy.interests[entry]) },
+    ].filter((row) => row.values.length > 0);
     return (
-      <div className="mt-1 flex flex-wrap gap-1" data-qa="post-category-strip" data-post-category="intro">
-        <span className={PILL.replace("bg-white/90", "bg-amber-400").replace("text-slate-800", "text-white")}>{copy.categories.intro}</span>
-        {intro.country ? (
-          <span className={PILL}>
-            <FlagEmoji emoji={countryFlagEmoji(intro.country)} className="text-[12px] leading-none" />
-            {getCountryDisplayName(intro.country, locale as AppLocale)}
-          </span>
-        ) : null}
-        {typeof intro.age === "number" ? <span className={PILL}>{formatProfileAge(intro.age, locale as AppLocale)}</span> : null}
-        {typeof intro.heightCm === "number" ? <span className={`${PILL} tabular-nums`}>{intro.heightCm}cm</span> : null}
-        {intro.hobbies.map((hobby) => <span key={hobby} className={PILL}>#{copy.hobbies[hobby]}</span>)}
-        {/* The optional rest (2026-11-26): job, drinking, personality, food, animals, lately. */}
-        {intro.job ? <span className={PILL} data-qa="post-intro-job">💼 {extrasCopy.jobs[intro.job]}</span> : null}
-        {intro.drink ? <span className={PILL} data-qa="post-intro-drink">🍷 {extrasCopy.drinks[intro.drink]}</span> : null}
-        {(intro.personality ?? []).map((entry) => <span key={`p-${entry}`} className={PILL}>🙂 {extrasCopy.personality[entry]}</span>)}
-        {(intro.foods ?? []).map((entry) => <span key={`f-${entry}`} className={PILL}>🍽 {extrasCopy.foods[entry]}</span>)}
-        {(intro.animals ?? []).map((entry) => <span key={`a-${entry}`} className={PILL}>🐾 {extrasCopy.animals[entry]}</span>)}
-        {(intro.interests ?? []).map((entry) => <span key={`i-${entry}`} className={PILL}>✨ {extrasCopy.interests[entry]}</span>)}
+      <div className="mt-1 flex flex-col gap-1.5" data-qa="post-category-strip" data-post-category="intro">
+        <div className="flex flex-wrap gap-1">
+          <span className={PILL.replace("bg-white/90", "bg-amber-400").replace("text-slate-800", "text-white")}>{copy.categories.intro}</span>
+          {intro.country ? (
+            <span className={PILL}>
+              <FlagEmoji emoji={countryFlagEmoji(intro.country)} className="text-[12px] leading-none" />
+              {getCountryDisplayName(intro.country, locale as AppLocale)}
+            </span>
+          ) : null}
+          {typeof intro.age === "number" ? <span className={PILL}>{formatProfileAge(intro.age, locale as AppLocale)}</span> : null}
+          {typeof intro.heightCm === "number" ? <span className={`${PILL} tabular-nums`}>{intro.heightCm}cm</span> : null}
+        </div>
+        {rows.length > 0 ? <IntroRows rows={rows} /> : null}
       </div>
     );
   }
   return null;
+}
+
+/**
+ * The self-introduction as a short list, one part per row. Taller than the box:
+ * it scrolls on its own, and a swipe inside it never pages the feed until it
+ * has reached its end (the same guard as an expanded post body).
+ */
+function IntroRows({ rows }: { rows: { key: string; icon: string; label: string; values: string[] }[] }) {
+  const boxRef = useRef<HTMLDListElement | null>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const measure = () => setScrolls(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rows]);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || !scrolls) return;
+    let lastY: number | null = null;
+    const onStart = (event: TouchEvent) => { lastY = event.touches[0]?.clientY ?? null; };
+    const onMove = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (!touch) return;
+      const prevY = lastY ?? touch.clientY;
+      lastY = touch.clientY;
+      if (shouldBlockBodyTouchMove(prevY, touch.clientY, el) && event.cancelable) event.preventDefault();
+    };
+    const onEnd = () => { lastY = null; };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    el.addEventListener("touchcancel", onEnd, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, [scrolls]);
+  return (
+    <dl
+      ref={boxRef}
+      data-qa="post-intro-rows"
+      className={`max-h-[152px] rounded-2xl bg-white/90 px-3 py-1.5 text-[13px] leading-snug text-slate-800 shadow-[0_1px_4px_rgba(15,23,42,0.16)] ${scrolls ? "overflow-y-auto" : "overflow-hidden"}`}
+      style={scrolls ? { overscrollBehavior: "contain", touchAction: "pan-y", WebkitOverflowScrolling: "touch" } : undefined}
+    >
+      {rows.map((row) => (
+        <div key={row.key} data-qa={`post-intro-${row.key}`} className="flex gap-2 border-b border-slate-200/70 py-1.5 last:border-b-0">
+          <dt className="w-[5.5rem] shrink-0 font-semibold text-slate-500">
+            <span aria-hidden="true">{row.icon} </span>{row.label}
+          </dt>
+          <dd className="min-w-0 flex-1 break-words font-medium">{row.values.join(" · ")}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
