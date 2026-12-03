@@ -10,7 +10,17 @@ const read = (path: string) => readFileSync(join(__dirname, path), 'utf8')
 describe('feed tab re-tap', () => {
   it('tells the open feed instead of doing nothing', () => {
     const tabBar = read('../components/bottom-tab-bar.tsx')
-    expect(tabBar).toContain('if (isOnTabRoute(feedPath)) {\n              window.dispatchEvent(new Event(FEED_TAB_RESELECT_EVENT));')
+    expect(tabBar).toContain('if (isShownTab(isFeedActive, feedPath)) {\n              window.dispatchEvent(new Event(FEED_TAB_RESELECT_EVENT));')
+  })
+
+  // Owner, 2026-12-04: two tabs lit at once and a dead chats tab while a tab
+  // switch hung (the URL was chats, the voice rooms still on screen).
+  it('lights only the tab of the screen on show, and a mismatch navigates again', () => {
+    const tabBar = read('../components/bottom-tab-bar.tsx')
+    expect(tabBar).toContain('const isConversationsActive = activeRoute === "conversations";')
+    expect(tabBar).toContain('const isVoiceActive = activeRoute === "voice";')
+    expect(tabBar).not.toContain('pathname.startsWith(`${voicePath}/`)')
+    expect(tabBar).toContain('if (isShownTab(isConversationsActive, conversationsPath)) return;')
   })
 
   it('runs the pull refresh, which jumps to the top rather than scrolling', () => {
