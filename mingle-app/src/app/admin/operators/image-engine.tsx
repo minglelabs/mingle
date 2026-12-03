@@ -46,7 +46,7 @@ export function ImageEngineToggle({ dark }: { dark?: boolean }) {
       title="사진을 누가 그릴지: ChatGPT(기본) / Seedream 5.5"
       className={dark
         ? `inline-flex h-9 items-center rounded-full px-3 text-xs font-semibold backdrop-blur ${on ? 'bg-violet-600 text-white' : 'bg-black/60 text-white/80'}`
-        : `inline-flex h-8 items-center rounded-full border px-3 text-xs font-semibold ${on ? 'border-violet-600 bg-violet-600 text-white' : 'border-slate-300 bg-white text-slate-600'}`}
+        : `inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-xs font-semibold ${on ? 'border-violet-600 bg-violet-600 text-white' : 'border-slate-300 bg-white text-slate-600'}`}
     >
       {on ? 'Seedream' : 'ChatGPT'}
     </button>
