@@ -92,6 +92,22 @@ export function AdminTabBar({ badges }: { badges?: AdminTabBadges }) {
     >
       {/* Eleven tabs: on a phone the row scrolls sideways (the current one is scrolled into view). */}
       <ul className="mx-auto flex w-full max-w-2xl overflow-x-auto overscroll-x-contain [scrollbar-width:none] lg:mx-0 lg:max-w-none lg:flex-col lg:gap-1 lg:overflow-visible lg:p-3 [&::-webkit-scrollbar]:hidden">
+        {/* First tab, always in reach: back to the HashChat app (staff, 2026-12-03). */}
+        <li className="min-w-[4.25rem] flex-1 lg:min-w-0 lg:flex-none">
+          <a
+            href="/"
+            data-qa="admin-tab-hashchat"
+            className={cn(
+              "flex min-h-14 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-0.5 text-[11px] font-semibold tracking-tight text-slate-500 transition hover:text-slate-800 sm:text-xs",
+              "lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-lg lg:px-3 lg:text-sm lg:hover:bg-slate-50",
+              "focus-visible:bg-slate-50 focus-visible:outline-none",
+            )}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/hashchat-tab-icon.png" alt="" width={24} height={24} className="h-6 w-6 rounded-[7px]" aria-hidden="true" />
+            <span>해시챗</span>
+          </a>
+        </li>
         {ADMIN_TABS.map((tab) => (
           <li key={tab.key} className="min-w-[4.25rem] flex-1 lg:min-w-0 lg:flex-none">
             <AdminTabLink tab={tab} active={tab.key === active} badge={badges?.[tab.key] ?? (tab.key === "inbox" ? unreadTotal : tab.key === "activity" ? activityUnreadTotal : undefined)} />
