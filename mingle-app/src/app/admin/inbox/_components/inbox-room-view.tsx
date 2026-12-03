@@ -242,6 +242,20 @@ const RoomMessageList = memo(function RoomMessageList({
   )
 })
 
+const PASTABLE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+
+/** The first JPEG, PNG or WebP image on the clipboard (a copied image or a pasted screenshot). */
+export function pastedImageFile(data: DataTransfer | null): File | null {
+  if (!data) return null
+  for (const item of Array.from(data.items ?? [])) {
+    if (item.kind === 'file' && PASTABLE_IMAGE_TYPES.includes(item.type)) {
+      const file = item.getAsFile()
+      if (file) return file
+    }
+  }
+  return Array.from(data.files ?? []).find((file) => PASTABLE_IMAGE_TYPES.includes(file.type)) ?? null
+}
+
 /** The reply box. Owns its draft, so typing re-renders only this. */
 function ReplyComposer({ hint, keyboardOpen, onSend, onSendPhoto, photoStatus, replyKey, replyBar }: {
   hint: string
@@ -341,6 +355,13 @@ function ReplyComposer({ hint, keyboardOpen, onSend, onSendPhoto, photoStatus, r
           ref={textareaRef}
           value={draft}
           onChange={onChange}
+          // A pasted photo is sent like one picked with the photo button (staff, 2026-12-03).
+          onPaste={(event) => {
+            const file = pastedImageFile(event.clipboardData)
+            if (!file || photoStatus === 'sending') return
+            event.preventDefault()
+            onSendPhoto(file)
+          }}
           onKeyDown={(event) => {
             // Enter adds a line (phones); Cmd/Ctrl+Enter sends (desktop). Not while a Korean
             // syllable is still composing: the IME commits it after the send, into the emptied box,
