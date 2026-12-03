@@ -78,7 +78,6 @@ import {
   registerNativeBackHandler,
 } from "@/lib/native-back-handler";
 import { normalizeProfileLocation, type ProfileLocationRecord } from "@/lib/profile-location";
-import { getProfileLinkInstallCopy, resolveProfileLinkInstallLocale } from "@/components/profile-link-install-copy";
 
 type PublicUserProfileScreenProps = {
   dictionary: AppDictionary;
@@ -385,7 +384,7 @@ export default function PublicUserProfileScreen({
       recordedVisitRef.current = null;
       return;
     }
-    if (!profile || isOwnProfile || sessionStatus !== "authenticated") return;
+    if (!profile || isOwnProfile) return;
     const visitKey = `${profile.id}\u0000${sourcePostId ?? ""}`;
     if (recordedVisitRef.current === visitKey) return;
     recordedVisitRef.current = visitKey;
@@ -396,7 +395,7 @@ export default function PublicUserProfileScreen({
       cache: "no-store",
       keepalive: true,
     }).catch(() => {});
-  }, [isOwnProfile, open, profile, sessionStatus, sourcePostId]);
+  }, [isOwnProfile, open, profile, sourcePostId]);
 
   const closeProfileShare = useCallback(() => {
     if (hasProfileShareHistoryEntry(profileShareHistoryId)) {
@@ -440,16 +439,7 @@ export default function PublicUserProfileScreen({
     return false;
   }, 70), [open, reportOpen]);
 
-  // Signed out (a shared link opened in a browser): the profile shows, and any
-  // action asks to sign in first, then comes back here (owner, 2026-12-03).
-  const signedOut = sessionStatus === "unauthenticated";
-  const goSignIn = useCallback(() => {
-    const back = `${window.location.pathname}${window.location.search}`;
-    router.push(`/${locale}/auth/signin?callbackUrl=${encodeURIComponent(back)}`);
-  }, [locale, router]);
-
   const handleToggleFollow = useCallback(async () => {
-    if (signedOut) { goSignIn(); return; }
     if (isOwnProfile || !profile || isActionPending || profile.isBlocked) return;
     const nextIsFollowing = !profile.isFollowing;
     if (nextIsFollowing && !(await requestProfileBasics())) return;
@@ -469,10 +459,9 @@ export default function PublicUserProfileScreen({
     } finally {
       setIsActionPending(false);
     }
-  }, [goSignIn, isActionPending, isOwnProfile, profile, signedOut, sourcePostId]);
+  }, [isActionPending, isOwnProfile, profile, sourcePostId]);
 
   const handleToggleBlock = useCallback(async () => {
-    if (signedOut) { goSignIn(); return; }
     if (isOwnProfile || !profile || isActionPending) return;
     // Block / unblock applies at once, without a confirmation dialog (plan 80).
     const nextIsBlocked = !profile.isBlocked;
@@ -494,7 +483,7 @@ export default function PublicUserProfileScreen({
     } finally {
       setIsActionPending(false);
     }
-  }, [goSignIn, isActionPending, isOwnProfile, profile, signedOut]);
+  }, [isActionPending, isOwnProfile, profile]);
 
   const requestDirectConversation = useCallback(async (force: boolean) => {
     if (!profile) throw new Error("direct_conversation_failed");
@@ -555,7 +544,6 @@ export default function PublicUserProfileScreen({
   }, [locale, onStartDirectConversation, router, searchParams]);
 
   const handleMessage = useCallback(async () => {
-    if (signedOut) { goSignIn(); return; }
     if (isOwnProfile || !profile || isMessagePending || profile.isBlocked) return;
     if (!(await requestProfileBasics())) return;
     setIsMessagePending(true);
@@ -573,7 +561,7 @@ export default function PublicUserProfileScreen({
     } finally {
       setIsMessagePending(false);
     }
-  }, [goSignIn, isMessagePending, isOwnProfile, openDirectConversation, profile, requestDirectConversation, signedOut]);
+  }, [isMessagePending, isOwnProfile, openDirectConversation, profile, requestDirectConversation]);
 
   const handleContinueExistingConversation = useCallback(async () => {
     if (!existingConversation || isMessagePending) return;
@@ -717,16 +705,6 @@ export default function PublicUserProfileScreen({
         </h1>
         <div aria-hidden="true" />
       </header>
-      {signedOut && normalizedUserId ? (
-        // Opened from a shared link in a browser: one tap to the app (install page if it is missing).
-        <a
-          href={`/p/${encodeURIComponent(normalizedUserId)}?install=1`}
-          data-qa="profile-open-in-app"
-          className="flex shrink-0 items-center justify-center gap-1.5 bg-amber-500 px-4 py-2.5 text-[14px] font-bold text-white active:bg-amber-600"
-        >
-          {getProfileLinkInstallCopy(resolveProfileLinkInstallLocale(locale)).openInApp}
-        </a>
-      ) : null}
 
       <div ref={profileScrollRef} data-restore-scroll="user-profile" className="min-h-0 flex-1 overflow-y-auto">
         {isLoading ? (
@@ -874,7 +852,7 @@ export default function PublicUserProfileScreen({
                   {coinBillingActive && !profile.isBlocked ? (
                     <button
                       type="button"
-                      onClick={() => (signedOut ? goSignIn() : setGiftOpen(true))}
+                      onClick={() => setGiftOpen(true)}
                       className="flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 text-[13px] font-semibold text-amber-800 transition active:bg-amber-100"
                     >
                       <HashSeedIcon size={17} />
@@ -907,7 +885,6 @@ export default function PublicUserProfileScreen({
                   <button
                     type="button"
                     onClick={() => {
-                      if (signedOut) { goSignIn(); return; }
                       setReportSubmitted(false);
                       setReportDuplicate(false);
                       setActionError(false);
