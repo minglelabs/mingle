@@ -56,8 +56,12 @@ export type OperatorSendErrorCode =
   | 'persona_language_missing'
   | 'message_conflict'
   | 'translation_failed'
+  | 'invalid_image'
+  | 'image_upload_failed'
 
 const ERROR_STATUS: Record<OperatorSendErrorCode, number> = {
+  invalid_image: 400,
+  image_upload_failed: 503,
   empty_text: 400,
   text_too_long: 400,
   invalid_request_id: 400,
@@ -82,7 +86,7 @@ export class OperatorSendError extends Error {
     this.name = 'OperatorSendError'
     this.code = code
     this.status = ERROR_STATUS[code]
-    this.retryable = code === 'translation_failed'
+    this.retryable = code === 'translation_failed' || code === 'image_upload_failed'
   }
 }
 
