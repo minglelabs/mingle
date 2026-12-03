@@ -252,6 +252,8 @@ interface ChatBubbleProps {
   onPlayOriginal?: (utterance: Utterance) => void
   onPlayTranslation?: (utterance: Utterance, language: string, text: string) => void
   bubbleTextClassName?: string
+  /** Staff view (operator tool): a message its sender deleted, still shown to staff in another color. */
+  deletedForOthers?: boolean
   /**
    * Pre-split single TTS key (legacy UI): renders the original animated
    * indicator for requested and playing alike.
@@ -924,6 +926,7 @@ function ChatBubble({
   onPlayOriginal,
   onPlayTranslation,
   bubbleTextClassName = 'text-sm',
+  deletedForOthers = false,
   speakingPlaybackKey,
   pendingPlaybackKeys,
   playingPlaybackKey,
@@ -1087,7 +1090,9 @@ function ChatBubble({
   // A call caption is the same bubble in another color: it is not a message
   // the whole room has.
   const isVoiceCaption = utterance.voiceCaption === true && !isRecalled
-  const bubbleBackgroundClassName = isVoiceCaption
+  const bubbleBackgroundClassName = deletedForOthers
+    ? 'bg-rose-50 ring-1 ring-rose-200'
+    : isVoiceCaption
     ? 'bg-sky-50'
     : isOwnMessage ? 'bg-amber-50/80' : 'bg-white'
   const bubbleCornerClassName = isOwnMessage ? 'rounded-ss-2xl' : 'rounded-ss-none'
@@ -1669,6 +1674,7 @@ function chatBubbleAreEqual(prev: ChatBubbleProps, next: ChatBubbleProps): boole
   if (prev.hiddenLanguages !== next.hiddenLanguages) return false
   if (prev.isDraft !== next.isDraft) return false
   if (prev.bubbleTextClassName !== next.bubbleTextClassName) return false
+  if (prev.deletedForOthers !== next.deletedForOthers) return false
   if (prev.speakingPlaybackKey !== next.speakingPlaybackKey) return false
   if (prev.playingPlaybackKey !== next.playingPlaybackKey) return false
   if (!arePlaybackKeyListsEqual(prev.pendingPlaybackKeys, next.pendingPlaybackKeys)) return false

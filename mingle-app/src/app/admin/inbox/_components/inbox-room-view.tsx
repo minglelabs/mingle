@@ -203,15 +203,11 @@ const RoomMessageList = memo(function RoomMessageList({
         const speakerId = item.utterance.speakerUserId
         const bubble = toBubbleUtterance(item.utterance, speakerId ? ownLanguages[speakerId] : null)
         const koId = korean ? staffKoreanCandidateId(item.utterance) : null
+        const deleted = isRevealedUnsent(item.utterance)
         return (
           <div key={item.key} className="px-3 py-1">
-            {isRevealedUnsent(item.utterance) ? (
-              <p className="mb-1 flex items-center gap-1 pl-12 text-xs font-medium text-rose-600">
-                <Trash2 size={12} aria-hidden="true" />
-                보낸 사람이 삭제한 메시지 · 상대 화면에는 안 보입니다
-              </p>
-            ) : null}
             <ChatBubble
+              deletedForOthers={deleted}
               utterance={koId ? withStaffKorean(bubble, koById[koId], !(koId in koById)) : bubble}
               uiLocale="ko"
               defaultDisplayLanguage={displayLanguage}
@@ -222,6 +218,13 @@ const RoomMessageList = memo(function RoomMessageList({
               shouldAnimateEntrance={false}
               bubbleTextClassName="text-[15px]"
             />
+            {deleted ? (
+              // Under the bubble, on its side (staff, 2026-12-03: the line on the left looked off under a right bubble).
+              <p className={`mt-0.5 flex items-center gap-1 text-xs font-medium text-rose-600 ${speakerId === viewerUserId ? 'justify-end pr-1' : 'pl-12'}`}>
+                <Trash2 size={12} aria-hidden="true" />
+                삭제한 메시지 · 상대에겐 안 보여요
+              </p>
+            ) : null}
             {speakerId && operatorIds.has(speakerId) && item.utterance.serverMessageId && !item.utterance.recalled ? (
               <DeleteMessageButton
                 messageId={item.utterance.serverMessageId}
@@ -297,7 +300,10 @@ function ReplyComposer({ hint, keyboardOpen, onSend }: {
           value={draft}
           onChange={onChange}
           onKeyDown={(event) => {
-            // Enter adds a line (phones); Cmd/Ctrl+Enter sends (desktop).
+            // Enter adds a line (phones); Cmd/Ctrl+Enter sends (desktop). Not while a Korean
+            // syllable is still composing: the IME commits it after the send, into the emptied box,
+            // and the next Cmd+Enter sent that last syllable alone (staff, 2026-12-03: "요").
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault()
               submit()
