@@ -244,7 +244,9 @@ describe('getFeed – cycle contract', () => {
     markViewed('viewer', ['p0', 'p1', 'p2'])
     advance(1_000)
     const cycle2 = await readCycle('viewer', cycle1.next, 2)
-    expect(cycle2.ids).toEqual(['p3', 'p4', 'p0', 'p1', 'p2'])
+    // Unseen first; the seen ones follow in this snapshot's shuffled order.
+    expect(cycle2.ids.slice(0, 2)).toEqual(['p3', 'p4'])
+    expect([...cycle2.ids.slice(2)].sort()).toEqual(['p0', 'p1', 'p2'])
     expect(new Set(cycle2.ids).size).toBe(5)
 
     // The pages of cycle 2 carry the new snapshot time, not the old one.

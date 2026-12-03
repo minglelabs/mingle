@@ -95,6 +95,12 @@ export interface RankFeedOptions {
    * alternative, so a cycle boundary does not show one author twice in a row.
    */
   avoidFirstAuthorId?: string | null
+  /**
+   * Shuffles the posts the reader has already seen, in a fixed order per seed
+   * (the snapshot), so each refresh shows them in another order while paging
+   * inside one snapshot stays stable. Without it seen posts keep the score order.
+   */
+  seenShuffleSeed?: string | null
 }
 
 /**
@@ -148,21 +154,38 @@ export function rankFeed(
  * real-engagement.ts), newest first on a tie. Followed authors and post age
  * no longer lift a post. The same author is still not shown twice in a row
  * where another post can go between.
+ * Seen posts are shuffled per snapshot (`seenShuffleSeed`): a reader who has
+ * seen everything got the same posts in the same order on every refresh
+ * (owner, 2026-12-03).
  */
 export function rankByRealEngagement(
   candidates: ReadonlyArray<{ id: string; authorId: string; publishedAt: Date; viewed: boolean; score: number }>,
   options: RankFeedOptions = {},
 ): string[] {
+  const seed = options.seenShuffleSeed ?? null
   const scored = candidates.map((c) => ({
     id: c.id, authorId: c.authorId, viewed: c.viewed, isFollowed: false, tier: 0, score: c.score, publishedAtMs: c.publishedAt.getTime(),
+    shuffle: seed !== null && c.viewed ? shuffleKey(seed, c.id) : 0,
   }))
   scored.sort((a, b) => {
     if (a.viewed !== b.viewed) return a.viewed ? 1 : -1
+    if (a.shuffle !== b.shuffle) return a.shuffle - b.shuffle
     if (a.score !== b.score) return b.score - a.score
     if (a.publishedAtMs !== b.publishedAtMs) return b.publishedAtMs - a.publishedAtMs
     return a.id < b.id ? 1 : a.id > b.id ? -1 : 0
   })
   return avoidConsecutiveAuthors(scored, options.avoidFirstAuthorId ?? null)
+}
+
+/** A stable pseudo-random key in [0, 2^32) for (seed, id): FNV-1a. */
+function shuffleKey(seed: string, id: string): number {
+  let hash = 0x811c9dc5
+  const text = `${seed}\u0000${id}`
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash
 }
 
 // ---------------------------------------------------------------------------

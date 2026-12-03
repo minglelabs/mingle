@@ -20,4 +20,22 @@ describe('feed order after the starter posts', () => {
     ])
     expect(ids).toEqual(['old-loved', 'mid', 'newer-quiet', 'new-quiet', 'seen-loved'])
   })
+
+  // Owner, 2026-12-03: a reader who has seen everything got the same order on every refresh.
+  it('shuffles seen posts per snapshot, keeps unseen first and the order fixed within a snapshot', () => {
+    const posts = [
+      { id: 'new', authorId: 'z', publishedAt: at(12), viewed: false, score: 0 },
+      ...Array.from({ length: 12 }, (_, i) => ({ id: `seen-${i}`, authorId: `a${i}`, publishedAt: at(i), viewed: true, score: 12 - i })),
+    ]
+    const first = rankByRealEngagement(posts, { seenShuffleSeed: 'viewer|2026-12-03T10:00:00.000Z' })
+    const again = rankByRealEngagement(posts, { seenShuffleSeed: 'viewer|2026-12-03T10:00:00.000Z' })
+    const next = rankByRealEngagement(posts, { seenShuffleSeed: 'viewer|2026-12-03T10:05:00.000Z' })
+    expect(first[0]).toBe('new')
+    expect(next[0]).toBe('new')
+    expect(again).toEqual(first)
+    expect(next).not.toEqual(first)
+    expect([...next].sort()).toEqual([...first].sort())
+    // Without a seed, seen posts keep the score order.
+    expect(rankByRealEngagement(posts).slice(1, 4)).toEqual(['seen-0', 'seen-1', 'seen-2'])
+  })
 })
