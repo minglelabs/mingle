@@ -83,10 +83,10 @@ const userProfileSelect = {
 } as const;
 
 export async function GET(request: NextRequest, { params }: UserProfileRouteProps) {
+  // Signed out: a shared profile link still shows the profile, like Instagram
+  // (owner, 2026-12-03). No follow or block state, and no map position.
   const viewerId = getSessionUserId(await getServerSession(getAuthOptions()));
-  if (!viewerId) {
-    return responseJson({ error: "unauthorized" }, { status: 401 });
-  }
+  const signedIn = Boolean(viewerId);
 
   const { userId: rawUserId } = await params;
   const userReference = rawUserId.trim();
@@ -122,14 +122,14 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
   if (!user) {
     return responseJson({ error: "user_not_found" }, { status: 404 });
   }
-  if (user.id === viewerId) {
+  if (signedIn && user.id === viewerId) {
     return responseJson({ error: "use_profile_endpoint" }, { status: 400 });
   }
   // A deactivated, withdrawn or deleted account has no profile for other users.
   // Staff still open it (owner, 2026-12-01), with the state written on it; a
   // dormant account opens for everyone, and staff see that it is dormant.
-  const inactive = user.isActive === false;
-  const staffViewer = inactive || user.dormantAt ? await isStaffViewer(viewerId) : false;
+  const inactive = user.isActive === false || user.isDeleted === true;
+  const staffViewer = signedIn && (inactive || user.dormantAt) ? await isStaffViewer(viewerId) : false;
   if (inactive && !staffViewer) {
     return responseJson({ error: "user_not_found" }, { status: 404 });
   }
@@ -145,7 +145,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
       }
     : null;
 
-  const block = await prisma.userBlock.findFirst({
+  const block = !signedIn ? null : await prisma.userBlock.findFirst({
     where: {
       OR: [
         { blockerId: viewerId, blockedId: user.id },
@@ -164,7 +164,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     user.nationality ? [user.nationality] : [],
   );
   // The name written for the reader (owner, 2026-11-25): 李伟 → 리웨이 for a Korean reader.
-  const reader = await prisma.user.findUnique({
+  const reader = !signedIn ? null : await prisma.user.findUnique({
     where: { id: viewerId },
     select: { defaultDisplayLanguage: true, primaryLanguages: true, defaultConversationLanguages: true },
   });
@@ -200,7 +200,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     primaryLanguages,
     interestLanguages: zipInterestLanguages(user.interestLanguages, user.interestLanguageLevels)
       .filter((entry) => !primaryLanguages.includes(entry.code)),
-    location: typeof user.locationLatitude === "number"
+    location: signedIn && typeof user.locationLatitude === "number"
       && Number.isFinite(user.locationLatitude)
       && typeof user.locationLongitude === "number"
       && Number.isFinite(user.locationLongitude)

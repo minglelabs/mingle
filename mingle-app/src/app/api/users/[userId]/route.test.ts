@@ -67,6 +67,32 @@ describe("/api/users/[userId] route", () => {
     });
   });
 
+  // Owner, 2026-12-03: a shared profile link (or QR) shows the profile in a browser without signing in.
+  it("shows the profile to a signed-out reader, without follow, block or map position", async () => {
+    mockGetServerSession.mockResolvedValue(null);
+    mockUserFindUnique.mockResolvedValue({
+      id: "user_456", handle: "mina.song", image: null, name: "미나", bio: "Hello", nationality: "ko", primaryLanguages: ["ko"],
+      locationLatitude: 37.5, locationLongitude: 127, locationCity: "Seoul",
+      _count: { followerRelations: 4, followingRelations: 2 }, followerRelations: [],
+    });
+    const response = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ id: "user_456", name: "미나", bio: "Hello", followersCount: 4, isFollowing: false, isBlocked: false, location: null });
+    expect(mockUserBlockFindFirst).not.toHaveBeenCalled();
+    expect(mockIsStaffViewer).not.toHaveBeenCalled();
+  });
+
+  it("never shows a deactivated account to a signed-out reader", async () => {
+    mockGetServerSession.mockResolvedValue(null);
+    mockUserFindUnique.mockResolvedValue({
+      id: "user_456", handle: "mina.song", name: "미나", isActive: false, primaryLanguages: [],
+      _count: { followerRelations: 0, followingRelations: 0 }, followerRelations: [],
+    });
+    const response = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect(response.status).toBe(404);
+  });
+
   it("resolves a public profile by handle while keeping the internal id private", async () => {
     mockUserFindUnique.mockReset();
     mockUserFindUnique
