@@ -41,16 +41,21 @@ export default async function OperatorReviewPage({ searchParams }: ReviewPagePro
         <AdminFilterLink href={reviewTabHref('accounts')} active={accounts}>계정 {queue.totalProfiles}</AdminFilterLink>
       </nav>
       {queue.items.length === 0 ? (
-        <AdminEmptyState
-          title={accounts ? '검토할 계정이 없어요' : '검토할 글이 없어요'}
-          description={accounts ? '새로 만든 계정이 여기에 모여요.' : '새로 만든 글이 여기에 모여요.'}
-        />
+        <>
+          <AdminEmptyState
+            title={accounts ? '검토할 계정이 없어요' : '검토할 글이 없어요'}
+            description={accounts ? '새로 만든 계정이 여기에 모여요.' : '새로 만든 글이 여기에 모여요.'}
+          />
+          {/* Still picks up items made while the page is open. */}
+          {!cursor ? <ReviewBoard key={`${tab}:empty`} items={[]} more={{ cursor: null, kind: reviewTabKind(tab) }} live /> : null}
+        </>
       ) : (
         <>
           <ReviewBoard
             key={`${tab}:${cursor}:${queue.items.map((item) => item.key).join(',')}`}
             items={queue.items}
             more={{ cursor: queue.nextCursor, kind: reviewTabKind(tab) }}
+            live={!cursor}
           />
         </>
       )}

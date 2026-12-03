@@ -97,13 +97,13 @@ describe('POST /admin/operators/api/[userId]/avatar', () => {
     expect(mocks.putProfileImage).not.toHaveBeenCalled()
   })
 
-  it('re-encodes to a 1024 square JPEG, stores it under the account, resets the crop, keeps the old photo and audits', async () => {
+  it('re-encodes to a JPEG inside 1024x1536 with its own shape (never cropped), stores it under the account, resets the crop, keeps the old photo and audits', async () => {
     const response = await upload(jpeg())
     expect(response.status).toBe(200)
 
     expect(mocks.sharp).toHaveBeenCalledWith(expect.any(Buffer), expect.objectContaining({ animated: false }))
     expect(mocks.pipeline.rotate).toHaveBeenCalled()
-    expect(mocks.pipeline.resize).toHaveBeenCalledWith(expect.objectContaining({ width: 1024, height: 1024, fit: 'cover' }))
+    expect(mocks.pipeline.resize).toHaveBeenCalledWith(expect.objectContaining({ width: 1024, height: 1536, fit: 'inside' }))
     expect(mocks.pipeline.jpeg).toHaveBeenCalledWith({ quality: 85 })
 
     const put = mocks.putProfileImage.mock.calls[0][0]
