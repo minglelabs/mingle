@@ -116,7 +116,9 @@ export default function SpeakTrial({
   // A line to read aloud, picked once per trial in the person's own language.
   const [phrase] = useState(() => pickSpeakTrialPhrase(locale));
   // The hint card covers the top of the chat: the first bubble starts below it.
-  const hintVisible = phase === "ready" || phase === "listening";
+  // Only once the room really listens and the ten seconds run (owner,
+  // 2026-12-04): shown earlier, people read the line aloud before the mic was on.
+  const hintVisible = phase === "listening" && startedAt !== null;
   const hintCardRef = useRef<HTMLDivElement | null>(null);
   const [hintCardHeight, setHintCardHeight] = useState(0);
   useEffect(() => {
@@ -227,7 +229,7 @@ export default function SpeakTrial({
         trial={{
           speechLength: DEFAULT_SPEECH_LENGTH_LEVEL,
           headerAccessory,
-          topInsetPx: phase === "ready" || phase === "listening" ? hintCardHeight + 24 : undefined,
+          topInsetPx: hintVisible ? hintCardHeight + 24 : undefined,
           // No Start to find (owner, 2026-11-25): the room starts listening
           // by itself, the mic prompt first if needed; the ten seconds count
           // from when it really listens.
@@ -243,7 +245,27 @@ export default function SpeakTrial({
       />
 
       <AnimatePresence>
-        {phase === "ready" || phase === "listening" ? (
+        {(phase === "ready" || phase === "listening") && !hintVisible ? (
+          // While the mic comes on: only the way out for an existing account.
+          <motion.div
+            key="starting"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="pointer-events-none absolute inset-x-0 z-30 flex justify-center px-4"
+            style={{ top: "calc(54px + env(safe-area-inset-top, 0px) + 12px)" }}
+          >
+            <button
+              type="button"
+              data-qa="speak-trial-have-account"
+              onClick={skip}
+              className="pointer-events-auto rounded-full bg-slate-950/80 px-4 py-2 text-[0.85rem] font-semibold text-white/85 active:text-white"
+            >
+              {copy.haveAccount}
+            </button>
+          </motion.div>
+        ) : null}
+        {hintVisible ? (
           <motion.div
             key="hint"
             initial={{ opacity: 0, y: -6 }}

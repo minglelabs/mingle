@@ -18,7 +18,12 @@ describe('speak trial: timing, hint and phrase', () => {
   })
 
   it('keeps the first bubble below the hint card', () => {
-    expect(read('../components/onboarding/speak-trial.tsx')).toContain('topInsetPx: phase === "ready" || phase === "listening" ? hintCardHeight + 24 : undefined')
+    expect(read('../components/onboarding/speak-trial.tsx')).toContain('topInsetPx: hintVisible ? hintCardHeight + 24 : undefined')
+  })
+
+  // Owner, 2026-12-04: the line to read shows once the mic listens and the ten seconds run.
+  it('shows the line to read only once the countdown runs', () => {
+    expect(read('../components/onboarding/speak-trial.tsx')).toContain('const hintVisible = phase === "listening" && startedAt !== null;')
     expect(read('../components/LivePhoneDemo/LivePhoneDemo.tsx')).toContain("trialTopInsetPx && trialTopInsetPx > 0 ? `${trialTopInsetPx}px` : '0.625rem'")
   })
 

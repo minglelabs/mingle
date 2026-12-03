@@ -40,7 +40,10 @@ export async function getAppAccess(request?: NextRequest) {
   const korean = rawKorean === '1' ? true : rawKorean === '0' ? false : null
   // Where the request comes from: in Korea, "no Korean number" does not skip the number.
   const inKorea = request ? readRequestCountry(request.headers) === 'KR' : null
-  return json(await readAppAccess(userId, readLocale(request?.nextUrl.searchParams.get('locale')), { deviceBlocked: Boolean(device?.blocked), korean, inKorea }))
+  // "gender": the one picked in onboarding, sent until the profile has it.
+  const rawGender = request?.nextUrl.searchParams.get('gender')
+  const gender = rawGender === 'male' || rawGender === 'female' ? rawGender : null
+  return json(await readAppAccess(userId, readLocale(request?.nextUrl.searchParams.get('locale')), { deviceBlocked: Boolean(device?.blocked), korean, inKorea, gender }))
 }
 
 /** POST /account/access { code } — enters an invite code at the gate. */
