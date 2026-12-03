@@ -44,7 +44,7 @@ import {
 // Client only (like My page): the face library has a Node build that must not reach the server.
 const SelfieVerifyScreen = dynamic(() => import("@/components/selfie-verify-screen"), { ssr: false });
 const SelfiePreloader = dynamic(() => import("@/components/selfie-preloader"), { ssr: false });
-import { Camera, Check, ChevronLeft, Loader2, Mic, Search, ShieldCheck, X } from "lucide-react";
+import { Camera, Check, ChevronLeft, Loader2, Mic, Pencil, Search, ShieldCheck, X } from "lucide-react";
 import { resolveWomenSafetyCopy } from "@/i18n/women-safety-copy";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
@@ -682,8 +682,8 @@ export default function LanguageOnboardingModal({
       if (!kept) throw new Error("photo_not_kept");
       writePendingFaceSimilarity(null);
       setFaceVerified(false);
+      // The selfie check waits for its button ("verify"), so a wrong photo can be changed first.
       setPhotoDataUrl(dataUrl);
-      if (selfieAsked) setSelfieOpen(true);
       setSkippedSteps((current) => current.filter((entry) => entry !== "profile-photo"));
       captureMingleClientEvent("mingle_onboarding_photo", { result: "picked" });
     } catch {
@@ -710,6 +710,13 @@ export default function LanguageOnboardingModal({
     }
     goToStep(steps[stepIndex + 1]);
   };
+
+  // The photo screen has one button (owner, 2026-12-04): choose a photo, then
+  // verify the face (men), then continue. Tapping the photo changes it.
+  const photoAction: "pick" | "verify" | null = step !== "profile-photo" ? null
+    : !photoDataUrl ? "pick"
+      : selfieAsked && !faceVerified ? "verify"
+        : null;
 
   // The footer button: on to the next screen, or finish on the last one.
   const handleStepNext = () => {
@@ -1294,48 +1301,36 @@ export default function LanguageOnboardingModal({
                 event.target.value = "";
               }}
             />
-            <button
-              type="button"
-              data-qa="onboarding-photo-pick"
-              disabled={isConfirming || photoBusy}
-              onClick={() => void openPhotoPicker()}
-              className="relative flex h-48 w-48 items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-amber-300 bg-amber-50 text-amber-500 transition active:scale-[0.98]"
-              aria-label={photoDataUrl ? extraCopy.photoChange : extraCopy.photoPick}
-            >
+            {/* The circle picks the photo, and with one in it changes it; the footer button does the rest (owner, 2026-12-04). */}
+            <div className="relative">
+              <button
+                type="button"
+                data-qa="onboarding-photo-pick"
+                disabled={isConfirming || photoBusy}
+                onClick={() => void openPhotoPicker()}
+                className="relative flex h-48 w-48 items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-amber-300 bg-amber-50 text-amber-500 transition active:scale-[0.98]"
+                aria-label={photoDataUrl ? extraCopy.photoChange : extraCopy.photoPick}
+              >
+                {photoDataUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a local data URL, not a remote image
+                  <img src={photoDataUrl} alt="" className="h-full w-full object-cover" />
+                ) : photoBusy ? (
+                  <Loader2 size={36} className="animate-spin" aria-hidden />
+                ) : (
+                  <Camera size={52} strokeWidth={1.8} aria-hidden />
+                )}
+              </button>
               {photoDataUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a local data URL, not a remote image
-                <img src={photoDataUrl} alt="" className="h-full w-full object-cover" />
-              ) : photoBusy ? (
-                <Loader2 size={36} className="animate-spin" aria-hidden />
-              ) : (
-                <Camera size={52} strokeWidth={1.8} aria-hidden />
-              )}
-            </button>
-            <button
-              type="button"
-              disabled={isConfirming || photoBusy}
-              onClick={() => void openPhotoPicker()}
-              className="rounded-full border border-[#e6dfd2] bg-white px-5 py-2.5 text-[0.95rem] font-semibold text-slate-800 shadow-[0_8px_24px_rgba(15,23,42,0.05)]"
-            >
-              {photoDataUrl ? extraCopy.photoChange : extraCopy.photoPick}
-            </button>
-            {photoDataUrl && selfieAsked ? (
-              faceVerified ? (
-                <p data-qa="onboarding-face-verified" className="flex items-center gap-1.5 text-[0.9rem] font-semibold text-emerald-600">
-                  <Check size={16} strokeWidth={3} aria-hidden />
-                  {extraCopy.faceVerified}
-                </p>
-              ) : (
-                <button
-                  type="button"
-                  data-qa="onboarding-face-check"
-                  disabled={isConfirming}
-                  onClick={() => setSelfieOpen(true)}
-                  className="rounded-full bg-slate-950 px-6 py-3 text-[0.98rem] font-bold text-white active:scale-[0.98]"
-                >
-                  {extraCopy.faceCheck}
-                </button>
-              )
+                <span aria-hidden className="pointer-events-none absolute bottom-2 right-2 flex h-11 w-11 items-center justify-center rounded-full border-2 border-white bg-slate-900 text-white shadow-md">
+                  {photoBusy ? <Loader2 size={18} className="animate-spin" /> : <Pencil size={18} strokeWidth={2.4} />}
+                </span>
+              ) : null}
+            </div>
+            {photoDataUrl && selfieAsked && faceVerified ? (
+              <p data-qa="onboarding-face-verified" className="flex items-center gap-1.5 text-[0.9rem] font-semibold text-emerald-600">
+                <Check size={16} strokeWidth={3} aria-hidden />
+                {extraCopy.faceVerified}
+              </p>
             ) : null}
             {photoError ? <p className="text-center text-[0.85rem] text-rose-600">{extraCopy.photoFailed}</p> : null}
             {selfieOpen && photoDataUrl ? (
@@ -1637,14 +1632,23 @@ export default function LanguageOnboardingModal({
           ) : null}
           <button
             type="button"
-            onClick={step === "voice-intro" ? () => void handleVoiceIntroNext() : handleStepNext}
-            data-qa="onboarding-next"
-            disabled={isConfirming || micAsking || !isStepAnswered(step)}
+            onClick={
+              step === "voice-intro" ? () => void handleVoiceIntroNext()
+                : photoAction === "pick" ? () => void openPhotoPicker()
+                  : photoAction === "verify" ? () => setSelfieOpen(true)
+                    : handleStepNext
+            }
+            data-qa={photoAction === "pick" ? "onboarding-photo-cta-pick" : photoAction === "verify" ? "onboarding-face-check" : "onboarding-next"}
+            disabled={isConfirming || micAsking || (photoAction ? photoBusy : !isStepAnswered(step))}
             aria-busy={isConfirming || micAsking}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-amber-500 text-[0.95rem] font-semibold text-white shadow-[0_16px_32px_rgba(245,158,11,0.28)] transition hover:-translate-y-[1px] hover:bg-amber-600 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:opacity-70 disabled:shadow-none"
           >
             {isConfirming || micAsking ? <Loader2 size={16} className="animate-spin" aria-hidden /> : null}
-            {step === "voice-intro" && canAskMicPermission() && micResult !== "granted"
+            {photoAction === "pick"
+              ? extraCopy.photoPick
+              : photoAction === "verify"
+                ? extraCopy.faceCheck
+                : step === "voice-intro" && canAskMicPermission() && micResult !== "granted"
               ? extraCopy.micAllow
               : isLastStep && (step === "language" || step === "korea-visit" || step === "interest-language" || step === "voice-intro")
                 ? copy.confirmButtonLabel
