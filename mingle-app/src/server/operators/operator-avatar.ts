@@ -8,14 +8,16 @@ import { deleteProfileImage, putProfileImage } from '@/server/profile-image-stor
 
 /**
  * Operator profile photos. Unlike the user upload route (which stores the
- * original bytes), every photo is re-encoded: auto-rotated, cover-cropped to a
- * 1024 px square, flattened, and written as JPEG q85, which also drops EXIF
+ * original bytes), every photo is re-encoded: auto-rotated, scaled to fit inside
+ * 1024 x 1536 with its own shape (never cropped), flattened, and written as JPEG q85, which also drops EXIF
  * (GPS, camera) and any other metadata. It is stored in the public profile
  * bucket under the account's own prefix with the default crop (1, 0, 0).
  */
 
 export const OPERATOR_AVATAR_MAX_BYTES = 10 * 1024 * 1024
 export const OPERATOR_AVATAR_SIZE = 1024
+/** A tall photo keeps its shape up to 2:3 inside 1024 x 1536. */
+export const OPERATOR_AVATAR_MAX_HEIGHT = 1536
 export const OPERATOR_AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 
 export type OperatorAvatarResult =
@@ -33,7 +35,9 @@ export async function renderOperatorAvatar(bytes: Buffer): Promise<Buffer> {
   if (!['jpeg', 'png', 'webp'].includes(metadata.format ?? '')) throw new Error('unsupported_image')
   return input
     .rotate() // auto-orient from EXIF before it is dropped
-    .resize({ width: OPERATOR_AVATAR_SIZE, height: OPERATOR_AVATAR_SIZE, fit: 'cover', position: 'attention' })
+    // The whole picture, never cropped (owner, 2026-12-03: a tall 3:4 photo-booth strip lost its
+    // bottom row to the old square crop). The app's round avatar cover-fits it; tapping shows all of it.
+    .resize({ width: OPERATOR_AVATAR_SIZE, height: OPERATOR_AVATAR_MAX_HEIGHT, fit: 'inside' })
     .flatten({ background: '#ffffff' })
     .jpeg({ quality: 85 })
     .toBuffer()
