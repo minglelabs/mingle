@@ -1209,7 +1209,10 @@ export default function LanguageOnboardingModal({
             )}
           </div>
         ) : step === "nationality" ? (
+          // Its own key: React would otherwise reuse the language list's scroller
+          // and open the countries already scrolled past Korea and Japan (QA 2026-12-04).
           <div
+            key="nationality-list"
             className="flex-1 overflow-y-auto px-4"
             style={{ paddingBottom: "max(16px, calc(env(safe-area-inset-bottom, 0px) + 12px))" }}
           >
@@ -1614,7 +1617,7 @@ export default function LanguageOnboardingModal({
                     >
                       <Check size={16} strokeWidth={3.2} />
                     </span>
-                    <span className="min-w-0 flex-1 text-[0.98rem] font-semibold leading-snug text-slate-900">
+                    <span className="min-w-0 flex-1 text-[0.98rem] font-semibold leading-snug text-slate-900 [overflow-wrap:anywhere]">
                       {option.label}
                     </span>
                   </button>
