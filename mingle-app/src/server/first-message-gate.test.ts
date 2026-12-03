@@ -27,6 +27,12 @@ describe('first message gate: what an account still needs', () => {
     expect(resolveFirstMessageNeeds(verified, { env, reach: world })).toEqual([])
   })
 
+  it('asks men for the number, never women', () => {
+    const unverified = { ...verified, phoneE164: null, phoneVerifiedAt: null, nationalityCountry: 'KR' }
+    expect(resolveFirstMessageNeeds({ ...unverified, gender: 'male' }, { env, reach: koreaOnly })).toEqual(['phone'])
+    expect(resolveFirstMessageNeeds({ ...unverified, gender: 'female' }, { env, reach: koreaOnly })).toEqual([])
+  })
+
   it('asks for the number when it is missing or not verified', () => {
     expect(resolveFirstMessageNeeds({ ...verified, phoneE164: null, phoneVerifiedAt: null }, { env, reach: world })).toEqual(['phone'])
     expect(resolveFirstMessageNeeds({ ...verified, phoneVerifiedAt: null }, { env, reach: world })).toEqual(['phone'])
