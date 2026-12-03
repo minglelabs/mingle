@@ -16,6 +16,16 @@ describe('korea visit calendar', () => {
     expect(pickKoreaVisitDay(pick.range, '2026-12-16', 'start').range).toEqual({ start: '2026-12-16', end: null })
   })
 
+  // Owner, 2026-12-04: with both picked, tapping either again clears both; the next tap is a new arrival.
+  it('clears both when a picked day is tapped again', () => {
+    const both = { start: '2026-12-10', end: '2026-12-14' }
+    const cleared = { range: { start: null, end: null }, field: 'start' }
+    expect(pickKoreaVisitDay(both, '2026-12-10', 'end')).toEqual(cleared)
+    expect(pickKoreaVisitDay(both, '2026-12-14', 'end')).toEqual(cleared)
+    expect(pickKoreaVisitDay(both, '2026-12-14', 'start')).toEqual(cleared)
+    expect(pickKoreaVisitDay(cleared.range as { start: null; end: null }, '2026-12-20', 'start')).toEqual({ range: { start: '2026-12-20', end: null }, field: 'end' })
+  })
+
   it('lays a month out in Sunday-first weeks', () => {
     // November 2026 starts on a Sunday and has 30 days.
     const weeks = monthGrid(2026, 10)

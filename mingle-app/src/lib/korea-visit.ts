@@ -42,13 +42,18 @@ export type KoreaVisitField = "start" | "end";
 /**
  * A tap on a day while 오는 날 (start) or 떠나는 날 (end) is the field being
  * picked. The arrival moves the picking on to the departure; a departure
- * before the arrival is taken as a new arrival.
+ * before the arrival is taken as a new arrival. With both picked, tapping
+ * either of them again clears both, and the next tap is a new arrival
+ * (owner, 2026-12-04).
  */
 export function pickKoreaVisitDay(
   range: KoreaVisitRange,
   day: IsoDay,
   field: KoreaVisitField,
 ): { range: KoreaVisitRange; field: KoreaVisitField } {
+  if (range.start && range.end && (day === range.start || day === range.end)) {
+    return { range: { start: null, end: null }, field: "start" };
+  }
   if (field === "start" || !range.start || day < range.start) {
     const end = field === "start" && range.end && range.end >= day ? range.end : null;
     return { range: { start: day, end }, field: "end" };
