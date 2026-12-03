@@ -25,7 +25,8 @@ import { phoneCodeReach } from '@/server/phone-verification'
  * everyone once an international SMS provider is set up, and until then only
  * Korean users (nationality KR, or Korean as the first language), since the
  * Korean provider reaches +82 numbers only. Nobody is asked for a number that
- * cannot get a code. Operators, the official account and store-review
+ * cannot get a code. Women are not asked (owner, 2026-12-03: men only, like
+ * the selfie check). Operators, the official account and store-review
  * accounts skip it.
  * FIRST_MESSAGE_GATE=off turns the whole gate off.
  */
@@ -73,7 +74,9 @@ export function resolveFirstMessageNeeds(
   const reach = options.reach ?? phoneCodeReach()
   const korean = resolveNationalityCountry(user.nationalityCountry ?? null, user.primaryLanguages ?? []) === 'KR'
   const canAsk = reach.worldwide || (reach.korea && korean)
-  if (canAsk && !(user.phoneE164 && user.phoneVerifiedAt)) needs.push('phone')
+  // The number is asked of men only, like the selfie check (owner, 2026-12-03).
+  const phoneAsked = user.gender !== 'female'
+  if (canAsk && phoneAsked && !(user.phoneE164 && user.phoneVerifiedAt)) needs.push('phone')
   if (options.followedByTargets) return needs
   const check = parseImageFaceCheck(user.imageFaceCheck)
   if (!user.image?.trim() || check === 'no_face') needs.push('face_photo')
