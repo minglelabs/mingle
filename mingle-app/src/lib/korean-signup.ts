@@ -10,6 +10,8 @@
  * nationality (KR) once signed in. Without an answer (accounts from before the
  * question) the Korean app language counts.
  */
+
+import { readPendingGender } from "@/components/LivePhoneDemo/live-phone-demo.preferences";
 const ANSWER_KEY = "mingle.koreanAnswer.v1";
 // The country picked after "no" (2026-11-24): the profile's 국적, shown as the
 // flag on the avatar; separate from the languages.
@@ -97,5 +99,8 @@ export function isKoreanUser(rawLocale: string | null | undefined): boolean {
 export function appAccessQuery(rawLocale: string): string {
   const answer = readKoreanAnswer();
   const korean = answer ? `&korean=${answer === "yes" ? "1" : "0"}` : "";
-  return `locale=${encodeURIComponent(rawLocale)}${korean}`;
+  // The required number is for men (owner, 2026-12-04); the profile may not have the gender yet.
+  const pendingGender = readPendingGender();
+  const gender = pendingGender === "male" || pendingGender === "female" ? `&gender=${pendingGender}` : "";
+  return `locale=${encodeURIComponent(rawLocale)}${korean}${gender}`;
 }

@@ -158,17 +158,30 @@ export function resolveAppAccess(user: AppAccessUser, env: NodeJS.ProcessEnv = p
 
 const ACCESS_SELECT = {
   createdAt: true, referredByUserId: true, isOperator: true, isOfficial: true, phoneE164: true, email: true,
-  waitlistedAt: true, accessGrantedAt: true, bannedAt: true, nationalityCountry: true,
+  waitlistedAt: true, accessGrantedAt: true, bannedAt: true, nationalityCountry: true, gender: true,
 } as const
+
+/**
+ * Whom the required number applies to by gender (owner, 2026-12-04: Korean
+ * men verify their number at sign-up; women do not). PHONE_REQUIRED_GENDERS,
+ * default "male"; "*" for everyone. No gender known yet: not asked.
+ */
+export function isPhoneRequiredGender(gender: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  const genders = (env.PHONE_REQUIRED_GENDERS ?? 'male').split(',').map((entry) => entry.trim().toLowerCase()).filter(Boolean)
+  if (genders.length === 0 || genders.includes('*')) return true
+  return Boolean(gender) && genders.includes((gender ?? '').trim().toLowerCase())
+}
 
 export async function readAppAccess(
   userId: string,
   locale?: string | null,
-  options: { deviceBlocked?: boolean; korean?: boolean | null; inKorea?: boolean | null } = {},
+  options: { deviceBlocked?: boolean; korean?: boolean | null; inKorea?: boolean | null; gender?: string | null } = {},
 ): Promise<AppAccess> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: ACCESS_SELECT })
   const phoneRequired = isPhoneRequiredOn() && isPhoneVerificationAvailable()
     && isPhoneRequiredFor({ locale, korean: options.korean, nationalityCountry: user?.nationalityCountry, inKorea: options.inKorea })
+    // The gender picked in onboarding (sent before it is saved), else the account's.
+    && isPhoneRequiredGender(user?.gender ?? options.gender)
   if (user?.bannedAt) return { allowed: false, reason: 'banned' }
   if (options.deviceBlocked && user && !user.isOperator && !user.isOfficial) return { allowed: false, reason: 'banned' }
   if (!phoneRequired) {

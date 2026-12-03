@@ -5,7 +5,18 @@ vi.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique: db.findUnique, up
 vi.mock('@/server/referral', () => ({ ReferralError: class extends Error {}, redeemReferralCode: vi.fn() }))
 
 import { readRequestCountry } from '@/server/request-country'
-import { isReviewAccount, needsPhoneNumber, readAppAccess, resolveAppAccess } from '@/server/app-access'
+import { isPhoneRequiredGender, isReviewAccount, needsPhoneNumber, readAppAccess, resolveAppAccess } from '@/server/app-access'
+
+// Owner, 2026-12-04: Korean men verify their number at sign-up; women are not asked.
+describe('required number by gender', () => {
+  it('is for men by default, everyone with "*"', () => {
+    const env = {} as NodeJS.ProcessEnv
+    expect(isPhoneRequiredGender('male', env)).toBe(true)
+    expect(isPhoneRequiredGender('female', env)).toBe(false)
+    expect(isPhoneRequiredGender(null, env)).toBe(false)
+    expect(isPhoneRequiredGender('female', { PHONE_REQUIRED_GENDERS: '*' } as NodeJS.ProcessEnv)).toBe(true)
+  })
+})
 
 const newUser = {
   createdAt: new Date('2026-12-01T00:00:00Z'),
