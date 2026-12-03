@@ -148,7 +148,8 @@ async function rankSnapshot(
   const authorById = new Map(posts.map((p) => [p.id, p.authorId]))
   const ranked = rankByRealEngagement(
     posts.map((p) => ({ id: p.id, authorId: p.authorId, publishedAt: p.publishedAt, viewed: viewed.has(p.id), score: realEngagementScore(engagement.get(p.id)) })),
-    { avoidFirstAuthorId },
+    // Seen posts come in a new order each snapshot (each refresh), fixed within it for paging.
+    { avoidFirstAuthorId, seenShuffleSeed: `${viewerId ?? ''}|${snapshotAt.toISOString()}` },
   )
   const starter = await loadStarterFeed()
   const ids = starter ? applyStarterOrder(ranked, starter[segment], viewed) : ranked
