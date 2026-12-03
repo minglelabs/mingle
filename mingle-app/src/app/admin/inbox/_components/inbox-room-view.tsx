@@ -15,7 +15,7 @@ import {
 } from 'react'
 import { MessageReplyComposerBar, MessageReplyProvider } from '@/components/LivePhoneDemo/MessageReply'
 import type { MessageReplyReference } from '@/lib/message-reply'
-import { ArrowDown, ChevronLeft, Loader2, MoreVertical, SendHorizontal, Trash2 } from 'lucide-react'
+import { ArrowDown, ChevronLeft, ImagePlus, Loader2, MoreVertical, SendHorizontal, Trash2 } from 'lucide-react'
 import ChatBubble from '@/components/LivePhoneDemo/ChatBubble'
 import {
   ConversationImageSrcProvider,
@@ -243,10 +243,14 @@ const RoomMessageList = memo(function RoomMessageList({
 })
 
 /** The reply box. Owns its draft, so typing re-renders only this. */
-function ReplyComposer({ hint, keyboardOpen, onSend, replyKey, replyBar }: {
+function ReplyComposer({ hint, keyboardOpen, onSend, onSendPhoto, photoStatus, replyKey, replyBar }: {
   hint: string
   keyboardOpen: boolean
   onSend: (text: string, translate: boolean) => void
+  /** Sends a photo as the operator account (staff, 2026-12-03). */
+  onSendPhoto: (file: File) => void
+  /** 'sending' while a photo uploads; an error code when the last one failed. */
+  photoStatus: string | null
   /** Id of the message being answered; picking one puts the cursor in the box. */
   replyKey: string | null
   /** "Replying to …" strip, above the box. */
@@ -256,6 +260,7 @@ function ReplyComposer({ hint, keyboardOpen, onSend, replyKey, replyBar }: {
   // 자동 번역: on by default; off sends the text exactly as typed. Stays as set between messages.
   const [translate, setTranslate] = useState(true)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
   const trimmedLength = draft.trim().length
   const tooLong = trimmedLength > REPLY_MAX_LENGTH
   useEffect(() => {
@@ -303,7 +308,33 @@ function ReplyComposer({ hint, keyboardOpen, onSend, replyKey, replyBar }: {
         </label>
       </div>
       {replyBar}
+      {photoStatus ? (
+        <p className={`mb-1.5 text-xs ${photoStatus === 'sending' ? 'text-slate-500' : 'text-rose-700'}`}>
+          {photoStatus === 'sending' ? '사진 보내는 중…' : `사진을 보내지 못했습니다 (${photoStatus})`}
+        </p>
+      ) : null}
       <div className="flex items-end gap-2">
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          data-testid="admin-inbox-photo-input"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) onSendPhoto(file)
+          }}
+        />
+        <button
+          type="button"
+          aria-label="사진 보내기"
+          disabled={photoStatus === 'sending'}
+          onClick={() => photoInputRef.current?.click()}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 active:bg-slate-100 disabled:opacity-50"
+        >
+          {photoStatus === 'sending' ? <Loader2 size={20} className="animate-spin" aria-hidden="true" /> : <ImagePlus size={20} aria-hidden="true" />}
+        </button>
         <label htmlFor="admin-inbox-reply" className="sr-only">답장 입력</label>
         <textarea
           id="admin-inbox-reply"
@@ -605,6 +636,41 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
     }
   }, [conversationId, operatorId])
 
+  // 사진 보내기 (staff, 2026-12-03): uploads as the operator account, then the room reloads.
+  const [photoStatus, setPhotoStatus] = useState<string | null>(null)
+  const onSendPhoto = useCallback(async (file: File) => {
+    if (file.size > 10 * 1024 * 1024) {
+      setPhotoStatus('10MB 초과')
+      return
+    }
+    setPhotoStatus('sending')
+    scrollToBottomRef.current = true
+    try {
+      const form = new FormData()
+      form.set('file', file)
+      form.set('as', operatorId)
+      form.set('clientRequestId', createReplyRequestId())
+      const response = await fetch(`/admin/inbox/api/rooms/${encodeURIComponent(conversationId)}/images`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: form,
+      })
+      if (response.status === 401) {
+        goToLogin()
+        return
+      }
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { error?: string } | null
+        setPhotoStatus(payload?.error ?? `HTTP ${response.status}`)
+        return
+      }
+      setPhotoStatus(null)
+      await refresh().catch(() => {})
+    } catch {
+      setPhotoStatus('network')
+    }
+  }, [conversationId, operatorId, refresh])
+
   // 답장: the message picked from a bubble's menu; the next reply quotes it (staff, 2026-12-03).
   const [replyTarget, setReplyTarget] = useState<MessageReplyReference | null>(null)
   const onSend = useCallback((text: string, translate: boolean) => {
@@ -847,6 +913,8 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
           hint={`${operatorName} 이름으로 전송 · ${personaLanguageName} 번역`}
           keyboardOpen={box?.keyboardOpen === true}
           onSend={onSend}
+          onSendPhoto={(file) => { void onSendPhoto(file) }}
+          photoStatus={photoStatus}
           replyKey={replyTarget?.id ?? null}
           replyBar={replyTarget ? <MessageReplyComposerBar reference={replyTarget} onCancel={() => setReplyTarget(null)} /> : null}
         />
