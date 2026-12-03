@@ -43,7 +43,7 @@ import { feedEvents, trackFeedEvent } from '@/lib/feed-analytics'
 import { prepareComposeImage, type PreparedImage } from './compose-image'
 import { isNativePhotoGalleryAvailable, openNativePhotoGallery } from '@/lib/native-photo-gallery'
 import { resolveComposePhotoCopy } from '@/i18n/compose-photo-copy'
-import { resolvePostCategoryCopy } from '@/i18n/post-category-copy'
+import { formatIntroNeedText, resolvePostCategoryCopy } from '@/i18n/post-category-copy'
 import { resolveComposeCategoryStepCopy } from '@/i18n/compose-category-step-copy'
 
 const AUTOSAVE_DEBOUNCE_MS = 1200
@@ -614,7 +614,7 @@ export default function ComposeScreen({
       : introProblem === 'hobbies'
         ? categoryCopy.needHobby
         : introProblem === 'text'
-          ? categoryCopy.needText
+          ? formatIntroNeedText(categoryCopy, text)
           : !hasContent
             ? photoCopy.needContent
             : null
@@ -885,6 +885,7 @@ export default function ComposeScreen({
           onIntroExtrasChange={setIntroExtras}
           onHobbiesChange={setHobbies}
           problem={introProblem}
+          introText={text}
           compact
         />
         <ComposeEditor

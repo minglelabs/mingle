@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import FlagEmoji from '@/components/flag-emoji'
 import { isVoiceTalkAvailable } from '@/components/LivePhoneDemo/VoiceTalkPanel'
 import { resolveComposeCategoryStepCopy } from '@/i18n/compose-category-step-copy'
-import { resolvePostCategoryCopy } from '@/i18n/post-category-copy'
+import { formatIntroNeedText, resolvePostCategoryCopy } from '@/i18n/post-category-copy'
 import type { AppLocale } from '@/i18n'
 import { formatProfileAge } from '@/i18n/profile-age-copy'
 import { buildClientApiPath } from '@/lib/api-contract'
@@ -130,6 +130,7 @@ export default function ComposeCategoryPicker({
   introExtras,
   onIntroExtrasChange,
   problem,
+  introText = null,
   compact = false,
 }: {
   locale: string
@@ -142,6 +143,8 @@ export default function ComposeCategoryPicker({
   onIntroExtrasChange: (next: PostIntroExtras) => void
   /** Why a self-introduction cannot be posted yet (shown under the form). */
   problem: 'hobbies' | 'text' | null
+  /** The post's text, for how many characters the message asks for. */
+  introText?: string | null
   /** The kind was picked in the first step: no chips, only what goes with the kind picked. */
   compact?: boolean
 }) {
@@ -241,7 +244,7 @@ export default function ComposeCategoryPicker({
               )
             })}
           </div>
-          {problem ? <p role="status" className="mt-2 text-[13px] font-semibold text-amber-700">{problem === 'hobbies' ? copy.needHobby : copy.needText}</p> : null}
+          {problem ? <p role="status" className="mt-2 text-[13px] font-semibold text-amber-700">{problem === 'hobbies' ? copy.needHobby : formatIntroNeedText(copy, introText)}</p> : null}
           <ComposeIntroExtras locale={locale} value={introExtras} onChange={onIntroExtrasChange} />
         </div>
       ) : null}
