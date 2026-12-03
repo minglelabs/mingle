@@ -9,7 +9,7 @@ import { stepZoomablePhoto, ZOOM_SRC_ATTR } from '../../_lib/zoom-step'
 import { OPERATOR_POST_STAT_KEYS, conversionRate, formatConversionRate, formatStatCount, type OperatorPostStats } from '@/lib/operator-post-stats'
 import { OPERATOR_POST_STAT_LABELS, OperatorPostStatsRow } from '../../_components/operator-post-stats-row'
 import { InfiniteMore } from '../../_components/infinite-more'
-import { loadMoreReview } from './actions'
+import { loadMoreReview, loadNewestReview } from './actions'
 import { CalendarClock, Clock, ImageIcon, ImagePlus, Loader2, MessageSquarePlus, Pencil, Pin, PinOff, RefreshCw, Send, Sparkles, Trash2, X } from 'lucide-react'
 import type { ReviewItem, ReviewPost, ReviewProfile, ReviewReference } from '@/server/operator-review/review'
 import { AdminButton, AdminCard, AdminChip, adminTextareaClassName } from '../../_components/ui'
@@ -1419,12 +1419,30 @@ function ProfileCard({ profile, at, pinned, image, onImage, onApproved, onDelete
  * updates every post of that account on the page: 게시 unlocks them, 삭제
  * removes them, and a redrawn photo shows on their author rows.
  */
-export function ReviewBoard({ items: initial, more }: {
+/** How often an open board looks for items made since it opened. */
+const LIVE_POLL_MS = 15_000
+
+/** One queue item's identity, the same across its updates (its `key` changes with them). */
+export function reviewItemId(item: ReviewItem): string {
+  return item.kind === 'profile' ? `profile:${item.profile.userId}` : `post:${item.post.id}`
+}
+
+/** Items in `fresh` the board does not show yet and staff did not answer here, newest first. */
+export function newReviewItems(fresh: readonly ReviewItem[], shown: readonly ReviewItem[], answered: ReadonlySet<string>): ReviewItem[] {
+  const present = new Set(shown.map(reviewItemId))
+  return fresh.filter((item) => !present.has(reviewItemId(item)) && !answered.has(reviewItemId(item)))
+}
+
+export function ReviewBoard({ items: initial, more, live = false }: {
   items: ReviewItem[]
   /** The next page, appended below as staff scroll (no page change). */
   more?: { cursor: string | null; kind?: ReviewItem['kind'] | null; userId?: string | null }
+  /** The first page: new items made while it is open are added on top (staff, 2026-12-03). */
+  live?: boolean
 }) {
   const [items, setItems] = useState(initial)
+  // Items answered on this board: a poll that ran before the answer landed must not bring them back.
+  const answeredRef = useRef<Set<string>>(new Set())
   const [approved, setApproved] = useState(
     () => new Set(initial.flatMap((item) => (item.kind === 'post' && item.author.profileState === 'approved' ? [item.author.userId] : []))),
   )
@@ -1445,7 +1463,37 @@ export function ReviewBoard({ items: initial, more }: {
   }, [moreKind, moreUser])
   const [images, setImages] = useState<Record<string, string>>({})
 
-  const remove = (predicate: (item: ReviewItem) => boolean) => setItems((current) => current.filter((item) => !predicate(item)))
+  useEffect(() => {
+    if (!live) return
+    let cancelled = false
+    const poll = async () => {
+      if (document.visibilityState !== 'visible') return
+      const fresh = await loadNewestReview({ kind: moreKind, userId: moreUser }).catch(() => null)
+      if (cancelled || !fresh) return
+      setItems((current) => {
+        const added = newReviewItems(fresh.items, current, answeredRef.current)
+        return added.length ? [...added, ...current] : current
+      })
+      setApproved((current) => {
+        const updated = new Set(current)
+        for (const item of fresh.items) if (item.kind === 'post' && item.author.profileState === 'approved') updated.add(item.author.userId)
+        return updated.size === current.size ? current : updated
+      })
+    }
+    const timer = window.setInterval(() => { void poll() }, LIVE_POLL_MS)
+    const onVisible = () => { if (document.visibilityState === 'visible') void poll() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [live, moreKind, moreUser])
+
+  const remove = (predicate: (item: ReviewItem) => boolean) => setItems((current) => {
+    for (const item of current) if (predicate(item)) answeredRef.current.add(reviewItemId(item))
+    return current.filter((item) => !predicate(item))
+  })
   const authorOf = (item: ReviewItem) => (item.kind === 'profile' ? item.profile.userId : item.author.userId)
 
   return (
