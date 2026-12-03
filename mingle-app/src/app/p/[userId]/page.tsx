@@ -1,6 +1,4 @@
 import { headers } from "next/headers";
-import ProfileLinkWebRedirect from "@/components/profile-link-web-redirect";
-import { isSupportedLocale } from "@/i18n";
 import ProfileLinkInstallScreen from "@/components/profile-link-install-screen";
 import type { ProfileLinkInstallProfile } from "@/components/profile-link-install-screen";
 import { resolveProfileLinkInstallLocale } from "@/components/profile-link-install-copy";
@@ -15,7 +13,6 @@ const DEFAULT_ANDROID_PLAY_STORE_URL = "https://play.google.com/store/apps/detai
 
 type ProfileLinkPageProps = {
   params: Promise<{ userId: string }>;
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
 function decodePathSegment(rawValue: string): string {
@@ -26,9 +23,8 @@ function decodePathSegment(rawValue: string): string {
   }
 }
 
-export default async function ProfileLinkPage({ params, searchParams }: ProfileLinkPageProps) {
+export default async function ProfileLinkPage({ params }: ProfileLinkPageProps) {
   const { userId: rawUserId } = await params;
-  const stayOnInstall = (await searchParams)?.install === "1";
   const userId = decodePathSegment(rawUserId);
   const requestHeaders = await headers();
   const locale = resolveProfileLinkInstallLocale(requestHeaders.get("accept-language"));
@@ -56,10 +52,7 @@ export default async function ProfileLinkPage({ params, searchParams }: ProfileL
     }
   }
 
-  const webLocale = isSupportedLocale(locale) ? locale : "en";
   return (
-    <>
-    {profile && !stayOnInstall ? <ProfileLinkWebRedirect href={`/${webLocale}/users/${encodeURIComponent(userId)}`} /> : null}
     <ProfileLinkInstallScreen
       userId={userId}
       locale={locale}
@@ -67,7 +60,6 @@ export default async function ProfileLinkPage({ params, searchParams }: ProfileL
       iosAppStoreUrl={process.env.IOS_APPSTORE_URL?.trim() || DEFAULT_IOS_APP_STORE_URL}
       androidPlayStoreUrl={process.env.ANDROID_PLAYSTORE_URL?.trim() || DEFAULT_ANDROID_PLAY_STORE_URL}
     />
-    </>
   );
 }
 
