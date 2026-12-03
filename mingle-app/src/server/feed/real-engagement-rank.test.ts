@@ -38,4 +38,15 @@ describe('feed order after the starter posts', () => {
     // Without a seed, seen posts keep the score order.
     expect(rankByRealEngagement(posts).slice(1, 4)).toEqual(['seen-0', 'seen-1', 'seen-2'])
   })
+
+  // Owner, 2026-12-03: real members' posts come first.
+  it("puts a real member's unseen post before operator posts, even a more liked one", () => {
+    const ids = rankByRealEngagement([
+      { id: 'op-loved', authorId: 'op1', publishedAt: at(12), viewed: false, score: 50, realAuthor: false },
+      { id: 'real-quiet', authorId: 'u1', publishedAt: at(1), viewed: false, score: 0, realAuthor: true },
+      { id: 'op-new', authorId: 'op2', publishedAt: at(13), viewed: false, score: 0, realAuthor: false },
+      { id: 'real-seen', authorId: 'u2', publishedAt: at(14), viewed: true, score: 99, realAuthor: true },
+    ])
+    expect(ids).toEqual(['real-quiet', 'op-loved', 'op-new', 'real-seen'])
+  })
 })

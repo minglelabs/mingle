@@ -159,16 +159,19 @@ export function rankFeed(
  * (owner, 2026-12-03).
  */
 export function rankByRealEngagement(
-  candidates: ReadonlyArray<{ id: string; authorId: string; publishedAt: Date; viewed: boolean; score: number }>,
+  candidates: ReadonlyArray<{ id: string; authorId: string; publishedAt: Date; viewed: boolean; score: number; realAuthor?: boolean }>,
   options: RankFeedOptions = {},
 ): string[] {
   const seed = options.seenShuffleSeed ?? null
+  // A real member's unseen post goes before the operator and official ones (owner, 2026-12-03).
+  // It rides the "followed" group so the same-author spacing never pulls it back.
   const scored = candidates.map((c) => ({
-    id: c.id, authorId: c.authorId, viewed: c.viewed, isFollowed: false, tier: 0, score: c.score, publishedAtMs: c.publishedAt.getTime(),
+    id: c.id, authorId: c.authorId, viewed: c.viewed, isFollowed: !c.viewed && c.realAuthor === true, tier: 0, score: c.score, publishedAtMs: c.publishedAt.getTime(),
     shuffle: seed !== null && c.viewed ? shuffleKey(seed, c.id) : 0,
   }))
   scored.sort((a, b) => {
     if (a.viewed !== b.viewed) return a.viewed ? 1 : -1
+    if (a.isFollowed !== b.isFollowed) return a.isFollowed ? -1 : 1
     if (a.shuffle !== b.shuffle) return a.shuffle - b.shuffle
     if (a.score !== b.score) return b.score - a.score
     if (a.publishedAtMs !== b.publishedAtMs) return b.publishedAtMs - a.publishedAtMs
