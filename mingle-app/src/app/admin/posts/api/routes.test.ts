@@ -118,7 +118,7 @@ describe('POST /admin/posts/api/images', () => {
     const response = await postImage(imageForm('op_1'))
     expect(response.status).toBe(201)
     await expect(response.json()).resolves.toEqual({ imageObjectKey: KEY, width: 1200, height: 900 })
-    expect(m.storeImage).toHaveBeenCalledWith(expect.any(FormData), 'op_1')
+    expect(m.storeImage).toHaveBeenCalledWith(expect.any(FormData), 'op_1', { stripMetadata: true })
     expect(response.headers.get('Cache-Control')).toBe('private, no-store')
   })
 

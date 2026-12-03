@@ -3,6 +3,7 @@ import sharp from 'sharp'
 import { prisma } from '@/lib/prisma'
 import { PROFILE_IMAGE_MIN_SCALE } from '@/lib/profile-image-crop'
 import type { AdminContext } from '@/server/admin/guard'
+import { stripImageMetadata } from '@/server/images/strip-metadata'
 import { writeAdminAudit } from '@/server/admin/audit'
 import { deleteProfileImage, putProfileImage } from '@/server/profile-image-storage'
 
@@ -33,14 +34,16 @@ export async function renderOperatorAvatar(bytes: Buffer): Promise<Buffer> {
   const input = sharp(bytes, { limitInputPixels: 80_000_000, animated: false })
   const metadata = await input.metadata()
   if (!['jpeg', 'png', 'webp'].includes(metadata.format ?? '')) throw new Error('unsupported_image')
-  return input
+  const resized = await input
     .rotate() // auto-orient from EXIF before it is dropped
     // The whole picture, never cropped (owner, 2026-12-03: a tall 3:4 photo-booth strip lost its
     // bottom row to the old square crop). The app's round avatar cover-fits it; tapping shows all of it.
     .resize({ width: OPERATOR_AVATAR_SIZE, height: OPERATOR_AVATAR_MAX_HEIGHT, fit: 'inside' })
     .flatten({ background: '#ffffff' })
-    .jpeg({ quality: 85 })
+    .png()
     .toBuffer()
+  // Every operator photo leaves with no metadata at all (strip-metadata.ts).
+  return (await stripImageMetadata(resized)).data
 }
 
 export function operatorAvatarObjectKey(userId: string): string {

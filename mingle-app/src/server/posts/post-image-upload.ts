@@ -6,6 +6,7 @@
  */
 
 import sharp from 'sharp'
+import { stripImageMetadata } from '@/server/images/strip-metadata'
 import { newPostImageKey } from '@/server/posts/post-image-keys'
 import { POST_IMAGE_MAX_BYTES, putPostImage } from '@/server/posts/post-image-storage'
 
@@ -24,6 +25,8 @@ export function contentLengthTooLarge(headers: Headers): boolean {
 export async function storeUploadedPostImage(
   form: FormData,
   uploaderId: string,
+  /** The operator tool's uploads: every photo it stores leaves with no metadata (strip-metadata.ts). */
+  options: { stripMetadata?: boolean } = {},
 ): Promise<StorePostImageResult> {
   const file = form.get('file')
   if (!(file instanceof File)
@@ -48,6 +51,10 @@ export async function storeUploadedPostImage(
       .toBuffer({ resolveWithObject: true })
   } catch {
     return { ok: false, status: 400, error: 'invalid_image' }
+  }
+  if (options.stripMetadata) {
+    const clean = await stripImageMetadata(image.data)
+    image = { data: clean.data, info: { ...image.info, width: clean.width, height: clean.height, size: clean.data.length } }
   }
 
   const objectKey = newPostImageKey(uploaderId)

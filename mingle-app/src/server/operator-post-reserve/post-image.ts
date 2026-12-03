@@ -5,6 +5,7 @@ import type { ImageEngine } from '@/server/seedream/client'
 import { markSeedreamImage } from '@/server/seedream/drawn-images'
 import { lensForShot, phonePhotoRealism } from '@/server/operator-avatars/photo-realism'
 import { describeAccountFace, describeAccountLook, pickAnimeStyle, seededRandom, type AvatarSpec } from '@/server/operator-avatars/taxonomy'
+import { stripImageMetadata } from '@/server/images/strip-metadata'
 import { newPostImageKey } from '@/server/posts/post-image-keys'
 import { getPostImage, putPostImage } from '@/server/posts/post-image-storage'
 import { decodePostPhoto, type PostPhotoKind } from './post-photo'
@@ -287,14 +288,16 @@ export async function reservePostPerson(operatorUserId: string, style: PostImage
 
 /** Re-encodes a drawn photo and stores it as a post image of the operator. Throws when storing fails. */
 export async function storeReservePostImage(operatorUserId: string, bytes: Buffer): Promise<ReservePostImage> {
-  const image = await sharp(bytes, { limitInputPixels: 80_000_000 })
+  const resized = await sharp(bytes, { limitInputPixels: 80_000_000 })
+    .rotate()
     .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
-    .flatten({ background: '#ffffff' })
-    .jpeg({ quality: 85 })
-    .toBuffer({ resolveWithObject: true })
+    .png()
+    .toBuffer()
+  // Every operator photo leaves with no metadata at all (strip-metadata.ts).
+  const image = await stripImageMetadata(resized)
   const objectKey = newPostImageKey(operatorUserId)
   await putPostImage(objectKey, image.data)
-  return { objectKey, width: image.info.width, height: image.info.height }
+  return { objectKey, width: image.width, height: image.height }
 }
 
 /** The prompt and attached picture for one post brief of the account, photo or drawing. */
