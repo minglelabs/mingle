@@ -11,7 +11,9 @@ import {
 } from '@/lib/app-conversations'
 import { canonicalizeSttLanguageCode, sanitizeSttLanguageSelection, sanitizeSttLanguageUnion } from '@/lib/stt-languages'
 import { canonicalizeTranslationLanguageCode } from '@/lib/translation-languages'
+import type { MessageReplyReference } from '@/lib/message-reply'
 import { writeAdminAudit } from '@/server/admin/audit'
+import { resolveVerifiedMessageReplyReference } from '@/server/message-reply-target'
 import type { AdminContext } from '@/server/admin/guard'
 import { normalizeChineseContent } from '@/server/chinese-script-conversion'
 import { notifyConversationMessage } from '@/server/conversation-realtime'
@@ -103,6 +105,8 @@ export type OperatorReplyUtterance = {
   speakerImage: string | null
   /** 'operator' for staff-run persona accounts, 'official' for HashChat's own accounts (Hamzzi). */
   speakerBadge: 'operator' | 'official'
+  /** The message this one answers (staff picked 답장 on it). */
+  replyTo?: MessageReplyReference
 }
 
 export type SendOperatorMessageInput = {
@@ -117,6 +121,8 @@ export type SendOperatorMessageInput = {
    * language; room members still get the usual translations. Default true.
    */
   translate?: boolean
+  /** `{ id }` of a message in this room to answer; checked against the room, ignored when not found. */
+  replyTo?: unknown
 }
 
 export type SendOperatorMessageResult = {
@@ -327,6 +333,7 @@ function buildReplyUtterance(args: {
   targetLanguages: string[]
   operator: Pick<OperatorAccountRecord, 'id' | 'name' | 'image'>
   badge: OperatorReplyUtterance['speakerBadge']
+  replyTo?: MessageReplyReference | null
 }): OperatorReplyUtterance {
   const createdAtMs = args.createdAt.getTime()
   return {
@@ -346,6 +353,7 @@ function buildReplyUtterance(args: {
     speakerUserId: args.operator.id,
     speakerImage: args.operator.image ?? null,
     speakerBadge: args.badge,
+    ...(args.replyTo ? { replyTo: args.replyTo } : {}),
   }
 }
 
@@ -367,6 +375,7 @@ function toLiveUtterance(utterance: OperatorReplyUtterance): Record<string, unkn
     // Only HashChat's own accounts carry a badge on the wire; an operator
     // persona must look like any member, even to someone reading the frames.
     ...(utterance.speakerBadge === 'official' ? { speakerBadge: 'official' } : {}),
+    ...(utterance.replyTo ? { replyTo: utterance.replyTo } : {}),
   }
 }
 
@@ -506,10 +515,15 @@ async function composeAndSend(args: {
   text: string
   clientMessageId: string
   translate: boolean
+  replyTo?: unknown
 }): Promise<SendOperatorMessageResult> {
   const { sender, operator, channel, text, clientMessageId } = args
   const existing = await loadExistingReply(channel.sessionKey, clientMessageId, operator, sender.badge)
   if (existing) return existing
+  // Only a message of this room; its snapshot is read from the database, never taken from the request.
+  const replyTo = args.replyTo
+    ? await resolveVerifiedMessageReplyReference({ sessionKey: channel.sessionKey, raw: args.replyTo }).catch(() => null)
+    : null
 
   // An official account writes in the language it chose for this message;
   // an operator persona always speaks its own primary language.
@@ -536,6 +550,7 @@ async function composeAndSend(args: {
     model: reply.model,
     translationLanguages: Object.keys(reply.translations),
     translationTargetLanguages: reply.targetLanguages,
+    ...(replyTo ? { replyTo: replyTo as unknown as Prisma.InputJsonObject } : {}),
   }
 
   let message: { id: string; createdAt: Date }
@@ -602,6 +617,7 @@ async function composeAndSend(args: {
     targetLanguages: reply.targetLanguages,
     operator,
     badge: sender.badge,
+    replyTo,
   })
 
   // Audited right after the commit, so the record exists even if a later
@@ -712,7 +728,7 @@ async function sendAsAccount(
   const running = inFlightReplies.get(flightKey)
   if (running) return { ...(await running), duplicate: true }
 
-  const promise = composeAndSend({ sender, operator, channel, members, text, clientMessageId, translate: input.translate !== false })
+  const promise = composeAndSend({ sender, operator, channel, members, text, clientMessageId, translate: input.translate !== false, replyTo: input.replyTo })
   inFlightReplies.set(flightKey, promise)
   try {
     return await promise

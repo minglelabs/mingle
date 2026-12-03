@@ -1,3 +1,5 @@
+import type { MessageReplyReference } from '@/lib/message-reply'
+
 /**
  * Optimistic replies in the admin room: a reply shows at once as "sending",
  * becomes "failed" (with a retry that reuses its request id, so the server
@@ -12,6 +14,8 @@ export type PendingReply = {
   error: string | null
   /** False: 자동 번역 was off; sent exactly as typed. Absent means on. */
   translate?: boolean
+  /** The message this reply answers (picked with 답장 on a bubble). */
+  replyTo?: MessageReplyReference | null
 }
 
 export function pendingReplyClientMessageId(requestId: string): string {

@@ -18,6 +18,7 @@ const m = vi.hoisted(() => ({
   notifyInbox: vi.fn(),
   trackedEventLog: vi.fn(),
   trackedActivity: vi.fn(),
+  resolveReplyTo: vi.fn(),
 }))
 
 vi.mock('@/lib/prisma', () => ({
@@ -46,6 +47,7 @@ vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: m.writeAdminAudit }))
 vi.mock('@/server/conversation-realtime', () => ({ notifyConversationMessage: m.notifyConversationMessage }))
 vi.mock('@/server/push-notifications', () => ({ sendPushNotificationForConversationMessage: m.sendPush }))
 vi.mock('@/server/operator-inbox/notify', () => ({ notifyOperatorInboxActivity: m.notifyInbox }))
+vi.mock('@/server/message-reply-target', () => ({ resolveVerifiedMessageReplyReference: m.resolveReplyTo }))
 // Never imported by the admin send path; mocked so a regression would show up as a call.
 vi.mock('@/lib/app-analytics', () => ({ createTrackedEventLog: m.trackedEventLog, recordTrackedUserActivity: m.trackedActivity }))
 
@@ -370,6 +372,25 @@ describe('sendOperatorMessage', () => {
     })
     await send({ text: 'Oi, tudo bem?' })
     expect(contentRows()[0]).toMatchObject({ contentType: 'SOURCE', language: 'pt', text: 'Oi, tudo bem?' })
+  })
+
+  it('answers a picked message of the room: the snapshot is read from the room and stored, shown live too', async () => {
+    const quoted = { id: 'u-7', speakerName: 'Jin', speakerUserId: 'user_1', text: '언제 시간 돼?' }
+    m.resolveReplyTo.mockResolvedValue(quoted)
+    const result = await sendOperatorMessage(ctx, {
+      operatorUserId: 'op_1', conversationId: 'conv_1', text: '내일 돼요', clientRequestId: 'req-00000002', replyTo: { id: 'u-7', text: 'forged' },
+    })
+    expect(m.resolveReplyTo).toHaveBeenCalledWith({ sessionKey: 'sess_1', raw: { id: 'u-7', text: 'forged' } })
+    expect(m.txMessageCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ metadata: expect.objectContaining({ replyTo: quoted }) }) }))
+    expect(result.utterance.replyTo).toEqual(quoted)
+    expect(m.notifyConversationMessage).toHaveBeenCalledWith('sess_1', expect.anything(), expect.objectContaining({ replyTo: quoted }), expect.anything())
+  })
+
+  it('sends without a quote when the picked message is not in the room', async () => {
+    m.resolveReplyTo.mockResolvedValue(null)
+    const result = await send({ clientRequestId: 'req-00000003' })
+    expect(m.resolveReplyTo).not.toHaveBeenCalled()
+    expect(result.utterance.replyTo).toBeUndefined()
   })
 
   it('with 자동 번역 off, sends the staff text as typed in its own language and translates it for the room', async () => {
