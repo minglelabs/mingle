@@ -777,25 +777,25 @@ function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, engi
       </div>
     )
   }
+  // Under the photo, not on it: on a half-width photo (next to its reference) the buttons ran into each other (staff, 2026-12-03).
   return (
-    <>
-      {onRedoFromReference ? (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={onRedoFromReference}
-          className="absolute left-2 top-2 inline-flex h-9 items-center gap-1 rounded-full bg-black/60 px-3 text-xs font-semibold text-white backdrop-blur active:bg-black/75 disabled:opacity-50"
-        >
-          <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />레퍼런스로 재제작
-        </button>
-      ) : null}
-      <div className="absolute right-2 top-2 flex gap-1.5">
-        {engineToggle ? <ImageEngineToggle dark /> : null}
+    <div className="relative mt-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {onRedoFromReference ? (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onRedoFromReference}
+            className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 active:bg-slate-100 disabled:opacity-50"
+          >
+            <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />레퍼런스로 재제작
+          </button>
+        ) : null}
         <button
           type="button"
           disabled={disabled}
           onClick={() => send(false)}
-          className="inline-flex h-9 items-center gap-1 rounded-full bg-black/60 px-3 text-xs font-semibold text-white backdrop-blur active:bg-black/75 disabled:opacity-50"
+          className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 active:bg-slate-100 disabled:opacity-50"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />사진 재제작
         </button>
@@ -805,13 +805,14 @@ function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, engi
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
           aria-label="피드백 쓰고 사진 재제작"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur active:bg-black/75 disabled:opacity-50"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 active:bg-slate-100 disabled:opacity-50"
         >
           <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
         </button>
+        {engineToggle ? <ImageEngineToggle /> : null}
       </div>
       {open ? (
-        <div className="absolute inset-x-2 top-12 z-10 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+        <div className="absolute inset-x-0 top-full z-10 mt-1.5 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
           <textarea
             value={feedback}
             onChange={(event) => setFeedback(event.target.value)}
@@ -849,7 +850,7 @@ function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, engi
           </div>
         </div>
       ) : null}
-    </>
+    </div>
   )
 }
 
@@ -889,7 +890,7 @@ export function ReviewPhotos({ photos, onEdited }: {
           />
         ))}
       </div>
-      <PhotoEngineBadge id={photos[Math.min(index, photos.length - 1)]?.objectKey} className="absolute left-2 top-12 z-[1]" />
+      <PhotoEngineBadge id={photos[Math.min(index, photos.length - 1)]?.objectKey} className="absolute left-2 top-2 z-[1]" />
       <ImageZoomOverlay open={zoomed !== null} src={zoomed ?? ''} alt="" closeLabel="닫기" reducedMotion={false} onClose={() => setZoomed(null)} onStep={(direction) => { stepZoomablePhoto(zoomed ?? '', direction, () => setZoomed(null)) }} />
       {onEdited && zoomed && zoomedIndex >= 0 && typeof document !== 'undefined' ? createPortal(
         <button
@@ -1224,8 +1225,10 @@ function PostCard({ post: initial, at, pinned, fromReference, reference: initial
         // With a reference photo: the drawn photo and the library photo it came from side by side, the same size (staff, 2026-11-29).
         <div className={reference && !post.photoDrawing ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
           <div className="relative min-w-0">
-            <ReviewPhotos photos={photos} onEdited={post.scheduledAt ? undefined : saveEditedPhoto} />
-            {pastStats && !post.photoDrawing ? <PastStatsOverlay stats={pastStats} /> : null}
+            <div className="relative">
+              <ReviewPhotos photos={photos} onEdited={post.scheduledAt ? undefined : saveEditedPhoto} />
+              {pastStats && !post.photoDrawing ? <PastStatsOverlay stats={pastStats} /> : null}
+            </div>
             <PhotoRedoOverlay
               drawing={post.photoDrawing}
               disabled={busy !== null || working || Boolean(post.scheduledAt)}
@@ -1361,13 +1364,15 @@ function ProfileCard({ profile, at, pinned, image, onImage, onApproved, onDelete
       {shownImage ? (
         <div className={reference && !drawing ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
         <div className="relative min-w-0">
-          <ZoomableImage src={shownImage} alt="프사" className="aspect-square max-h-[75svh] w-full rounded-xl bg-slate-100 object-cover" />
-          <PhotoEngineBadge id={shownImage} className="absolute left-2 top-12 z-[1]" />
-          {profile.primaryLanguages.length ? (
-            <div className="absolute bottom-2 left-2 flex gap-1 rounded-full bg-white/90 px-2 py-1 text-2xl leading-none shadow-sm">
-              {profile.primaryLanguages.map((code) => <LanguageFlag key={code} language={code} />)}
-            </div>
-          ) : null}
+          <div className="relative">
+            <ZoomableImage src={shownImage} alt="프사" className="aspect-square max-h-[75svh] w-full rounded-xl bg-slate-100 object-cover" />
+            <PhotoEngineBadge id={shownImage} className="absolute left-2 top-2 z-[1]" />
+            {profile.primaryLanguages.length ? (
+              <div className="absolute bottom-2 left-2 flex gap-1 rounded-full bg-white/90 px-2 py-1 text-2xl leading-none shadow-sm">
+                {profile.primaryLanguages.map((code) => <LanguageFlag key={code} language={code} />)}
+              </div>
+            ) : null}
+          </div>
           <PhotoRedoOverlay
             drawing={drawing}
             disabled={busy !== null}
