@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolvePostCategoryCopy } from "@/i18n/post-category-copy";
+import { formatIntroNeedText, resolvePostCategoryCopy } from "@/i18n/post-category-copy";
 import { PRIMARY_UI_LOCALES } from "@/i18n/mingle-locales";
 import {
   EMPTY_POST_INTRO_EXTRAS,
@@ -83,7 +83,16 @@ describe("post categories", () => {
       for (const category of POST_CATEGORIES) expect(copy.categories[category].length).toBeGreaterThan(0);
       for (const hobby of POST_HOBBIES) expect(copy.hobbies[hobby].length).toBeGreaterThan(0);
       expect(copy.minutesLeft).toContain("{n}");
+      // Where to write and how many more characters (owner, 2026-12-03).
+      expect(copy.needText).toContain("{n}");
+      expect(copy.needText).toContain("{min}");
       for (const text of [copy.label, copy.hourHint, copy.introHint, copy.hobbiesLabel, copy.needHobby, copy.needText]) expect(text.length).toBeGreaterThan(0);
     }
+  });
+
+  it("tells how many characters a short self-introduction still needs", () => {
+    const ko = resolvePostCategoryCopy("ko");
+    expect(formatIntroNeedText(ko, "안녕하세")).toBe("맨 아래 글 칸에 6자 더 적어 주세요. (최소 10자)");
+    expect(formatIntroNeedText(ko, null)).toContain("10자 더");
   });
 });
