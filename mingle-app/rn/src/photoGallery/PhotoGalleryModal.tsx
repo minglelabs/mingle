@@ -10,11 +10,14 @@ import ImageEditor from '@react-native-community/image-editor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Image,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -59,6 +62,10 @@ export type PhotoGalleryAnswer =
 const MAX_SIDE = 1600;
 const PAGE_SIZE = 60;
 const COLUMNS = 4;
+/** The order strip over the preview (owner, 2026-12-04, as Instagram's): one small photo per pick. */
+const STRIP_THUMB = 46;
+const STRIP_GAP = 8;
+const STRIP_STEP = STRIP_THUMB + STRIP_GAP;
 
 type Access = 'checking' | 'granted' | 'limited' | 'denied';
 
@@ -256,6 +263,66 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
     });
   }, [byId, max]);
 
+  // The big preview (owner, 2026-12-04): it showed a photo that was not picked and
+  // "next" stayed off. Tapping it picks it (an orange frame); the picked photos are
+  // then a swipeable row with "2/3" on top, and from two on a small order strip
+  // over its foot: drag a photo (after holding it) to move it, ✕ to drop it.
+  const focusIndex = focus ? picked.indexOf(focus.node.id) : -1;
+  const entryOf = useCallback((id: string) => pickedEntries.current.get(id) ?? byId.get(id) ?? null, [byId]);
+  const pagerRef = useRef<FlatList<string>>(null);
+  useEffect(() => {
+    if (focusIndex >= 0) pagerRef.current?.scrollToOffset({ offset: focusIndex * width, animated: false });
+  }, [focusIndex, width]);
+
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  const drop = useCallback((id: string) => {
+    const current = pickedRef.current;
+    const index = current.indexOf(id);
+    const next = current.filter((entry) => entry !== id);
+    setPicked(next);
+    if (focusId === id && next.length > 0) setFocusId(next[Math.min(index, next.length - 1)]);
+  }, [focusId]);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const dragRef = useRef<{ id: string; start: number; index: number; panning: boolean } | null>(null);
+  const dragX = useRef(new Animated.Value(0)).current;
+  const endDrag = useCallback(() => {
+    dragRef.current = null;
+    dragX.setValue(0);
+    setDragId(null);
+  }, [dragX]);
+  const startDrag = useCallback((id: string) => {
+    const index = pickedRef.current.indexOf(id);
+    if (index < 0) return;
+    dragRef.current = { id, start: index, index, panning: false };
+    dragX.setValue(0);
+    setDragId(id);
+    setFocusId(id);
+  }, [dragX]);
+  const stripPan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: () => dragRef.current !== null,
+    onMoveShouldSetPanResponder: () => dragRef.current !== null,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => {
+      if (dragRef.current) dragRef.current.panning = true;
+    },
+    onPanResponderMove: (_, gesture) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const list = pickedRef.current;
+      const target = Math.max(0, Math.min(list.length - 1, drag.start + Math.round(gesture.dx / STRIP_STEP)));
+      if (target !== drag.index) {
+        const next = list.filter((entry) => entry !== drag.id);
+        next.splice(target, 0, drag.id);
+        drag.index = target;
+        setPicked(next);
+      }
+      dragX.setValue(gesture.dx - (drag.index - drag.start) * STRIP_STEP);
+    },
+    onPanResponderRelease: endDrag,
+    onPanResponderTerminate: endDrag,
+  }), [dragX, endDrag]);
+
   const openAlbumList = useCallback(() => {
     setAlbumListOpen(true);
     if (albums === null) void readAlbums().then(setAlbums);
@@ -372,12 +439,87 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
             data={[CAMERA_TILE, ...photos]}
             keyExtractor={(entry) => entry.node.id}
             numColumns={COLUMNS}
+            scrollEnabled={!dragId}
             onEndReachedThreshold={0.6}
             onEndReached={() => { if (hasMore) void loadPage(cursor); }}
             ListHeaderComponent={(
               <View>
-                <View style={[styles.preview, { width, height: Math.round(width * 1.0) }]}>
-                  {focus ? <Image source={{ uri: focus.node.image.uri }} style={styles.previewImage} resizeMode="contain" /> : null}
+                <View style={[styles.preview, { width, height: width }]} testID="photo-gallery-preview">
+                  {focusIndex >= 0 ? (
+                    <FlatList
+                      ref={pagerRef}
+                      data={picked}
+                      keyExtractor={(id) => id}
+                      horizontal
+                      pagingEnabled
+                      showsHorizontalScrollIndicator={false}
+                      scrollEnabled={!dragId}
+                      initialScrollIndex={focusIndex}
+                      getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+                      onMomentumScrollEnd={(event) => {
+                        const index = Math.round(event.nativeEvent.contentOffset.x / width);
+                        const id = picked[index];
+                        if (id && id !== focusId) setFocusId(id);
+                      }}
+                      renderItem={({ item: id }) => {
+                        const entry = entryOf(id);
+                        return (
+                          <Pressable onPress={() => toggle(id)} style={{ width, height: width }}>
+                            {entry ? <Image source={{ uri: entry.node.image.uri }} style={styles.previewImage} resizeMode="contain" /> : null}
+                          </Pressable>
+                        );
+                      }}
+                    />
+                  ) : focus ? (
+                    <Pressable onPress={() => toggle(focus.node.id)} style={styles.previewImage} testID="photo-gallery-preview-pick">
+                      <Image source={{ uri: focus.node.image.uri }} style={styles.previewImage} resizeMode="contain" />
+                    </Pressable>
+                  ) : null}
+                  {focusIndex >= 0 ? <View pointerEvents="none" style={styles.previewFrame} /> : null}
+                  {focusIndex >= 0 ? (
+                    <View pointerEvents="none" style={styles.counter}>
+                      <Text style={styles.counterText}>{`${focusIndex + 1}/${picked.length}`}</Text>
+                    </View>
+                  ) : focus ? (
+                    <View pointerEvents="none" style={styles.previewBadge} />
+                  ) : null}
+                  {picked.length >= 2 ? (
+                    <View style={styles.strip} {...stripPan.panHandlers} testID="photo-gallery-order">
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEnabled={!dragId} contentContainerStyle={styles.stripRow}>
+                        {picked.map((id, index) => {
+                          const entry = entryOf(id);
+                          const dragging = dragId === id;
+                          return (
+                            <Animated.View
+                              key={id}
+                              style={[styles.stripItem, dragging && styles.stripItemDragging, dragging ? { transform: [{ translateX: dragX }, { scale: 1.1 }] } : null]}
+                            >
+                              <Pressable
+                                onPress={() => setFocusId(id)}
+                                onLongPress={() => startDrag(id)}
+                                delayLongPress={180}
+                                onPressOut={() => {
+                                  // A hold that never moved: no pan took over, so end it here.
+                                  setTimeout(() => { if (dragRef.current?.id === id && !dragRef.current.panning) endDrag(); }, 0);
+                                }}
+                                style={[styles.stripThumb, focusIndex === index && styles.stripThumbOn]}
+                              >
+                                {entry ? <Image source={{ uri: entry.node.image.uri }} style={styles.stripImage} /> : null}
+                                <View pointerEvents="none" style={styles.stripNumber}>
+                                  <Text style={styles.stripNumberText}>{index + 1}</Text>
+                                </View>
+                              </Pressable>
+                              {dragging ? null : (
+                                <Pressable accessibilityRole="button" accessibilityLabel={labels?.close} onPress={() => drop(id)} hitSlop={6} style={styles.stripRemove}>
+                                  <Text style={styles.stripRemoveText}>✕</Text>
+                                </Pressable>
+                              )}
+                            </Animated.View>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+                  ) : null}
                 </View>
                 <View style={styles.listBar}>
                   <Pressable accessibilityRole="button" onPress={openAlbumList} hitSlop={8} style={styles.albumButton} testID="photo-gallery-albums">
@@ -502,6 +644,21 @@ const styles = StyleSheet.create({
   nextOff: { color: 'rgba(15,23,42,0.3)' },
   preview: { backgroundColor: '#f4f4f5' },
   previewImage: { width: '100%', height: '100%' },
+  previewFrame: { ...StyleSheet.absoluteFillObject, borderWidth: 3, borderColor: ACCENT },
+  previewBadge: { position: 'absolute', top: 12, right: 12, width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: '#ffffff', backgroundColor: 'rgba(15,23,42,0.25)' },
+  counter: { position: 'absolute', top: 12, right: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(15,23,42,0.6)' },
+  counterText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
+  strip: { position: 'absolute', left: 10, right: 10, bottom: 10, borderRadius: 14, backgroundColor: 'rgba(15,23,42,0.55)' },
+  stripRow: { paddingHorizontal: 8, paddingTop: 10, paddingBottom: 8, gap: STRIP_GAP },
+  stripItem: { width: STRIP_THUMB, height: STRIP_THUMB },
+  stripItemDragging: { zIndex: 10, elevation: 10, opacity: 0.9 },
+  stripThumb: { width: STRIP_THUMB, height: STRIP_THUMB, borderRadius: 8, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent', backgroundColor: '#334155' },
+  stripThumbOn: { borderColor: '#ffffff' },
+  stripImage: { width: '100%', height: '100%' },
+  stripNumber: { position: 'absolute', left: 2, bottom: 2, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, backgroundColor: ACCENT, alignItems: 'center', justifyContent: 'center' },
+  stripNumberText: { color: '#ffffff', fontSize: 10, fontWeight: '800' },
+  stripRemove: { position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10, backgroundColor: '#0f172a', borderWidth: 1.5, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  stripRemoveText: { color: '#ffffff', fontSize: 10, fontWeight: '800' },
   limited: { marginHorizontal: 12, marginBottom: 10, paddingVertical: 10, borderRadius: 12, backgroundColor: '#fff7ed', alignItems: 'center' },
   limitedText: { color: '#c2410c', fontSize: 14, fontWeight: '600' },
   thumb: { flex: 1, backgroundColor: '#f1f5f9' },
