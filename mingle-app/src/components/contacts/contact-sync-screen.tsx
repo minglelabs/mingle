@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, Gift, Loader2, Search, ShieldCheck, Ticket, UserRound, Users, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, Gift, Loader2, Search, ShieldCheck, Ticket, UserRound, X } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { fillPhoneFriendsCopy, resolvePhoneFriendsCopy } from "@/i18n/phone-frie
 import { buildClientApiPath } from "@/lib/api-contract";
 import { matchContactsOnServer, type MatchedContact } from "@/lib/contact-match-client";
 import { formatHandle } from "@/lib/handles";
+import { isKoreanUser } from "@/lib/korean-signup";
 import { useInviteMessageLocale } from "@/lib/invite-message-locale";
 import { openInviteScreen } from "@/lib/native-invite";
 import {
@@ -65,10 +66,6 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
   const copy = useMemo(() => resolveContactSyncCopy(locale), [locale]);
   const [referral, setReferral] = useState<ReferralState | null>(null);
   const rewardCoins = referral?.rewardCoins ?? REFERRAL_REWARD_COINS;
-  const fill = useCallback(
-    (template: string) => fillReferralInviteMessage(template, { name: "", code: "", link: "", coins: rewardCoins, locale }),
-    [locale, rewardCoins],
-  );
   const ticketCopy = useMemo(() => resolveInviteTicketCopy(locale), [locale]);
   // The text message to a contact is in one language the user picks (shared with the invite page).
   const [messageLocale, setMessageLocale] = useInviteMessageLocale(locale);
@@ -88,6 +85,7 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
   // Friends already on HashChat: needs the user's own verified number, then
   // the contacts' numbers are matched as hashes (see contact-match-client).
   const phoneCopy = useMemo(() => resolvePhoneFriendsCopy(locale), [locale]);
+  const koreanUser = useMemo(() => isKoreanUser(locale), [locale]);
   // undefined: not read yet; null: no verified number.
   const [ownPhone, setOwnPhone] = useState<string | null | undefined>(undefined);
   const [verifySheetOpen, setVerifySheetOpen] = useState(false);
@@ -387,10 +385,8 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
         <section className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4">
           <div className="flex items-start gap-3">
             <Gift size={22} strokeWidth={2} className="mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-[16px] font-bold leading-snug">{copy.headline}</p>
-              <p className="mt-1 text-[13.5px] leading-relaxed text-amber-900/80">{fill(copy.description)}</p>
-            </div>
+            {/* Less to read (owner, 2026-12-04): the headline and its button, no paragraph. */}
+            <p className="min-w-0 text-[16px] font-bold leading-snug">{copy.headline}</p>
           </div>
           {/* Sending a ticket, the user's own code and entering a code live on the invite page. */}
           <button
@@ -405,16 +401,14 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
           </button>
         </section>
 
-        {nativeSupported && ownPhone !== undefined ? (
+        {/* Number verification is Korean numbers only: offered to Korean users, not to others (owner, 2026-12-04). */}
+        {nativeSupported && ownPhone !== undefined && (ownPhone !== null || koreanUser) ? (
           <section className="mt-4 rounded-2xl border border-gray-100 px-4 py-4" data-testid="contact-sync-friends">
             {ownPhone === null ? (
               <>
-                <div className="flex items-start gap-3">
-                  <ShieldCheck size={22} strokeWidth={2} className="mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <p className="text-[15px] font-bold leading-snug">{phoneCopy.findTitle}</p>
-                    <p className="mt-1 text-[13px] leading-relaxed text-gray-500">{phoneCopy.findBody}</p>
-                  </div>
+                <div className="flex items-center gap-3">
+                  <ShieldCheck size={22} strokeWidth={2} className="shrink-0 text-amber-600" aria-hidden="true" />
+                  <p className="min-w-0 text-[15px] font-bold leading-snug">{phoneCopy.findTitle}</p>
                 </div>
                 <button
                   type="button"
@@ -528,20 +522,19 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
           {!nativeSupported ? (
             <p className="rounded-2xl bg-gray-50 px-4 py-4 text-center text-[13.5px] leading-relaxed text-gray-500">{copy.appOnly}</p>
           ) : contacts === null ? (
-            <div className="rounded-2xl border border-gray-100 px-4 py-5 text-center">
-              <Users size={30} strokeWidth={1.8} className="mx-auto text-gray-400" aria-hidden="true" />
-              <p className="mt-2 text-[13px] leading-relaxed text-gray-500">
-                {permissionBlocked ? copy.permissionBlocked : copy.privacyNote}
-              </p>
+            <div>
               <button
                 type="button"
                 disabled={isLoadingContacts}
                 onClick={permissionBlocked ? () => { postNativeLocationSettings(); } : loadContacts}
-                className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FBBC32] text-[15px] font-bold text-slate-950 transition active:bg-[#F5A623] disabled:opacity-60"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FBBC32] text-[15px] font-bold text-slate-950 transition active:bg-[#F5A623] disabled:opacity-60"
               >
                 {isLoadingContacts ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : null}
                 {permissionBlocked ? copy.openSettings : copy.syncButton}
               </button>
+              <p className="mt-2 px-1 text-center text-[12px] leading-relaxed text-gray-400">
+                {permissionBlocked ? copy.permissionBlocked : copy.privacyNote}
+              </p>
             </div>
           ) : (
             <>
