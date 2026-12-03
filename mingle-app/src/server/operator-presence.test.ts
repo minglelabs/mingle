@@ -6,6 +6,7 @@ import {
   PRESENCE_SHARE_MAX,
   PRESENCE_SHARE_MIN,
   PRESENCE_SLOT_MS,
+  PRESENCE_STAY_CHANCE,
   presenceShareForSlot,
   selectOnlineOperators,
   utcOffsetForCountry,
@@ -15,7 +16,7 @@ const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 const people = (country: string, count: number) => Array.from({ length: count }, (_, index) => ({ id: `${country}-${index}`, country }))
 
 describe('operator presence', () => {
-  it('keeps 0.5–2 % online, a share picked anew each half hour', () => {
+  it('picks 0.5–2 % anew each 5 minutes, plus a few who stayed on', () => {
     const shares = Array.from({ length: 200 }, (_, slot) => presenceShareForSlot(slot))
     for (const share of shares) {
       expect(share).toBeGreaterThanOrEqual(PRESENCE_SHARE_MIN)
@@ -26,16 +27,36 @@ describe('operator presence', () => {
     const now = new Date('2026-11-25T12:00:00Z')
     const online = selectOnlineOperators(operators, now)
     const share = presenceShareForSlot(Math.floor(now.getTime() / PRESENCE_SLOT_MS))
-    expect(online.length).toBe(Math.round(share * 200))
+    expect(online.length).toBeGreaterThanOrEqual(Math.round(share * 200))
+    expect(online.length).toBeLessThanOrEqual(Math.round(share * 200) * 2 + 2)
   })
 
   it('is the same set within a slot (several servers agree) and changes in the next', () => {
     const operators = people('KR', 100)
-    const a = selectOnlineOperators(operators, new Date('2026-11-25T12:01:00Z'))
-    const b = selectOnlineOperators(operators, new Date('2026-11-25T12:29:00Z'))
-    const c = selectOnlineOperators(operators, new Date('2026-11-25T12:31:00Z'))
+    const a = selectOnlineOperators(operators, new Date('2026-11-25T12:00:10Z'))
+    const b = selectOnlineOperators(operators, new Date('2026-11-25T12:04:50Z'))
+    const c = selectOnlineOperators(operators, new Date('2026-11-25T12:05:10Z'))
     expect(a).toEqual(b)
     expect(c).not.toEqual(a)
+  })
+
+  // Owner, 2026-12-04: rotate every 5 minutes; who is online stays on with a 1-in-3 chance.
+  it('keeps about a third of those online into the next 5 minutes', () => {
+    expect(PRESENCE_SLOT_MS).toBe(5 * 60_000)
+    expect(PRESENCE_STAY_CHANCE).toBeCloseTo(1 / 3)
+    const operators = people('KR', 2000)
+    let before = 0
+    let stayed = 0
+    for (let step = 0; step < 60; step += 1) {
+      const at = Date.UTC(2026, 10, 25, 12, 0, 30) + step * PRESENCE_SLOT_MS
+      const now = new Set(selectOnlineOperators(operators, new Date(at)))
+      const next = new Set(selectOnlineOperators(operators, new Date(at + PRESENCE_SLOT_MS)))
+      before += now.size
+      for (const id of now) if (next.has(id)) stayed += 1
+    }
+    const share = stayed / before
+    expect(share).toBeGreaterThan(0.25)
+    expect(share).toBeLessThan(0.45)
   })
 
   it('prefers countries where it is evening over those where it is the middle of the night', () => {

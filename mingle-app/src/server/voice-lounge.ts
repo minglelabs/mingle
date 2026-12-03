@@ -95,7 +95,30 @@ async function loungeCard(id: string, viewerUserId: string | null): Promise<Open
     ;[card] = await listOpenRooms(viewerUserId, { ids: [id] })
     if (!card) return null
   }
-  return { ...card, owner: null }
+  return { ...card, owner: null, ...(await peopleInLoungeNow(id)) }
+}
+
+/**
+ * Who is in the lounge right now: the people in its voice talk (entering the
+ * lounge joins it). Not its members: the host is always a member and nobody
+ * stops being one by leaving the screen, so the card said "2 people here" in
+ * an empty lounge (owner, 2026-12-04).
+ */
+async function peopleInLoungeNow(channelId: string): Promise<Pick<OpenRoomCard, 'members' | 'memberCount'>> {
+  const call = await prisma.appVoiceCall.findFirst({
+    where: { channelId, status: 'live' },
+    orderBy: { startedAt: 'desc' },
+    select: { participants: { where: { leftAt: null }, orderBy: { joinedAt: 'asc' }, select: { userId: true } } },
+  })
+  const ids = [...new Set((call?.participants ?? []).map((participant) => participant.userId))]
+  if (ids.length === 0) return { members: [], memberCount: 0 }
+  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, image: true } })
+  const byId = new Map(users.map((user) => [user.id, user]))
+  const members = ids.flatMap((userId) => {
+    const user = byId.get(userId)
+    return user ? [{ userId, name: user.name ?? null, image: user.image ?? null }] : []
+  })
+  return { members: members.slice(0, 5), memberCount: members.length }
 }
 
 

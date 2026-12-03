@@ -16,8 +16,15 @@ import { prisma } from '@/lib/prisma'
 // one to three accounts; the others show as recently active.
 export const PRESENCE_SHARE_MIN = 0.005
 export const PRESENCE_SHARE_MAX = 0.02
-/** One set of online accounts per half hour; within it, lastSeenAt is kept fresh. */
-export const PRESENCE_SLOT_MS = 30 * 60_000
+/**
+ * One set of online accounts per 5 minutes, the app's "online" window (owner,
+ * 2026-12-04: rotate them every 5 minutes); within it, lastSeenAt is kept fresh.
+ */
+export const PRESENCE_SLOT_MS = 5 * 60_000
+/** Chance that an account online in the last slot is still online in this one (owner, 2026-12-04). */
+export const PRESENCE_STAY_CHANCE = 1 / 3
+/** How many slots back a stay can reach (a run of stays: 1/3, 1/9, 1/27, 1/81). */
+const PRESENCE_STAY_LOOKBACK = 4
 /** How often the chosen accounts are touched: under the 5-minute "online" window. */
 export const PRESENCE_REFRESH_MS = 2 * 60_000
 
@@ -53,7 +60,7 @@ export function seededUnit(seed: string): number {
   return hash / 0x100000000
 }
 
-/** The share of operator accounts online during this half hour: random, 0.5–2 %. */
+/** The share of operator accounts newly online in this slot: random, 0.5–2 %. */
 export function presenceShareForSlot(slot: number): number {
   return PRESENCE_SHARE_MIN + seededUnit(`presence-share:${slot}`) * (PRESENCE_SHARE_MAX - PRESENCE_SHARE_MIN)
 }
@@ -61,16 +68,33 @@ export function presenceShareForSlot(slot: number): number {
 export type PresenceCandidate = { id: string; country: string | null }
 
 /**
- * The accounts online now: the slot's share of them, preferring those for
- * whom it is a waking hour. Deterministic per slot, so several app servers
- * pick the same set.
+ * The accounts online now: a fresh pick for this 5-minute slot, plus those
+ * picked in an earlier slot that stayed on (each slot boundary kept with
+ * PRESENCE_STAY_CHANCE). Deterministic per slot, so several app servers pick
+ * the same set.
  */
 export function selectOnlineOperators(candidates: readonly PresenceCandidate[], now: Date): string[] {
   if (candidates.length === 0) return []
   const slot = Math.floor(now.getTime() / PRESENCE_SLOT_MS)
+  const online = new Set(pickForSlot(candidates, slot))
+  for (let back = 1; back <= PRESENCE_STAY_LOOKBACK; back += 1) {
+    for (const id of pickForSlot(candidates, slot - back)) {
+      let stayed = true
+      for (let step = slot - back + 1; step <= slot && stayed; step += 1) {
+        stayed = seededUnit(`presence-stay:${step}:${id}`) < PRESENCE_STAY_CHANCE
+      }
+      if (stayed) online.add(id)
+    }
+  }
+  return [...online]
+}
+
+/** The fresh pick of one slot: its share of accounts, preferring those for whom it is a waking hour. */
+function pickForSlot(candidates: readonly PresenceCandidate[], slot: number): string[] {
   const target = Math.round(presenceShareForSlot(slot) * candidates.length)
   if (target <= 0) return []
-  const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60
+  const slotStart = new Date(slot * PRESENCE_SLOT_MS)
+  const utcHours = slotStart.getUTCHours() + slotStart.getUTCMinutes() / 60
   const scored = candidates.map((candidate) => {
     const localHour = Math.floor((((utcHours + utcOffsetForCountry(candidate.country)) % 24) + 24) % 24)
     // Weighted random pick (Efraimidis–Spirakis): u^(1/w), highest first.
