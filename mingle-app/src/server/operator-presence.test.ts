@@ -15,7 +15,7 @@ const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 const people = (country: string, count: number) => Array.from({ length: count }, (_, index) => ({ id: `${country}-${index}`, country }))
 
 describe('operator presence', () => {
-  it('keeps 3–8 % online, a share picked anew each half hour', () => {
+  it('keeps 0.5–2 % online, a share picked anew each half hour', () => {
     const shares = Array.from({ length: 200 }, (_, slot) => presenceShareForSlot(slot))
     for (const share of shares) {
       expect(share).toBeGreaterThanOrEqual(PRESENCE_SHARE_MIN)
