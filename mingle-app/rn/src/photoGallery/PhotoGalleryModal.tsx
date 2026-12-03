@@ -526,7 +526,12 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
                     <Text style={styles.recent} numberOfLines={1}>{album?.title ?? labels?.recent}</Text>
                     <Text style={styles.albumChevron}>▾</Text>
                   </Pressable>
-                  {labels?.skip ? (
+                  {/* With photos picked it is "next" (owner, 2026-12-04: "text only" there dropped the picked photos). */}
+                  {canFinish ? (
+                    <Pressable accessibilityRole="button" onPress={() => { void finish(); }} disabled={busy} hitSlop={8} style={[styles.skipPill, styles.nextPill]} testID="photo-gallery-next">
+                      <Text style={[styles.skipText, styles.nextPillText]}>{labels?.next}</Text>
+                    </Pressable>
+                  ) : labels?.skip ? (
                     <Pressable accessibilityRole="button" onPress={skip} hitSlop={8} style={styles.skipPill} testID="photo-gallery-skip">
                       <Text style={styles.skipText}>{labels.skip}</Text>
                     </Pressable>
@@ -695,4 +700,6 @@ const styles = StyleSheet.create({
   skipPill: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fdba74' },
   skipWide: { marginTop: 12, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 14, backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fdba74' },
   skipText: { color: '#c2410c', fontSize: 15, fontWeight: '700' },
+  nextPill: { backgroundColor: ACCENT, borderColor: ACCENT },
+  nextPillText: { color: '#ffffff' },
 });

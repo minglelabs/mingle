@@ -605,7 +605,10 @@ export default function ComposeScreen({
   // Before the kind is confirmed, the same bottom button posts at once when there
   // is something to post (an ordinary post by default: photos, then one tap), and
   // otherwise goes on to the writing (owner, 2026-11-27).
-  const continueFirst = !categoryChosen && !publishable
+  // The write form is open whenever a kind is ticked: "free" is ticked from the
+  // start, so its form is there at once, not after tapping it again (owner, 2026-12-04).
+  const writeFormOpen = categoryChosen || category === 'free'
+  const continueFirst = !writeFormOpen && !publishable
   const blockedReason = publishable || continueFirst
     ? null
     : text.length > MAX_POST_LENGTH
@@ -859,7 +862,7 @@ export default function ComposeScreen({
             onReopen={() => setCategoryChosen(false)}
           />
         )}
-        {!categoryChosen && photos.length > 0 ? (
+        {!writeFormOpen && photos.length > 0 ? (
           // The photos picked in the gallery, so the button below plainly posts them.
           <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2 pt-1" data-qa="compose-step-photos">
             {photos.map((photo) => (
@@ -868,7 +871,7 @@ export default function ComposeScreen({
             ))}
           </div>
         ) : null}
-        {categoryChosen ? (
+        {writeFormOpen ? (
         <>
         {/* The write form unfolds under the kind picked: the caption, then the photos (each removable, more addable). */}
         <div className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-300">
