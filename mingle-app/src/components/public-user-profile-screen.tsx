@@ -1,6 +1,7 @@
 "use client";
 
 import NamePronunciationButton from "@/components/name-pronunciation-button";
+import { resolveNamePronunciationLabel } from "@/i18n/name-pronunciation-copy";
 import { resolvePeopleSafetyCopy } from "@/i18n/people-safety-copy";
 import { isRecipientBlocksMen } from "@/lib/use-start-direct-conversation";
 import { requestProfileBasics } from "@/lib/profile-basics";
@@ -770,7 +771,7 @@ export default function PublicUserProfileScreen({
                   <span className="truncate text-[15px] font-semibold text-slate-950">{name}</span>
                   {showOriginalName ? <span data-qa="profile-original-name" className="shrink-0 text-[13px] text-gray-500">{originalName}</span> : null}
                   {/* The name spelled the way it sounds, in English letters (owner, 2026-11-25). */}
-                  {!isOwnProfile && profile.name ? <NamePronunciationButton userId={userId} name={profile.name} label="Pronunciation" /> : null}
+                  {!isOwnProfile && profile.name ? <NamePronunciationButton userId={userId} name={profile.name} label={resolveNamePronunciationLabel(locale)} /> : null}
                   <AccountBadge kind={badge} locale={locale} tone="dark" />
                   <ProfileGenderAgeBadge gender={profile.gender} age={profile.age} heightCm={profile.heightCm} locale={locale} />
                   {profile.handle ? <span className="min-w-0 truncate text-[13px] text-gray-500">{formatHandle(profile.handle)}</span> : null}

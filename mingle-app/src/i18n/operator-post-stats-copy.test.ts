@@ -9,6 +9,7 @@ describe('operator post stats copy', () => {
     for (const locale of LEGAL_DOCUMENT_LOCALES) {
       const copy = operatorPostStatsCopy(locale)
       expect(copy.title.trim(), `${locale}.title`).not.toBe('')
+      expect(copy.photo.trim(), `${locale}.photo`).not.toBe('')
       for (const key of OPERATOR_POST_STAT_KEYS) {
         expect(copy.labels[key]?.trim(), `${locale}.${key}`).toBeTruthy()
       }

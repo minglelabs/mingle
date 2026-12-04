@@ -14,7 +14,7 @@ describe('required number by gender', () => {
     expect(isPhoneRequiredGender('male', env)).toBe(true)
     expect(isPhoneRequiredGender('female', env)).toBe(false)
     expect(isPhoneRequiredGender(null, env)).toBe(false)
-    expect(isPhoneRequiredGender('female', { PHONE_REQUIRED_GENDERS: '*' } as NodeJS.ProcessEnv)).toBe(true)
+    expect(isPhoneRequiredGender('female', { PHONE_REQUIRED_GENDERS: '*' } as unknown as NodeJS.ProcessEnv)).toBe(true)
   })
 })
 

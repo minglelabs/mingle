@@ -158,6 +158,7 @@
     "english-leak|i18n/open-rooms-copy.ts#openRoomsCopy|it|host",
     "english-leak|i18n/operator-post-stats-copy.ts#operatorPostStatsCopy|de|labels.likes",
     "english-leak|i18n/operator-post-stats-copy.ts#operatorPostStatsCopy|fr|labels.messages",
+    "english-leak|i18n/operator-post-stats-copy.ts#operatorPostStatsCopy|fr|photo",
     "english-leak|i18n/post-intro-extras-copy.ts#resolvePostIntroExtrasCopy|de|interests.dating",
     "english-leak|i18n/post-intro-extras-copy.ts#resolvePostIntroExtrasCopy|de|interests.fitness",
     "english-leak|i18n/post-intro-extras-copy.ts#resolvePostIntroExtrasCopy|de|jobs.creator",
