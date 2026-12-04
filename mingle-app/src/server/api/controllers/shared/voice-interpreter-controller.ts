@@ -9,6 +9,7 @@ import {
   recordVoicePlayback,
 } from "@/server/voice/voice-interpreter-reports";
 import { handleTranslateFinalizeV1 } from "@/server/api/handlers/v1/translate-finalize-handler";
+import { readSeoulReaderLanguages } from "@/server/seoul/seoul";
 
 export const runtime = "nodejs";
 
@@ -40,7 +41,9 @@ export async function postVoiceTranslateResponse(request: NextRequest) {
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const sourceLanguage = typeof body?.sourceLanguage === "string" ? body.sourceLanguage.trim().slice(0, 20) : "";
   if (!body || !room || !text || !sourceLanguage) return NextResponse.json({ error: "invalid_translate" }, { status: 400 });
-  const roomLanguages = await readVoiceRoomLanguages(room);
+  // A Hash Seoul talk is no call of a chat room: its languages are those of
+  // the people standing in it, which the interpreter sends along.
+  const roomLanguages = await readVoiceRoomLanguages(room) ?? readSeoulReaderLanguages(room, body.readerLanguages);
   if (!roomLanguages) return NextResponse.json({ error: "no_call" }, { status: 404 });
   const targetLanguages = roomLanguages.filter((language) => languageBase(language) !== languageBase(sourceLanguage));
   if (targetLanguages.length === 0) return NextResponse.json({ translations: {}, targetLanguages });

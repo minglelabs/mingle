@@ -1,0 +1,6 @@
+node_modules
+dist
+dist-server
+qa/out
+.data
+*.tsbuildinfo

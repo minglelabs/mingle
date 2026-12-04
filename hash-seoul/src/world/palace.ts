@@ -1,0 +1,551 @@
+// Builds everything that stands still from the map data: halls and gates,
+// walls and galleries, the throne terrace, bridges, ponds' curbs, the two
+// statues and the square's furniture. All of it goes into one Batch.
+
+import * as THREE from 'three';
+import {
+  AMISAN,
+  BRIDGES,
+  CROSSING,
+  FOUNTAIN,
+  GYEONGHOERU_ISLAND,
+  GYEONGHOERU_PILLARS,
+  GYEONGHOERU_POND,
+  HAETAE,
+  HALLS,
+  HALL_BY_ID,
+  HYANGWON_POND,
+  HYANGWONJEONG,
+  PAGODA,
+  PALACE,
+  PLAZA,
+  SEJONG_STATUE,
+  STREAM,
+  TERRACE,
+  WALLS,
+  WALL_HEIGHT,
+  WOLDAE,
+  YI_STATUE,
+  heightAt,
+  type HallSpec,
+  type Rect,
+} from '../../shared/map.ts';
+import { Batch, trs } from './batch.ts';
+import { EAVE_GREEN, RIDGE_WHITE, ROOF_EDGE, ROOF_TILE, addGableRoof, addRoof, beam } from './roof.ts';
+
+const STONE = '#e9e4d8';
+const STONE_DARK = '#cfc8b9';
+const GRANITE = '#ddd6c6';
+const COLUMN_RED = '#8f3324';
+const WALL_RED = '#b0513a';
+const WHITE = '#ffffff';
+const GOLD = '#d9a93c';
+const BRONZE = '#4a463f';
+
+const SPHERE = new THREE.SphereGeometry(1, 14, 10);
+const CYLINDER8 = new THREE.CylinderGeometry(1, 1, 1, 8);
+const CYLINDER6 = new THREE.CylinderGeometry(1, 1, 1, 6);
+const CONE6 = new THREE.ConeGeometry(1, 1, 6);
+const CONE8 = new THREE.ConeGeometry(1, 1, 8);
+
+// ---------------------------------------------------------------- halls
+
+function addColumns(batch: Batch, x: number, y: number, z: number, w: number, d: number, height: number, bay: number, size = 0.56): void {
+  const baysX = Math.max(1, Math.round(w / bay));
+  const baysZ = Math.max(1, Math.round(d / bay));
+  for (let index = 0; index <= baysX; index++) {
+    const px = x - w / 2 + (w * index) / baysX;
+    for (const pz of [z - d / 2, z + d / 2]) batch.box('flat', px, y + height / 2, pz, size, height, size, COLUMN_RED, { skipBottom: true });
+  }
+  for (let index = 1; index < baysZ; index++) {
+    const pz = z - d / 2 + (d * index) / baysZ;
+    for (const px of [x - w / 2, x + w / 2]) batch.box('flat', px, y + height / 2, pz, size, height, size, COLUMN_RED, { skipBottom: true });
+  }
+}
+
+/** Walls of lattice doors between red columns, a painted band under the eaves. */
+function addHallBody(batch: Batch, x: number, y: number, z: number, w: number, d: number, height: number): void {
+  const band = Math.min(1, height * 0.2);
+  const doorHeight = height - band;
+  const bay = w / Math.max(1, Math.round(w / 3.3));
+  batch.box('door', x, y + doorHeight / 2, z, w - 0.5, doorHeight, d - 0.5, WHITE, { tile: bay, tileV: doorHeight, skipBottom: true });
+  batch.box('dancheong', x, y + doorHeight + band / 2, z, w + 0.2, band, d + 0.2, WHITE, { tile: 2.2, tileV: band, skipBottom: true });
+  addColumns(batch, x, y, z, w, d, doorHeight, 3.3);
+}
+
+function addHall(batch: Batch, spec: HallSpec, y0 = 0): void {
+  const { x, z, w, d } = spec;
+  const alongX = w >= d;
+  if (spec.base > 0) {
+    batch.box('stone', x, y0 + spec.base / 2, z, w + spec.baseMargin * 2, spec.base, d + spec.baseMargin * 2, STONE, { tile: 2.6, skipBottom: true });
+  }
+  const floor = y0 + spec.base;
+
+  if (spec.kind === 'gate' && spec.passages && !spec.stoneGate) {
+    // Solid piers between the doorways, a lintel over each doorway.
+    const doorTop = Math.min(spec.bodyH - 1.4, 3.9);
+    const edges = [-w / 2, ...spec.passages.flat(), w / 2];
+    for (let index = 0; index < edges.length; index += 2) {
+      const from = edges[index];
+      const to = edges[index + 1];
+      batch.box('flat', x + (from + to) / 2, floor + spec.bodyH / 2 - 0.5, z, to - from, spec.bodyH - 1, d - 1.2, WALL_RED, { skipBottom: true });
+    }
+    for (const [from, to] of spec.passages) {
+      batch.box('flat', x + (from + to) / 2, floor + (doorTop + spec.bodyH - 1) / 2, z, to - from, spec.bodyH - 1 - doorTop, d - 1.2, WALL_RED);
+      // Open door leaves against the piers.
+      for (const edge of [from, to]) batch.box('flat', x + edge + (edge === from ? 0.12 : -0.12), floor + doorTop / 2, z - d / 2 + 2.2, 0.16, doorTop, 2.6, '#7d2a1e', { skipBottom: true });
+    }
+    batch.box('dancheong', x, floor + spec.bodyH - 0.5, z, w + 0.2, 1, d + 0.2, WHITE, { tile: 2.2, tileV: 1, skipBottom: true });
+    addColumns(batch, x, floor, z, w, d, spec.bodyH - 1, 3.4);
+  } else if (spec.kind === 'open') {
+    // The banquet pavilion: stone pillars below, a railed floor, columns above.
+    const deck = 4.6;
+    for (const pillar of GYEONGHOERU_PILLARS) batch.box('stone', pillar.x, floor + 0.3 + deck / 2, pillar.z, 0.9, deck, 0.9, STONE_DARK, { tile: 1.6, skipBottom: true });
+    batch.box('flat', x, floor + 0.3 + deck + 0.25, z, w + 1.2, 0.5, d + 1.2, '#8a5a3c');
+    batch.box('flat', x, floor + 0.3 + deck + 0.95, z, w + 1.3, 0.12, d + 1.3, COLUMN_RED);
+    const upperFloor = floor + 0.3 + deck + 0.5;
+    const upperHeight = spec.bodyH - deck - 0.8;
+    addColumns(batch, x, upperFloor, z, w, d, upperHeight, 3.6, 0.5);
+    batch.box('dancheong', x, upperFloor + upperHeight - 0.45, z, w + 0.2, 0.9, d + 0.2, WHITE, { tile: 2.2, tileV: 0.9 });
+  } else if (!spec.stoneGate) {
+    addHallBody(batch, x, floor, z, w, d, spec.bodyH);
+  }
+
+  const eave = floor + spec.bodyH;
+  const a = (alongX ? w : d) / 2 + spec.overhang;
+  const b = (alongX ? d : w) / 2 + spec.overhang;
+  if (spec.tiers === 1) {
+    addRoof(batch, { x, y: eave, z, a, b, h: spec.roofH, alongX });
+    return;
+  }
+  // Two roofs: a low skirt roof, an upper storey rising through it, the main roof on top.
+  const lower = spec.roofH * 0.62;
+  addRoof(batch, { x, y: eave, z, a, b, h: lower, alongX, hip: 1, ridge: false });
+  const upperW = w * 0.76;
+  const upperD = d * 0.7;
+  const upperBase = eave + lower * 0.3;
+  const upperHeight = spec.bodyH * 0.52 + lower * 0.4;
+  batch.box('flat', x, upperBase + upperHeight / 2, z, upperW - 0.4, upperHeight, upperD - 0.4, WALL_RED, { skipBottom: true });
+  batch.box('dancheong', x, upperBase + upperHeight - 0.45, z, upperW + 0.2, 0.9, upperD + 0.2, WHITE, { tile: 2.2, tileV: 0.9, skipBottom: true });
+  addColumns(batch, x, upperBase, z, upperW, upperD, upperHeight - 0.9, 3.4, 0.46);
+  const upperOverhang = spec.overhang * 0.92;
+  addRoof(batch, {
+    x,
+    y: upperBase + upperHeight,
+    z,
+    a: (alongX ? upperW : upperD) / 2 + upperOverhang,
+    b: (alongX ? upperD : upperW) / 2 + upperOverhang,
+    h: spec.roofH,
+    alongX,
+  });
+}
+
+/** Gwanghwamun: a granite base with three arched tunnels, the pavilion on top. */
+function addStoneGate(batch: Batch, spec: HallSpec): void {
+  const height = spec.stoneGate ?? 8;
+  const shape = new THREE.Shape();
+  shape.moveTo(-spec.w / 2, 0);
+  shape.lineTo(spec.w / 2, 0);
+  shape.lineTo(spec.w / 2 - 0.8, height);
+  shape.lineTo(-spec.w / 2 + 0.8, height);
+  shape.closePath();
+  (spec.passages ?? []).forEach(([from, to], index) => {
+    const radius = (to - from) / 2;
+    const straight = index === 1 ? 3.6 : 2.9;
+    const hole = new THREE.Path();
+    hole.moveTo(from, 0);
+    hole.lineTo(from, straight);
+    hole.absarc((from + to) / 2, straight, radius, Math.PI, 0, true);
+    hole.lineTo(to, 0);
+    hole.closePath();
+    shape.holes.push(hole);
+  });
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: spec.d, bevelEnabled: false, curveSegments: 10 });
+  batch.add('wall', geometry, trs(spec.x, 0, spec.z - spec.d / 2), GRANITE, [1 / 3.2, 1 / 3.2]);
+  geometry.dispose();
+  // Parapet around the top.
+  const top = height;
+  const pw = spec.w - 1.6;
+  for (const side of [1, -1]) {
+    batch.box('wall', spec.x, top + 0.6, spec.z + side * (spec.d / 2 - 0.3), pw, 1.2, 0.6, GRANITE, { tile: 3.2 });
+    batch.box('wall', spec.x + side * (pw / 2 - 0.3), top + 0.6, spec.z, 0.6, 1.2, spec.d - 0.6, GRANITE, { tile: 3.2 });
+  }
+  // The pavilion.
+  addHall(batch, { ...spec, kind: 'hall', stoneGate: undefined, passages: undefined, w: 28, d: 8.4, base: 0.2, baseMargin: 0.6 }, top);
+  // The name board over the middle arch.
+  batch.box('flat', spec.x, top - 1.3, spec.z + spec.d / 2 + 0.08, 4.4, 1.5, 0.16, '#1f2126');
+  batch.box('flat', spec.x, top - 1.3, spec.z + spec.d / 2 + 0.14, 3.9, 1.1, 0.1, '#f2efe6');
+}
+
+// ---------------------------------------------------------------- walls
+
+function addWalls(batch: Batch): void {
+  for (const spec of WALLS) {
+    const alongX = spec.z0 === spec.z1;
+    const length = alongX ? Math.abs(spec.x1 - spec.x0) : Math.abs(spec.z1 - spec.z0);
+    const cx = (spec.x0 + spec.x1) / 2;
+    const cz = (spec.z0 + spec.z1) / 2;
+    const height = WALL_HEIGHT[spec.kind];
+    if (spec.kind === 'outer') {
+      batch.box('wall', cx, height / 2, cz, alongX ? length : 1.7, height, alongX ? 1.7 : length, '#e2d8c2', { tile: 3.4, skipBottom: true });
+      addGableRoof(batch, spec.x0, spec.z0, spec.x1, spec.z1, 2.9, height, 0.85);
+      continue;
+    }
+    // A gallery: a red wall down the middle, columns on both sides, a tiled roof over all.
+    batch.box('stone', cx, 0.15, cz, alongX ? length : 4.8, 0.3, alongX ? 4.8 : length, STONE, { tile: 2.6, skipBottom: true });
+    batch.box('flat', cx, height / 2, cz, alongX ? length : 0.5, height, alongX ? 0.5 : length, WALL_RED, { skipBottom: true });
+    batch.box('flat', cx, 0.75, cz, alongX ? length : 0.62, 1.2, alongX ? 0.62 : length, '#efe8d8', { skipBottom: true });
+    const count = Math.max(1, Math.round(length / 3.6));
+    for (let index = 0; index <= count; index++) {
+      const along = -length / 2 + (length * index) / count;
+      for (const side of [-2, 2]) {
+        const px = alongX ? cx + along : cx + side;
+        const pz = alongX ? cz + side : cz + along;
+        batch.box('flat', px, height / 2 + 0.15, pz, 0.36, height - 0.3, 0.36, COLUMN_RED, { skipBottom: true });
+      }
+    }
+    batch.box('flat', cx, height - 0.25, cz, alongX ? length : 4.6, 0.36, alongX ? 4.6 : length, EAVE_GREEN);
+    addGableRoof(batch, spec.x0, spec.z0, spec.x1, spec.z1, 6.6, height, 1.75);
+  }
+  // Corner tower at the south-east corner (Dongsipjagak) and a twin on the west for balance.
+  for (const x of [PALACE.x0, PALACE.x1]) {
+    batch.box('wall', x, 3.4, 0, 8, 6.8, 8, GRANITE, { tile: 3.2, skipBottom: true });
+    batch.box('flat', x, 6.8 + 1.5, 0, 5.4, 3, 5.4, WALL_RED, { skipBottom: true });
+    addColumns(batch, x, 6.8, 0, 5.4, 5.4, 3, 2.7, 0.4);
+    addRoof(batch, { x, y: 9.8, z: 0, a: 4.6, b: 4.6, h: 3, alongX: true, hip: 1, ridge: false });
+    batch.add('flat', CONE6, trs(x, 13.2, 0, 0, 0, 0, 0.35, 1, 0.35), ROOF_EDGE);
+  }
+  // Closed gates in the north, east and west walls.
+  const sideGates: Array<{ x: number; z: number; alongX: boolean }> = [
+    { x: 0, z: PALACE.z0, alongX: true },
+    { x: PALACE.x0, z: -150, alongX: false },
+    { x: PALACE.x1, z: -150, alongX: false },
+  ];
+  for (const gate of sideGates) {
+    const w = gate.alongX ? 16 : 6;
+    const d = gate.alongX ? 6 : 16;
+    batch.box('wall', gate.x, 3, gate.z, w, 6, d, GRANITE, { tile: 3.2, skipBottom: true });
+    batch.box('flat', gate.x, 1.9, gate.z, gate.alongX ? 4 : d + 0.1, 3.8, gate.alongX ? d + 0.1 : 4, '#6d2a1f');
+    batch.box('flat', gate.x, 6 + 1.3, gate.z, w * 0.72, 2.6, d * 0.72, WALL_RED, { skipBottom: true });
+    addRoof(batch, { x: gate.x, y: 8.6, z: gate.z, a: (gate.alongX ? w : d) * 0.36 + 2.6, b: (gate.alongX ? d : w) * 0.36 + 2.6, h: 3.2, alongX: gate.alongX });
+  }
+}
+
+// ---------------------------------------------------------------- terrace, bridges, water edges
+
+function addRailing(batch: Batch, x0: number, z0: number, x1: number, z1: number, y: number): void {
+  const alongX = z0 === z1;
+  const length = alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0);
+  if (length < 0.6) return;
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+  batch.box('stone', cx, y + 0.78, cz, alongX ? length : 0.22, 0.2, alongX ? 0.22 : length, STONE, { tile: 2 });
+  batch.box('stone', cx, y + 0.3, cz, alongX ? length : 0.16, 0.34, alongX ? 0.16 : length, STONE, { tile: 2, skipBottom: true });
+  const posts = Math.max(1, Math.round(length / 3));
+  for (let index = 0; index <= posts; index++) {
+    const along = -length / 2 + (length * index) / posts;
+    batch.box('stone', alongX ? cx + along : cx, y + 0.55, alongX ? cz : cz + along, 0.34, 1.1, 0.34, STONE, { tile: 2, skipBottom: true });
+  }
+}
+
+/** A stair as a stone wedge: low end at `lowY`, high end at `highY`. */
+function addStair(batch: Batch, area: Rect, axis: 'x' | 'z', fromY: number, toY: number): void {
+  // Heights at the low-coordinate end and the high-coordinate end of the axis.
+  const steps = 6;
+  for (let index = 0; index < steps; index++) {
+    const t0 = index / steps;
+    const t1 = (index + 1) / steps;
+    const height = fromY + (toY - fromY) * ((t0 + t1) / 2) + Math.abs(toY - fromY) / steps / 2;
+    const low = Math.min(fromY, toY);
+    if (height - low < 0.02) continue;
+    if (axis === 'z') {
+      const z0 = area.z0 + (area.z1 - area.z0) * t0;
+      const z1 = area.z0 + (area.z1 - area.z0) * t1;
+      batch.box('stone', (area.x0 + area.x1) / 2, (height + low) / 2, (z0 + z1) / 2, area.x1 - area.x0, height - low, z1 - z0, STONE, { tile: 2.4, skipBottom: true });
+    } else {
+      const x0 = area.x0 + (area.x1 - area.x0) * t0;
+      const x1 = area.x0 + (area.x1 - area.x0) * t1;
+      batch.box('stone', (x0 + x1) / 2, (height + low) / 2, (area.z0 + area.z1) / 2, x1 - x0, height - low, area.z1 - area.z0, STONE, { tile: 2.4, skipBottom: true });
+    }
+  }
+}
+
+function addTerrace(batch: Batch): void {
+  let below = 0;
+  const half = TERRACE.stairW / 2;
+  const run = TERRACE.stairRun;
+  for (const tier of TERRACE.tiers) {
+    const x0 = TERRACE.x - tier.w / 2;
+    const x1 = TERRACE.x + tier.w / 2;
+    const z0 = TERRACE.z - tier.d / 2;
+    const z1 = TERRACE.z + tier.d / 2;
+    batch.box('wall', TERRACE.x, (below + tier.h) / 2, TERRACE.z, tier.w, tier.h - below, tier.d, STONE, { tile: 3, topColor: '#e3ddcf', skipBottom: true });
+    batch.ground('paving', x0, x1, z0, z1, tier.h + 0.01, '#f1ece0', 5);
+    addStair(batch, { x0: TERRACE.x - half, x1: TERRACE.x + half, z0: z1, z1: z1 + run }, 'z', tier.h, below);
+    addStair(batch, { x0: TERRACE.x - half, x1: TERRACE.x + half, z0: z0 - run, z1: z0 }, 'z', below, tier.h);
+    addStair(batch, { x0: x1, x1: x1 + run, z0: TERRACE.z - half, z1: TERRACE.z + half }, 'x', tier.h, below);
+    addStair(batch, { x0: x0 - run, x1: x0, z0: TERRACE.z - half, z1: TERRACE.z + half }, 'x', below, tier.h);
+    // Railings on each side, open at the stairs.
+    for (const z of [z0, z1]) {
+      addRailing(batch, x0, z, TERRACE.x - half, z, tier.h);
+      addRailing(batch, TERRACE.x + half, z, x1, z, tier.h);
+    }
+    for (const x of [x0, x1]) {
+      addRailing(batch, x, z0, x, TERRACE.z - half, tier.h);
+      addRailing(batch, x, TERRACE.z + half, x, z1, tier.h);
+    }
+    below = tier.h;
+  }
+  // Rank stones in two rows down the court, and the bronze incense burners on the terrace.
+  for (let index = 0; index < 12; index++) {
+    for (const x of [-9, 9]) batch.box('stone', x, 0.32, -150 + index * 1.9 - 12, 0.4, 0.64, 0.24, STONE_DARK, { tile: 1, skipBottom: true });
+  }
+  for (const x of [-17, 17]) {
+    batch.add('flat', CYLINDER8, trs(x, 2.4 + 0.5, TERRACE.z + 17, 0, 0, 0, 0.55, 1, 0.55), BRONZE);
+    batch.add('flat', SPHERE, trs(x, 2.4 + 1.25, TERRACE.z + 17, 0, 0, 0, 0.7, 0.45, 0.7), BRONZE);
+  }
+}
+
+function addBridges(batch: Batch): void {
+  for (const bridge of BRIDGES) {
+    const area = bridge.rect;
+    const alongZ = bridge.axis === 'z';
+    const length = alongZ ? area.z1 - area.z0 : area.x1 - area.x0;
+    const width = alongZ ? area.x1 - area.x0 : area.z1 - area.z0;
+    const wooden = bridge.id === 'chwihyanggyo';
+    const segments = bridge.hump > 0 ? 8 : 1;
+    for (let index = 0; index < segments; index++) {
+      const t = (index + 0.5) / segments;
+      const cx = alongZ ? (area.x0 + area.x1) / 2 : area.x0 + length * t;
+      const cz = alongZ ? area.z0 + length * t : (area.z0 + area.z1) / 2;
+      const top = heightAt(cx, cz);
+      batch.box(wooden ? 'flat' : 'stone', cx, top - 0.3, cz, alongZ ? width : length / segments + 0.05, 0.6, alongZ ? length / segments + 0.05 : width, wooden ? '#f1ece2' : STONE, { tile: 2.4 });
+      for (const side of [-1, 1]) {
+        const rx = alongZ ? cx + side * (width / 2 - 0.12) : cx;
+        const rz = alongZ ? cz : cz + side * (width / 2 - 0.12);
+        batch.box(wooden ? 'flat' : 'stone', rx, top + 0.45, rz, alongZ ? 0.24 : length / segments + 0.05, 0.9, alongZ ? length / segments + 0.05 : 0.24, wooden ? '#f6f2ea' : STONE, { tile: 2, skipBottom: true });
+      }
+    }
+  }
+}
+
+function addCurb(batch: Batch, area: Rect, height = 0.42): void {
+  const thick = 0.7;
+  batch.box('stone', (area.x0 + area.x1) / 2, height / 2, area.z0 - thick / 2, area.x1 - area.x0 + thick * 2, height, thick, STONE_DARK, { tile: 2.4, skipBottom: true });
+  batch.box('stone', (area.x0 + area.x1) / 2, height / 2, area.z1 + thick / 2, area.x1 - area.x0 + thick * 2, height, thick, STONE_DARK, { tile: 2.4, skipBottom: true });
+  batch.box('stone', area.x0 - thick / 2, height / 2, (area.z0 + area.z1) / 2, thick, height, area.z1 - area.z0, STONE_DARK, { tile: 2.4, skipBottom: true });
+  batch.box('stone', area.x1 + thick / 2, height / 2, (area.z0 + area.z1) / 2, thick, height, area.z1 - area.z0, STONE_DARK, { tile: 2.4, skipBottom: true });
+}
+
+function addWaterEdges(batch: Batch): void {
+  addCurb(batch, GYEONGHOERU_POND);
+  addCurb(batch, HYANGWON_POND);
+  // The banquet pavilion's island: a stone platform with a railing toward the water.
+  const island = GYEONGHOERU_ISLAND;
+  batch.box('wall', (island.x0 + island.x1) / 2, 0.15, (island.z0 + island.z1) / 2, island.x1 - island.x0, 0.3, island.z1 - island.z0, STONE, { tile: 3, skipBottom: true });
+  batch.ground('paving', island.x0, island.x1, island.z0, island.z1, 0.31, '#efe9dc', 5);
+  addRailing(batch, island.x0, island.z0, island.x1, island.z0, 0.3);
+  addRailing(batch, island.x0, island.z1, island.x1, island.z1, 0.3);
+  addRailing(batch, island.x0, island.z0, island.x0, island.z1, 0.3);
+  // The stream's low walls.
+  batch.box('stone', 0, 0.2, STREAM.z0 - 0.3, STREAM.x1 - STREAM.x0, 0.4, 0.5, STONE_DARK, { tile: 2.4, skipBottom: true });
+  batch.box('stone', 0, 0.2, STREAM.z1 + 0.3, STREAM.x1 - STREAM.x0, 0.4, 0.5, STONE_DARK, { tile: 2.4, skipBottom: true });
+  // Hyangwonjeong: a two-storey hexagonal pavilion on its island.
+  const { x, z } = HYANGWONJEONG;
+  batch.add('stone', CYLINDER8, trs(x, 0.15, z, 0, 0, 0, HYANGWONJEONG.islandR, 0.3, HYANGWONJEONG.islandR), '#b9c98a');
+  batch.add('stone', CYLINDER6, trs(x, 0.55, z, 0, 0, 0, 5, 0.5, 5), STONE);
+  batch.add('flat', CYLINDER6, trs(x, 2.3, z, 0, 0, 0, 3.6, 3, 3.6), WALL_RED);
+  batch.add('flat', CYLINDER6, trs(x, 3.95, z, 0, 0, 0, 5.4, 0.3, 5.4), ROOF_EDGE);
+  batch.add('roof', CONE6, trs(x, 4.6, z, 0, 0, 0, 5.6, 1.1, 5.6), ROOF_TILE, [6, 1]);
+  batch.add('flat', CYLINDER6, trs(x, 6, z, 0, 0, 0, 2.9, 2.4, 2.9), '#c9684f');
+  batch.add('dancheong', CYLINDER6, trs(x, 7.05, z, 0, 0, 0, 3.05, 0.5, 3.05), WHITE, [6, 1]);
+  batch.add('roof', CONE6, trs(x, 8.5, z, 0, 0, 0, 5, 2.6, 5), ROOF_TILE, [6, 1]);
+  batch.add('flat', SPHERE, trs(x, 10, z, 0, 0, 0, 0.42, 0.6, 0.42), GOLD);
+  // The flower terraces behind the queen's hall, with their brick chimneys.
+  for (let step = 0; step < 3; step++) {
+    batch.box('stone', 0, 0.3 + step * 0.6, AMISAN.z1 - 2.6 - step * 4.6, AMISAN.x1 - AMISAN.x0 - step * 3, 0.6 + step * 1.2, 4.6, step % 2 ? '#a9bd77' : STONE_DARK, { tile: 2.6, topColor: '#9cb468', skipBottom: true });
+  }
+  for (const cx of [-9, -3, 3, 9]) {
+    batch.add('wall', CYLINDER6, trs(cx, 2.9, AMISAN.z0 + 5, 0, 0, 0, 0.75, 3, 0.75), '#c98a5e', [2, 2]);
+    batch.add('roof', CONE6, trs(cx, 4.7, AMISAN.z0 + 5, 0, 0, 0, 1.2, 0.7, 1.2), ROOF_TILE, [4, 1]);
+  }
+}
+
+// ---------------------------------------------------------------- towers and statues
+
+function addPagoda(batch: Batch): void {
+  const { x, z } = PAGODA;
+  let y = 0;
+  let size = PAGODA.base;
+  batch.box('wall', x, 1.2, z, size + 8, 2.4, size + 8, STONE, { tile: 3, skipBottom: true });
+  y = 2.4;
+  for (let tier = 0; tier < PAGODA.tiers; tier++) {
+    const height = tier === 0 ? 5 : 3.2;
+    batch.box('flat', x, y + height / 2, z, size, height, size, tier === 0 ? '#efe9dc' : WALL_RED, { skipBottom: true });
+    addColumns(batch, x, y, z, size, size, height, 3.2, 0.44);
+    addRoof(batch, { x, y: y + height, z, a: size / 2 + 2.4, b: size / 2 + 2.4, h: 2.1, alongX: true, hip: 1, ridge: false, lift: 0.8 });
+    y += height + 0.9;
+    size *= 0.8;
+  }
+  batch.add('flat', CYLINDER8, trs(x, y + 2.2, z, 0, 0, 0, 0.22, 4, 0.22), BRONZE);
+  batch.add('flat', SPHERE, trs(x, y + 4.3, z, 0, 0, 0, 0.5, 0.5, 0.5), GOLD);
+}
+
+/** King Sejong, seated, in gold on a stone plinth. Faces south, toward the arrivals. */
+function addSejong(batch: Batch): void {
+  const { x, z } = SEJONG_STATUE;
+  batch.box('wall', x, 0.5, z, 12, 1, 10, STONE, { tile: 3, skipBottom: true });
+  batch.box('wall', x, 3, z, 9, 4, 7, GRANITE, { tile: 3, skipBottom: true });
+  batch.box('flat', x, 3.2, z + 3.52, 5.4, 1.5, 0.08, '#2b2d33');
+  const y = 5;
+  // Throne and robe.
+  batch.box('glow', x, y + 1.9, z - 1.4, 4.6, 3.8, 1.1, '#b58a2c');
+  batch.add('glow', SPHERE, trs(x, y + 1.5, z + 0.2, 0, 0, 0, 2.5, 1.7, 2.2), GOLD);
+  batch.add('glow', SPHERE, trs(x, y + 3.4, z - 0.2, 0, 0, 0, 1.75, 1.9, 1.35), GOLD);
+  batch.add('glow', SPHERE, trs(x, y + 5.45, z - 0.1, 0, 0, 0, 0.95, 1.05, 0.95), '#e3b548');
+  // The winged cap.
+  batch.add('glow', SPHERE, trs(x, y + 6.25, z - 0.2, 0, 0, 0, 0.9, 0.6, 0.85), '#b58a2c');
+  batch.box('glow', x, y + 6.55, z - 0.75, 2.6, 0.5, 0.14, '#b58a2c');
+  // Right hand raised, left hand holding an open book.
+  batch.add('glow', SPHERE, trs(x - 2.1, y + 3.7, z + 0.6, 0, 0, 0.5, 0.5, 1.2, 0.5), GOLD);
+  batch.add('glow', SPHERE, trs(x + 1.9, y + 2.6, z + 1.1, 0, 0, -0.3, 0.5, 1, 0.5), GOLD);
+  batch.box('glow', x + 2, y + 2.2, z + 1.9, 1.5, 0.12, 1.1, '#f0cf73');
+  // Sundial, rain gauge and armillary sphere on the pavement in front.
+  batch.add('stone', CYLINDER8, trs(x - 5, 0.5, z + 9, 0, 0, 0, 0.7, 1, 0.7), STONE_DARK);
+  batch.add('flat', SPHERE, trs(x - 5, 1.2, z + 9, 0, 0, 0, 0.75, 0.3, 0.75), BRONZE);
+  batch.add('stone', CYLINDER8, trs(x, 0.45, z + 9.6, 0, 0, 0, 0.5, 0.9, 0.5), STONE_DARK);
+  batch.add('flat', CYLINDER8, trs(x, 1.3, z + 9.6, 0, 0, 0, 0.26, 0.9, 0.26), BRONZE);
+  batch.add('stone', CYLINDER8, trs(x + 5, 0.4, z + 9, 0, 0, 0, 0.75, 0.8, 0.75), STONE_DARK);
+  batch.add('flat', new THREE.TorusGeometry(0.62, 0.06, 6, 16), trs(x + 5, 1.6, z + 9, 0.6, 0, 0), BRONZE);
+  batch.add('flat', new THREE.TorusGeometry(0.62, 0.06, 6, 16), trs(x + 5, 1.6, z + 9, 0, 0.8, 1.2), BRONZE);
+}
+
+/** Admiral Yi Sun-sin: a dark bronze figure high on a column, sword in hand, a turtle ship at his feet. */
+function addAdmiralYi(batch: Batch): void {
+  const { x, z } = YI_STATUE;
+  batch.add('wall', CYLINDER8, trs(x, 0.6, z, 0, 0, 0, 5.2, 1.2, 5.2), STONE, [6, 0.4]);
+  batch.box('wall', x, 6.4, z, 3.6, 10.6, 3.6, GRANITE, { tile: 3, skipBottom: true });
+  batch.box('wall', x, 11.9, z, 4.4, 0.6, 4.4, STONE, { tile: 3 });
+  const y = 12.2;
+  batch.add('flat', CYLINDER8, trs(x, y + 2.3, z, 0, 0, 0, 0.95, 4.6, 0.8), BRONZE);
+  batch.add('flat', CONE8, trs(x, y + 1.6, z, Math.PI, 0, 0, 1.5, 3.2, 1.2), '#55504a');
+  batch.add('flat', SPHERE, trs(x, y + 5.2, z, 0, 0, 0, 0.62, 0.7, 0.62), BRONZE);
+  batch.add('flat', CONE8, trs(x, y + 6.05, z, 0, 0, 0, 0.7, 0.9, 0.7), '#55504a');
+  // The long sword, point down, by his right side.
+  batch.box('flat', x - 1.25, y + 2.3, z + 0.5, 0.2, 4.4, 0.34, '#2f2c28');
+  batch.box('flat', x - 1.25, y + 4.3, z + 0.5, 0.7, 0.16, 0.5, '#2f2c28');
+  // Turtle ship.
+  batch.add('flat', SPHERE, trs(x, 1.9, z + 4.4, 0, 0, 0, 1.3, 0.8, 2.3), BRONZE);
+  batch.add('flat', SPHERE, trs(x, 2.5, z + 6.7, 0, 0, 0, 0.36, 0.36, 0.6), '#55504a');
+  batch.box('wall', x, 0.6, z + 4.4, 3.4, 1.2, 5.4, STONE, { tile: 3, skipBottom: true });
+}
+
+function addHaetae(batch: Batch): void {
+  for (const spot of HAETAE) {
+    const facing = spot.x < 0 ? 0.25 : -0.25;
+    batch.box('wall', spot.x, 0.6, spot.z, 2.8, 1.2, 3.6, STONE, { tile: 3, skipBottom: true, rotY: facing });
+    batch.add('stone', SPHERE, trs(spot.x, 2.2, spot.z - 0.2, 0, facing, 0, 1.05, 1.15, 1.45), STONE);
+    batch.add('stone', SPHERE, trs(spot.x + Math.sin(facing) * 1, 3.15, spot.z + 1.05, 0, facing, 0, 0.85, 0.82, 0.85), STONE);
+    batch.add('stone', CONE6, trs(spot.x + Math.sin(facing) * 1, 4.1, spot.z + 0.95, 0, 0, 0, 0.2, 0.55, 0.2), STONE_DARK);
+    for (const side of [-0.45, 0.45]) batch.add('flat', SPHERE, trs(spot.x + Math.sin(facing) * 1 + side, 3.3, spot.z + 1.8, 0, 0, 0, 0.12, 0.12, 0.08), '#3a3836');
+  }
+}
+
+// ---------------------------------------------------------------- the square and the courts
+
+function addPavements(batch: Batch): void {
+  // The square.
+  batch.ground('paving', PLAZA.x0 - 3, PLAZA.x1 + 1, PLAZA.z0 - 0.5, PLAZA.z1 + 38, 0.015, '#ecebe6', 6);
+  // The stone platform before the gate, with its raised middle lane.
+  batch.box('wall', (WOLDAE.x0 + WOLDAE.x1) / 2, 0.2, (WOLDAE.z0 + WOLDAE.z1) / 2, WOLDAE.x1 - WOLDAE.x0, 0.4, WOLDAE.z1 - WOLDAE.z0, STONE, { tile: 3, skipBottom: true });
+  batch.ground('paving', WOLDAE.x0, WOLDAE.x1, WOLDAE.z0, WOLDAE.z1, 0.41, '#f0ebdf', 5);
+  batch.ground('stone', -2.6, 2.6, WOLDAE.z0, WOLDAE.z1, 0.425, '#fbf8f0', 2.6);
+  addRailing(batch, WOLDAE.x0 + 0.2, WOLDAE.z0, WOLDAE.x0 + 0.2, WOLDAE.z1, 0.4);
+  addRailing(batch, WOLDAE.x1 - 0.2, WOLDAE.z0, WOLDAE.x1 - 0.2, WOLDAE.z1, 0.4);
+  // Crosswalk stripes over the street.
+  for (let x = CROSSING.x0 + 2; x < CROSSING.x1 - 1; x += 2.6) batch.ground('flat', x, x + 1.3, 53, 69, 0.02, '#e8e6e0');
+  // The king's way: a three-lane stone path up the middle of the palace.
+  const way = (z0: number, z1: number) => {
+    batch.ground('paving', -6, 6, z0, z1, 0.02, '#e9e3d6', 4);
+    batch.ground('stone', -1.8, 1.8, z0, z1, 0.035, '#f6f2e8', 3.6);
+  };
+  way(-65, -8);
+  way(-96.5, -75);
+  way(-125, -105.5);
+  // The throne court is paved wall to wall with rough flagstones.
+  batch.ground('paving', -63.6, 63.6, -237.6, -132.4, 0.018, '#ded8ca', 7);
+  way(-158, -135);
+  // First court between the two inner gates.
+  batch.ground('paving', -79.6, 79.6, -127.6, -72.4, 0.016, '#e2dccf', 7);
+  // Fountain plate.
+  batch.ground('stone', FOUNTAIN.x0, FOUNTAIN.x1, FOUNTAIN.z0, FOUNTAIN.z1, 0.02, '#aebfc2', 3);
+  // Benches along the east side of the square.
+  for (let zed = 96; zed < 336; zed += 26) {
+    batch.box('stone', 24, 0.25, zed, 1.1, 0.5, 4.2, STONE_DARK, { tile: 2, skipBottom: true });
+    batch.box('flat', 24, 0.56, zed, 1.3, 0.12, 4.4, '#9b6b45');
+  }
+  // Curb between the square and the avenue.
+  batch.box('stone', PLAZA.x1 + 1.4, 0.12, (PLAZA.z0 + PLAZA.z1) / 2 + 18, 0.8, 0.24, PLAZA.z1 - PLAZA.z0 + 40, STONE_DARK, { tile: 2.4, skipBottom: true });
+}
+
+/** Silk lanterns on posts along the main walk: red over blue, lit. */
+export function lanternSpots(): Array<{ x: number; z: number }> {
+  const spots: Array<{ x: number; z: number }> = [];
+  for (let z = 84; z <= 336; z += 14) {
+    if (Math.abs(z - SEJONG_STATUE.z) < 12 || Math.abs(z - YI_STATUE.z) < 10) continue;
+    spots.push({ x: -11, z }, { x: 11, z });
+  }
+  for (let z = 14; z <= 46; z += 8) spots.push({ x: -15.6, z }, { x: 15.6, z });
+  for (let z = -14; z >= -62; z -= 8) spots.push({ x: -7.4, z }, { x: 7.4, z });
+  for (let z = -78; z >= -124; z -= 8) {
+    if (Math.abs(z + 101) < 6) continue;
+    spots.push({ x: -7.4, z }, { x: 7.4, z });
+  }
+  for (let z = -246; z >= -256; z -= 8) spots.push({ x: -7.4, z }, { x: 7.4, z });
+  for (let z = -278; z >= -294; z -= 8) spots.push({ x: -7.4, z }, { x: 7.4, z });
+  for (let z = -318; z >= -334; z -= 8) spots.push({ x: -7.4, z }, { x: 7.4, z });
+  for (let z = -182; z >= -210; z -= 7) spots.push({ x: -77.6, z });
+  for (let x = -18; x <= 38; x += 8) spots.push({ x, z: -381 });
+  return spots;
+}
+
+function addLanterns(batch: Batch): void {
+  for (const spot of lanternSpots()) {
+    const base = heightAt(spot.x, spot.z);
+    batch.box('flat', spot.x, base + 1.15, spot.z, 0.12, 2.3, 0.12, '#3a2d28', { skipBottom: true });
+    batch.box('flat', spot.x, base + 2.36, spot.z, 0.5, 0.08, 0.5, '#3a2d28');
+    batch.box('glow', spot.x, base + 2.02, spot.z, 0.46, 0.3, 0.46, '#ff7a5c');
+    batch.box('glow', spot.x, base + 1.74, spot.z, 0.46, 0.26, 0.46, '#7fb3ff');
+    batch.box('glow', spot.x, base + 1.89, spot.z, 0.48, 0.05, 0.48, '#ffe7a8');
+  }
+}
+
+export function buildStaticWorld(): Batch {
+  const batch = new Batch();
+  for (const spec of HALLS) {
+    if (spec.stoneGate) addStoneGate(batch, spec);
+    else addHall(batch, spec, spec.id === 'geunjeongjeon' ? TERRACE.tiers[1].h : spec.id === 'gyeonghoeru' ? 0 : 0);
+  }
+  // The throne: a red seat before the painted screen of sun, moon and five peaks, seen through the open front.
+  const throne = HALL_BY_ID.geunjeongjeon;
+  const floor = TERRACE.tiers[1].h;
+  batch.box('flat', throne.x, floor + 2.6, throne.z + throne.d / 2 - 0.02, 5.2, 4.6, 0.06, '#27324a');
+  batch.box('glow', throne.x, floor + 3.2, throne.z + throne.d / 2 + 0.02, 4.4, 2.6, 0.04, '#3d6ea8');
+  batch.box('glow', throne.x - 1.3, floor + 3.9, throne.z + throne.d / 2 + 0.05, 0.6, 0.6, 0.03, '#f2f2f2');
+  batch.box('glow', throne.x + 1.3, floor + 3.9, throne.z + throne.d / 2 + 0.05, 0.6, 0.6, 0.03, '#e2513d');
+  batch.box('glow', throne.x, floor + 1.2, throne.z + throne.d / 2 + 0.3, 2.2, 1.6, 0.5, '#c4372a');
+  batch.box('glow', throne.x, floor + 0.3, throne.z + throne.d / 2 + 0.7, 3.4, 0.5, 1.2, '#a82c22');
+  addWalls(batch);
+  addTerrace(batch);
+  addBridges(batch);
+  addWaterEdges(batch);
+  addPagoda(batch);
+  addSejong(batch);
+  addAdmiralYi(batch);
+  addHaetae(batch);
+  addPavements(batch);
+  addLanterns(batch);
+  return batch;
+}
+
+export { RIDGE_WHITE, beam };
