@@ -41,7 +41,7 @@ const SKIP = [
   /\/qa\//,
   /Legacy\.tsx$/, /-legacy\.tsx$/, /\/web\/shared\//, // frozen old web bundles
   /\/posts\/post-admin-actions\.tsx$/, // shown to operators only
-  /\/staff-admin-entry\.tsx$/, // shown to staff only
+  /\/components\/staff-[^/]+\.tsx$/, // shown to staff only, in Korean like the operator tool
   /\/lib\/admin-/, // admin dashboards
   /\.fixtures?\.[jt]sx?$/,
   /chinese-script-data\.ts$/,
@@ -50,7 +50,7 @@ const TEXT_ATTRS = new Set(["aria-label", "placeholder", "title", "alt", "label"
 const HANGUL = /[ㄱ-힝]/;
 const LETTERS = /[A-Za-zÀ-ɏ぀-ヿ一-鿿ㄱ-힝]{2,}/;
 // Text that is fine to hardcode: brand names, symbols, units.
-const ALLOWED_TEXT = new Set(["Local and dev only", "HashChat", "Mingle", "Mingle Labs", "Google", "Apple", "Kakao", "LINE", "OK", "AI", "PRO", "Pro", "LIVE", "Beta", "BETA", "Ad", "AD", "ID", "URL", "QR", "TTS", "STT", "iOS", "Android", "AirPods", "GIF", "@", "·", "…"]);
+const ALLOWED_TEXT = new Set(["Local and dev only", "HashChat", "Mingle", "Mingle Labs", "Google", "Apple", "Kakao", "LINE", "OK", "AI", "PRO", "Pro", "LIVE", "Beta", "BETA", "Ad", "AD", "ID", "URL", "QR", "TTS", "STT", "iOS", "Android", "AirPods", "GIF", "cm", "@", "·", "…"]);
 
 function walkFiles(entry) {
   const abs = path.join(appRoot, entry);

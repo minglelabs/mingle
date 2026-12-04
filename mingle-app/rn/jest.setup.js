@@ -20,6 +20,10 @@ jest.mock('react-native', () => {
     constructor(value) {
       this.value = value;
     }
+
+    setValue(value) {
+      this.value = value;
+    }
   }
 
   return {
@@ -47,6 +51,11 @@ jest.mock('react-native', () => {
       openURL: jest.fn(async () => true),
     },
     NativeEventEmitter,
+    // The write screen's gallery (src/photoGallery) makes one on every render,
+    // shown or not, for dragging picked photos into order.
+    PanResponder: {
+      create: () => ({ panHandlers: {} }),
+    },
     NativeModules: {
       NativeRuntimeConfigModule: { runtimeConfig: {} },
       NativeSTTModule: {

@@ -37,7 +37,7 @@ export default function OperatorPostStatsRow({ stats, locale }: { stats: Operato
       ))}
       {stats.photoEngine ? (
         <div className="col-span-3 min-w-0">
-          <dt className="sr-only">Photo</dt>
+          <dt className="sr-only">{copy.photo}</dt>
           <dd className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${stats.photoEngine === "seedream" ? "bg-violet-500/80" : "bg-white/15"}`}>
             📷 {stats.photoEngine === "seedream" ? "Seedream" : "ChatGPT"}
           </dd>
