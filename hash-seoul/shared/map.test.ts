@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AVATAR_RADIUS } from './protocol.ts';
-import { HALL_BY_ID, PLACES, SPAWN, STEP_LIMIT, TERRACE, TREES, WORLD_BOUNDS, freePointNear, heightAt, isFree, resolveMove, spawnPoint } from './map.ts';
+import { AVATAR_RADIUS, TALK_JOIN_RADIUS } from './protocol.ts';
+import { HALL_BY_ID, PLACES, SPAWN, STEP_LIMIT, TERRACE, TREES, WORLD_BOUNDS, freePointNear, heightAt, isFree, pointAround, resolveMove, spawnPoint } from './map.ts';
 
 /** Everywhere somebody can walk to from the spawn point, on a 1 m grid. */
 function reachable(): Set<string> {
@@ -98,5 +98,31 @@ describe('the map', () => {
       const spot = freePointNear(place.x, place.z, 2.5);
       expect(isFree(spot.x, spot.z), place.id).toBe(true);
     }
+  });
+
+  it('brings somebody near a person without landing in their talk', () => {
+    // A person standing at each landmark; the visitor comes from the statue or from the far end of the palace.
+    for (const place of PLACES) {
+      for (const from of [SPAWN, { x: 10, z: -381 }]) {
+        const spot = pointAround(place.x, place.z, 11, from.x, from.z);
+        expect(spot, place.id).not.toBeNull();
+        const distance = Math.hypot(spot!.x - place.x, spot!.z - place.z);
+        expect(isFree(spot!.x, spot!.z), place.id).toBe(true);
+        expect(distance, place.id).toBeGreaterThan(TALK_JOIN_RADIUS);
+        expect(distance, place.id).toBeLessThanOrEqual(11.01);
+      }
+    }
+  });
+
+  it('arrives on the side the visitor came from when that side is open', () => {
+    // On the open square, coming from the south: the spot is south of the person.
+    const spot = pointAround(0, 280, 11, 0, 340)!;
+    expect(spot.x).toBeCloseTo(0);
+    expect(spot.z).toBeCloseTo(291);
+  });
+
+  it('gives up rather than drop somebody into a wall', () => {
+    const hall = HALL_BY_ID.geunjeongjeon;
+    expect(pointAround(hall.x, hall.z, 2, 0, 0, 2)).toBeNull();
   });
 });

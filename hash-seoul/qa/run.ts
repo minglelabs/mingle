@@ -24,6 +24,7 @@ import { CHAT_RADIUS, CHAT_TRANSLATION_COST_SEC, TALK_JOIN_RADIUS } from '../sha
 import { signSeoulTicket } from '../server/ticket.ts';
 import { COPY_TABLES } from '../src/i18n/copy.ts';
 import { STORE_URL } from '../src/config.ts';
+import { dailyQuestionKey, seoulDay } from '../src/daily.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = join(root, 'qa', 'out');
@@ -222,6 +223,9 @@ type Seen = {
   interpreting: boolean;
   micOn: boolean;
   nearbyChat: number;
+  nearest: number;
+  arrival: { id: number; name: string; near: boolean } | null;
+  dailyDone: boolean;
   sheet: string | null;
   reconnecting: boolean;
   profile: { name: string; lang: string };
@@ -341,6 +345,9 @@ class Visitor {
         interpreting: state.interpreting,
         micOn: state.micOn,
         nearbyChat: state.nearbyChat,
+        nearest: state.nearest,
+        arrival: state.arrival && { id: state.arrival.id, name: state.arrival.name, near: state.arrival.near },
+        dailyDone: state.dailyDone,
         sheet: state.sheet,
         reconnecting: state.reconnecting,
         profile: { name: state.profile.name, lang: state.profile.lang },
@@ -509,6 +516,7 @@ async function coreChecks(): Promise<void> {
     await a.page.locator('.entry').waitFor();
     await a.still(); // the card slides in
     assert.equal(await a.page.locator('.entry h1').innerText(), 'Hash Seoul');
+    assert.equal(await a.page.getByTestId('entry-live').count(), 0, 'an empty square must not be announced');
     await a.page.locator('.entry select[name="language"]').selectOption('ko');
     await a.still();
     assert.equal((await a.page.getByTestId('enter-mic').innerText()).trim(), ko['entry.enterMic']);
@@ -664,11 +672,60 @@ async function coreChecks(): Promise<void> {
 
   console.log('\nMeeting somebody');
   await b.goto('/');
-  await check('a second visitor shows up with their name over their head', async () => {
+  await check('the entry screen says how many people are inside right now', async () => {
+    await b.page.locator('.entry').waitFor();
+    const live = b.page.getByTestId('entry-live');
+    await live.waitFor({ timeout: 5000 });
+    assert.equal((await live.innerText()).trim(), en['entry.live'].replace('{n}', '1'));
+    await b.still();
+    const box = await b.box('entry-live');
+    assert.ok(box.x >= 0 && box.x + box.width <= 375, `the line sticks out: ${JSON.stringify(box)}`);
+    // One more line at the top must not push the way in off the screen.
+    for (const id of ['enter-mic', 'enter-nomic']) {
+      const enterBox = await b.box(id);
+      assert.ok(enterBox.y + enterBox.height <= 812, `${id} is below the fold: ${JSON.stringify(enterBox)}`);
+    }
+    await b.shot('01-entry-live');
+    await b.page.setViewportSize({ width: 320, height: 568 });
+    await sleep(300);
+    const small = await b.box('entry-live');
+    assert.ok(small.x >= 0 && small.x + small.width <= 320, `the line sticks out of a small phone: ${JSON.stringify(small)}`);
+    assert.ok((await b.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'the page scrolls sideways');
+    await b.page.setViewportSize({ width: 375, height: 812 });
+    await sleep(200);
+  }, [b]);
+
+  await check('somebody arriving is announced, and one tap walks over to them', async () => {
     await a.place(MEET.x, MEET.z, 0);
     await b.enter('Emma', 'en');
+    const announced = await a.until((seen) => seen.arrival?.name === 'Emma', 'the arrival to be announced', 5000);
+    assert.equal(announced.arrival?.near, false, 'the newcomer is across the square, not next to A');
+    const chip = a.page.getByTestId('arrival-chip');
+    const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(text.includes(ko['find.arrived'].replace('{name}', 'Emma')) && text.includes(ko['find.go']), `the chip says "${text}"`);
+    const box = await a.box('arrival-chip');
+    assert.ok(box.height >= 39.5, `the chip is ${Math.round(box.height)} px tall, too low to tap`);
+    assert.ok(box.x >= 0 && box.x + box.width <= 375, `the chip sticks out: ${JSON.stringify(box)}`);
+    await a.shot('03-arrival');
+    const from = distance(await a.pose(), await b.pose());
+    assert.ok(from > CHAT_RADIUS && from <= 60, `A starts ${from.toFixed(1)} m from the newcomer`);
+    await chip.tap();
+    assert.equal(await a.page.getByTestId('arrival-chip').count(), 0, 'the announcement should go once it is used');
+    // Close enough to walk: A crosses the square and stops a few steps short, which starts the talk.
+    await a.until((seen) => seen.talk?.members.length === 2, 'walking up to start a talk', 20_000);
+    await sleep(1200);
+    const gap = distance(await a.pose(), await b.pose());
+    assert.ok(gap > 1.5 && gap < TALK_JOIN_RADIUS, `A stopped ${gap.toFixed(1)} m from the newcomer`);
+    const still = await a.pose();
+    await sleep(400);
+    assert.ok(distance(still, await a.pose()) < 0.3, 'A kept walking after arriving');
+  }, [a, b]);
+
+  await check('a second visitor shows up with their name over their head', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    if ((await b.seen()).phase !== 'world') await b.enter('Emma', 'en');
     await b.place(MEET.x + 30, MEET.z, 0);
-    await a.until((seen) => seen.people === 2, 'the count of people to reach 2');
+    await a.until((seen) => seen.people === 2 && seen.talk === null && seen.nearbyChat === 0, 'two people, 30 m apart');
     assert.equal((await a.page.locator('.server-people').innerText()).trim(), '2');
     await a.lookAt({ x: MEET.x + 30, z: MEET.z });
     const names = await a.page.locator('.tag-name').allInnerTexts();
@@ -678,7 +735,42 @@ async function coreChecks(): Promise<void> {
     assert.equal(seen.nearbyChat, 0);
   }, [a, b]);
 
+  await check('far from everybody, the nearest person is one tap away', async () => {
+    // By the palace gate: the only other person is back on the square, some 250 m south.
+    await a.place(0, 47, 0);
+    const far = await a.until((seen) => seen.nearest > 200 && seen.arrival === null, 'the distance to the nearest person', 12_000);
+    const chip = a.page.getByTestId('find-chip');
+    await chip.waitFor({ timeout: 3000 });
+    const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
+    const shown = ko['find.nearest'].replace('{m}', String(Math.round(far.nearest / 10) * 10));
+    assert.ok(text.includes(shown) && text.includes(ko['find.go']), `the chip says "${text}", expected "${shown}"`);
+    const box = await a.box('find-chip');
+    assert.ok(box.height >= 39.5, `the chip is ${Math.round(box.height)} px tall, too low to tap`);
+    assert.ok(box.x >= 0 && box.x + box.width <= 375, `the chip sticks out: ${JSON.stringify(box)}`);
+    await a.shot('03-find');
+    await chip.tap();
+    await sleep(600);
+    // Too far to walk: A lands near them, facing them, but outside the talk radius.
+    const [me, them] = [await a.pose(), await b.pose()];
+    const gap = distance(me, them);
+    assert.ok(gap > TALK_JOIN_RADIUS && gap <= 11.1, `A landed ${gap.toFixed(1)} m from the nearest person`);
+    const facing = Math.atan2(-(them.x - me.x), -(them.z - me.z));
+    assert.ok(Math.abs(Math.atan2(Math.sin(me.r - facing), Math.cos(me.r - facing))) < 0.2, 'A should arrive facing them');
+    assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.movedNear'].replace('{name}', 'Emma')));
+    const seen = await a.until((state) => state.nearbyChat === 1, 'the person to be in chat reach');
+    // The notice sits under the chips and the day's question, never on them.
+    await a.page.getByTestId('daily').waitFor({ timeout: 2000 });
+    const [notice, card] = [await a.box('toast'), await a.box('daily')];
+    assert.ok(notice.y >= card.y + card.height, `the notice covers the day's question: ${JSON.stringify({ notice, card })}`);
+    assert.equal(seen.talk, null, 'arriving must not open a talk by itself');
+    assert.equal(await a.page.getByTestId('find-chip').count(), 0);
+    await sleep(700);
+    assert.equal((await a.seen()).talk, null, 'a talk started without A walking up');
+    await a.shot('03-found');
+  }, [a, b]);
+
   await check('walking up to somebody starts a talk; walking away ends it', async () => {
+    await a.place(MEET.x, MEET.z, 0);
     await b.place(MEET.x + TALK_JOIN_RADIUS - 2, MEET.z, 0);
     const seenA = await a.until((seen) => seen.talk?.members.length === 2, 'a talk of two');
     const seenB = await b.until((seen) => seen.talk?.members.length === 2, 'a talk of two');
@@ -732,6 +824,70 @@ async function coreChecks(): Promise<void> {
     const calls = (await (await fetch(`http://127.0.0.1:${PORTS.backend}/calls`)).json()) as { calls: Array<{ path: string; body: { sourceLanguage?: string; targetLanguages?: string[] } }> };
     const translations = calls.calls.filter((call) => call.path.endsWith('/translate'));
     assert.deepEqual(translations.map((call) => [call.body.sourceLanguage, call.body.targetLanguages]), [['ko', ['en']], ['en', ['ko']]]);
+  }, [a, b]);
+
+  await check("the day's question starts a conversation in one tap", async () => {
+    const key = dailyQuestionKey();
+    // The card steps aside while the keyboard is up, and both have just typed.
+    assert.equal(await a.page.getByTestId('daily').count(), 0, 'the card should make room while typing');
+    for (const visitor of [a, b]) await visitor.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    // Each sees it in their own language while somebody is in reach.
+    await a.page.getByTestId('daily').waitFor({ timeout: 3000 });
+    const mine = (await a.page.getByTestId('daily-ask').innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(mine.includes(ko['daily.label']) && mine.includes(ko[key]) && mine.includes(ko['daily.ask']), `A's card says "${mine}"`);
+    assert.ok((await b.page.getByTestId('daily-ask').innerText()).includes(en[key]), "B's card is not in English");
+    for (const viewport of [{ width: 375, height: 812 }, { width: 320, height: 568 }]) {
+      await a.page.setViewportSize(viewport);
+      await sleep(350);
+      await a.still();
+      const boxes = await a.page.evaluate(() => {
+        const read = (selector: string) => {
+          const element = document.querySelector(selector);
+          if (!element) return null;
+          const box = element.getBoundingClientRect();
+          return { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+        };
+        const text = document.querySelector<HTMLElement>('.daily-text')!;
+        return {
+          card: read('[data-testid="daily"]'),
+          ask: read('[data-testid="daily-ask"]'),
+          close: read('[data-testid="daily-close"]'),
+          top: read('.top'),
+          log: read('[data-testid="chat-log"]'),
+          stick: read('[data-testid="joystick"]'),
+          chat: read('.chatbar'),
+          cut: text.scrollWidth > text.clientWidth + 1 || text.scrollHeight > text.clientHeight + 1,
+        };
+      });
+      const at = `at ${viewport.width}x${viewport.height}`;
+      const overlap = (first: NonNullable<typeof boxes.card>, second: NonNullable<typeof boxes.card>) => first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom;
+      assert.ok(boxes.card && boxes.ask && boxes.close && boxes.top && boxes.stick && boxes.chat, `a part of the screen is missing ${at}`);
+      assert.ok(boxes.card.left >= -1 && boxes.card.right <= viewport.width + 1, `the card sticks out ${at}: ${JSON.stringify(boxes.card)}`);
+      assert.ok(boxes.ask.bottom - boxes.ask.top >= 39.5, `the question is too low to tap ${at}`);
+      assert.ok(boxes.close.right - boxes.close.left >= 39.5 && boxes.close.bottom - boxes.close.top >= 39.5, `the close button is too small ${at}`);
+      assert.equal(boxes.cut, false, `the question is cut off ${at}`);
+      for (const [name, other] of [['the top bar', boxes.top], ['the conversation', boxes.log], ['the joystick', boxes.stick], ['the message box', boxes.chat]] as const) {
+        if (other) assert.ok(!overlap(boxes.card, other), `the card covers ${name} ${at}: ${JSON.stringify({ card: boxes.card, other })}`);
+      }
+      await a.shot(viewport.width === 375 ? '04-daily' : '04-daily-small');
+    }
+    await a.page.setViewportSize({ width: 375, height: 812 });
+    await sleep(500);
+    // B asks: it goes out as an ordinary message, translated for the reader.
+    const paidBefore = (await b.seen()).ai.usedSec;
+    await b.page.getByTestId('daily-ask').tap();
+    const asked = await b.until((seen) => seen.lines.some((line) => line.mine && line.text === en[key]), "B's question in the conversation");
+    assert.equal(asked.dailyDone, true);
+    assert.equal(await b.page.getByTestId('daily').count(), 0, 'the card should go once the question is asked');
+    const got = await a.until((seen) => seen.lines.some((line) => !line.mine && line.translated === `[ko] ${en[key]}`), "the question on A's screen, translated");
+    assert.equal((await b.seen()).ai.usedSec, paidBefore, 'asking must not cost the asker');
+    assert.equal(await b.page.evaluate(() => localStorage.getItem('hash-seoul:daily')), String(seoulDay()));
+    // A has now been asked it: offering A the same question would be noise. Only for this visit, though: A never asked it.
+    assert.equal(got.dailyDone, true);
+    assert.equal(await a.page.getByTestId('daily').count(), 0, "A's card should go once the question has been asked of A");
+    assert.equal(await a.page.evaluate(() => localStorage.getItem('hash-seoul:daily')), null);
+    await sleep(300);
+    await a.shot('04-daily-asked');
   }, [a, b]);
 
   await check('the conversation opens to its full length on a tap', async () => {
@@ -870,6 +1026,7 @@ async function coreChecks(): Promise<void> {
     const seen = await b.until((state) => state.phase === 'world', 'entering again', 20_000);
     assert.equal(seen.ai.exhausted, true);
     assert.equal(seen.profile.name, 'Emma', 'the nickname should be remembered');
+    assert.equal(seen.dailyDone, true, "the day's question should stay asked");
     assert.equal((await b.page.getByTestId('ai-chip').innerText()).trim(), en['ai.done']);
   }, [b]);
 
@@ -1041,6 +1198,15 @@ async function coreChecks(): Promise<void> {
     await a.shot('14-bot-greeting');
   }, [a]);
 
+  await check("the day's question can be closed, and stays closed for the day", async () => {
+    // A was asked it in an earlier visit and never answered the card: here it is again, next to somebody new.
+    await a.page.getByTestId('daily').waitFor({ timeout: 3000 });
+    await a.page.getByTestId('daily-close').tap();
+    await a.until((seen) => seen.dailyDone, 'the card to close');
+    assert.equal(await a.page.getByTestId('daily').count(), 0);
+    assert.equal(await a.page.evaluate(() => localStorage.getItem('hash-seoul:daily')), String(seoulDay()));
+  }, [a]);
+
   console.log('\nOther screens');
   await check('landscape and a small phone keep every control on screen and apart', async () => {
     for (const viewport of [{ width: 320, height: 568 }, { width: 812, height: 375 }, { width: 430, height: 932 }]) {
@@ -1055,6 +1221,10 @@ async function coreChecks(): Promise<void> {
         };
         return {
           top: read('.top'),
+          // The ends of the top bar: the first to be pushed off a narrow screen.
+          leave: read('[data-testid="leave"]'),
+          sound: read('[data-testid="toggle-sound"]'),
+          settings: read('[data-testid="open-settings"]'),
           stick: read('[data-testid="joystick"]'),
           emote: read('[data-testid="emote-toggle"]'),
           chat: read('.chatbar'),

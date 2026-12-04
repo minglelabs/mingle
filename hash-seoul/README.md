@@ -49,6 +49,15 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   `voice-seoul-*` room while somebody in it has `interpret: on`, and sends captions and translations on the
   `interpreter` data topic. The page shows them as captions (no spoken translation).
 - **Chat**: reaches people within 14 m, translated into each reader's language.
+- **Finding people** (`session.goToPerson`, `shared/map.ts` `pointAround`): the entry screen says how many
+  people are inside (`/instances`, shown only when somebody is). Inside, a chip announces whoever arrives, with
+  a "go" button; far from everybody (60 m or more) a chip gives the distance to the nearest person instead.
+  Within 60 m "go" walks over and stops 3 m short, which starts the talk. Farther, it jumps to a spot 11 m from
+  them, facing them: in chat reach but outside the talk radius, so the last steps stay the visitor's own.
+- **The day's question** (`src/daily.ts`): one of seven icebreakers, the same for everybody on a Seoul calendar
+  day. It shows as a card while somebody is in chat reach; one tap sends it as an ordinary chat message
+  (translated, and charged, like any other). Asked or closed, it stays away for the day (`localStorage`); when
+  somebody else asks it, the card goes for that visit only.
 - **Free AI** (`server/ai-budget.ts`): a guest has 10 minutes. An interpreted talk costs one second per second,
   a translated chat message 3 seconds. When it is used up: interpretation and translation stop (voice and chat
   go on), and a sheet asks to sign in, which opens the HashChat app download. A signed-in HashChat member has no
@@ -121,8 +130,8 @@ pnpm qa:voice     # the same with the real local stack: two visitors talk, capti
 ```
 
 `pnpm qa` builds the page, starts its own servers (ports 4410–4421) and drives a headless Chrome at 375×812
-with touch input: entry, walking, walls, talk radius, chat and translation, emotes, the keyboard, the free-AI
-sheet and gate, the store links per phone, map, servers, settings, reconnecting, embed mode, tickets, bots,
+with touch input: entry (and its count of people inside), walking, walls, the arrival and nearest-person chips,
+talk radius, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the store links per phone, map, servers, settings, reconnecting, embed mode, tickets, bots,
 other screen sizes and eight languages. It writes `qa/out/report.md`, screenshots in `qa/out/shots/` and logs in
 `qa/out/logs/`. `--only=<word>` runs matching checks, `--headed` shows the browser.
 

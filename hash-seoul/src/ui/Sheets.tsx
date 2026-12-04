@@ -1,7 +1,7 @@
 // The bottom sheets: map, server picker, settings, the free-AI explanation,
 // the sign-in gate and the HashChat download that follows it.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { INSTANCE_CAPACITY, LANGUAGES, MAX_INSTANCES, NAME_MAX, instanceLabel } from '../../shared/protocol.ts';
 import { PLACES } from '../../shared/map.ts';
 import { APP_DEEP_LINK, PARENT_APP_NAME, SERVICE_NAME, STORE_URL, config, platform } from '../config.ts';
@@ -330,11 +330,27 @@ export function Sheets() {
   }
 }
 
+/** The bottom edge of the chips and cards under the top bar, while a notice is up: it must sit below them, however many there are. */
+function useStatusBottom(active: boolean): number {
+  const [bottom, setBottom] = useState(0);
+  useLayoutEffect(() => {
+    const status = active ? document.querySelector('.status') : null;
+    if (!status) return;
+    const read = () => setBottom(status.getBoundingClientRect().bottom);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(status);
+    return () => observer.disconnect();
+  }, [active]);
+  return bottom;
+}
+
 export function Toast() {
   const toast = useStore(store, (state) => state.toast);
+  const statusBottom = useStatusBottom(!!toast);
   if (!toast) return null;
   return (
-    <div key={toast.id} className="toast" role="status" data-testid="toast">
+    <div key={toast.id} className="toast" role="status" data-testid="toast" style={{ '--status-bottom': `${statusBottom}px` } as CSSProperties}>
       {toast.text}
     </div>
   );

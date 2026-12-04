@@ -538,6 +538,40 @@ export function freePointNear(x: number, z: number, spread: number, random: () =
   return { x, z };
 }
 
+function clearWalk(ax: number, az: number, bx: number, bz: number): boolean {
+  const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+  for (let step = 1; step < steps; step++) {
+    const t = step / steps;
+    if (!isFree(ax + (bx - ax) * t, az + (bz - az) * t, AVATAR_RADIUS)) return false;
+  }
+  return true;
+}
+
+/**
+ * Where to arrive when going to somebody at (x, z): a free point `distance`
+ * away with a straight walk to them, on the side of (fromX, fromZ) when that
+ * works, else the nearest direction that does. Never closer than `closest`,
+ * so nobody lands inside another person's talk. Null when nothing fits.
+ */
+export function pointAround(x: number, z: number, distance: number, fromX: number, fromZ: number, closest = distance * 0.62): { x: number; z: number } | null {
+  const toward = Math.atan2(fromZ - z, fromX - x);
+  const rings = [distance, (distance + closest) / 2, closest];
+  for (const needClearWalk of [true, false]) {
+    for (const ring of rings) {
+      for (let step = 0; step < 16; step++) {
+        // Toward the visitor first, then a little to each side, ending behind.
+        const angle = toward + (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 8);
+        const px = x + Math.cos(angle) * ring;
+        const pz = z + Math.sin(angle) * ring;
+        if (!isFree(px, pz, 0.7)) continue;
+        if (needClearWalk && !clearWalk(px, pz, x, z)) continue;
+        return { x: px, z: pz };
+      }
+    }
+  }
+  return null;
+}
+
 export const BLOCK_RECTS: ReadonlyArray<Rect> = blockRects;
 export const BLOCK_CIRCLES: ReadonlyArray<Circle> = blockCircles;
 export const HYANGWON_ISLAND_RECT = HYANGWON_ISLAND;

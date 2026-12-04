@@ -1,18 +1,40 @@
 // The first screen: who you are (nickname, language, avatar), then in. The
 // square is already live behind it.
 
+import { useEffect, useState } from 'react';
 import { LANGUAGES, NAME_MAX } from '../../shared/protocol.ts';
 import { PARENT_APP_NAME, SERVICE_NAME, config } from '../config.ts';
 import { t } from '../i18n/copy.ts';
+import { fetchInstances } from '../net/client.ts';
 import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
 import { LookPicker } from './LookPicker.tsx';
 import { MicIcon } from './icons.tsx';
 
+/** How many people are inside right now, over every copy of the map. Zero while unknown. */
+function usePeopleInside(): number {
+  const [people, setPeople] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const read = () =>
+      void fetchInstances().then((instances) => {
+        if (alive) setPeople(instances.reduce((sum, instance) => sum + instance.people, 0));
+      });
+    read();
+    const timer = window.setInterval(read, 15_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  return people;
+}
+
 export function Entry() {
   const profile = useStore(store, (state) => state.profile);
   // A HashChat member arrives with a ticket: their name is their account's.
   const member = !!config.ticket;
+  const inside = usePeopleInside();
 
   return (
     <div className="entry">
@@ -21,6 +43,13 @@ export function Entry() {
         <div>
           <h1>{SERVICE_NAME}</h1>
           <p>{t('brand.tagline')}</p>
+          {/* Only when somebody is there: an empty square is no reason to come in. */}
+          {inside > 0 && (
+            <p className="entry-live" data-testid="entry-live">
+              <span className="live-dot" />
+              {t('entry.live', { n: inside })}
+            </p>
+          )}
         </div>
       </div>
       <form

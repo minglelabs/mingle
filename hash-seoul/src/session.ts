@@ -3,6 +3,7 @@
 // Components call its methods; it never touches React.
 
 import {
+  CHAT_RADIUS,
   EMOTES,
   GUEST_AI_LIMIT_SEC,
   TALK_LEAVE_RADIUS,
@@ -17,8 +18,9 @@ import {
   type TalkState,
   type VoiceGrant,
 } from '../shared/protocol.ts';
-import { PLACES, freePointNear } from '../shared/map.ts';
+import { PLACES, freePointNear, pointAround } from '../shared/map.ts';
 import { config } from './config.ts';
+import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
 import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
 import { WorldClient, fetchInstances } from './net/client.ts';
 import { createStore, type AppState, type Line, type Profile, type SheetName } from './store.ts';
@@ -27,7 +29,16 @@ import type { Engine } from './world/engine.ts';
 
 const PROFILE_KEY = 'hash-seoul:profile';
 const HINT_KEY = 'hash-seoul:hint';
+const DAILY_KEY = 'hash-seoul:daily';
 const MAX_LINES = 60;
+
+/** Somebody farther than this is jumped to; closer, the visitor walks. */
+const WALK_TO_PERSON_MAX = 60;
+/** How far from somebody a jump lands: within chat distance, outside the talk radius, so no talk starts by surprise. */
+const ARRIVE_DISTANCE = 11;
+/** Where a walk to somebody stops: a few steps short of them. */
+const WALK_GAP = 3;
+const ARRIVAL_SHOWN_MS = 9000;
 
 const NAME_PREFIX: Record<string, string> = { ko: '여행자', ja: '旅人', 'zh-CN': '旅人', 'zh-TW': '旅人' };
 
@@ -53,6 +64,14 @@ function loadProfile(): Profile {
 function readFlag(key: string): boolean {
   try {
     return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function readDailyDone(): boolean {
+  try {
+    return localStorage.getItem(DAILY_KEY) === String(seoulDay());
   } catch {
     return false;
   }
@@ -86,6 +105,8 @@ export const store = createStore<AppState>({
   reconnecting: false,
   typing: false,
   hintSeen: readFlag(HINT_KEY),
+  arrival: null,
+  dailyDone: readDailyDone(),
 });
 
 function joinNames(names: string[]): string {
@@ -102,6 +123,8 @@ class Session {
   private speaking: number[] = [];
   private toastSeq = 0;
   private toastTimer = 0;
+  private arrivalSeq = 0;
+  private arrivalTimer = 0;
   private secondTimer = 0;
   private wasInside = false;
   private pendingTranslation = new Map<string, number>();
@@ -239,7 +262,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.clearSelf();
     this.engine?.setTalk([], []);
-    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false });
+    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, arrival: null });
     if (config.embed) this.tellHost('close');
   }
 
@@ -256,7 +279,7 @@ class Session {
     this.byVid.clear();
     this.engine?.clearPlayers();
     this.engine?.setTalk([], []);
-    store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false });
+    store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, arrival: null });
     this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look }, index);
   }
 
@@ -309,13 +332,14 @@ class Session {
       case 'join':
         this.addPlayer(message.p);
         store.set({ people: this.players.size + 1 });
+        this.announceArrival(message.p);
         return;
       case 'leave': {
         const player = this.players.get(message.id);
         if (player) this.byVid.delete(player.vid);
         this.players.delete(message.id);
         engine?.removePlayer(message.id);
-        store.set({ people: this.players.size + 1 });
+        store.set({ people: this.players.size + 1, ...(store.get().arrival?.id === message.id ? { arrival: null } : {}) });
         return;
       }
       case 'state':
@@ -340,6 +364,8 @@ class Session {
         const waiting = foreign && state.ai.available && !state.ai.exhausted;
         this.pushLine({ id: message.m.id, from: message.m.from, name: message.m.name, mine, via: 'chat', lang: message.m.lang, text: message.m.text, ts: message.m.ts, waitingTranslation: waiting });
         engine?.say(message.m.from, message.m.text);
+        // Somebody has just asked the day's question: no need to offer it again in this visit.
+        if (!mine && isDailyQuestion(message.m.text)) store.set({ dailyDone: true });
         if (waiting) {
           // No translation after a while (the same words, or the backend is slow): stop the "translating" dots.
           const timer = window.setTimeout(() => {
@@ -385,6 +411,18 @@ class Session {
     this.players.set(player.id, player);
     this.byVid.set(player.vid, player.id);
     this.engine?.addPlayer(player);
+  }
+
+  /** Somebody walked in: say so for a few seconds, with a way to go and meet them. */
+  private announceArrival(player: PlayerInfo): void {
+    const me = this.engine?.self();
+    const near = !!me && Math.hypot(player.x - me.x, player.z - me.z) <= CHAT_RADIUS;
+    const key = ++this.arrivalSeq;
+    store.set({ arrival: { id: player.id, name: player.name, near, key } });
+    window.clearTimeout(this.arrivalTimer);
+    this.arrivalTimer = window.setTimeout(() => {
+      if (store.get().arrival?.key === key) store.set({ arrival: null });
+    }, ARRIVAL_SHOWN_MS);
   }
 
   private talkNames(members: number[]): string[] {
@@ -517,6 +555,51 @@ class Session {
     this.engine.teleport(spot.x, spot.z, place.r);
     store.set({ sheet: null });
     this.toast('toast.moved', { place: t(`place.${place.id}` as CopyKey) });
+  }
+
+  /**
+   * Goes to somebody (the closest person when no one is named). Close by, the
+   * visitor walks up and stops a few steps short. Far away, they jump to a
+   * spot near that person but outside the talk radius: the last steps, and so
+   * the start of a talk, stay their own choice.
+   */
+  goToPerson(id?: number): void {
+    const engine = this.engine;
+    const me = engine?.self();
+    store.set({ arrival: null });
+    if (!engine || !me) return;
+    let target: { id: number; x: number; z: number } | null = null;
+    let distance = Infinity;
+    for (const person of engine.people()) {
+      if (person.mine || (id !== undefined && person.id !== id)) continue;
+      const away = Math.hypot(person.x - me.x, person.z - me.z);
+      if (away < distance) {
+        distance = away;
+        target = person;
+      }
+    }
+    if (!target || distance <= WALK_GAP) return;
+    const spot = distance > WALK_TO_PERSON_MAX ? pointAround(target.x, target.z, ARRIVE_DISTANCE, me.x, me.z) : null;
+    if (spot) {
+      engine.teleport(spot.x, spot.z, Math.atan2(-(target.x - spot.x), -(target.z - spot.z)));
+      this.toast('toast.movedNear', { name: this.players.get(target.id)?.name ?? '' });
+      return;
+    }
+    engine.walkTo(target.x + ((me.x - target.x) / distance) * WALK_GAP, target.z + ((me.z - target.z) / distance) * WALK_GAP);
+  }
+
+  /** Sends the day's question to the people nearby, in the visitor's own language. */
+  askDaily(): void {
+    if (this.sendChat(t(dailyQuestionKey()))) this.closeDaily();
+  }
+
+  closeDaily(): void {
+    store.set({ dailyDone: true });
+    try {
+      localStorage.setItem(DAILY_KEY, String(seoulDay()));
+    } catch {
+      // fine without: it shows again next visit
+    }
   }
 
   /** Saves a changed nickname, language or look while inside. */

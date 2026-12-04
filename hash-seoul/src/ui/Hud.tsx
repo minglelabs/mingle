@@ -4,13 +4,17 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CHAT_MAX, EMOTES, instanceLabel, type Emote } from '../../shared/protocol.ts';
+import { dailyQuestionKey } from '../daily.ts';
 import { t } from '../i18n/copy.ts';
 import { session, store } from '../session.ts';
 import { useStore, type Line } from '../store.ts';
 import { Joystick } from './Joystick.tsx';
-import { ChevronDown, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { ChevronDown, CloseIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
+
+/** Up to here the nearest person is in sight and the visitor is told to walk up; farther, they are offered the way there. */
+const IN_SIGHT = 60;
 
 function clock(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
@@ -64,6 +68,10 @@ function Status() {
   const hintSeen = useStore(store, (state) => state.hintSeen);
   const nearest = useStore(store, (state) => state.nearest);
   const people = useStore(store, (state) => state.people);
+  const arrival = useStore(store, (state) => state.arrival);
+  const nearbyChat = useStore(store, (state) => state.nearbyChat);
+  const dailyDone = useStore(store, (state) => state.dailyDone);
+  const typing = useStore(store, (state) => state.typing);
 
   const names = talk ? (talk.names.length <= 2 ? talk.names.join(', ') : `${talk.names.slice(0, 2).join(', ')} ${t('talk.more', { n: talk.names.length - 2 })}`) : '';
   const guest = kind === 'guest';
@@ -97,7 +105,44 @@ function Status() {
         </button>
       )}
       {!talk && !hintSeen && <div className="chip hint">{t('hint.move')}</div>}
-      {!talk && hintSeen && people > 1 && nearest > 14 && nearest < 60 && <div className="chip hint">{t('hint.approach')}</div>}
+      {!talk && arrival && arrival.near && (
+        <div className="chip find" data-testid="arrival-chip">
+          <span className="live-dot" />
+          <span className="find-text">{t('find.arrived', { name: arrival.name })}</span>
+        </div>
+      )}
+      {!talk && arrival && !arrival.near && (
+        <button type="button" className="chip find" data-testid="arrival-chip" onClick={() => session.goToPerson(arrival.id)}>
+          <span className="live-dot" />
+          <span className="find-text">{t('find.arrived', { name: arrival.name })}</span>
+          <span className="find-go">{t('find.go')}</span>
+        </button>
+      )}
+      {!talk && !arrival && hintSeen && people > 1 && nearest > 14 && nearest < IN_SIGHT && <div className="chip hint">{t('hint.approach')}</div>}
+      {!talk && !arrival && hintSeen && people > 1 && nearest >= IN_SIGHT && nearest < Infinity && (
+        <button type="button" className="chip find" data-testid="find-chip" onClick={() => session.goToPerson()}>
+          <PeopleIcon />
+          <span className="find-text">{t('find.nearest', { m: Math.round(nearest / 10) * 10 })}</span>
+          <span className="find-go">{t('find.go')}</span>
+        </button>
+      )}
+      {nearbyChat > 0 && !dailyDone && !typing && <DailyQuestion />}
+    </div>
+  );
+}
+
+/** The day's question, offered while somebody is close enough to read it. One tap asks it. */
+function DailyQuestion() {
+  return (
+    <div className="daily" data-testid="daily">
+      <button type="button" className="daily-ask" data-testid="daily-ask" onClick={() => session.askDaily()}>
+        <span className="daily-label">{t('daily.label')}</span>
+        <span className="daily-text">{t(dailyQuestionKey())}</span>
+        <span className="daily-go">{t('daily.ask')}</span>
+      </button>
+      <button type="button" className="daily-close" aria-label={t('close')} data-testid="daily-close" onClick={() => session.closeDaily()}>
+        <CloseIcon />
+      </button>
     </div>
   );
 }
