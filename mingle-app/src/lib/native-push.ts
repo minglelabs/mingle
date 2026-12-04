@@ -1,4 +1,5 @@
 import { buildClientApiPath, clientApiNamespace } from "@/lib/api-contract";
+import { markPushDeviceRegistered } from "@/lib/push-prompt";
 
 export const NATIVE_PUSH_TOKEN_EVENT = "mingle:native-push-token";
 const NATIVE_PUSH_STORAGE_KEY = "mingle.nativePush.registration";
@@ -48,6 +49,7 @@ export function normalizeNativePushRegistration(value: unknown): NativePushRegis
 
 export function rememberNativePushRegistration(registration: NativePushRegistration): void {
   if (typeof window === "undefined") return;
+  markPushDeviceRegistered();
   try {
     window.sessionStorage.setItem(NATIVE_PUSH_STORAGE_KEY, JSON.stringify(registration));
   } catch {
