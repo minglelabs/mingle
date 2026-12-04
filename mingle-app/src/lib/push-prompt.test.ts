@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { PRIMARY_UI_LOCALES } from '@/i18n/mingle-locales'
 import { PUSH_PROMPT_COPY_LOCALES, resolvePushPromptCopy } from '@/i18n/push-prompt-copy'
-import { LS_KEY_PUSH_PROMPT_HOLD_UNTIL, PUSH_PROMPT_HOLD_MS, holdPushPrompt, isPushPromptAsked, isPushPromptHeld, markPushPromptAsked, releasePushPrompt } from './push-prompt'
+import { LS_KEY_PUSH_PROMPT_HOLD_UNTIL, PUSH_PROMPT_HOLD_MS, holdPushPrompt, isPushPromptAsked, isPushPromptHeld, markPushDeviceRegistered, markPushPromptAsked, releasePushPrompt } from './push-prompt'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -18,6 +18,20 @@ function memoryStorage() {
 // Owner decision, 2026-11-20: a new account lands on Home, and notifications
 // are asked after the first conversation, with a reason.
 describe('notification prompt timing', () => {
+  // 2026-12-05: a test account made on the owner's iPhone held it, and his own account had no push token for a day.
+  it('never holds a device that has already registered for pushes, and a registration ends a hold', () => {
+    const storage = memoryStorage()
+    markPushDeviceRegistered(storage)
+    holdPushPrompt(1_000, storage)
+    expect(isPushPromptHeld(1_000, storage)).toBe(false)
+
+    const held = memoryStorage()
+    holdPushPrompt(1_000, held)
+    expect(isPushPromptHeld(1_000, held)).toBe(true)
+    markPushDeviceRegistered(held)
+    expect(isPushPromptHeld(1_000, held)).toBe(false)
+  })
+
   it('holds a new device for a day, and never holds one that did not go through the onboarding here', () => {
     const storage = memoryStorage()
     expect(isPushPromptHeld(1_000, storage)).toBe(false)

@@ -28,9 +28,27 @@ function resolveBrowserStorage(): PushPromptStorage | null {
   }
 }
 
+/**
+ * Set once this device has registered for pushes. Such a device already said
+ * yes, so another onboarding on it (a second or test account) never holds it:
+ * the hold kept the signed-in account without a push token for a day
+ * (owner, 2026-12-05: no pushes on his iPhone after making a test account).
+ */
+export const LS_KEY_PUSH_DEVICE_REGISTERED = 'mingle.pushPrompt.deviceRegistered'
+
+export function markPushDeviceRegistered(storage: PushPromptStorage | null = resolveBrowserStorage()): void {
+  try {
+    storage?.setItem(LS_KEY_PUSH_DEVICE_REGISTERED, '1')
+    storage?.removeItem(LS_KEY_PUSH_PROMPT_HOLD_UNTIL)
+  } catch {
+    // Only means a later onboarding here may hold the device again.
+  }
+}
+
 /** Called when the onboarding finishes on this device. Keeps an earlier hold. */
 export function holdPushPrompt(now: number = Date.now(), storage: PushPromptStorage | null = resolveBrowserStorage()): void {
   try {
+    if (storage?.getItem(LS_KEY_PUSH_DEVICE_REGISTERED)) return
     if (storage?.getItem(LS_KEY_PUSH_PROMPT_HOLD_UNTIL)) return
     storage?.setItem(LS_KEY_PUSH_PROMPT_HOLD_UNTIL, String(now + PUSH_PROMPT_HOLD_MS))
   } catch {
