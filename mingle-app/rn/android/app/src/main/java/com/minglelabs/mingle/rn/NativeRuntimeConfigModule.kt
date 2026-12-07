@@ -199,7 +199,7 @@ class NativeRuntimeConfigModule(
     restorePrefs.edit().putBoolean(LOCATION_PERMISSION_REQUESTED_KEY, true).apply()
     try {
       activity.requestPermissions(
-        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+        arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION),
         REQUEST_LOCATION_PERMISSION,
         locationPermissionListener,
       )
@@ -401,25 +401,18 @@ class NativeRuntimeConfigModule(
     true
   }
 
-  private fun hasLocationPermission(): Boolean {
-    val fineGranted = ContextCompat.checkSelfPermission(
-      reactApplicationContext,
-      Manifest.permission.ACCESS_FINE_LOCATION,
-    ) == PackageManager.PERMISSION_GRANTED
-    val coarseGranted = ContextCompat.checkSelfPermission(
+  private fun hasLocationPermission(): Boolean =
+    ContextCompat.checkSelfPermission(
       reactApplicationContext,
       Manifest.permission.ACCESS_COARSE_LOCATION,
     ) == PackageManager.PERMISSION_GRANTED
-    return fineGranted || coarseGranted
-  }
 
   private fun locationPermissionStatus(): String {
     if (hasLocationPermission()) return "granted"
     val activity = reactApplicationContext.currentActivity as? android.app.Activity
       ?: return "unavailable"
     if (!restorePrefs.getBoolean(LOCATION_PERMISSION_REQUESTED_KEY, false)) return "not_determined"
-    val canAskAgain = activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
-      || activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
+    val canAskAgain = activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
     return if (canAskAgain) "denied" else "blocked"
   }
 
