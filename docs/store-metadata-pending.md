@@ -18,6 +18,8 @@ Google Play 스토어 정보는 앱 버전과 상관없이 언제든 올릴 수 
 
 ## 반영 완료
 
+- 2.6.3 (iOS 131, Android 124): iOS 사진 고르기 캐러셀·순서 바꾸기 띠, 좋아요 알림을 누르면 게시물 열기. 2026-12-07에 두 스토어 같은 날 반영: iOS는 새 버전 기록을 만들어 `ios-appstore-sync-metadata`로 릴리스 노트를 올리고 심사 제출, Play는 124를 내부 트랙 뒤 프로덕션에 올림(Android 노트에는 iOS 전용인 갤러리 항목을 뺌). 업로드 때 경고: 2027년 4월부터 iOS 27 SDK(Xcode 27) 필요. 다음 버전은 iOS 132 이상(2.6.3 재빌드 시), Android 125 이상.
+
 - 2.6.2 (iOS 130, Android 123): 네이티브 문구 15개 언어(권한 안내·알림·화면 번역 종료 문구), Android 설치 경로 기록(#889). 2026-12-02에 두 스토어 같은 날 반영: iOS는 새 버전 기록을 만들어 `ios-appstore-sync-metadata`로 릴리스 노트와 부제를 올리고 심사 제출, Play는 `google-play-console-sync.mjs --skip-images --skip-details --languages ko` 뒤 123을 프로덕션에 올림. 다음 버전은 iOS 131 이상(2.6.2 재빌드 시), Android 124 이상.
   - 함께 나간 스토어 문구(2026-12-01 사장님 결정): App Store 부제 한국어 `실시간 통번역, 보이스톡, SNS`, 일본어 `リアルタイム通訳・ボイストーク・SNS`, 영어 `Live translate, voice, social`. 영어는 원래 정한 `Live translation, voice, social`이 31자라 App Store 한도(30자)에 걸려 거절돼서 줄였다. Play 한국어 간단한 설명: `실시간 통번역, 보이스톡, SNS. 외국인 친구와 각자 내 언어로 대화해요.`
 
