@@ -127,6 +127,7 @@ import { resolvePeopleSafetyCopy } from "@/i18n/people-safety-copy";
 import ProfileVisitorsSection from "@/components/profile-visitors-section";
 import { resolvePhoneFriendsCopy } from "@/i18n/phone-friends-copy";
 import { resolvePhoneGateCopy } from "@/i18n/phone-gate-copy";
+import { isKoreanUser } from "@/lib/korean-signup";
 import StaffAdminEntry from "@/components/staff-admin-entry";
 import { Archive, BarChart3, Bell, Check, ScanFace, Smartphone, ChevronLeft, ChevronRight, Contact, EyeOff, Headphones, Languages, Loader2, LogOut, Menu, MessageCircle, Plus, Siren, SquarePen, Ticket, Trash2, UserRound, UserRoundX, X } from "lucide-react";
 import { resolveSelfieVerifyCopy } from "@/i18n/selfie-verify-copy";
@@ -1158,7 +1159,8 @@ function ProfileSettingsPanel({
                 />
               </div>
             ) : null}
-            {phoneState?.available ? (
+            {/* Korean numbers only: foreigners see it once they have a number or texts go worldwide (owner, 2026-12-07). */}
+            {phoneState?.available && (phoneState.phoneE164 || phoneState.worldwide || isKoreanUser(locale)) ? (
               <button
                 type="button"
                 data-qa="open-phone-verify"
@@ -2020,6 +2022,8 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
   // The two checks side by side on the profile (owner, 2026-11-25: one
   // "인증 완료" did not say which). The phone one opens the number sheet.
   const [myPhone, setMyPhone] = useState<{ verified: boolean; available: boolean; worldwide: boolean } | null>(null);
+  // Korean numbers only: the button is for Koreans, or anyone once texts go worldwide (owner, 2026-12-07).
+  const showMyPhoneVerify = Boolean(myPhone?.verified || myPhone?.worldwide || isKoreanUser(locale));
   const [myPhoneSheetOpen, setMyPhoneSheetOpen] = useState(false);
   const [blockMaleDmsSaving, setBlockMaleDmsSaving] = useState(false);
   const handleBlockMaleDmsChange = useCallback(async (next: boolean) => {
@@ -2887,7 +2891,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
           </button>
           {/* The checks, one button each with its own icon: done ones are green
               and say which check it was; the others open it (see @/lib/selfie-liveness). */}
-          <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className={`mt-2 grid gap-2 ${showMyPhoneVerify ? "grid-cols-2" : "grid-cols-1"}`}>
             <button
               type="button"
               onClick={() => setSelfieVerifyOpen(true)}
@@ -2901,6 +2905,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
               </span>
               {profile.faceVerified ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : null}
             </button>
+            {showMyPhoneVerify ? (
             <button
               type="button"
               onClick={() => setMyPhoneSheetOpen(true)}
@@ -2914,6 +2919,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
               </span>
               {myPhone?.verified ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : null}
             </button>
+            ) : null}
           </div>
           {/* Women only (owner, 2026-11-25): men cannot open a new chat with her. */}
           {profile.gender === "female" ? (
