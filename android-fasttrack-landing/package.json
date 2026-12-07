@@ -1,0 +1,6 @@
+{
+  "name": "android-fasttrack-landing",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}
