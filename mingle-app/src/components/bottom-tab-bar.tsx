@@ -112,6 +112,10 @@ function ProfileTabIcon({
   );
 }
 
+/** The badge count across tab switches (the bar mounts again with each tab). */
+const lastUnreadBadge = { count: 0, loadedAt: 0 };
+const UNREAD_BADGE_REUSE_MS = 30_000;
+
 export default function BottomTabBar({
   activeRoute,
   dictionary,
@@ -137,7 +141,9 @@ export default function BottomTabBar({
   // resolved yet" — the first paint matches the server render, and the tab
   // collapses to the other three once a client is known to be unsupported.
   const showFeedTab = postingFeedSupported !== false;
-  const [loadedUnreadConversationMessageCount, setLoadedUnreadConversationMessageCount] = useState(0);
+  // Every tab is its own route, so the bar mounts again on each switch: it starts
+  // from the last count instead of 0 (the badge blinked, owner 2026-12-07).
+  const [loadedUnreadConversationMessageCount, setLoadedUnreadConversationMessageCount] = useState(() => lastUnreadBadge.count);
   const pathname = usePathname() || "";
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -215,9 +221,11 @@ export default function BottomTabBar({
           );
         }
         const nextCount = countChatListUnreadMessages(payload.conversations);
+        lastUnreadBadge.count = nextCount;
+        lastUnreadBadge.loadedAt = Date.now();
         if (!cancelled) setLoadedUnreadConversationMessageCount(nextCount);
       } catch {
-        if (!cancelled) setLoadedUnreadConversationMessageCount(0);
+        // Keep the last count; the next refresh tries again.
       }
     };
 
@@ -229,7 +237,10 @@ export default function BottomTabBar({
 
     // The badge reloads the whole conversation list; on a cold start that
     // waits until the screen's own content is up (see after-startup).
+    // A tab switch right after a load reuses it: the whole list is not asked again
+    // on every tab tap (it went to the small database with each screen's own requests).
     const cancelStartupLoad = runAfterStartup(() => {
+      if (Date.now() - lastUnreadBadge.loadedAt < UNREAD_BADGE_REUSE_MS) return;
       void loadUnreadConversationMessageCount();
     });
     // Each badge refresh reloads the whole conversation list, so poll slowly and

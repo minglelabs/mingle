@@ -27,6 +27,8 @@ import {
 import { displayRoomTitle } from "@/lib/voice-lounge-title";
 
 const REFRESH_MS = 20_000;
+/** Last lists by kind and query, kept across tab switches (each tab is its own route). */
+const openRoomsCache = new Map<string, { rooms: OpenRoomCard[]; canMakeWomenOnly: boolean }>();
 
 type Copy = ReturnType<typeof openRoomsCopy> & ReturnType<typeof liveRoomsCopy> & { locale: string };
 
@@ -84,13 +86,15 @@ export default function OpenRooms({
   const copy = useCopy(locale);
   const searching = Boolean(query.trim());
   const isVoiceList = Boolean(voiceRooms);
-  const [rooms, setRooms] = useState<OpenRoomCard[] | null>(null);
+  // Starts from the last list of the same kind: the tab mounts again on every switch (owner, 2026-12-07).
+  const cacheKey = `${query.trim()}|${isVoiceList ? "voice" : ""}|${liveOnly ? "live" : ""}`;
+  const [rooms, setRooms] = useState<OpenRoomCard[] | null>(() => openRoomsCache.get(cacheKey)?.rooms ?? null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [passwordRoom, setPasswordRoom] = useState<OpenRoomCard | null>(null);
   const [creating, setCreating] = useState(false);
   // A woman may make a women-only room (the server says who).
-  const [canMakeWomenOnly, setCanMakeWomenOnly] = useState(false);
+  const [canMakeWomenOnly, setCanMakeWomenOnly] = useState(() => openRoomsCache.get(cacheKey)?.canMakeWomenOnly ?? false);
   // The voice-room tab's button lives in its top bar; a counter, so this runs once per press.
   const createSignal = voiceRooms?.createSignal ?? 0;
   const [seenCreateSignal, setSeenCreateSignal] = useState(createSignal);
@@ -116,11 +120,12 @@ export default function OpenRooms({
       const next = liveOnly
         ? parsed.filter((room) => openRoomStatus(room) !== "chat")
         : parsed;
+      openRoomsCache.set(cacheKey, { rooms: next, canMakeWomenOnly: body.canMakeWomenOnly === true });
       if (aliveRef.current && seq === requestSeqRef.current) setRooms(next);
     } catch {
       // Keep the last list; the next refresh tries again.
     }
-  }, [liveOnly, query, isVoiceList]);
+  }, [liveOnly, query, isVoiceList, cacheKey]);
 
   useEffect(() => {
     aliveRef.current = true;

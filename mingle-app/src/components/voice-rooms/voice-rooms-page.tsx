@@ -29,6 +29,9 @@ type VoiceRoomsPageProps = {
   locale: AppLocale;
 };
 
+/** The lounge as last loaded, kept across tab switches. */
+let lastLounge: OpenRoomCard | null = null;
+
 /**
  * The voice tab (owner, 2026-11-23): while few people are online, one lounge
  * that is always open is the screen's main thing, so the tab never looks empty.
@@ -40,7 +43,9 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
   const searchParams = useSearchParams();
   const { status: sessionStatus } = useSession();
   const copy = useMemo(() => voiceRoomsCopy(locale), [locale]);
-  const [lounge, setLounge] = useState<OpenRoomCard | null>(null);
+  // Starts from the last answer: the tab mounts again on every switch and used to
+  // show an empty lounge until the request came back (owner, 2026-12-07).
+  const [lounge, setLounge] = useState<OpenRoomCard | null>(() => lastLounge);
   const [failed, setFailed] = useState(false);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState(false);
@@ -51,6 +56,7 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
       const response = await fetch(buildClientApiPath("/conversations/voice-lounge"), { cache: "no-store" });
       if (!response.ok) throw new Error("voice_lounge_failed");
       const next = parseLounge(await response.json());
+      if (next) lastLounge = next;
       if (!aliveRef.current) return;
       setLounge(next);
       setFailed(next === null);

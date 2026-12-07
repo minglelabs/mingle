@@ -1,0 +1,26 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+// Owner, 2026-12-07: switching tabs stuttered, the voice tab most. Every tab is its
+// own route, so each switch mounted the screen again from empty and asked the
+// server for everything at once.
+describe('tab switches start from the last answer', () => {
+  it('keeps the lounge and the open rooms across switches', () => {
+    expect(read('../components/voice-rooms/voice-rooms-page.tsx')).toContain('useState<OpenRoomCard | null>(() => lastLounge)')
+    expect(read('../components/search/open-rooms.tsx')).toContain('openRoomsCache.get(cacheKey)?.rooms ?? null')
+  })
+
+  it('keeps the unread badge and does not reload it right after a load', () => {
+    const bar = read('../components/bottom-tab-bar.tsx')
+    expect(bar).toContain('useState(() => lastUnreadBadge.count)')
+    expect(bar).toContain('Date.now() - lastUnreadBadge.loadedAt < UNREAD_BADGE_REUSE_MS')
+  })
+
+  it('reuses a recent "allowed" access answer, never a stop', () => {
+    const gate = read('../components/onboarding/invite-gate.tsx')
+    expect(gate).toContain('!lastAccess.access.allowed) return null')
+    expect(gate).toContain('if (freshAllowedAccess(locale)) return;')
+  })
+})
