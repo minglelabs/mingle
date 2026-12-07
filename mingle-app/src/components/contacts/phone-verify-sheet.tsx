@@ -10,6 +10,8 @@ import { resolveSignInMethodsCopy } from "@/i18n/sign-in-methods-copy";
 import { resolveDeviceIdentityHeaders } from "@/lib/native-device-identity";
 import { useKeyboardInset } from "@/components/compose/compose-chrome";
 import { PHONE_COUNTRIES, maskE164, normalizePhoneNumber, resolveDefaultPhoneCountry } from "@/lib/phone-number";
+import { resolvePhoneGateCopy } from "@/i18n/phone-gate-copy";
+import { writeKoreanAnswer } from "@/lib/korean-signup";
 
 const RESEND_AFTER_MS = 30_000;
 
@@ -273,7 +275,24 @@ export default function PhoneVerifySheet({
             {busy ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : null}
             {copy.sendCode}
           </button>
-        ) : (
+        ) : null}
+        {step.kind === "phone" && koreaOnly ? (
+          // Foreigners typed their own number after +82 (owner, 2026-12-07): only Korean
+          // numbers can be texted, so a way out that also corrects "Korean" on this device.
+          <button
+            type="button"
+            data-qa="phone-sheet-not-korean"
+            onClick={() => {
+              writeKoreanAnswer("no");
+              captureMingleClientEvent("mingle_phone_auth", { step: "not_korean" });
+              onClose();
+            }}
+            className="mt-2 flex h-10 w-full items-center justify-center text-[13px] font-semibold text-gray-500 underline underline-offset-2"
+          >
+            {resolvePhoneGateCopy(locale).notKorean}
+          </button>
+        ) : null}
+        {step.kind === "phone" ? null : (
           <>
             <p className="mt-3 text-[13px] text-gray-500" dir="auto">
               {fillPhoneFriendsCopy(copy.codeSent, { phone: maskE164(step.phone) })}
