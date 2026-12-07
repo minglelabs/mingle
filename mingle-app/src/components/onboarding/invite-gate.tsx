@@ -12,11 +12,27 @@ import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression"
 
 type Access = { allowed: boolean; reason: string };
 
+const ACCESS_REUSE_MS = 5 * 60 * 1000;
+let lastAccess: { locale: string; access: Access; at: number } | null = null;
+
+/** The last answer while it is recent and let the account in; a stop is always asked again. */
+function freshAllowedAccess(locale: string): Access | null {
+  if (!lastAccess || lastAccess.locale !== locale || !lastAccess.access.allowed) return null;
+  return Date.now() - lastAccess.at < ACCESS_REUSE_MS ? lastAccess.access : null;
+}
+
 /** Asks the server whether the signed-in account may use the app (null until known). */
 export function useAppAccess(enabled: boolean, locale: string): { access: Access | null; setAccess: (next: Access) => void } {
-  const [access, setAccess] = useState<Access | null>(null);
+  // An allowed answer is reused for a few minutes: every tab is its own route and
+  // asked again on each switch, next to the screen's own requests (owner, 2026-12-07).
+  const [access, setAccessState] = useState<Access | null>(() => freshAllowedAccess(locale));
+  const setAccess = useCallback((next: Access) => {
+    lastAccess = { locale, access: next, at: Date.now() };
+    setAccessState(next);
+  }, [locale]);
   useEffect(() => {
     if (!enabled) return;
+    if (freshAllowedAccess(locale)) return;
     let cancelled = false;
     // The device headers tell the server which phone this account is on (one account per person).
     void resolveDeviceIdentityHeaders()
@@ -24,10 +40,13 @@ export function useAppAccess(enabled: boolean, locale: string): { access: Access
       .then((response) => (response.ok ? response.json() : null))
       .then((body: Access | null) => {
         // Any failure opens the app: the gate must never lock someone out by mistake.
-        if (!cancelled) setAccess(body && typeof body.allowed === "boolean" ? body : { allowed: true, reason: "unknown" });
+        const next = body && typeof body.allowed === "boolean" ? body : { allowed: true, reason: "unknown" };
+        // Only a real answer is kept; "unknown" (a failure) is asked again next time.
+        if (next.reason !== "unknown") lastAccess = { locale, access: next, at: Date.now() };
+        if (!cancelled) setAccessState(next);
       })
       .catch(() => {
-        if (!cancelled) setAccess({ allowed: true, reason: "unknown" });
+        if (!cancelled) setAccessState({ allowed: true, reason: "unknown" });
       });
     return () => { cancelled = true; };
   }, [enabled, locale]);
