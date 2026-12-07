@@ -37,6 +37,7 @@ export const ADMIN_DASHBOARD_TAB_OPTIONS = [
   { value: "sns", label: "SNS" },
   { value: "operators", label: "운영 계정 글" },
   { value: "rooms", label: "대화방" },
+  { value: "newUsers", label: "신규 가입자" },
 ] as const;
 
 export type AdminDashboardTab = typeof ADMIN_DASHBOARD_TAB_OPTIONS[number]["value"];

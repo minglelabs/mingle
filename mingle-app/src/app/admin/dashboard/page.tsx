@@ -16,6 +16,7 @@ import { AdminPage, AdminPageHeader } from "../_components/ui";
 import { DashboardTabNav } from "./dashboard-tab-nav";
 import { RangeNav } from "./range-nav";
 import { OperatorPostStatsSection, startOperatorPostStatsLoad } from "./operator-post-stats-section";
+import { NewUserListSection, NewUserListSectionFallback, startNewUserListLoad } from "./new-user-list-section";
 import { RoomListSection, RoomListSectionFallback, startRoomListLoad } from "./room-list-section";
 import { RetentionSection, RetentionSectionFallback, startSignupRetentionLoad } from "./retention-section";
 import { SnsSection, startSnsDashboardLoad } from "./sns-section";
@@ -134,6 +135,21 @@ function renderRoomsTab({ range, days }: DashboardTabInput): ReactNode {
   );
 }
 
+function renderNewUsersTab({ range, days }: DashboardTabInput): ReactNode {
+  const newUsers = startNewUserListLoad(range);
+  return (
+    <section className="mt-6">
+      <h2 className="mb-1 text-sm font-semibold text-slate-600">신규 가입자</h2>
+      <p className="mb-2 break-words text-xs text-slate-500">
+        기간 안에 가입한 실사용자를 최신순으로 보여 줍니다(운영 계정 제외). 유입은 가입 설문 답, 초대 경로, 설치 스토어 순입니다. 메시지는 보낸 메시지 수, 보이스는 음성방·통화에 있던 시간, 나이는 생일 기준입니다. 플랫폼 필터는 적용되지 않습니다.
+      </p>
+      <Suspense key={`new-users:${days}`} fallback={<NewUserListSectionFallback />}>
+        <NewUserListSection loadPromise={newUsers} />
+      </Suspense>
+    </section>
+  );
+}
+
 /** Keyed by tab, so a new tab without its renderer is a type error. Only the active tab's
  * renderer runs, so a request starts only that tab's queries. */
 const DASHBOARD_TAB_RENDERERS: Record<AdminDashboardTab, (input: DashboardTabInput) => ReactNode> = {
@@ -143,6 +159,7 @@ const DASHBOARD_TAB_RENDERERS: Record<AdminDashboardTab, (input: DashboardTabInp
   sns: renderSnsTab,
   operators: renderOperatorsTab,
   rooms: renderRoomsTab,
+  newUsers: renderNewUsersTab,
 };
 
 export default async function AdminDashboardPage({ searchParams }: DashboardPageProps) {
