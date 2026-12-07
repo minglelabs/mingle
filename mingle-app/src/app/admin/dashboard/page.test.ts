@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   startSnsMetricQueries: vi.fn(),
   startOperatorPostStatsDashboardLoad: vi.fn(),
   loadAdminRoomList: vi.fn(),
+  loadAdminNewUserList: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
@@ -38,6 +39,11 @@ vi.mock("@/server/admin/room-list", async (importOriginal) => ({
   loadAdminRoomList: m.loadAdminRoomList,
 }));
 
+vi.mock("@/server/admin/new-user-list", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/admin/new-user-list")>()),
+  loadAdminNewUserList: m.loadAdminNewUserList,
+}));
+
 import { SNS_METRIC_KEYS } from "@/lib/admin-dashboard-sns";
 import { DashboardTabNav } from "./dashboard-tab-nav";
 import AdminDashboardPage from "./page";
@@ -50,6 +56,7 @@ const TAB_LOADS: Record<AdminDashboardTab, Mock> = {
   sns: m.startSnsMetricQueries,
   operators: m.startOperatorPostStatsDashboardLoad,
   rooms: m.loadAdminRoomList,
+  newUsers: m.loadAdminNewUserList,
 };
 
 /** What each start returns, built from one promise per query, so a test can keep every query running. */
@@ -59,6 +66,7 @@ function stubLoads(query: () => Promise<unknown>) {
   m.loadTranslationModelMessageSeries.mockImplementation(query);
   m.startSnsMetricQueries.mockImplementation(() => Object.fromEntries(SNS_METRIC_KEYS.map((key) => [key, query()])));
   m.loadAdminRoomList.mockImplementation(query);
+  m.loadAdminNewUserList.mockImplementation(query);
   m.startOperatorPostStatsDashboardLoad.mockImplementation(() => ({ countTotals: query(), totals: query(), dashboard: query() }));
 }
 
