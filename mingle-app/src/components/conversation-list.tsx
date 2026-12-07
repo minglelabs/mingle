@@ -6385,20 +6385,39 @@ export default function ConversationList({
               dictionary={dictionary}
               onClose={() => closeConversationSurface({ id: CONVERSATION_NOTIFICATIONS_SURFACE_ID })}
               onOpenProfile={openConversationProfile}
-              onOpenPost={showPostingHeader ? (postId, commentId) => {
-                closeConversationSurface({ id: CONVERSATION_NOTIFICATIONS_SURFACE_ID });
+              onOpenPost={(postId, commentId) => {
                 // Going to the feed is a switch to the home tab: replace with
                 // the tab-root marker, like the bottom tab bar, so the home tab
                 // has no edge-swipe "back" into the conversations tab.
-                markTopLevelTabSwitch();
-                router.replace(
-                  buildNativeAwareTabHref(
-                    feedHref(locale, { postId, commentId }),
-                    new URL(window.location.href).searchParams,
-                    { tabRoot: true },
-                  ),
-                );
-              } : undefined}
+                const goToPost = () => {
+                  markTopLevelTabSwitch();
+                  router.replace(
+                    buildNativeAwareTabHref(
+                      feedHref(locale, { postId, commentId }),
+                      new URL(window.location.href).searchParams,
+                      { tabRoot: true },
+                    ),
+                  );
+                };
+                // Closing the panel is a history.back(), which lands after a
+                // replace made right away and undid it: the tap stayed on the
+                // conversation list (owner, 2026-12-07). Go once the back is done.
+                const panelInHistory = readSlideSurfaceHistoryForScope(CONVERSATION_SURFACE_SCOPE, window.history.state)
+                  .some((surface) => surface.id === CONVERSATION_NOTIFICATIONS_SURFACE_ID);
+                if (panelInHistory) {
+                  let done = false;
+                  const go = () => {
+                    if (done) return;
+                    done = true;
+                    window.removeEventListener("popstate", go);
+                    goToPost();
+                  };
+                  window.addEventListener("popstate", go);
+                  window.setTimeout(go, 400);
+                }
+                closeConversationSurface({ id: CONVERSATION_NOTIFICATIONS_SURFACE_ID });
+                if (!panelInHistory) goToPost();
+              }}
               onUnreadCountChange={setUnreadNotificationCount}
             />
             <PublicUserProfileScreen
