@@ -1,6 +1,6 @@
 // POST /api/apply — saves a landing-page application as one JSON file in the
 // connected Vercel Blob store (applications/<time>-<id>.json).
-// Browse them in the Vercel dashboard: Storage → mapae-applications.
+// Browse them in the Vercel dashboard: Storage → the connected Blob store.
 import { put } from '@vercel/blob';
 import { randomUUID } from 'node:crypto';
 
