@@ -33,7 +33,8 @@ model User {
   socialLinks                  Json?     @map("social_links")
   /// The Korea trip answered at sign-up by someone who is not Korean
   /// (src/lib/korea-visit.ts): {kind:'dates',start,end|null}, {kind:'undecided'}
-  /// or {kind:'visited',ago}. Null: never asked.
+  /// or {kind:'visited',ago}. Null: never asked. No longer asked or written
+  /// since 2026-12-08 (owner: mostly "not decided" or tapped through); kept as answered.
   koreaVisit                   Json?     @map("korea_visit")
   /// A woman's choice (owner, 2026-11-25): men cannot open a new 1:1 room
   /// with her. Rooms that already exist, and her writing first, are untouched.

@@ -15,7 +15,6 @@ import {
   readPendingInterestLanguages,
 } from "@/components/LivePhoneDemo/live-phone-demo.preferences";
 import { buildClientApiPath } from "@/lib/api-contract";
-import { clearKoreaVisitAnswer, readKoreaVisitAnswer } from "@/lib/korea-visit";
 import {
   clearPendingBio,
   clearPendingHeight,
@@ -108,9 +107,8 @@ export default function PendingProfileSync() {
       const discoverySource = readPendingDiscoverySource();
       const photo = readPendingPhoto();
       const bio = readPendingBio();
-      const koreaVisit = readKoreaVisitAnswer();
       const blockMaleDms = readPendingBlockMaleDms();
-      if (!gender && !birthDate && !heightCm && interestLanguages.length === 0 && !discoverySource && !photo && !bio && !koreaVisit && !blockMaleDms) return;
+      if (!gender && !birthDate && !heightCm && interestLanguages.length === 0 && !discoverySource && !photo && !bio && !blockMaleDms) return;
       runningRef.current = true;
       try {
         const response = await fetch(buildClientApiPath("/profile"), { cache: "no-store" });
@@ -154,15 +152,6 @@ export default function PendingProfileSync() {
             body: JSON.stringify({ blockMaleDms: true }),
           }));
           if (saved !== "failed") clearPendingBlockMaleDms();
-        }
-        // The Korea trip (owner, 2026-11-25): on the profile, not only on the phone.
-        if (koreaVisit) {
-          const saved = await sendWithRetry(() => fetch(buildClientApiPath("/profile"), {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ koreaVisit }),
-          }));
-          if (saved !== "failed") clearKoreaVisitAnswer();
         }
 
         // The photo picked during onboarding wins over a sign-in provider's

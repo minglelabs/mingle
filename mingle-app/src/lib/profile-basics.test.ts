@@ -10,7 +10,7 @@ describe('resolveMissingProfileBasics', () => {
 
   it('asks a new account (short first run) for the whole profile', () => {
     expect(resolveMissingProfileBasics({ gender: null, birthDate: null }, { nationalityAnswered: false })).toEqual([
-      'nationality', 'korea-trip-plan', 'korea-visit', 'korea-visit-past',
+      'nationality',
       'gender', 'height', 'birth-date', 'profile-photo', 'bio',
     ])
   })
