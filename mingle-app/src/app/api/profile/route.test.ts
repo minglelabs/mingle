@@ -180,6 +180,7 @@ describe("/api/profile route", () => {
         faceVerifiedAt: true,
         phoneVerifiedAt: true,
         heightCm: true,
+        socialLinks: true,
         createdAt: true,
         _count: {
           select: {
@@ -264,6 +265,7 @@ describe("/api/profile route", () => {
         faceVerifiedAt: true,
         phoneVerifiedAt: true,
         heightCm: true,
+        socialLinks: true,
         createdAt: true,
         _count: {
           select: {

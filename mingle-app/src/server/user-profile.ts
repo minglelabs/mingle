@@ -1,3 +1,4 @@
+import { hasSocialLinks, sanitizeSocialLinks, type SocialLinks } from "@/lib/social-links";
 import { getPublishedBioText } from "./profile-bio";
 import { prisma } from "@/lib/prisma";
 import { getMemberNumber } from "@/server/member-number";
@@ -45,6 +46,7 @@ export const userProfileSelect = {
   faceVerifiedAt: true,
   phoneVerifiedAt: true,
   heightCm: true,
+  socialLinks: true,
   createdAt: true,
   _count: {
     select: {
@@ -90,6 +92,7 @@ type SelectedUserProfile = {
   faceVerifiedAt?: Date | null;
   phoneVerifiedAt?: Date | null;
   heightCm?: number | null;
+  socialLinks?: unknown;
   _count: {
     followerRelations: number;
     followingRelations: number;
@@ -129,6 +132,8 @@ export type UserProfile = {
   phoneVerified?: boolean;
   /** Height in cm, as the user typed it; present only when set. */
   heightCm?: number;
+  /** Own SNS handles (instagram, tiktok, x, threads); present only when one is set. */
+  socialLinks?: SocialLinks;
   /** "Member #N": the order the account joined in (see @/server/member-number); absent for the official account. */
   memberNumber?: number;
 };
@@ -192,6 +197,7 @@ export function serializeUserProfile(profile: SelectedUserProfile, now: Date = n
     faceVerifiedAt,
     phoneVerifiedAt,
     heightCm,
+    socialLinks,
   } = profile;
   const location = typeof locationLatitude === "number"
     && Number.isFinite(locationLatitude)
@@ -238,6 +244,7 @@ export function serializeUserProfile(profile: SelectedUserProfile, now: Date = n
     ...(faceVerifiedAt ? { faceVerified: true } : {}),
     ...(phoneVerifiedAt ? { phoneVerified: true } : {}),
     ...(typeof heightCm === "number" ? { heightCm } : {}),
+    ...(hasSocialLinks(sanitizeSocialLinks(socialLinks)) ? { socialLinks: sanitizeSocialLinks(socialLinks) } : {}),
   };
 }
 

@@ -34,6 +34,8 @@
 export type NativeShellCapabilities = {
   type: 'capabilities';
   openAppSettings: boolean;
+  /** TikTok, X and Threads links open outside the WebView (externalNavigation.ts); Instagram always did. */
+  externalSocialLinks: boolean;
   audioRoute: boolean;
   deviceAudioCapture: boolean;
   nativeTts: boolean;
@@ -82,6 +84,7 @@ export function buildNativeShellCapabilities(options: {
   return {
     type: 'capabilities',
     openAppSettings: true,
+    externalSocialLinks: true,
     audioRoute: options.audioRoute === true,
     deviceAudioCapture: options.deviceAudioCapture === true,
     nativeTts: options.nativeTts === true,

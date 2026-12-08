@@ -9,6 +9,9 @@ import { passDmOpenCoins } from "@/lib/dm-open-coins";
 import { parseFirstMessageSetupNeeds, requestFirstMessageSetup } from "@/lib/first-message-setup";
 import { resolveVerificationBadgesCopy } from "@/i18n/verification-badges-copy";
 import ProfileBio from "@/components/profile-bio";
+import { ProfileSocialLinks } from "@/components/profile-social-links";
+import { sanitizeSocialLinks } from "@/lib/social-links";
+import { resolveSocialLinksCopy } from "@/i18n/social-links-copy";
 import { sameBioLanguage } from "@/lib/profile-bio";
 import ProfileGenderAgeBadge from "@/components/profile-gender-age-badge";
 import MemberNumberLine from "@/components/member-number-line";
@@ -103,6 +106,8 @@ type PublicUserProfile = {
   age?: number;
   gender?: string | null;
   heightCm?: number;
+  /** Own SNS handles; absent from older servers and when none is set. */
+  socialLinks?: unknown;
   nationality: string | null;
   /** 국적 (ISO 3166-1 alpha-2). Absent from older servers. */
   nationalityCountry?: string | null;
@@ -797,6 +802,7 @@ export default function PublicUserProfileScreen({
                   locale={locale}
                   expectTranslate={Boolean(bio) && Boolean(languageOption) && !sameBioLanguage(languageOption?.code ?? null, locale)}
                 />
+                <ProfileSocialLinks links={sanitizeSocialLinks(profile.socialLinks)} copiedLabel={resolveSocialLinksCopy(locale).copied} className="mt-2.5" />
               </div>
 
               {/* Row 1: follow and share. Row 2: message (the main action) and gift. Block and report sit behind "…". */}

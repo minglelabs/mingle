@@ -29,6 +29,8 @@ model User {
   /// Height in centimetres, typed by the user (never checked). Asked of men
   /// with the profile basics; anyone may add it in profile edit.
   heightCm                     Int?      @map("height_cm")
+  /// Own SNS handles shown as icons on the profile: { instagram?, tiktok?, x?, threads? } (src/lib/social-links.ts).
+  socialLinks                  Json?     @map("social_links")
   /// The Korea trip answered at sign-up by someone who is not Korean
   /// (src/lib/korea-visit.ts): {kind:'dates',start,end|null}, {kind:'undecided'}
   /// or {kind:'visited',ago}. Null: never asked.
