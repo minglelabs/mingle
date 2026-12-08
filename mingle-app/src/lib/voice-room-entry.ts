@@ -2,8 +2,9 @@
  * A voice room is always in a voice talk (owner, 2026-11-25): entering the
  * lounge or a live room from the voice-room tab joins the room's call at once
  * (starting it when nobody is in it), with no "start a voice talk?" question.
- * The same room opened from the chat list is an ordinary open, so nobody is
- * put in a call by scrolling back to an old room.
+ * Owner, 2026-12-09: a voice room opened any other way (the chat list, a
+ * link) joins too, each time it is opened; the room screen does that once it
+ * knows the room is a voice room. The tab's mark lets it join before then.
  *
  * The tab marks the room it is about to open; the room screen takes the mark
  * once when it mounts for that room.

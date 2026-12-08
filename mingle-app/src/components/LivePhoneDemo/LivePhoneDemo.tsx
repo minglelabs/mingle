@@ -6917,22 +6917,30 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // The language this viewer speaks in a call, and the call as a message
   // bubble needs it (the "started a voice talk" message's Join button).
   const voiceTalkLang = ((speechLanguages[0] || ownSelectedLanguages[0] || uiLocale || 'en').split('-')[0] || 'en').toLowerCase()
-  // A voice room is always in a voice talk (owner, 2026-11-25): a room opened
-  // from the voice-room tab joins its call at once, starting it when nobody is
-  // in it, without the "start a voice talk?" question (@/lib/voice-room-entry).
+  // A voice room is always in a voice talk (owner, 2026-11-25): entering one
+  // joins its call at once, starting it when nobody is in it, without the
+  // "start a voice talk?" question or a join button.
+  // Owner, 2026-12-09: by any way in (the voice tab, the chat list, a link),
+  // and each time the room is opened, not once per screen: the room screen
+  // stays mounted behind the list, so the lounge opened a second time showed
+  // "nobody here" with a join button and no sound. The others are heard at
+  // once; speaking still takes a seat on the stage.
   const voiceRoomEntryJoinedRef = useRef<string | null>(null)
   useEffect(() => {
-    if (headerMode !== 'conversation' || !conversationId || !voiceTalkAvailable) return
+    if (!isVisible) voiceRoomEntryJoinedRef.current = null
+  }, [isVisible])
+  useEffect(() => {
+    if (headerMode !== 'conversation' || !conversationId || !voiceTalkAvailable || !isVisible) return
     if (voiceRoomEntryJoinedRef.current === conversationId) return
     // The mark is used up either way, so it never joins a later open of another room.
     const fromVoiceTab = takeVoiceRoomEntry(conversationId)
-    if (!fromVoiceTab && !alwaysInVoiceTalk) return
+    if (!fromVoiceTab && !alwaysInVoiceTalk && !isVoiceRoom) return
     voiceRoomEntryJoinedRef.current = conversationId
     // The tab lists voice rooms only: the stage shows without waiting for the room's record.
     setVoiceRoomId(conversationId)
     if (voiceTalkState.joined) return
     joinVoiceTalk({ conversationId, title: displayConversationTitle || undefined, lang: voiceTalkLang })
-  }, [alwaysInVoiceTalk, conversationId, displayConversationTitle, headerMode, voiceTalkAvailable, voiceTalkLang, voiceTalkState.joined])
+  }, [alwaysInVoiceTalk, conversationId, displayConversationTitle, headerMode, isVisible, isVoiceRoom, voiceTalkAvailable, voiceTalkLang, voiceTalkState.joined])
   const voiceTalkRoom = useMemo<VoiceTalkRoomState | null>(() => (
     headerMode === 'conversation' && conversationId && voiceTalkAvailable
       ? {
