@@ -46,6 +46,8 @@ export interface VoiceTx {
   }): Promise<void>;
   /** This person's row in the call, in it now or not. */
   findParticipant(callId: string, userId: string): Promise<{ role: string; active: boolean } | null>;
+  /** Did this person leave a call of this room as a speaker at or after `since` (any call, ended or not). */
+  leftStageSince(channelId: string, userId: string, since: Date): Promise<boolean>;
   /** Changes the role and/or the raised hand of someone in the call. */
   updateParticipantStage(input: { callId: string; userId: string; role?: VoiceRole; handRaisedAt?: Date | null }): Promise<void>;
   markParticipantLeft(input: { callId: string; userId: string; at: Date }): Promise<void>;
@@ -97,6 +99,9 @@ export function participantRole(participant: { role?: string | null }): VoiceRol
 export function voiceStageSeats(call: { maxParticipants: number }): number {
   return Math.min(call.maxParticipants, VOICE_MAX_PARTICIPANTS);
 }
+
+/** How long a speaker's seat on an open stage outlives their reconnect (the lounge). */
+export const VOICE_STAGE_RECONNECT_MS = 30_000;
 
 export class VoiceRoomFullError extends Error {
   constructor() {
@@ -186,7 +191,12 @@ export async function joinVoiceCall(
     if (input.stage) {
       const previous = await tx.findParticipant(call.id, input.userId);
       const speakersElsewhere = active.filter((participant) => participant.userId !== input.userId && participantRole(participant) === "speaker").length;
-      const wantsStage = (created && !input.stage.open) || input.userId === input.stage.hostUserId || (previous !== null && participantRole(previous) === "speaker");
+      // On an open stage, stepping up makes the app reconnect for the right to
+      // talk. Alone in the room, that reconnect ends the call and starts a new
+      // one: the seat taken a moment ago is kept across it.
+      const justOnStage = created && input.stage.open === true
+        && await tx.leftStageSince(input.channelId, input.userId, new Date(now.getTime() - VOICE_STAGE_RECONNECT_MS));
+      const wantsStage = justOnStage || (created && !input.stage.open) || input.userId === input.stage.hostUserId || (previous !== null && participantRole(previous) === "speaker");
       role = wantsStage && speakersElsewhere < voiceStageSeats(call) ? "speaker" : "listener";
     } else if (!alreadyIn && active.length >= voiceStageSeats(call)) {
       throw new VoiceRoomFullError();
