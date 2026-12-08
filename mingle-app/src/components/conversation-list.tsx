@@ -280,6 +280,13 @@ type ConversationOverlayEnterMode = "animate" | "instant";
 type SearchOverlayTransitionMode = "animate" | "instant";
 // The invite-ticket banner shows above the list up to this many rooms.
 const INVITE_TICKET_BANNER_MAX_CONVERSATIONS = 3;
+// Owner, 2026-12-09: with a few hundred rooms the chat list tab took a long
+// time to show. Every row was drawn at once (and drawn again on each state
+// change of this screen). Only the first rows are drawn now; more are added
+// as the list is scrolled. The count is remembered across tab switches so the
+// restored scroll position still has its rows.
+const CONVERSATION_ROW_WINDOW_STEP = 40;
+let rememberedConversationRowWindow = CONVERSATION_ROW_WINDOW_STEP;
 
 type LanguageOnboardingPhase = "resolving" | "selection" | "locale-switching" | "ready";
 let resolvedLanguageOnboardingPhase: Exclude<LanguageOnboardingPhase, "resolving" | "locale-switching"> | null = null;
@@ -2266,6 +2273,8 @@ export default function ConversationList({
   const conversationProfileId = conversationProfileSurface?.value ?? null;
   const searchOverlayRef = useRef<SearchOverlayHandle>(null);
   const conversationListScrollRef = useRef<HTMLDivElement | null>(null);
+  const [conversationRowWindow, setConversationRowWindow] = useState(() => rememberedConversationRowWindow);
+  const conversationRowWindowSentinelRef = useRef<HTMLDivElement | null>(null);
   const rowActionMenuRef = useRef<HTMLDivElement | null>(null);
   const conversationRoomRefs = useRef(new Map<string, MingleHomeRef | null>());
   // Speech, translation, and link PATCHes all mutate one language setting surface.
@@ -2530,6 +2539,27 @@ export default function ConversationList({
       timeLabelsReady,
     ],
   );
+
+  const hasMoreConversationRows = conversationItems.length > conversationRowWindow;
+  useEffect(() => {
+    if (!hasMoreConversationRows) return;
+    const sentinel = conversationRowWindowSentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === "undefined") {
+      // No way to tell when the end is near: draw them all, as before.
+      setConversationRowWindow(Number.MAX_SAFE_INTEGER);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      setConversationRowWindow((current) => {
+        const next = current + CONVERSATION_ROW_WINDOW_STEP;
+        rememberedConversationRowWindow = next;
+        return next;
+      });
+    }, { root: conversationListScrollRef.current, rootMargin: "0px 0px 1200px 0px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [conversationRowWindow, hasMoreConversationRows]);
 
   useEffect(() => {
     try {
@@ -6127,7 +6157,7 @@ export default function ConversationList({
                 </button>
                 </div>
               ) : null}
-              {conversationItems.map((item) => (
+              {conversationItems.slice(0, conversationRowWindow).map((item) => (
                 <div key={item.id}>
                   <ConversationRow
                     item={item}
@@ -6145,6 +6175,9 @@ export default function ConversationList({
                   />
                 </div>
               ))}
+              {hasMoreConversationRows ? (
+                <div ref={conversationRowWindowSentinelRef} aria-hidden="true" style={{ height: "1px" }} />
+              ) : null}
             </div>
           )}
           {isRefreshingConversations ? (
