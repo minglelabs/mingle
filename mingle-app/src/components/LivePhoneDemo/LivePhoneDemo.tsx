@@ -1672,6 +1672,9 @@ interface LivePhoneDemoProps {
   // it open right now, and its menu has share / minimize / leave, host
   // settings, report and the other rooms to move to.
   initialIsPublicRoom?: boolean
+  // The lounge (owner, 2026-12-08): its voice talk is always on, so the room
+  // joins it however it was opened (the tab, the chat list, a link).
+  alwaysInVoiceTalk?: boolean
   // Move to another room from the open-room menu (a room the viewer is in, or
   // one just joined, whose summary comes along).
   onOpenOtherRoom?: (conversationId: string, joined?: ConversationChannelSummary) => void
@@ -2166,6 +2169,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   onOpenProfile,
   isBlockedCounterpart = false,
   initialIsPublicRoom = false,
+  alwaysInVoiceTalk = false,
   onOpenOtherRoom,
   initialUnreadMessageCount = 0,
   isMultiMember = false,
@@ -6920,13 +6924,15 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   useEffect(() => {
     if (headerMode !== 'conversation' || !conversationId || !voiceTalkAvailable) return
     if (voiceRoomEntryJoinedRef.current === conversationId) return
-    if (!takeVoiceRoomEntry(conversationId)) return
+    // The mark is used up either way, so it never joins a later open of another room.
+    const fromVoiceTab = takeVoiceRoomEntry(conversationId)
+    if (!fromVoiceTab && !alwaysInVoiceTalk) return
     voiceRoomEntryJoinedRef.current = conversationId
     // The tab lists voice rooms only: the stage shows without waiting for the room's record.
     setVoiceRoomId(conversationId)
     if (voiceTalkState.joined) return
     joinVoiceTalk({ conversationId, title: displayConversationTitle || undefined, lang: voiceTalkLang })
-  }, [conversationId, displayConversationTitle, headerMode, voiceTalkAvailable, voiceTalkLang, voiceTalkState.joined])
+  }, [alwaysInVoiceTalk, conversationId, displayConversationTitle, headerMode, voiceTalkAvailable, voiceTalkLang, voiceTalkState.joined])
   const voiceTalkRoom = useMemo<VoiceTalkRoomState | null>(() => (
     headerMode === 'conversation' && conversationId && voiceTalkAvailable
       ? {

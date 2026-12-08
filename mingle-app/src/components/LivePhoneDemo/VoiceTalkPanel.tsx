@@ -47,7 +47,7 @@ const MAX_SEATS = VOICE_TALK_MAX_SEATS
 // `role` and `handRaised` come with an open room's call (it has a stage).
 type CallParticipant = { userId: string; name: string | null; image: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean }
 // `startedBy` comes from servers that send it.
-type StatusCall = { id: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string } | null } | null
+type StatusCall = { id: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string; open?: boolean } | null } | null
 // `lang` and `micOn` come from app builds that share them; older builds send neither.
 // `interpretOff` is false only for a member who turned interpretation on.
 type RoomMember = { identity: string; userId: string; name: string; isLocal: boolean; isSpeaking: boolean; lang?: string; micOn?: boolean; interpretOff?: boolean }
@@ -535,7 +535,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     return () => window.clearTimeout(timer)
   }, [stageNote])
   const [stageBusy, setStageBusy] = useState(false)
-  const stageAct = useCallback(async (action: 'raise' | 'lower' | 'invite' | 'remove' | 'step_down', userId?: string) => {
+  const stageAct = useCallback(async (action: 'raise' | 'lower' | 'invite' | 'remove' | 'step_down' | 'step_up', userId?: string) => {
     if (stageBusy) return
     setStageBusy(true)
     try {
@@ -983,6 +983,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
               toStage: stageCopy.toStage,
               offStage: stageCopy.offStage,
               stepDown: stageCopy.stepDown,
+              stepUp: stageCopy.stepUp,
               fold: copy.fold,
               open: copy.open,
             }}
@@ -995,6 +996,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             joined={joined}
             connecting={phase === 'connecting'}
             stageEnabled={stage.enabled}
+            stageOpen={stage.open}
             isHost={stage.isHost}
             myRole={joined ? stage.myRole : null}
             myHandRaised={stage.myHandRaised}
@@ -1019,6 +1021,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             onInvite={(userId) => void stageAct('invite', userId)}
             onRemove={(userId) => void stageAct('remove', userId)}
             onStepDown={() => void stageAct('step_down')}
+            onStepUp={() => void stageAct('step_up')}
             onOpenProfile={onOpenProfile}
             onToggleFold={() => setFolded((value) => !value)}
           />

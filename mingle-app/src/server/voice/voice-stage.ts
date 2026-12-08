@@ -22,9 +22,11 @@ export type VoiceStageAction =
   /** The host takes a speaker off the stage. */
   | "remove"
   /** A speaker steps off the stage. */
-  | "step_down";
+  | "step_down"
+  /** A listener goes up on an open stage (the lounge) themselves, while a seat is free. */
+  | "step_up";
 
-export const VOICE_STAGE_ACTIONS: readonly VoiceStageAction[] = ["raise", "lower", "invite", "remove", "step_down"];
+export const VOICE_STAGE_ACTIONS: readonly VoiceStageAction[] = ["raise", "lower", "invite", "remove", "step_down", "step_up"];
 
 export function isVoiceStageAction(value: unknown): value is VoiceStageAction {
   return typeof value === "string" && (VOICE_STAGE_ACTIONS as readonly string[]).includes(value);
@@ -44,6 +46,8 @@ export async function changeVoiceStage(
     action: VoiceStageAction;
     /** For invite and remove. */
     targetUserId?: string | null;
+    /** Anyone may step up (the lounge); otherwise a listener raises a hand and the host invites. */
+    open?: boolean;
     now?: Date;
   },
 ): Promise<VoiceStageResult> {
@@ -65,6 +69,15 @@ export async function changeVoiceStage(
       if (participantRole(actor) !== "listener") return done(null);
       await tx.updateParticipantStage({ callId: call.id, userId: actor.userId, handRaisedAt: input.action === "raise" ? now : null });
       return done(null);
+    }
+
+    if (input.action === "step_up") {
+      if (participantRole(actor) !== "listener") return done(null);
+      if (!input.open && !isHost) return { ok: false, error: "forbidden" };
+      const speakers = active.filter((participant) => participantRole(participant) === "speaker").length;
+      if (speakers >= voiceStageSeats(call)) return { ok: false, error: "stage_full" };
+      await tx.updateParticipantStage({ callId: call.id, userId: actor.userId, role: "speaker", handRaisedAt: null });
+      return done({ userId: actor.userId, role: "speaker" });
     }
 
     if (input.action === "step_down") {

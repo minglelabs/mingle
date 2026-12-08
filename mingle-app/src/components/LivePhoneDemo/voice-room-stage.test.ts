@@ -15,7 +15,7 @@ const noop = () => undefined
 const labels: VoiceRoomStageProps['labels'] = {
   status: '보이스톡 3명', join: '보이스룸 참여하기', host: '방장', me: '나', emptySeat: '빈 자리', micMuted: '마이크 꺼짐',
   mic: '마이크', hand: '손들기', lowerHand: '손 내리기', interpret: '통역', listen: '듣기', leave: '나가기', audience: '듣는 사람 2',
-  quiet: '아직 아무도 없어요', toStage: '무대로 올리기', offStage: '무대에서 내리기', stepDown: '무대에서 내려가기', fold: '접기', open: '펼치기',
+  quiet: '아직 아무도 없어요', toStage: '무대로 올리기', offStage: '무대에서 내리기', stepDown: '무대에서 내려가기', stepUp: '무대 올라가기', fold: '접기', open: '펼치기',
 }
 const seat = (id: string, more: Partial<VoiceRoomStageProps['seats'][number]> = {}) => ({
   key: id, userId: id, name: id, isLocal: false, isSpeaking: false, image: null, lang: 'ko', micOn: true, ...more,
@@ -28,10 +28,10 @@ const base: VoiceRoomStageProps = {
   viewerUserId: 'me',
   listeners: [{ userId: 'l1', name: 'Ken', image: null, handRaised: true }],
   bystanders: [{ id: 'b1', name: 'Ana', image: null, viewing: true }],
-  joined: true, connecting: false, stageEnabled: true, isHost: false, myRole: 'speaker', myHandRaised: false,
+  joined: true, connecting: false, stageEnabled: true, stageOpen: false, isHost: false, myRole: 'speaker', myHandRaised: false,
   micOn: false, interpretOn: true, listenOn: true, earphonesConnected: false, busy: false, folded: false, error: null, note: null,
   onJoin: noop, onLeave: noop, onToggleMic: noop, onToggleHand: noop, onToggleInterpret: noop, onToggleListen: noop,
-  onInvite: noop, onRemove: noop, onStepDown: noop, onToggleFold: noop,
+  onInvite: noop, onRemove: noop, onStepDown: noop, onStepUp: noop, onToggleFold: noop,
 }
 const count = (html: string, needle: string) => html.split(needle).length - 1
 const render = (more: Partial<VoiceRoomStageProps> = {}) => renderToStaticMarkup(createElement(VoiceRoomStage, { ...base, ...more }))
@@ -71,6 +71,17 @@ describe('the voice room stage', () => {
     const host = render({ isHost: true, viewerUserId: 'host' })
     expect(host).toContain('data-qa="voice-room-remove"')
     expect(host).toContain('data-qa="voice-room-invite"')
+  })
+
+  // Owner, 2026-12-08: in the lounge, taking the mic is going up on the stage.
+  it('lets a listener in the lounge step up on their own, and step down again', () => {
+    const listener = render({ myRole: 'listener', stageOpen: true })
+    expect(listener).toContain('data-qa="voice-room-step-up"')
+    expect(listener).not.toContain('data-qa="voice-room-raise-hand"')
+    expect(listener).not.toContain('data-qa="voice-room-mic"')
+    const speaker = render({ myRole: 'speaker', stageOpen: true })
+    expect(speaker).toContain('data-qa="voice-room-mic"')
+    expect(speaker).toContain('data-qa="voice-room-step-down"')
   })
 
   it('folds to its status row', () => {

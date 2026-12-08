@@ -50,6 +50,7 @@ export type VoiceRoomStageLabels = {
   toStage: string
   offStage: string
   stepDown: string
+  stepUp: string
   fold: string
   open: string
 }
@@ -68,6 +69,8 @@ export type VoiceRoomStageProps = {
   connecting: boolean
   /** The call has a stage: listeners raise a hand, the host moves people. */
   stageEnabled: boolean
+  /** The lounge (owner, 2026-12-08): taking the mic is going up on the stage, on one's own. */
+  stageOpen: boolean
   isHost: boolean
   myRole: 'speaker' | 'listener' | null
   myHandRaised: boolean
@@ -88,6 +91,7 @@ export type VoiceRoomStageProps = {
   onInvite: (userId: string) => void
   onRemove: (userId: string) => void
   onStepDown: () => void
+  onStepUp: () => void
   onOpenProfile?: (userId: string) => void
   onToggleFold: () => void
 }
@@ -158,6 +162,7 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
   // An empty seat is a way in: join the voice talk, or (a listener) ask for the stage.
   const emptySeatAction = !props.joined
     ? props.onJoin
+    : props.stageEnabled && props.myRole === 'listener' && props.stageOpen ? props.onStepUp
     : props.stageEnabled && props.myRole === 'listener' && !props.myHandRaised ? props.onToggleHand : null
 
   return (
@@ -330,7 +335,11 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
               </button>
             ) : (
               <>
-                {props.stageEnabled && props.myRole === 'listener' ? (
+                {props.stageEnabled && props.myRole === 'listener' && props.stageOpen ? (
+                  <StageButton qa="voice-room-step-up" label={labels.stepUp} tone="idle" disabled={props.busy} onClick={props.onStepUp}>
+                    <ArrowUp size={21} />
+                  </StageButton>
+                ) : props.stageEnabled && props.myRole === 'listener' ? (
                   <StageButton qa="voice-room-raise-hand" label={props.myHandRaised ? labels.lowerHand : labels.hand} tone={props.myHandRaised ? 'amber' : 'idle'} pressed={props.myHandRaised} disabled={props.busy} onClick={props.onToggleHand}>
                     <Hand size={21} />
                   </StageButton>
@@ -346,7 +355,7 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
                   {props.earphonesConnected ? <Headphones size={21} /> : props.listenOn ? <Volume2 size={21} /> : <VolumeX size={21} />}
                 </StageButton>
                 {/* Someone the host put on the stage can step off it themselves. */}
-                {props.stageEnabled && props.myRole === 'speaker' && !props.isHost ? (
+                {props.stageEnabled && props.myRole === 'speaker' && (!props.isHost || props.stageOpen) ? (
                   <StageButton qa="voice-room-step-down" label={labels.stepDown} tone="idle" disabled={props.busy} onClick={props.onStepDown}>
                     <ArrowDown size={21} />
                   </StageButton>

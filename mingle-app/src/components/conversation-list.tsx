@@ -238,7 +238,7 @@ import { feedHref } from "@/lib/feed-routes";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import { feedCopy } from "@/i18n/feed-copy";import { getSpeakerAvatar } from "@/components/LivePhoneDemo/speaker-avatar";
 import { buildNativeAwareTabHref, clearTopLevelTabSwitch, markTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
-import { displayRoomTitle } from "@/lib/voice-lounge-title";
+import { displayRoomTitle, VOICE_LOUNGE_TITLE } from "@/lib/voice-lounge-title";
 
 const MingleHome = lazy(() => import("@/components/mingle-home"));
 const SpeakTrial = lazy(() => import("@/components/onboarding/speak-trial"));
@@ -6322,6 +6322,7 @@ export default function ConversationList({
                         conversationTitle={displayRoomTitle(conversation.title, locale)}
                         isBlockedCounterpart={conversation.isBlockedCounterpart}
                         initialIsPublicRoom={conversation.isPublic === true}
+                        alwaysInVoiceTalk={conversation.title === VOICE_LOUNGE_TITLE}
                         onOpenOtherRoom={openOtherRoom}
                         initialUnreadMessageCount={entryUnreadMessageCountByConversationId[conversation.id] ?? 0}
                         isMultiMember={conversation.isMultiMember}

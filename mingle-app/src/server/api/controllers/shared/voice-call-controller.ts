@@ -40,13 +40,17 @@ export function setVoiceStoreForTests(next: VoiceStore | null, lookup?: typeof l
 // An open room's call has a stage (server/voice/voice-stage.ts): its host is
 // the one who made the room; the lounge's host is the team account that is
 // always in it (server/voice-lounge.ts). A chat room's call has none (null).
-let findStage = async (conversationId: string): Promise<{ hostUserId: string } | null> => {
+// The lounge's stage is open: its voice talk is always on, and anyone steps up
+// to take the mic (owner, 2026-12-08).
+type VoiceStageInfo = { hostUserId: string; open?: boolean };
+let findStage = async (conversationId: string): Promise<VoiceStageInfo | null> => {
   const channel = await prisma.appConversationChannel.findUnique({
     where: { id: conversationId },
     select: { isPublic: true, ownerUserId: true },
   });
   if (!channel?.isPublic) return null;
-  return { hostUserId: (await resolveVoiceLoungeHost(conversationId)) ?? channel.ownerUserId };
+  const loungeHost = await resolveVoiceLoungeHost(conversationId);
+  return loungeHost ? { hostUserId: loungeHost, open: true } : { hostUserId: channel.ownerUserId };
 };
 let updateCanPublish: typeof setRoomParticipantCanPublish = setRoomParticipantCanPublish;
 export function setVoiceStageForTests(next: { findStage?: typeof findStage; updateCanPublish?: typeof setRoomParticipantCanPublish } | null) {
@@ -55,7 +59,7 @@ export function setVoiceStageForTests(next: { findStage?: typeof findStage; upda
 }
 
 /** The call as the app reads it: with `stage` (who the host is) when the room's call has one. */
-function withStage<T extends VoiceCallView>(call: T, stage: { hostUserId: string } | null): T & { stage: { hostUserId: string } | null } {
+function withStage<T extends VoiceCallView>(call: T, stage: VoiceStageInfo | null): T & { stage: VoiceStageInfo | null } {
   return { ...call, stage };
 }
 
@@ -211,8 +215,10 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
   refreshMemberLists(member.sessionKey);
   // A 1:1 voice talk from a post rang its author already (server/post-calls.ts):
   // its hidden room gets no "started a voice talk" message and no second push.
+  // The lounge's voice talk is always on: a call starting there is nobody's
+  // news, so no message and no push either.
   const duoCall = created ? await isDuoCallRoom(conversationId) : false;
-  if (created && !duoCall) {
+  if (created && !duoCall && !stage?.open) {
     // Everyone else in the room gets a voice talk push; tapping it opens the
     // room, where the panel offers Join or Decline.
     const sessionKey = member.sessionKey;
@@ -269,6 +275,7 @@ export async function postVoiceCallStageResponse(request: NextRequest, conversat
     hostUserId: stage.hostUserId,
     action: body.action,
     targetUserId: typeof body.userId === "string" ? body.userId : null,
+    open: stage.open === true,
   });
   if (!result.ok) {
     const status = result.error === "forbidden" ? 403 : result.error === "invalid_target" ? 400 : 409;
