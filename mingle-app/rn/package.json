@@ -21,6 +21,7 @@
     "react-native-camera-kit": "^18.0.1",
     "react-native-google-mobile-ads": "16.3.1",
     "react-native-iap": "16.7.2",
+    "react-native-in-app-review": "^4.4.2",
     "react-native-nitro-modules": "^0.37.1",
     "react-native-permissions": "^5.6.1",
     "react-native-safe-area-context": "^5.5.2",

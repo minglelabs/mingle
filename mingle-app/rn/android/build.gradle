@@ -6,6 +6,9 @@ buildscript {
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
         kotlinVersion = "2.1.20"
+        // react-native-in-app-review (store rating prompt).
+        playReviewVersion = "2.0.2"
+        playServicesVersion = "18.5.0"
     }
     repositories {
         google()
