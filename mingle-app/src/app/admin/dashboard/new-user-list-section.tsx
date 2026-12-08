@@ -4,6 +4,8 @@ import {
   ADMIN_NEW_USER_LIST_LIMIT,
   discoveryLabel,
   loadAdminNewUserList,
+  newUserFunnel,
+  type NewUserFunnelStep,
   type AdminNewUserList,
   type AdminNewUserRow,
 } from "@/server/admin/new-user-list";
@@ -104,6 +106,11 @@ export function NewUserListSectionFallback() {
   );
 }
 
+/** "57%", "-" when nobody counts yet. */
+export function funnelPercent(step: NewUserFunnelStep): string {
+  return step.base === 0 ? "-" : `${Math.round((step.count / step.base) * 100)}%`;
+}
+
 function countBy(rows: AdminNewUserRow[], key: (row: AdminNewUserRow) => string): [string, number][] {
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(key(row), (counts.get(key(row)) ?? 0) + 1);
@@ -131,15 +138,24 @@ export async function NewUserListSection({ loadPromise }: { loadPromise: Promise
   }
   const sources = countBy(list.rows, (row) => discoveryLabel(row.discoverySource));
   const minors = list.rows.filter((row) => row.age !== null && row.age < MINOR_AGE).length;
-  const used = list.rows.filter((row) => row.messageCount >= 5 || row.voiceSeconds >= 60).length;
+  const funnel = newUserFunnel(list.rows);
   return (
     <div className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
+      <dl className="grid grid-cols-4 gap-2 border-b border-slate-200 px-4 py-3 text-xs" data-qa="admin-new-user-funnel">
+        {funnel.map((step) => (
+          <div key={step.key} className="min-w-0">
+            <dt className="break-words text-slate-500">{step.label}</dt>
+            <dd className="text-lg font-bold tabular-nums text-slate-900">{funnelPercent(step)}</dd>
+            <dd className="tabular-nums text-slate-500">{step.count}/{step.base}명</dd>
+          </div>
+        ))}
+      </dl>
       <div className="border-b border-slate-200 px-4 py-2 text-xs text-slate-600" data-qa="admin-new-user-summary">
         <p>
-          {list.truncated ? `최근 ${ADMIN_NEW_USER_LIST_LIMIT}명만 보여 줍니다.` : `${list.rows.length}명`}
-          {` · 메시지 5개 또는 보이스 1분 이상 ${used}명`}
+          {list.truncated ? `최근 ${ADMIN_NEW_USER_LIST_LIMIT}명만 보여 주고 전환율도 그 안에서 셉니다.` : `${list.rows.length}명`}
           {minors ? ` · 미성년 ${minors}명` : ""}
         </p>
+        <p className="mt-0.5 text-slate-500">써 봄 = 메시지·보이스·글 중 하나, 제대로 씀 = 메시지 5개+ 또는 보이스 1분+, 다시 옴 = 가입 하루 뒤 이후 활동(가입한 지 하루 지난 사람만)</p>
         <p className="mt-0.5 break-words text-slate-500">{sources.map(([label, count]) => `${label} ${count}`).join(" · ")}</p>
       </div>
       <ul className="divide-y divide-slate-100">

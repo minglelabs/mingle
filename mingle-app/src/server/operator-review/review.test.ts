@@ -54,7 +54,7 @@ vi.mock('@/server/operator-post-reserve/worker', () => ({
   PHOTO_REQUESTED: 'photo_requested',
 }))
 
-import { normalizeReviewFeedback, parseReviewAction, releaseOrphanedDrawings, reviewOperatorPost, reviewOperatorProfile, setReviewPostText, editReviewPost, scheduleReviewPost, unscheduleReviewPost } from './review'
+import { decodeReviewCursor, encodeReviewCursor, normalizeReviewFeedback, parseReviewAction, releaseOrphanedDrawings, reviewOperatorPost, reviewOperatorProfile, setReviewPostText, editReviewPost, scheduleReviewPost, unscheduleReviewPost } from './review'
 
 const PENDING_ACCOUNT = { reviewState: 'pending', user: { isOperator: true, isDeleted: false } }
 const REVIEW_POST = {
@@ -427,5 +427,17 @@ describe('예약 게시', () => {
     mocks.claimAvatarRef.mockResolvedValue({ ok: false, need: '필요한 짤: 1명·얼굴 보임' })
     await expect(reviewOperatorProfile(null, 'op1', 'redraw_reference', null)).resolves.toEqual({ ok: false, error: 'no_reference', detail: '필요한 짤: 1명·얼굴 보임' })
     expect(mocks.drawAvatar).not.toHaveBeenCalled()
+  })
+})
+
+// Staff, 2026-12-08: posts whose photo is drawn come first, so the cursor carries "late" (no photo yet).
+describe('review queue cursor', () => {
+  it('round-trips late and reads an older 3-part cursor as not late', () => {
+    const updatedAt = new Date('2026-12-08T01:00:00.000Z')
+    const cursor = encodeReviewCursor({ rank: 5, updatedAt, id: 'r1', late: true })
+    expect(cursor).toBe('5|2026-12-08T01:00:00.000Z|r1|1')
+    expect(decodeReviewCursor(cursor)).toEqual({ rank: 5, updatedAt, id: 'r1', late: true })
+    expect(decodeReviewCursor('5|2026-12-08T01:00:00.000Z|r1')).toEqual({ rank: 5, updatedAt, id: 'r1', late: false })
+    expect(decodeReviewCursor('5|2026-12-08T01:00:00.000Z|r1|x')).toBeNull()
   })
 })

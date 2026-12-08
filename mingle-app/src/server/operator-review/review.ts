@@ -330,17 +330,18 @@ const TIMELINE_SQL = `
     WHERE state IN ('review', 'regenerating', 'scheduled') AND NOT is_deleted
   ) t`
 
-/** Cursor = `<rank>|<updated iso time>|<id>` of the last item shown. */
-export function encodeReviewCursor(row: Pick<TimelineRow, 'rank' | 'updatedAt' | 'id'>): string {
-  return `${row.rank}|${row.updatedAt.toISOString()}|${row.id}`
+/** Cursor = `<rank>|<updated iso time>|<id>|<late 0/1>` of the last item shown (an older 3-part cursor reads as not late). */
+export function encodeReviewCursor(row: Pick<TimelineRow, 'rank' | 'updatedAt' | 'id' | 'late'>): string {
+  return `${row.rank}|${row.updatedAt.toISOString()}|${row.id}|${row.late ? 1 : 0}`
 }
 
-export function decodeReviewCursor(value: string | undefined): Pick<TimelineRow, 'rank' | 'updatedAt' | 'id'> | null {
-  const [rank, iso, id, extra] = (value ?? '').split('|')
+export function decodeReviewCursor(value: string | undefined): Pick<TimelineRow, 'rank' | 'updatedAt' | 'id' | 'late'> | null {
+  const [rank, iso, id, late, extra] = (value ?? '').split('|')
   const updatedAt = new Date(iso ?? '')
   const rankNumber = Number(rank)
-  if (!id || extra !== undefined || !Number.isInteger(rankNumber) || Number.isNaN(updatedAt.getTime())) return null
-  return { rank: rankNumber, updatedAt, id }
+  if (!id || extra !== undefined || (late !== undefined && late !== '0' && late !== '1')) return null
+  if (!Number.isInteger(rankNumber) || Number.isNaN(updatedAt.getTime())) return null
+  return { rank: rankNumber, updatedAt, id, late: late === '1' }
 }
 
 /**
@@ -354,13 +355,15 @@ export async function listReviewQueue(options: { cursor?: string; now?: Date; us
   // Always the most recently updated on top (staff, 2026-12-03: a new profile photo waiting
   // for review was buried under the old pinned/round-robin order, where nearly every item had a rank).
   // 맨 앞으로 still works: moving an item writes its row, so it becomes the newest.
-  const order = `ORDER BY "updatedAt" DESC, id`
+  // Posts whose photo is already drawn come before posts still waiting for one
+  // (staff, 2026-12-08); newest first within each.
+  const order = `ORDER BY late, "updatedAt" DESC, id`
   // `userId`: one account's own items only (its profile page).
   const conditions: string[] = []
   const params: unknown[] = []
   if (after) {
-    conditions.push(`("updatedAt" < $1::timestamp OR ("updatedAt" = $1::timestamp AND id > $2::text))`)
-    params.push(after.updatedAt, after.id)
+    conditions.push(`(late > $3::boolean OR (late = $3::boolean AND ("updatedAt" < $1::timestamp OR ("updatedAt" = $1::timestamp AND id > $2::text))))`)
+    params.push(after.updatedAt, after.id, after.late)
   }
   if (options.userId) {
     params.push(options.userId)
