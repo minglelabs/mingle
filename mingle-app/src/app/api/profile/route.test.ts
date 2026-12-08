@@ -6,7 +6,9 @@ const {
   mockUserFindUnique,
   mockUserUpdate,
   mockEnsureSignupWelcomeOnboarding,
+  mockAdoptFirstLanguages,
 } = vi.hoisted(() => ({
+  mockAdoptFirstLanguages: vi.fn(),
   mockGetServerSession: vi.fn(),
   mockUserFindUnique: vi.fn(),
   mockUserUpdate: vi.fn(),
@@ -32,6 +34,10 @@ vi.mock("@/lib/prisma", () => ({
 
 vi.mock("@/lib/signup-welcome-onboarding", () => ({
   ensureSignupWelcomeOnboarding: mockEnsureSignupWelcomeOnboarding,
+}));
+
+vi.mock("@/lib/app-conversations", () => ({
+  adoptFirstConversationLanguagesForUser: mockAdoptFirstLanguages,
 }));
 
 vi.mock("@/server/profile-bio", () => ({
@@ -460,6 +466,13 @@ describe("/api/profile route", () => {
       userId: "user_123",
       locale: "it",
     });
+    // Owner, 2026-12-09: the rooms made at sign-up (before the language was
+    // known) take the account's languages, not the "en" default's three.
+    expect(mockAdoptFirstLanguages).toHaveBeenCalledWith({
+      userId: "user_123",
+      languages: ["it", "en", "ko"],
+      displayLanguage: "it",
+    });
   });
 
   it("does not resend the welcome message when the language is merely changed later", async () => {
@@ -491,6 +504,8 @@ describe("/api/profile route", () => {
 
     expect(response.status).toBe(200);
     expect(mockEnsureSignupWelcomeOnboarding).not.toHaveBeenCalled();
+    // A later change of languages leaves existing rooms as they are.
+    expect(mockAdoptFirstLanguages).not.toHaveBeenCalled();
   });
 
   it("maps 국적 from the onboarding language only while it is empty", async () => {

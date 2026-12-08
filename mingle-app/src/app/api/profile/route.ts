@@ -36,6 +36,7 @@ import {
   type UserProfile,
 } from "@/server/user-profile";
 import { ensureSignupWelcomeOnboarding } from "@/lib/signup-welcome-onboarding";
+import { adoptFirstConversationLanguagesForUser } from "@/lib/app-conversations";
 import { matchesExpectedAccount } from "@/lib/request-account-guard";
 import { isDormantAccount } from "@/server/dormancy";
 
@@ -628,6 +629,18 @@ export async function PATCH(request: NextRequest) {
       select: { birthDate: true, blockMaleDms: true },
     });
 
+    if (shouldRefreshWelcomeMessage && data.defaultConversationLanguages?.length) {
+      // The rooms made at sign-up were made before these languages were known.
+      try {
+        await adoptFirstConversationLanguagesForUser({
+          userId,
+          languages: data.defaultConversationLanguages,
+          displayLanguage: typeof data.defaultDisplayLanguage === "string" ? data.defaultDisplayLanguage : null,
+        });
+      } catch (error) {
+        console.error("[signup-welcome] first languages not applied to sign-up rooms", error instanceof Error ? error.name : "unknown");
+      }
+    }
     if (shouldRefreshWelcomeMessage) {
       try {
         await ensureSignupWelcomeOnboarding({
