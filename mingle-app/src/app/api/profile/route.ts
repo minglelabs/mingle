@@ -1,3 +1,4 @@
+import { hasSocialLinks, parseSocialLinksInput } from "@/lib/social-links";
 import { type NextRequest, NextResponse, after } from "next/server";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth-options";
@@ -283,6 +284,7 @@ export async function PATCH(request: NextRequest) {
     heightCm?: number | null;
     koreaVisit?: Prisma.InputJsonValue | typeof Prisma.DbNull;
     blockMaleDms?: boolean;
+    socialLinks?: Prisma.InputJsonValue | typeof Prisma.DbNull;
     discoverySource?: DiscoverySource | null;
     usagePurpose?: UsagePurpose | null;
     usagePurposeNote?: string | null;
@@ -505,6 +507,15 @@ export async function PATCH(request: NextRequest) {
       }
       if (storedHeightCm === null) data.heightCm = heightCm;
     }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "socialLinks")) {
+    // Own SNS handles shown as icons (owner, 2026-12-08); an empty field clears that one.
+    const parsed = parseSocialLinksInput(body.socialLinks);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: "invalid_social_links", platform: parsed.platform }, { status: 400 });
+    }
+    data.socialLinks = hasSocialLinks(parsed.links) ? parsed.links : Prisma.DbNull;
   }
 
   if (Object.prototype.hasOwnProperty.call(body, "blockMaleDms")) {

@@ -59,6 +59,10 @@ import { PRIMARY_UI_LANGUAGE_OPTIONS, type AppDictionary, type AppLocale, type P
 import { storeAppLocale } from "@/components/app-locale-preference-sync";
 import { DEFAULT_CONVERSATION_LANGUAGES_SYNC_EVENT } from "@/components/LivePhoneDemo/live-phone-demo.preferences";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { hasSocialLinks, sanitizeSocialLinks } from "@/lib/social-links";
+import { resolveSocialLinksCopy } from "@/i18n/social-links-copy";
+import { ProfileSocialLinks } from "@/components/profile-social-links";
+import SocialLinksEditSheet from "@/components/social-links-edit-sheet";
 import { unregisterNativePushToken } from "@/lib/native-push";
 import { openInviteScreen } from "@/lib/native-invite";
 import { resolveInviteTicketCopy } from "@/i18n/invite-ticket-copy";
@@ -129,7 +133,7 @@ import { resolvePhoneFriendsCopy } from "@/i18n/phone-friends-copy";
 import { resolvePhoneGateCopy } from "@/i18n/phone-gate-copy";
 import { isKoreanUser } from "@/lib/korean-signup";
 import StaffAdminEntry from "@/components/staff-admin-entry";
-import { Archive, BarChart3, Bell, Check, ScanFace, Smartphone, ChevronLeft, ChevronRight, Contact, EyeOff, Headphones, Languages, Loader2, LogOut, Menu, MessageCircle, Plus, Siren, SquarePen, Ticket, Trash2, UserRound, UserRoundX, X } from "lucide-react";
+import { Archive, BarChart3, Bell, Check, ScanFace, Smartphone, ChevronLeft, ChevronRight, Contact, EyeOff, Headphones, Languages, Loader2, LogOut, Menu, MessageCircle, Pencil, Plus, Siren, SquarePen, Ticket, Trash2, UserRound, UserRoundX, X } from "lucide-react";
 import { resolveSelfieVerifyCopy } from "@/i18n/selfie-verify-copy";
 import { resolveProfileLockedNote } from "@/i18n/profile-locked-copy";
 import { resolveProfileHeightCopy } from "@/i18n/profile-height-copy";
@@ -2368,6 +2372,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
           faceVerified: data.faceVerified === true,
           memberNumber: typeof data.memberNumber === "number" ? data.memberNumber : null,
           blockMaleDms: data.blockMaleDms === true,
+          socialLinks: sanitizeSocialLinks(data.socialLinks),
         });
       })
       .catch(() => {
@@ -2579,6 +2584,8 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
   }, []);
 
   const [interestSheetOpen, setInterestSheetOpen] = useState(false);
+  const [socialSheetOpen, setSocialSheetOpen] = useState(false);
+  const socialCopy = resolveSocialLinksCopy(locale);
   const interestLanguageCopy = useMemo(() => resolveInterestLanguageCopy(locale), [locale]);
   const handleSaveInterestLanguages = useCallback(async (languages: InterestLanguage[]) => {
     try {
@@ -2676,6 +2683,15 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         onSave={handleSaveProfile}
         open={showProfileEdit}
       />
+      {socialSheetOpen ? (
+        <SocialLinksEditSheet
+          locale={locale}
+          links={profile.socialLinks ?? {}}
+          expectedAccountId={sessionUserId}
+          onClose={() => setSocialSheetOpen(false)}
+          onSaved={(socialLinks) => setProfile((current) => ({ ...current, socialLinks }))}
+        />
+      ) : null}
       {interestSheetOpen ? (
         <InterestLanguageSheet
           locale={locale}
@@ -2859,6 +2875,22 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
               onMapOpenChange={handleLocationMapOpenChange}
             />
             <ProfileBio userId={sessionUserId} initialBio={bio} locale={locale} />
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <ProfileSocialLinks links={profile.socialLinks ?? {}} copiedLabel={socialCopy.copied} />
+              <button
+                type="button"
+                onClick={() => setSocialSheetOpen(true)}
+                className={hasSocialLinks(profile.socialLinks)
+                  ? "flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-slate-600 transition active:bg-gray-100"
+                  : "inline-flex items-center gap-1 rounded-full border border-dashed border-gray-300 px-3 py-1 text-[13px] font-semibold text-slate-600 transition active:bg-gray-50"}
+                aria-label={hasSocialLinks(profile.socialLinks) ? socialCopy.edit : socialCopy.add}
+                data-qa="my-social-links-edit"
+              >
+                {hasSocialLinks(profile.socialLinks)
+                  ? <Pencil size={15} strokeWidth={2.4} aria-hidden="true" />
+                  : <><Plus size={14} strokeWidth={2.6} aria-hidden="true" />{socialCopy.add}</>}
+              </button>
+            </div>
           </div>
 
           <div className="mt-4 flex gap-2">

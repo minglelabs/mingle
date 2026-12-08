@@ -1,3 +1,4 @@
+import type { SocialLinks } from "@/lib/social-links";
 "use client";
 
 import type { BirthDateParts } from "@/lib/birth-date";
@@ -39,6 +40,8 @@ export type MyPageProfileRecord = {
   memberNumber?: number | null;
   /** A woman's "no new chats from men" (memory only, from the API). */
   blockMaleDms?: boolean;
+  /** Own SNS handles shown as icons (src/lib/social-links.ts). */
+  socialLinks?: SocialLinks;
 };
 
 // Only what the profile header shows is written to disk. Location, birth date,
