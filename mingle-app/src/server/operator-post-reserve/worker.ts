@@ -7,6 +7,7 @@ import { ageOn } from '@/server/operator-auto-reply/generate'
 import { checkOperatorForPosting, personaLanguageOf } from '@/server/operator-posts/operator-check'
 import { sqlUtcTimestamp } from '@/server/operator-posts/sql'
 import { publishPost } from '@/server/posts/publish-post'
+import { reservePhotoGoesOutAlone } from '@/server/operator-post-reserve/photo-alone'
 import { reviewTranslationsFor } from './review-translations'
 import { drawReservePostImage } from './post-image'
 import { reserveExtraImages } from './extra-images'
@@ -54,6 +55,8 @@ type ClaimedReservePost = {
   /** The time staff set in review for the post to be dated at (review publishes only). */
   chosenAt?: Date | null
   text: string
+  /** RESERVE_TOPICS key; null on rows written before topics were kept. */
+  topic?: string | null
   attempts: number
   language: string | null
   translations: Prisma.JsonValue | null
@@ -89,7 +92,7 @@ async function claimDueReservePosts(now: Date, limit: number, from: 'queued' | '
       LIMIT ${limit}
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING id, operator_user_id AS "operatorUserId", text, attempts, language, translations, image_prompt AS "imagePrompt",
+    RETURNING id, operator_user_id AS "operatorUserId", text, topic, attempts, language, translations, image_prompt AS "imagePrompt",
       image_object_key AS "imageObjectKey", image_width AS "imageWidth", image_height AS "imageHeight",
       extra_images AS "extraImages"
   `
@@ -143,9 +146,11 @@ async function releaseOne(row: ClaimedReservePost, now: Date, origin: 'queued' |
       return false
     }
     // A photo drawn just now from a reference photo: the text is rewritten to go with it.
-    const text = (!row.imageObjectKey && image && 'photoDescription' in image && image.photoDescription
+    const written = (!row.imageObjectKey && image && 'photoDescription' in image && image.photoDescription
       ? await fitReserveTextToPhoto(row.id, image.photoDescription, now)
       : null) ?? row.text
+    // Many real photo posts carry no text at all (owner 2026-12-08: 22 %).
+    const text = image && reservePhotoGoesOutAlone(row.id, row.topic ?? null) ? '' : written
     const result = await publishPost({
       authorId: row.operatorUserId,
       text,
@@ -508,7 +513,7 @@ export async function publishReservePostNow(
       release_at = CASE WHEN ${fromState}::text = 'review' THEN NULL ELSE reserve.release_at END
     FROM target
     WHERE reserve.id = target.id AND reserve.state = ${fromState}
-    RETURNING reserve.id, reserve.operator_user_id AS "operatorUserId", reserve.text, reserve.attempts, reserve.language, reserve.translations,
+    RETURNING reserve.id, reserve.operator_user_id AS "operatorUserId", reserve.text, reserve.topic, reserve.attempts, reserve.language, reserve.translations,
       reserve.image_prompt AS "imagePrompt", reserve.image_object_key AS "imageObjectKey", reserve.image_width AS "imageWidth",
       reserve.image_height AS "imageHeight", reserve.extra_images AS "extraImages", reserve.created_at AS "createdAt",
       CASE WHEN ${fromState}::text = 'review' THEN target.release_at ELSE NULL END AS "chosenAt"
