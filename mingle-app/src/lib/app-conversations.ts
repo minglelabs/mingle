@@ -14,6 +14,7 @@ import { resolveAccountBadge, type AccountBadgeKind } from "@/lib/account-badge"
 import { normalizeChineseContent } from "@/server/chinese-script-conversion";
 import { identityBadgeFlags } from "@/server/identity/user-identity-select";
 import { reconcileListedLiveCalls } from "@/server/voice/reconcile-listed-calls";
+import { readLoungeResidents } from "@/server/voice/lounge-residents";
 import { sortOpenRooms, type OpenRoomCard, type OpenRoomPerson } from "@/lib/open-room";
 import {
   clearOpenRoomPasswordWrong,
@@ -1512,6 +1513,11 @@ async function listLiveVoiceCallParticipantCountsByChannelId(channelIds: string[
     });
     for (const call of calls) {
       if (call._count.participants > 0) counts.set(call.channelId, call._count.participants);
+    }
+    // The lounge always has its residents listening (server/voice/lounge-residents.ts).
+    const { loungeId, residents } = await readLoungeResidents();
+    if (loungeId && residents.length > 0 && channelIds.includes(loungeId)) {
+      counts.set(loungeId, (counts.get(loungeId) ?? 0) + residents.length);
     }
   } catch (error) {
     // The list must load even where the voice tables are missing.
@@ -4250,16 +4256,24 @@ export async function listOpenRooms(
     ? (await prisma.user.findUnique({ where: { id: viewerUserId }, select: { gender: true } }))?.gender === "female"
     : false;
   const membersByChannelId = await listChannelMembersByChannelId(records.map((record) => record.id));
+  const lounge = await readLoungeResidents();
   const cards = records.flatMap((record): OpenRoomCard[] => {
-    const live = activity.get(record.id);
+    const call = activity.get(record.id);
+    // The lounge always has its residents listening (server/voice/lounge-residents.ts).
+    const residentIds = record.id === lounge.loungeId ? lounge.residents.map((resident) => resident.userId) : [];
+    const inCallIds = [...new Set([...(call?.voiceCallParticipantIds ?? []), ...residentIds])];
+    const live = call || inCallIds.length > 0
+      ? { ...(call ?? { hashRushActive: false }), voiceCallParticipantIds: inCallIds, voiceCallParticipantCount: inCallIds.length }
+      : undefined;
     // A voice room is the people in its voice talk now (owner, 2026-12-08: a
     // room everyone had left still showed "9 people", counting everyone who
     // ever opened it). Nobody in the talk: the room is closed and not listed,
     // except the lounge, which is always open (asked for by id).
     const inTalk = record.isVoiceRoom ? new Set(live?.voiceCallParticipantIds ?? []) : null;
     if (inTalk && inTalk.size === 0 && !options.ids) return [];
+    // The lounge's card (asked for by id) gets its people from server/voice-lounge.ts.
     const members = filterActiveMembers(membersByChannelId.get(record.id) ?? [])
-      .filter((member) => !inTalk || inTalk.has(member.userId));
+      .filter((member) => !inTalk || options.ids || inTalk.has(member.userId));
     // A chat room everyone left is closed too.
     if (!inTalk && members.length === 0) return [];
     const owner = members.find((member) => member.userId === record.ownerUserId) ?? null;

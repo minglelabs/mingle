@@ -71,7 +71,8 @@ describe("listOpenRooms: rooms nobody is in are closed", () => {
     const rooms = await listOpenRooms("viewer", { ids: ["lounge"], now: T0 });
 
     expect(rooms).toHaveLength(1);
-    expect(rooms[0].memberCount).toBe(0);
+    // Its people here now are filled in by server/voice-lounge.ts (the call and its residents).
+    expect(rooms[0].voiceCallParticipantCount).toBe(0);
   });
 
   it("drops a chat room everyone left", async () => {

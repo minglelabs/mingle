@@ -4,6 +4,7 @@ import type { OpenRoomCard } from '@/lib/open-room'
 import { prisma } from '@/lib/prisma'
 import { ROYCE_USER_ID } from '@/lib/signup-welcome-onboarding'
 import { VOICE_LOUNGE_TITLE } from '@/lib/voice-lounge-title'
+import { loungeResidentsBesides } from '@/server/voice/lounge-residents'
 
 /**
  * The voice tab's lounge (owner, 2026-11-23): one public room that is always
@@ -111,13 +112,18 @@ async function peopleInLoungeNow(channelId: string): Promise<Pick<OpenRoomCard, 
     select: { participants: { where: { leftAt: null }, orderBy: { joinedAt: 'asc' }, select: { userId: true } } },
   })
   const ids = [...new Set((call?.participants ?? []).map((participant) => participant.userId))]
-  if (ids.length === 0) return { members: [], memberCount: 0 }
-  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, image: true } })
+  // The accounts always in the lounge (server/voice/lounge-residents.ts) come after the people in the call.
+  const residents = await loungeResidentsBesides(channelId, ids).catch(() => [])
+  if (ids.length === 0 && residents.length === 0) return { members: [], memberCount: 0 }
+  const users = ids.length > 0 ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, image: true } }) : []
   const byId = new Map(users.map((user) => [user.id, user]))
-  const members = ids.flatMap((userId) => {
-    const user = byId.get(userId)
-    return user ? [{ userId, name: user.name ?? null, image: user.image ?? null }] : []
-  })
+  const members = [
+    ...ids.flatMap((userId) => {
+      const user = byId.get(userId)
+      return user ? [{ userId, name: user.name ?? null, image: user.image ?? null }] : []
+    }),
+    ...residents,
+  ]
   return { members: members.slice(0, 5), memberCount: members.length }
 }
 

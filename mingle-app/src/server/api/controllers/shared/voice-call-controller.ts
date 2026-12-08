@@ -1,5 +1,6 @@
 import { COIN_INSUFFICIENT_ERROR } from "@/lib/coin-errors";
 import { resolveVoiceLoungeHost } from "@/server/voice-lounge";
+import { withLoungeResidents } from "@/server/voice/lounge-residents";
 import { canSpendCoins } from "@/server/coins/wallet";
 import { after, NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -59,8 +60,10 @@ export function setVoiceStageForTests(next: { findStage?: typeof findStage; upda
 }
 
 /** The call as the app reads it: with `stage` (who the host is) when the room's call has one. */
-function withStage<T extends VoiceCallView>(call: T, stage: VoiceStageInfo | null): T & { stage: VoiceStageInfo | null } {
-  return { ...call, stage };
+async function withStage<T extends VoiceCallView>(call: T, stage: VoiceStageInfo | null, conversationId: string): Promise<T & { stage: VoiceStageInfo | null }> {
+  // The lounge (open stage) shows the accounts that are always in it as listeners.
+  const shown = stage?.open ? await withLoungeResidents(call, conversationId).catch(() => call) : call;
+  return { ...shown, stage };
 }
 
 type MemberCheck = { userId: string; sessionKey: string } | { response: NextResponse };
@@ -155,7 +158,7 @@ export async function getVoiceCallResponse(request: NextRequest, conversationId:
     call.startedBy = { ...call.startedBy, name: starter?.name ?? null };
   }
   const stage = call ? await findStage(conversationId).catch(() => null) : null;
-  return NextResponse.json({ call: call ? withStage(call, stage) : null });
+  return NextResponse.json({ call: call ? await withStage(call, stage, conversationId) : null });
 }
 
 function readLang(value: unknown): string | null {
@@ -253,7 +256,7 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
     canPublish: self?.role !== "listener",
   });
 
-  return NextResponse.json({ url: config.url, token, room: call.room, identity: member.userId, call: withStage(call, stage) });
+  return NextResponse.json({ url: config.url, token, room: call.room, identity: member.userId, call: await withStage(call, stage, conversationId) });
 }
 
 /**
@@ -289,7 +292,7 @@ export async function postVoiceCallStageResponse(request: NextRequest, conversat
     }
     refreshMemberLists(member.sessionKey);
   }
-  return NextResponse.json({ call: withStage(result.call, stage), changed: result.changed });
+  return NextResponse.json({ call: await withStage(result.call, stage, conversationId), changed: result.changed });
 }
 
 export async function postVoiceCallLeaveResponse(request: NextRequest, conversationId: string) {
