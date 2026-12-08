@@ -83,6 +83,11 @@ const nextConfig = {
         { source: `/api/${platform}/v2.6.2`, destination: `/api/${platform}/v2.2.0` },
         { source: `/api/${platform}/v2.6.2/:path*`, destination: `/api/${platform}/v2.2.0/:path*` },
       ]),
+      // 2.6.4: the store rating request and TikTok/X/Threads links outside the app. Same routes.
+      ...['ios', 'android'].flatMap(platform => [
+        { source: `/api/${platform}/v2.6.4`, destination: `/api/${platform}/v2.2.0` },
+        { source: `/api/${platform}/v2.6.4/:path*`, destination: `/api/${platform}/v2.2.0/:path*` },
+      ]),
       // 2.6.3: the iOS photo picker carousel and order strip. Same routes.
       ...['ios', 'android'].flatMap(platform => [
         { source: `/api/${platform}/v2.6.3`, destination: `/api/${platform}/v2.2.0` },
