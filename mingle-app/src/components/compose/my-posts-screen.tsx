@@ -7,6 +7,7 @@ import { myPostsEndpoint, feedHref, type MyPostsSection } from '@/lib/feed-route
 import type { FeedPostDto, FeedPostListResponse } from '@/lib/feed-post-dto'
 import PostGridTile from '@/components/posts/post-grid-tile'
 import { composeCopy, formatComposeCopy } from '@/i18n/compose-copy'
+import { resolveActivityPostsCopy } from '@/i18n/activity-posts-copy'
 import { moderationCopy } from '@/i18n/moderation-copy'
 import { isAccountRestrictedResponse } from '@/lib/account-restriction'
 import { composeGapCopy, type ComposeGapCopy } from './compose-gap-copy'
@@ -35,11 +36,19 @@ async function actionFailureText(
   return gapCopy.restoreFailed
 }
 
-function sectionTitle(section: MyPostsSection, copy: ReturnType<typeof composeCopy>): string {
+function isActivitySection(section: MyPostsSection): boolean {
+  return section === 'liked' || section === 'commented'
+}
+
+function sectionTitle(section: MyPostsSection, copy: ReturnType<typeof composeCopy>, locale: string): string {
+  if (section === 'liked') return resolveActivityPostsCopy(locale).likedTitle
+  if (section === 'commented') return resolveActivityPostsCopy(locale).commentedTitle
   return section === 'archived' ? copy.archiveTitle : section === 'trash' ? copy.trashTitle : copy.hiddenTitle
 }
 
-function emptyText(section: MyPostsSection, copy: ReturnType<typeof composeCopy>): string {
+function emptyText(section: MyPostsSection, copy: ReturnType<typeof composeCopy>, locale: string): string {
+  if (section === 'liked') return resolveActivityPostsCopy(locale).likedEmpty
+  if (section === 'commented') return resolveActivityPostsCopy(locale).commentedEmpty
   return section === 'archived' ? copy.archiveEmpty : section === 'trash' ? copy.trashEmpty : copy.hiddenEmpty
 }
 
@@ -151,7 +160,7 @@ export default function MyPostsScreen({
         >
           ‹
         </button>
-        <h1 className="text-base font-semibold">{sectionTitle(section, copy)}</h1>
+        <h1 className="text-base font-semibold">{sectionTitle(section, copy, locale)}</h1>
       </header>
 
       {actionError ? (
@@ -177,7 +186,7 @@ export default function MyPostsScreen({
             </button>
           </div>
         ) : posts.length === 0 ? (
-          <p className="px-2 py-10 text-center text-sm text-muted-foreground">{emptyText(section, copy)}</p>
+          <p className="px-2 py-10 text-center text-sm text-muted-foreground">{emptyText(section, copy, locale)}</p>
         ) : (
           <ul className="grid grid-cols-3 gap-1.5 px-1">
             {posts.map((post) => (
@@ -194,14 +203,14 @@ export default function MyPostsScreen({
                     ) : undefined
                   }
                 />
-                <button
+                {isActivitySection(section) ? null : <button
                   type="button"
                   onClick={() => void runAction(post.id)}
                   disabled={busyId === post.id}
                   className="inline-flex min-h-9 items-center justify-center rounded-lg bg-secondary px-2 py-1.5 text-xs text-secondary-foreground hover:opacity-90 disabled:opacity-60"
                 >
                   {actionLabel(section, copy)}
-                </button>
+                </button>}
               </li>
             ))}
           </ul>

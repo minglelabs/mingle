@@ -62,7 +62,8 @@ export function editPostHref(locale: string, postId: string): string {
   return `/${locale}/posts/${encodeURIComponent(postId)}/edit`
 }
 
-export type MyPostsSection = 'archived' | 'trash' | 'hidden'
+/** liked / commented: other people's posts the viewer liked or commented on. */
+export type MyPostsSection = 'archived' | 'trash' | 'hidden' | 'liked' | 'commented'
 
 /** The author's archive, trash (30-day restore) and the viewer's hidden-posts list. */
 export function myPostsHref(locale: string, section: MyPostsSection): string {
@@ -115,6 +116,9 @@ export function myPostsEndpoint(
     cursor: page.cursor,
     limit: page.limit ? String(page.limit) : null,
     displayLanguage: page.displayLanguage,
+  }
+  if (section === 'liked' || section === 'commented') {
+    return withQuery('/account/activity-posts', { kind: section, ...shared }) as `/${string}`
   }
   return section === 'hidden'
     ? (withQuery('/account/hidden-posts', shared) as `/${string}`)

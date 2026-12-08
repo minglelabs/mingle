@@ -124,6 +124,7 @@ import AttendanceStampSheet from "@/components/coins/attendance-stamp-sheet";
 import { getCoinCopy } from "@/i18n/coin-copy";
 import { isCoinBillingActive, openCoinStore, useCoinWallet } from "@/lib/coin-wallet-client";
 import { resolveContactSyncCopy } from "@/i18n/contact-sync-copy";
+import { resolveActivityPostsCopy } from "@/i18n/activity-posts-copy";
 import { openContactSync } from "@/lib/native-contacts";
 import PhoneVerifySheet from "@/components/contacts/phone-verify-sheet";
 import { resolveVerificationBadgesCopy } from "@/i18n/verification-badges-copy";
@@ -133,7 +134,7 @@ import { resolvePhoneFriendsCopy } from "@/i18n/phone-friends-copy";
 import { resolvePhoneGateCopy } from "@/i18n/phone-gate-copy";
 import { isKoreanUser } from "@/lib/korean-signup";
 import StaffAdminEntry from "@/components/staff-admin-entry";
-import { Archive, BarChart3, Bell, Check, ScanFace, Smartphone, ChevronLeft, ChevronRight, Contact, EyeOff, Headphones, Languages, Loader2, LogOut, Menu, MessageCircle, Pencil, Plus, Siren, SquarePen, Ticket, Trash2, UserRound, UserRoundX, X } from "lucide-react";
+import { Archive, BarChart3, Bell, Check, Heart, MessageSquareText, ScanFace, Smartphone, ChevronLeft, ChevronRight, Contact, EyeOff, Headphones, Languages, Loader2, LogOut, Menu, MessageCircle, Pencil, Plus, Siren, SquarePen, Ticket, Trash2, UserRound, UserRoundX, X } from "lucide-react";
 import { resolveSelfieVerifyCopy } from "@/i18n/selfie-verify-copy";
 import { resolveProfileLockedNote } from "@/i18n/profile-locked-copy";
 import { resolveProfileHeightCopy } from "@/i18n/profile-height-copy";
@@ -141,7 +142,7 @@ import { DEFAULT_HEIGHT_CM, normalizeHeightCm } from "@/lib/profile-height";
 import ProfileHeightWheel, { NO_HEIGHT } from "@/components/profile-height-wheel";
 import dynamic from "next/dynamic";
 const SelfieVerifyScreen = dynamic(() => import("@/components/selfie-verify-screen"), { ssr: false });
-import { myPostsHref, postViewerHref } from "@/lib/feed-routes";
+import { myPostsHref, postViewerHref, type MyPostsSection } from "@/lib/feed-routes";
 import ComposeOverlay from "@/components/compose/compose-overlay";
 import PublishStatusBanner from "@/components/compose/publish-status-banner";
 import { clearPublishJob, onPublishSuccess } from "@/components/compose/publish-store";
@@ -487,8 +488,9 @@ function ProfileSettingsPanel({
   const postsRouter = useRouter();
   const postsMenu = useMemo(() => composeCopy(locale), [locale]);
   const contactSyncCopy = useMemo(() => resolveContactSyncCopy(locale), [locale]);
+  const activityPostsCopy = useMemo(() => resolveActivityPostsCopy(locale), [locale]);
   const goToMyPosts = useCallback(
-    (section: "archived" | "trash" | "hidden") => {
+    (section: MyPostsSection) => {
       onClose();
       postsRouter.push(myPostsHref(locale, section));
     },
@@ -999,6 +1001,26 @@ function ProfileSettingsPanel({
             </button>
             {postingFeedSupported !== false ? (
             <div className="mb-4 overflow-hidden rounded-2xl border border-gray-100 bg-white">
+              <button
+                type="button"
+                onClick={() => goToMyPosts("liked")}
+                data-testid="menu-liked-posts"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
+              >
+                <Heart size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
+                <span className="min-w-0 flex-1 text-[15px] font-semibold">{activityPostsCopy.likedTitle}</span>
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => goToMyPosts("commented")}
+                data-testid="menu-commented-posts"
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-4 text-start transition active:bg-gray-50"
+              >
+                <MessageSquareText size={20} strokeWidth={2} className="text-gray-600" aria-hidden="true" />
+                <span className="min-w-0 flex-1 text-[15px] font-semibold">{activityPostsCopy.commentedTitle}</span>
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 onClick={() => goToMyPosts("archived")}
