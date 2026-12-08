@@ -18,6 +18,12 @@ describe('tab switches start from the last answer', () => {
     expect(bar).toContain('Date.now() - lastUnreadBadge.loadedAt < UNREAD_BADGE_REUSE_MS')
   })
 
+  // Owner, 2026-12-08: after reading in the chats tab, other tabs still showed "2" on it.
+  it('takes the chats list\'s own count as the latest badge', () => {
+    const bar = read('../components/bottom-tab-bar.tsx')
+    expect(bar).toContain('lastUnreadBadge.count = Math.max(0, Math.floor(unreadConversationMessageCount));')
+  })
+
   it('reuses a recent "allowed" access answer, never a stop', () => {
     const gate = read('../components/onboarding/invite-gate.tsx')
     expect(gate).toContain('!lastAccess.access.allowed) return null')
