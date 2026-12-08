@@ -53,6 +53,8 @@ describe('feed list endpoints', () => {
     expect(myPostsEndpoint('archived', {})).toBe('/posts/mine?section=archived')
     expect(myPostsEndpoint('trash', { cursor: 'c1', limit: 30 })).toBe('/posts/mine?section=trash&cursor=c1&limit=30')
     expect(myPostsEndpoint('hidden', { displayLanguage: 'ja' })).toBe('/account/hidden-posts?displayLanguage=ja')
+    expect(myPostsEndpoint('liked', { cursor: 'c1' })).toBe('/account/activity-posts?kind=liked&cursor=c1')
+    expect(myPostsEndpoint('commented', {})).toBe('/account/activity-posts?kind=commented')
   })
 
   it('builds the single-post endpoint', () => {

@@ -4,7 +4,7 @@ import type { MyPostsSection } from "@/lib/feed-routes";
 import MyPostsScreen from "@/components/compose/my-posts-screen";
 import PostingFeedRouteGuard from "@/components/feed/posting-feed-route-guard";
 
-const SECTIONS: MyPostsSection[] = ["archived", "trash", "hidden"];
+const SECTIONS: MyPostsSection[] = ["archived", "trash", "hidden", "liked", "commented"];
 
 type MyPostsPageProps = {
   params: Promise<{ locale: string; section: string }>;
