@@ -2,9 +2,9 @@ import { prisma } from "@/lib/prisma";
 import type { VoiceCallView } from "@/server/voice/voice-calls";
 
 /**
- * People who are always in the lounge (owner, 2026-12-08): a few operator
- * accounts listen in its voice talk at all hours, so the lounge never looks
- * empty. They are not in the call itself (no phone, no seat, never on the
+ * People who are always in the lounge (owner, 2026-12-08): one of a few
+ * operator accounts listens in its voice talk at all hours, so the lounge
+ * never looks empty (residentOnShift picks which). They are not in the call itself (no phone, no seat, never on the
  * stage): they are shown as listeners wherever the lounge's people are shown
  * and counted. Their ids are kept in `app_admin_settings` under this key, as
  * a JSON array; an account deleted or switched off drops out by itself.
@@ -23,14 +23,30 @@ export function resetLoungeResidentsCacheForTests() {
   cache = null;
 }
 
+/**
+ * Owner, 2026-12-09: not all of them at once (five people listening in a
+ * lounge nobody talks in looked fake). One of them is in at a time, a random
+ * one that changes every 40 minutes; every server picks the same one.
+ */
+const SHIFT_MS = 40 * 60_000;
+
+export function residentOnShift<T>(pool: T[], now: number): T[] {
+  if (pool.length <= 1) return pool;
+  let hash = Math.imul(Math.floor(now / SHIFT_MS), 2654435761) >>> 0;
+  hash = Math.imul(hash ^ (hash >>> 16), 2246822507) >>> 0;
+  hash = (hash ^ (hash >>> 13)) >>> 0;
+  return [pool[hash % pool.length]];
+}
+
 export async function readLoungeResidents(now: number = Date.now()): Promise<Residents> {
-  if (cache && now - cache.at < CACHE_MS) return cache.value;
-  const value = await loadResidents().catch((error) => {
-    console.warn("[voice-lounge] residents_read_failed", error instanceof Error ? error.name : "unknown");
-    return { loungeId: null, residents: [] } satisfies Residents;
-  });
-  cache = { value, at: now };
-  return value;
+  if (!cache || now - cache.at >= CACHE_MS) {
+    const value = await loadResidents().catch((error) => {
+      console.warn("[voice-lounge] residents_read_failed", error instanceof Error ? error.name : "unknown");
+      return { loungeId: null, residents: [] } satisfies Residents;
+    });
+    cache = { value, at: now };
+  }
+  return { loungeId: cache.value.loungeId, residents: residentOnShift(cache.value.residents, now) };
 }
 
 async function loadResidents(): Promise<Residents> {
