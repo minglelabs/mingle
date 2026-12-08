@@ -16,14 +16,16 @@ Google Play 스토어 정보는 앱 버전과 상관없이 언제든 올릴 수 
 
 - 규칙: 두 스토어 정보는 같은 날 올린다(2026-11-21 사장님 결정).
 
-- **검색 최적화(ASO), 2026-12-08** (사장님: 다들 앱스토어 검색으로 들어온다, 핵심은 한국인 친구 사귀기와 실시간 대화). 다음 iOS 버전(2.6.4)과 같은 날 올린다.
-  - **App Store 카테고리**: 1차 `UTILITIES` → `SOCIAL_NETWORKING`, 2차 `SOCIAL_NETWORKING` → `EDUCATION`. 동기화 스크립트에 카테고리가 없어서, 새 버전 기록을 만든 뒤 편집 가능한 appInfo에 `PATCH /v1/appInfos/{id}`(primaryCategory, secondaryCategory)로 바꾼다. 비슷한 앱(마음, 미프, K-Friends)은 소셜 네트워킹이다.
-  - **부제·키워드 15개 언어**(JSON에 반영됨): 부제를 "한국인과 채팅·통화"로 바꿨다(영어 `Chat & voice talk with Koreans`, 한국어 `언어교환, 실시간 통역 채팅·통화`, 일본어 `言語交換・リアルタイム通訳チャット`). "HashChat"은 한 낱말이라 `chat`이 검색어로 잡히지 않았다. 키워드에서는 제목·부제에 이미 있는 말과 안 먹히는 말(easiest, global, hangout, 제일, 쉬운, 만들기, づくり, 簡単, いちばん)을 빼고, meet·kpop·kdrama·oppa·penpal·외국인친구·일본인친구·영어회화 같은 말을 넣었다. 옛 브랜드 검색어(밍글·mingle·해시챗·translator 계열)는 남겼다.
-  - 검색 순위 (2026-12-08, iTunes 검색 API): 미국 `korean friends` 8위, `make korean friends` 20위, `korean pen pal` 28위, `korean chat` 38위. `chat with koreans`, `meet koreans`, `language exchange`는 순위 밖. 한국 `외국인친구` 48위, `언어교환` 순위 밖. 일본 `韓国人 友達` 43위. 대만 `韓國朋友` 12위. 출시 2주 뒤 같은 검색어로 다시 잰다(스크립트 `.devbox-cache` 아님, 스크래치: iTunes `search?term=&country=&entity=software`).
-  - **Play 간단한 설명**: 한국어 `외국인 친구와 언어교환. 채팅은 내 언어로 보이고, 통화는 실시간 통역돼요.`, 영어 `Chat and voice talk with Koreans in your own language, translated live.`
-  - **앱 안 별점 요청**(2.6.4 빌드부터, `react-native-in-app-review`, 능력 `storeReview`): 가입 2일 이상, 메시지 10개 이상 보내고 답장을 받아 본 사람에게 앱을 연 지 20초 뒤 한 번, 90일에 한 번(`src/server/store-review.ts`). 평가가 미국 1개, 한국 4개뿐이라 순위에 가장 크게 걸린다. iOS 빌드 전에 `pod install`(새 pod)이 필요하다.
-
 ## 반영 완료
+
+- 2.6.4 (iOS 132, Android 125): 앱 안 별점 요청, TikTok·X·Threads 링크를 앱 밖에서 열기. 2026-12-08에 두 스토어 같은 날 반영: iOS는 새 버전 기록을 만들어 `ios-appstore-sync-metadata`로 릴리스 노트·부제·키워드를 올리고, 카테고리를 API로 바꾼 뒤 심사 제출. Play는 `google-play-console-sync.mjs --skip-images --skip-details --languages ko,en-US`(간단한 설명) 뒤 125를 프로덕션에 올림. 다음 버전은 iOS 133 이상(2.6.4 재빌드 시), Android 126 이상. Play 카테고리는 API로 못 바꿔 콘솔에서 확인해야 한다.
+  - 함께 나간 ASO 항목:
+    - **검색 최적화(ASO), 2026-12-08** (사장님: 다들 앱스토어 검색으로 들어온다, 핵심은 한국인 친구 사귀기와 실시간 대화). 다음 iOS 버전(2.6.4)과 같은 날 올린다.
+      - **App Store 카테고리**: 1차 `UTILITIES` → `SOCIAL_NETWORKING`, 2차 `SOCIAL_NETWORKING` → `EDUCATION`. 동기화 스크립트에 카테고리가 없어서, 새 버전 기록을 만든 뒤 편집 가능한 appInfo에 `PATCH /v1/appInfos/{id}`(primaryCategory, secondaryCategory)로 바꾼다. 비슷한 앱(마음, 미프, K-Friends)은 소셜 네트워킹이다.
+      - **부제·키워드 15개 언어**(JSON에 반영됨): 부제를 "한국인과 채팅·통화"로 바꿨다(영어 `Chat & voice talk with Koreans`, 한국어 `언어교환, 실시간 통역 채팅·통화`, 일본어 `言語交換・リアルタイム通訳チャット`). "HashChat"은 한 낱말이라 `chat`이 검색어로 잡히지 않았다. 키워드에서는 제목·부제에 이미 있는 말과 안 먹히는 말(easiest, global, hangout, 제일, 쉬운, 만들기, づくり, 簡単, いちばん)을 빼고, meet·kpop·kdrama·oppa·penpal·외국인친구·일본인친구·영어회화 같은 말을 넣었다. 옛 브랜드 검색어(밍글·mingle·해시챗·translator 계열)는 남겼다.
+      - 검색 순위 (2026-12-08, iTunes 검색 API): 미국 `korean friends` 8위, `make korean friends` 20위, `korean pen pal` 28위, `korean chat` 38위. `chat with koreans`, `meet koreans`, `language exchange`는 순위 밖. 한국 `외국인친구` 48위, `언어교환` 순위 밖. 일본 `韓国人 友達` 43위. 대만 `韓國朋友` 12위. 출시 2주 뒤 같은 검색어로 다시 잰다(스크립트 `.devbox-cache` 아님, 스크래치: iTunes `search?term=&country=&entity=software`).
+      - **Play 간단한 설명**: 한국어 `외국인 친구와 언어교환. 채팅은 내 언어로 보이고, 통화는 실시간 통역돼요.`, 영어 `Chat and voice talk with Koreans in your own language, translated live.`
+      - **앱 안 별점 요청**(2.6.4 빌드부터, `react-native-in-app-review`, 능력 `storeReview`): 가입 2일 이상, 메시지 10개 이상 보내고 답장을 받아 본 사람에게 앱을 연 지 20초 뒤 한 번, 90일에 한 번(`src/server/store-review.ts`). 평가가 미국 1개, 한국 4개뿐이라 순위에 가장 크게 걸린다. iOS 빌드 전에 `pod install`(새 pod)이 필요하다.
 
 - 2.6.3 (iOS 131, Android 124): iOS 사진 고르기 캐러셀·순서 바꾸기 띠, 좋아요 알림을 누르면 게시물 열기. 2026-12-07에 두 스토어 같은 날 반영: iOS는 새 버전 기록을 만들어 `ios-appstore-sync-metadata`로 릴리스 노트를 올리고 심사 제출, Play는 124를 내부 트랙 뒤 프로덕션에 올림(Android 노트에는 iOS 전용인 갤러리 항목을 뺌). 업로드 때 경고: 2027년 4월부터 iOS 27 SDK(Xcode 27) 필요. 다음 버전은 iOS 132 이상(2.6.3 재빌드 시), Android 125 이상.
 
