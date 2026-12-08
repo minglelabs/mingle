@@ -11,6 +11,7 @@ import CommentBody from "./comment-body";
 import CommentMenu from "./comment-menu";
 import AccountBadge from "@/components/posts/account-badge";
 import { resolveAccountBadge } from "@/lib/account-badge";
+import { formatPostTime } from "@/components/feed/feed-card-format";
 import type { CommentImage } from "./comment-types";
 
 /** Longest edge of a comment photo in the list (px). */
@@ -281,6 +282,10 @@ export default function CommentItem({
         {/* Actions row */}
         {!comment.pending && !editing && (
           <div className="mt-1 flex items-center gap-4">
+            {/* When it was written (owner 2026-12-08): "3분 전", then a short date after a week. */}
+            <time dateTime={comment.createdAt} className="text-[12px] text-muted-foreground" data-testid="comment-time">
+              {formatPostTime(comment.createdAt, locale)}
+            </time>
             <button
               type="button"
               onClick={() => handlers.onToggleLike(comment.id)}
