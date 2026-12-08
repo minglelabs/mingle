@@ -1,3 +1,4 @@
+import { resolveContactJoinedCopy } from "@/i18n/contact-joined-copy";
 import { createHash, createPrivateKey, createSign } from "node:crypto";
 import { connect } from "node:http2";
 import { resolveTeamNotificationCopy, resolveTeamNotificationText } from "@/i18n/team-notification-copy";
@@ -270,6 +271,10 @@ export function resolvePushCopy(message: PushMessage): { title: string; body: st
       actorLabel: label,
       messagePreview: message.messagePreview,
     });
+  }
+  if (message.type === "contact_joined") {
+    const copy = resolveContactJoinedCopy(message.recipientLanguage);
+    return { title: copy.pushTitle, body: copy.pushBody.replace("{name}", label) };
   }
   if (message.type === "follow" || message.type === "comment" || message.type === "comment_reply") {
     // All 15 primary UI languages; an unknown language falls back to English.
@@ -595,7 +600,7 @@ export async function sendPushNotificationForUserNotification(notificationId: st
         postId: notification.postId,
         commentId: notification.commentId,
       })
-    : notification.type === "follow" && actor
+    : (notification.type === "follow" || notification.type === "contact_joined") && actor
       // Follow taps open the new follower's profile (same path the web push-tap
       // receiver resolves for `/{locale}/users/{id}`).
       ? `/${recipientLocale}/users/${encodeURIComponent(actor.id)}`

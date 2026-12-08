@@ -14,6 +14,7 @@ import SlideSurface from "@/components/slide-surface";
 import { mergeNotificationPage } from "@/components/notifications/notification-pages";
 import { markNotificationsReadOptimistically } from "@/components/notifications/notification-read-sync";
 import AccountBadge from "@/components/posts/account-badge";
+import { resolveContactJoinedCopy } from "@/i18n/contact-joined-copy";
 import IdentityRow from "@/components/posts/identity-row";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { resolveLivePhoneDemoFeedbackCopy } from "@/components/LivePhoneDemo/live-phone-demo.feedback-copy";
@@ -23,6 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type NotificationType =
   | "follow"
+  | "contact_joined"
   | "post_like"
   | "comment_like"
   | "comment"
@@ -87,6 +89,7 @@ type NotificationPage = {
 
 const NOTIFICATION_TYPES: ReadonlySet<string> = new Set([
   "follow",
+  "contact_joined",
   "post_like",
   "comment_like",
   "comment",
@@ -234,6 +237,7 @@ export default function NotificationPanel({
   onUnreadCountChange,
 }: NotificationPanelProps) {
   const copy = useMemo(() => resolveNotificationCopy(locale), [locale]);
+  const contactJoinedCopy = useMemo(() => resolveContactJoinedCopy(locale), [locale]);
   const teamCopy = useMemo(() => resolveTeamNotificationCopy(locale), [locale]);
   const feedbackCopy = useMemo(() => resolveLivePhoneDemoFeedbackCopy(locale), [locale]);
   const { data: session } = useSession();
@@ -412,6 +416,7 @@ export default function NotificationPanel({
     const primaryActor = notification.actors[0] ?? null;
     switch (notification.type) {
       case "follow":
+      case "contact_joined":
         if (primaryActor) onOpenProfile(primaryActor.handle || primaryActor.id);
         return;
       case "post_like":
@@ -475,6 +480,7 @@ export default function NotificationPanel({
   const resolveMessage = useCallback((notification: NotificationRecord): string => {
     switch (notification.type) {
       case "follow": return copy.followMessage;
+      case "contact_joined": return contactJoinedCopy.listMessage;
       case "post_like": return copy.postLikeMessage;
       case "comment_like": return copy.commentLikeMessage;
       case "comment": return copy.commentMessage;
@@ -486,7 +492,7 @@ export default function NotificationPanel({
       case "sign_in_attached": return "";
       case "post_removed": return "";
     }
-  }, [copy]);
+  }, [contactJoinedCopy, copy]);
 
   const renderTeamNotification = (notification: NotificationRecord) => {
     const text = resolveTeamNotificationText(teamCopy, notification.type as TeamNotificationType, notification.body ?? "");
@@ -533,7 +539,9 @@ export default function NotificationPanel({
     const actorHandle = primaryActor?.handle ? formatHandle(primaryActor.handle) : "";
     const isPending = pendingFollowIds.has(notification.id);
     const message = resolveMessage(notification);
-    const isFollow = notification.type === "follow";
+    const isContactJoined = notification.type === "contact_joined";
+    const isFollow = notification.type === "follow" || isContactJoined;
+    const followLabel = isContactJoined ? contactJoinedCopy.followAction : copy.followBackAction;
     const isReportResolved = notification.type === "report_resolved";
     // Grouped likes: "A and N others liked …". others = distinct actors - 1.
     const groupedSuffix = notification.actorCount > 1
@@ -591,8 +599,8 @@ export default function NotificationPanel({
 
           {isFollow && primaryActor && notification.isFollowing ? (
             <FollowStatusIndicator
-              label={dictionary.profile.mutualFollowLabel ?? copy.followingAction}
-              mutual
+              label={isContactJoined ? copy.followingAction : dictionary.profile.mutualFollowLabel ?? copy.followingAction}
+              mutual={!isContactJoined}
             />
           ) : isFollow && primaryActor ? (
             <button
@@ -600,10 +608,10 @@ export default function NotificationPanel({
               onClick={() => void handleFollowBack(notification)}
               disabled={isPending}
               className="min-h-9 shrink-0 rounded-full bg-slate-900 px-3 text-[12px] font-semibold text-white transition active:bg-slate-700 disabled:opacity-60"
-              aria-label={copy.followBackAction}
+              aria-label={followLabel}
             >
               {isPending ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
-              {isPending ? <span className="sr-only">{copy.followBackAction}</span> : copy.followBackAction}
+              {isPending ? <span className="sr-only">{followLabel}</span> : followLabel}
             </button>
           ) : null}
         </div>

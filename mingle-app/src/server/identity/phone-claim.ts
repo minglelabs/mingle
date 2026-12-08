@@ -4,6 +4,7 @@ import { ROYCE_USER_ID } from '@/lib/signup-welcome-onboarding'
 import { identityKeyHash, identityMethodForProvider } from '@/server/identity/keys'
 import { isIdentityBlocked, recordIdentityLink, type RequestIdentityContext } from '@/server/identity/links'
 import { notifyUserFromTeam } from '@/server/team-notifications'
+import { notifyContactsOfNewMember } from '@/server/contacts/contact-joined'
 
 // What happens once a number is proved by an account that is already signed
 // in (docs/one-account-per-person.md, section 5). A number never moves:
@@ -179,6 +180,7 @@ async function foldAccountInto(input: {
   if (accounts.length > 0 || input.phone === 'attach') {
     await notifyUserFromTeam({ recipientId: toUserId, type: 'sign_in_attached', body: '', targetId: toUserId })
   }
+  if (input.phone === 'set_own') void notifyContactsOfNewMember(toUserId, contactPhoneHash(phoneE164))
 }
 
 /**
@@ -246,6 +248,8 @@ export async function claimVerifiedPhone(
     }).catch(() => null)
   }
   await recordIdentityLink({ userId, method: 'phone', rawKey: phoneE164, event: 'phone_verified', context })
+  // Friends who have this number in their synced contacts hear that they joined (owner, 2026-12-08).
+  void notifyContactsOfNewMember(userId, contactPhoneHash(phoneE164))
   return { phoneE164 }
 }
 
@@ -299,6 +303,7 @@ export async function signInDeviceAccountWithNewPhone(input: {
         data: { phoneE164, phoneHash: contactPhoneHash(phoneE164), phoneVerifiedAt: now },
       }),
     ])
+    void notifyContactsOfNewMember(decision.userId, contactPhoneHash(phoneE164))
   } else {
     await prisma.appUserPhone.upsert({
       where: { phoneKeyHash },

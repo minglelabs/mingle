@@ -5,7 +5,8 @@ export const TEAM_NOTIFICATION_TYPES = ["feedback_reply", "report_reply", "repor
 export type TeamNotificationType = (typeof TEAM_NOTIFICATION_TYPES)[number];
 
 // Everything the in-app notification list shows.
-export const IN_APP_NOTIFICATION_TYPES = ["follow", ...TEAM_NOTIFICATION_TYPES] as const;
+// contact_joined: a friend whose number is in the recipient's synced contacts joined (src/server/contacts/contact-joined.ts).
+export const IN_APP_NOTIFICATION_TYPES = ["follow", "contact_joined", ...TEAM_NOTIFICATION_TYPES] as const;
 
 // The statuses a report_status notification is sent for (its `body`).
 export const NOTIFIED_REPORT_STATUSES = ["resolved", "rejected"] as const;
