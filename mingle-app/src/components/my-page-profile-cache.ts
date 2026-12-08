@@ -1,5 +1,5 @@
-import type { SocialLinks } from "@/lib/social-links";
 "use client";
+import type { SocialLinks } from "@/lib/social-links";
 
 import type { BirthDateParts } from "@/lib/birth-date";
 import type { ProfileGender } from "@/lib/profile-gender";
