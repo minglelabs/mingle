@@ -2281,6 +2281,40 @@ export async function updateConversationChannelSelectedLanguages(args: {
   return serializeConversationChannelWithPreview(record, args.userId);
 }
 
+/**
+ * Owner, 2026-12-09: a Chinese member's first rooms showed English, Korean,
+ * Japanese. An OAuth sign-up makes the welcome rooms before the language
+ * picked in onboarding reaches the server, so they got the "en" default and
+ * kept it. Called once, when the account's languages are first saved: every
+ * room the account is in by then is one made for it at sign-up, and takes the
+ * account's own languages (its own member row, and the room's own fields
+ * where it owns the room). Returns how many member rows changed.
+ */
+export async function adoptFirstConversationLanguagesForUser(args: {
+  userId: string;
+  languages: string[];
+  displayLanguage?: string | null;
+}): Promise<number> {
+  const languages = sanitizeSttLanguageSelection(args.languages);
+  if (!args.userId || languages.length === 0) return 0;
+  const displayLanguage = args.displayLanguage && (languages as string[]).includes(args.displayLanguage) ? args.displayLanguage : null;
+  const [members] = await prisma.$transaction([
+    prisma.appConversationChannelMember.updateMany({
+      where: { userId: args.userId },
+      data: { selectedLanguages: languages, ...(displayLanguage ? { displayLanguage } : {}) },
+    }),
+    prisma.appConversationChannel.updateMany({
+      where: { ownerUserId: args.userId },
+      data: {
+        selectedLanguages: languages,
+        speechLanguages: languages,
+        ...(displayLanguage ? { defaultDisplayLanguage: displayLanguage } : {}),
+      },
+    }),
+  ]);
+  return members.count;
+}
+
 export async function updateConversationChannelSpeechLanguages(args: {
   conversationId: string;
   userId: string;
