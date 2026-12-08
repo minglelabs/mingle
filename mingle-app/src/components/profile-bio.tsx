@@ -8,6 +8,7 @@ import { profileBioCopy } from '@/i18n/profile-bio-copy'
 import { buildLanguageChips } from '@/lib/language-chips'
 import { useViewerLanguages } from '@/lib/use-viewer-languages'
 import { resolveLanguageSearchCopy, resolveMoreLanguagesCopy } from '@/i18n/more-languages-copy'
+import { peekProfileBio, profileBioCacheKey, readProfileBio, rememberProfileBio } from '@/lib/profile-bio-cache'
 
 export default function ProfileBio({ userId, initialBio, locale, dark = false, editing = false, expectTranslate = false }: {
   userId: string; initialBio?: string | null; locale: string; dark?: boolean; editing?: boolean
@@ -16,12 +17,14 @@ export default function ProfileBio({ userId, initialBio, locale, dark = false, e
 }) {
   const { data: session } = useSession()
   const viewerId = session?.user?.id
-  const [snapshot, setSnapshot] = useState<ProfileBioSnapshot | null>(null)
+  // A bio seen before shows at once (translation included); the read below refreshes it.
+  const cacheKey = viewerId && userId && !editing ? profileBioCacheKey(viewerId, userId, locale) : null
+  const [snapshot, setSnapshot] = useState<ProfileBioSnapshot | null>(() => cacheKey ? peekProfileBio(cacheKey) : null)
   const [showOriginal, setShowOriginal] = useState(false)
   // The flag the reader tapped (owner, 2026-11-25: flags like a post's, not a "translate" button);
   // null = their own language, which the server picks.
   const [chosenLanguage, setChosenLanguage] = useState<string | null>(null)
-  const [readerLanguage, setReaderLanguage] = useState<string | null>(null)
+  const [readerLanguage, setReaderLanguage] = useState<string | null>(() => snapshot?.language ?? null)
   const [requesting, setRequesting] = useState(false)
   const [error, setError] = useState(false)
   const previousInitialBio = useRef(initialBio)
@@ -57,6 +60,7 @@ export default function ProfileBio({ userId, initialBio, locale, dark = false, e
       lastReadAt.current = Date.now()
       if (!chosenLanguage) setReaderLanguage(next.language)
       setSnapshot(next)
+      if (!chosenLanguage && !request) rememberProfileBio(profileBioCacheKey(viewerId, userId, locale), next)
       if (next.status === 'succeeded') setError(false)
     } catch { if (revision === generation.current && request) setError(true) }
     finally {
@@ -72,10 +76,21 @@ export default function ProfileBio({ userId, initialBio, locale, dark = false, e
     setSnapshot(null); setRequesting(false); setShowOriginal(false)
     void refresh()
   }, [initialBio, refresh])
+  // After an app restart the memory is empty: take what the device kept, before the network answers.
+  useEffect(() => {
+    if (!cacheKey || snapshotRef.current) return
+    const kept = readProfileBio(cacheKey)
+    if (kept && (!initialBio || kept.original === initialBio)) { setSnapshot(kept); setReaderLanguage(kept.language) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey])
   useEffect(() => {
     // Another person: start clean. Another flag for the same person: keep what
     // is on screen until the new language arrives, so the flags do not blink.
-    if (shownUserId.current !== userId) { shownUserId.current = userId; setSnapshot(null); setChosenLanguage(null); setReaderLanguage(null) }
+    if (shownUserId.current !== userId) {
+      shownUserId.current = userId
+      const kept = viewerId ? peekProfileBio(profileBioCacheKey(viewerId, userId, locale)) : null
+      setSnapshot(kept); setChosenLanguage(null); setReaderLanguage(kept?.language ?? null)
+    }
     setShowOriginal(false); setError(false)
     void refresh()
     const interval = setInterval(() => {
@@ -102,7 +117,7 @@ export default function ProfileBio({ userId, initialBio, locale, dark = false, e
       window.removeEventListener('focus', changed)
       document.removeEventListener('visibilitychange', changed)
     }
-  }, [refresh, userId])
+  }, [refresh, userId, viewerId, locale])
   // Read in the viewer's own language by default (owner, 2026-11-25): for the
   // four languages every bio is translated into, a missing translation is asked
   // for once, without a tap. Other languages show one only when it exists.
