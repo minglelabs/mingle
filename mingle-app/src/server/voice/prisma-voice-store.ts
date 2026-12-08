@@ -73,6 +73,14 @@ function bindTx(tx: PrismaTx): VoiceTx {
         },
       });
     },
+    // Any call of the room, so a seat survives the call restarting under a reconnect.
+    async leftStageSince(channelId, userId, since) {
+      const row = await tx.appVoiceCallParticipant.findFirst({
+        where: { userId, role: "speaker", leftAt: { gte: since }, call: { channelId } },
+        select: { callId: true },
+      });
+      return row !== null;
+    },
     async findParticipant(callId, userId) {
       const row = await tx.appVoiceCallParticipant.findUnique({
         where: { callId_userId: { callId, userId } },
