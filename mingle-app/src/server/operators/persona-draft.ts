@@ -34,6 +34,24 @@ export type PersonaGenderMix = (typeof PERSONA_GENDER_MIXES)[number]
 export const PERSONA_NAME_STYLES = ['full_name', 'given_name', 'nickname', 'romanized'] as const
 export type PersonaNameStyle = (typeof PERSONA_NAME_STYLES)[number]
 
+/**
+ * Korean, Chinese and Japanese people mostly sign up to apps like this with a
+ * Latin-letter name (owner, 2026-12-08), so their personas get one most of the
+ * time instead of a quarter of the time.
+ */
+export const LATIN_NAME_COUNTRIES: ReadonlySet<string> = new Set(['KR', 'CN', 'JP', 'TW', 'HK'])
+const LATIN_NAME_STYLE_WEIGHTS: ReadonlyArray<[PersonaNameStyle, number]> = [['romanized', 65], ['nickname', 15], ['given_name', 12], ['full_name', 8]]
+
+export function pickLatinCountryNameStyle(random: () => number): PersonaNameStyle {
+  const total = LATIN_NAME_STYLE_WEIGHTS.reduce((sum, [, weight]) => sum + weight, 0)
+  let roll = random() * total
+  for (const [style, weight] of LATIN_NAME_STYLE_WEIGHTS) {
+    roll -= weight
+    if (roll < 0) return style
+  }
+  return 'romanized'
+}
+
 export type PersonaDraftRequest = {
   count: number
   countries: string[]
@@ -342,6 +360,8 @@ export function planPersonaSlots(request: PersonaDraftRequest, options: { random
       koreaPlan: country.code !== 'KR' && random() < BIO_KOREA_SHARE ? BIO_KOREA_PLANS[Math.floor(random() * BIO_KOREA_PLANS.length)] : null,
     }
   }).map((slot) => ({ ...slot, job: pickPersonaJob(currentYear - slot.birthYear, slot.bioMentionsJob, random) }))
+    // Drawn last, like job, so the other rolls stay what they were.
+    .map((slot) => (LATIN_NAME_COUNTRIES.has(slot.country.code) ? { ...slot, nameStyle: pickLatinCountryNameStyle(random) } : slot))
 }
 
 const PERSONA_INSTRUCTIONS = `You write profiles for accounts that the HashChat team runs openly inside a chat app where people from different countries talk with live translation. Every one of these accounts is publicly labeled "Run by HashChat", so each persona must read like an ordinary, believable app user — never deceptive.
@@ -350,8 +370,8 @@ For each item in "personas" return one object with the same "slot" and these fie
 - name: the display name this person would set in a chat app, following the item's nameStyle:
   - full_name: an ordinary full name in the country's usual script (e.g. 田中 ゆき, 김민준, Lucas Silva).
   - given_name: only a given or short name in the usual script (e.g. ゆき, 민준, Lucas).
-  - nickname: a casual internet-style nickname (e.g. yukinko, 쭌, luquinhas); lower case or mixed scripts are fine.
-  - romanized: the name in Latin letters (e.g. Yuki Tanaka, Minjun Kim).
+  - nickname: a casual internet-style nickname (e.g. yukinko, 쭌, luquinhas); for Korean, Chinese and Japanese people usually in Latin letters (e.g. minjiii, yuki_chan, xiaoyu); lower case or mixed scripts are fine.
+  - romanized: the name in Latin letters, the way it shows from a Google or Apple account or is typed at signup: usually "Given Family" capitalized (Minji Kim, Yuki Tanaka, Yuxuan Wang), sometimes the given name alone (Haruka, Seoyeon) or all lower case (minji).
   When an item has "nameSeed", its given name is that word: build the name on it (a Korean full name with a surname you pick, or the same given name alone, a nickname made from it, or its Latin spelling);, never swap it for another name.
   At most 40 characters, matching "gender" when one is given. Use common names only: never the name of a real public figure, celebrity, influencer or fictional character.
 - handle: a natural username for that person using only lower-case a-z, 0-9, "_" and "."; 3 to 30 characters, starting with a letter (e.g. yuki.tnk, minjun_0412, lucas.silva).
