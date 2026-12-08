@@ -30,6 +30,8 @@ export type AdminNewUserRow = {
   voiceSeconds: number;
   postCount: number;
   roomCount: number;
+  /** Sent a message or did anything logged a day or more after signing up. */
+  activeAfterDay: boolean;
   state: "active" | "withdrawn" | "deleted";
 };
 
@@ -40,7 +42,7 @@ type RawRow = {
   age: number | null; nationality: string | null; language: string | null; platform: string | null; app_version: string | null;
   discovery_source: string | null; referral_source: string | null; install_store: string | null; install_utm: string | null;
   phone_verified: boolean; usage_sec: number; message_count: bigint | number; voice_seconds: number | null;
-  post_count: bigint | number; room_count: bigint | number; is_deleted: boolean; withdrawn: boolean;
+  post_count: bigint | number; room_count: bigint | number; active_after_day: boolean; is_deleted: boolean; withdrawn: boolean;
 };
 
 /**
@@ -71,6 +73,8 @@ export async function loadAdminNewUserList(range: AdminDashboardDateRange): Prom
          FROM app.app_voice_call_participants p WHERE p.user_id = u.id) AS voice_seconds,
       (SELECT count(*) FROM app.app_posts p WHERE p.author_id = u.id) AS post_count,
       (SELECT count(*) FROM app.app_conversation_channel_members c WHERE c.user_id = u.id) AS room_count,
+      (EXISTS (SELECT 1 FROM app.app_messages m WHERE m.user_id = u.id AND m.created_at >= u.created_at + interval '1 day')
+        OR EXISTS (SELECT 1 FROM app.app_event_logs e WHERE e.user_id = u.id AND e.created_at >= u.created_at + interval '1 day')) AS active_after_day,
       u.is_deleted, u.withdrawn_at IS NOT NULL AS withdrawn
     FROM u
     LEFT JOIN LATERAL (
@@ -108,8 +112,35 @@ export function toNewUserRow(row: RawRow): AdminNewUserRow {
     voiceSeconds: Math.round(row.voice_seconds ?? 0),
     postCount: Number(row.post_count),
     roomCount: Number(row.room_count),
+    activeAfterDay: Boolean(row.active_after_day),
     state: row.is_deleted ? "deleted" : row.withdrawn ? "withdrawn" : "active",
   };
+}
+
+export type NewUserFunnelStep = { key: "signup" | "acted" | "engaged" | "returned"; label: string; count: number; base: number };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 5+ messages or a minute+ of voice. */
+export function isEngagedNewUser(row: AdminNewUserRow): boolean {
+  return row.messageCount >= 5 || row.voiceSeconds >= 60;
+}
+
+/**
+ * Signup → used it → used it properly → came back a day later, over the rows
+ * shown. "Came back" only counts accounts at least a day old, so today's
+ * signups do not pull it down.
+ */
+export function newUserFunnel(rows: readonly AdminNewUserRow[], now: Date = new Date()): NewUserFunnelStep[] {
+  const total = rows.length;
+  const acted = rows.filter((row) => row.messageCount > 0 || row.voiceSeconds > 0 || row.postCount > 0).length;
+  const old = rows.filter((row) => now.getTime() - Date.parse(row.createdAt) >= DAY_MS);
+  return [
+    { key: "signup", label: "가입", count: total, base: total },
+    { key: "acted", label: "써 봄", count: acted, base: total },
+    { key: "engaged", label: "제대로 씀", count: rows.filter(isEngagedNewUser).length, base: total },
+    { key: "returned", label: "다음 날 이후 다시 옴", count: old.filter((row) => row.activeAfterDay).length, base: old.length },
+  ];
 }
 
 /** Labels for the signup survey answers; an unknown answer shows as is. */
