@@ -10,6 +10,7 @@ import { AVATAR_SPEC_VERSION, describeAccountFace, describeAccountLook, pickAvat
 import { referenceRecreateLines, type ReferenceKind } from '@/server/reference-library/library'
 import type { ReferenceAttributes } from '@/server/reference-library/classify'
 import { referenceDirectionLines, referencePersonaLine } from '@/server/reference-library/direction'
+import { pairImages } from '@/server/operator-post-reserve/pair-images'
 
 /**
  * AI profile photos for operator accounts: pick a photo spec from the
@@ -295,6 +296,10 @@ export async function generateOperatorAvatar(
 
     const look = describeAccountLook(persona, seededRandom(`${userId}:look`))
     const library = options.libraryReference
+    // A library shot with the account's current face (owner, 2026-12-08: new
+    // profile photos come from reference photos too): the attachment is the
+    // shot LEFT and the current photo RIGHT, whose face the new photo takes.
+    const poster = Boolean(library && options.sameFace && library.kind === 'face')
     const spec: AvatarSpec = library
       ? {
         version: AVATAR_SPEC_VERSION,
@@ -306,10 +311,12 @@ export async function generateOperatorAvatar(
         prompt: [
           // Hair stays as in the reference: only the face and visible body become the persona's.
           ...referenceRecreateLines({
-            kind: library.kind, look: describeAccountFace(persona, seededRandom(`${userId}:look`)), note: library.note,
+            kind: library.kind, look: describeAccountFace(persona, seededRandom(`${userId}:look`)), note: library.note, poster,
             direction: referenceDirectionLines(library.attributes), persona: referencePersonaLine(persona),
           }),
-          'Vertical 3:4 image, one single photo. No watermarks, logos, borders or frames.',
+          poster
+            ? 'Vertical 3:4 image, one single photo (never two side by side). No watermarks, logos, borders or frames.'
+            : 'Vertical 3:4 image, one single photo. No watermarks, logos, borders or frames.',
         ].join('\n'),
       }
       : options.sameFace
@@ -321,8 +328,11 @@ export async function generateOperatorAvatar(
       ...(feedback ? [`Staff feedback on the previous photo of this person, to follow: ${feedback}`] : []),
       ...(options.sameFace ? [SAME_FACE_LINE] : options.reference ? ['The attached photo is a reference staff added to their feedback: use it the way the feedback says (pose, framing, outfit, place, light, mood or style). The face of anyone in it must not be copied: the person keeps the look described above.'] : []),
     ].join('\n')
+    const attachment = poster && library && options.sameFace
+      ? { bytes: await pairImages(library.reference.bytes, options.sameFace.bytes), mimeType: 'image/jpeg' }
+      : library?.reference ?? options.sameFace ?? options.reference
     const image = await requestAvatarImage(prompt, {
-      fetchImpl: options.fetchImpl, reference: library?.reference ?? options.sameFace ?? options.reference,
+      fetchImpl: options.fetchImpl, reference: attachment,
       ...(options.engine === 'seedream' ? { model: SEEDREAM_IMAGE_MODEL } : {}),
     })
     if (!image.ok) return image

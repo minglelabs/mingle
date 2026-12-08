@@ -6,7 +6,7 @@ import { OperatorAccountRequiredError, requireOperatorAccount } from '@/server/o
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const STATUS = { not_found: 404, not_live: 409, no_face_photo: 409, busy: 409, cannot_draw: 503 } as const
+const STATUS = { not_found: 404, not_live: 409, no_face_photo: 409, busy: 409, cannot_draw: 503, no_reference: 409 } as const
 
 /**
  * POST /admin/operators/api/[userId]/avatar/refresh — draws a new photo of the
@@ -25,6 +25,6 @@ export async function POST(_request: Request, context: { params: Promise<{ userI
     throw error
   }
   const started = await startAvatarRefresh(auth.ctx, operatorId, { byStaff: true })
-  if (!started.ok) return NextResponse.json({ error: started.error }, { status: STATUS[started.error], headers: { 'cache-control': 'no-store' } })
+  if (!started.ok) return NextResponse.json({ error: started.error, ...('need' in started ? { need: started.need } : {}) }, { status: STATUS[started.error], headers: { 'cache-control': 'no-store' } })
   return NextResponse.json({ state: started.state }, { headers: { 'cache-control': 'no-store' } })
 }

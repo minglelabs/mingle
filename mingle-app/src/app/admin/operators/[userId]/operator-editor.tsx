@@ -18,6 +18,7 @@ const SAME_FACE_ERRORS: Record<string, string> = {
   no_face_photo: '지금 프사가 얼굴 사진이 아니라서(애니·사물·뒷모습 등) 같은 얼굴로 그릴 수 없습니다.',
   busy: '이미 새 프사를 그리는 중이거나 검수에 올라가 있습니다.',
   cannot_draw: '지금 서버에서 사진을 그릴 수 없습니다.',
+  no_reference: '이 계정에 맞는 안 쓴 레퍼런스 얼굴 사진이 없습니다. 성별·나이·분위기가 맞는 얼굴 사진을 레퍼런스에 올려 주세요.',
 }
 import { pastedImage } from '../_lib/pasted-image'
 import { bioStatusLabel, fieldErrorMessage, requestErrorMessage } from '../_lib/copy'
@@ -328,7 +329,7 @@ export function OperatorEditor({
   /** A new photo of the same person, drawn from the current one, waiting on the review board. */
   const sameFacePhoto = async () => {
     if (aiBusy || saving) return
-    if (!window.confirm('지금 프사의 얼굴 그대로 옷·장소·포즈만 바꾼 새 프사를 그려 검수에 올립니다. 검수에서 \'새 프사로\'를 누를 때까지 지금 프사는 그대로입니다.')) return
+    if (!window.confirm('레퍼런스 사진 한 장의 옷·장소·포즈에 지금 프사의 얼굴을 넣은 새 프사를 그려 검수에 올립니다. 검수에서 \'새 프사로\'를 누를 때까지 지금 프사는 그대로입니다.')) return
     setAiBusy('review')
     setMessage(null)
     const started = await sendJson<{ state: string }>(`/admin/operators/api/${encodeURIComponent(account.id)}/avatar/refresh`, {})

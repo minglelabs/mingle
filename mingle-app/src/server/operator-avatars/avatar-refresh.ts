@@ -3,6 +3,8 @@ import { writeAdminAudit } from '@/server/admin/audit'
 import type { AdminContext } from '@/server/admin/guard'
 import { candidateDrawing } from '@/server/operators/avatar-candidate'
 import { neutralizeReferenceLook } from '@/server/operator-post-reserve/post-image'
+import { claimAvatarReference } from '@/server/reference-library/avatar-reference'
+import { releaseReferencePhoto } from '@/server/reference-library/library'
 import { canDrawImagesHere, generateOperatorAvatar } from './generate'
 
 /**
@@ -65,6 +67,8 @@ export async function listAvatarRefreshCandidates(now: Date): Promise<AvatarRefr
 export type AvatarRefreshStart =
   | { ok: true; state: 'drawing' }
   | { ok: false; error: 'not_found' | 'not_live' | 'no_face_photo' | 'busy' | 'cannot_draw' }
+  /** No unused library photo fits the account; `need` says in Korean which photo to upload. */
+  | { ok: false; error: 'no_reference'; need: string }
 
 /**
  * Starts drawing a same-face photo for one account in the background; it lands
@@ -90,6 +94,13 @@ export async function startAvatarRefresh(
 
   const claimed = await prisma.operatorAccount.updateMany({ where: { userId, pendingDrawingAt: null, pendingImage: null }, data: { pendingDrawingAt: new Date() } })
   if (claimed.count === 0) return { ok: false, error: 'busy' }
+  // The new photo is a reference-library shot with this face (owner, 2026-12-08),
+  // never drawn without one, like post photos.
+  const library = await claimAvatarReference(userId).catch(() => ({ ok: false as const, need: '' }))
+  if (!library.ok) {
+    await prisma.operatorAccount.updateMany({ where: { userId }, data: { pendingDrawingAt: null } }).catch(() => {})
+    return { ok: false, error: 'no_reference', need: library.need }
+  }
   const image = user.image
   void (async () => {
     let drawn = false
@@ -97,13 +108,14 @@ export async function startAvatarRefresh(
       const response = await fetch(image, { signal: AbortSignal.timeout(20_000) })
       if (!response.ok) throw new Error('reference_fetch_failed')
       const reference = await neutralizeReferenceLook({ bytes: Buffer.from(await response.arrayBuffer()), mimeType: response.headers.get('content-type') ?? 'image/jpeg' })
-      const result = await generateOperatorAvatar(ctx, userId, { candidate: true, sameFace: reference })
+      const result = await generateOperatorAvatar(ctx, userId, { candidate: true, sameFace: reference, libraryReference: library.libraryReference })
       drawn = result.ok
     } catch (error) {
       console.warn('[avatar-refresh] failed', { userId, error: error instanceof Error ? error.message : 'unknown' })
     } finally {
+      if (!drawn) await releaseReferencePhoto(library.id).catch(() => {})
       await prisma.operatorAccount.updateMany({ where: { userId }, data: { pendingDrawingAt: null } }).catch(() => {})
-      await writeAdminAudit(ctx, { action: 'operator.review', operatorUserId: userId, targetType: 'user', targetId: userId, metadata: { decision: 'candidate_same_face', drawn } })
+      await writeAdminAudit(ctx, { action: 'operator.review', operatorUserId: userId, targetType: 'user', targetId: userId, metadata: { decision: 'candidate_same_face', drawn, referenceId: library.id } })
     }
   })()
   return { ok: true, state: 'drawing' }
