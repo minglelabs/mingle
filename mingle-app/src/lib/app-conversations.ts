@@ -4068,6 +4068,8 @@ export type LiveRoomActivity = {
   voiceCallParticipantCount: number;
   /** The room's Hash Rush game was entered recently. */
   hashRushActive: boolean;
+  /** Who is in the live voice talk call now. */
+  voiceCallParticipantIds?: string[];
 };
 
 /**
@@ -4123,7 +4125,7 @@ async function loadLiveRoomActivity(now: Date): Promise<Map<string, LiveRoomActi
   const [calls, games] = await Promise.all([
     prisma.appVoiceCall.findMany({
       where: { status: "live" },
-      select: { channelId: true, _count: { select: { participants: { where: { leftAt: null } } } } },
+      select: { channelId: true, participants: { where: { leftAt: null }, select: { userId: true } } },
     }).catch(() => []),
     prisma.appConversationChannel.findMany({
       // A time far ahead of now is not a live game (see room-game.ts).
@@ -4133,8 +4135,9 @@ async function loadLiveRoomActivity(now: Date): Promise<Map<string, LiveRoomActi
   ]);
   const activity = new Map<string, LiveRoomActivity>();
   for (const call of calls) {
-    if (call._count.participants <= 0) continue;
-    activity.set(call.channelId, { voiceCallParticipantCount: call._count.participants, hashRushActive: false });
+    const participantIds = [...new Set(call.participants.map((participant) => participant.userId))];
+    if (participantIds.length === 0) continue;
+    activity.set(call.channelId, { voiceCallParticipantCount: participantIds.length, hashRushActive: false, voiceCallParticipantIds: participantIds });
   }
   for (const game of games) {
     const entry = activity.get(game.id) ?? { voiceCallParticipantCount: 0, hashRushActive: false };
@@ -4238,7 +4241,7 @@ export async function listOpenRooms(
       // Rooms with a call or a game may be older than the newest ones: read a
       // few more than are shown, so they are not cut before sorting.
       take: OPEN_ROOMS_LIMIT * 3,
-      select: { id: true, title: true, topic: true, passwordHash: true, ownerUserId: true, selectedLanguages: true, updatedAt: true, womenOnly: true },
+      select: { id: true, title: true, topic: true, passwordHash: true, ownerUserId: true, selectedLanguages: true, updatedAt: true, womenOnly: true, isVoiceRoom: true },
     }),
   ]);
   if (records.length === 0) return [];
@@ -4247,12 +4250,21 @@ export async function listOpenRooms(
     ? (await prisma.user.findUnique({ where: { id: viewerUserId }, select: { gender: true } }))?.gender === "female"
     : false;
   const membersByChannelId = await listChannelMembersByChannelId(records.map((record) => record.id));
-  const cards = records.map((record): OpenRoomCard => {
-    const members = filterActiveMembers(membersByChannelId.get(record.id) ?? []);
+  const cards = records.flatMap((record): OpenRoomCard[] => {
+    const live = activity.get(record.id);
+    // A voice room is the people in its voice talk now (owner, 2026-12-08: a
+    // room everyone had left still showed "9 people", counting everyone who
+    // ever opened it). Nobody in the talk: the room is closed and not listed,
+    // except the lounge, which is always open (asked for by id).
+    const inTalk = record.isVoiceRoom ? new Set(live?.voiceCallParticipantIds ?? []) : null;
+    if (inTalk && inTalk.size === 0 && !options.ids) return [];
+    const members = filterActiveMembers(membersByChannelId.get(record.id) ?? [])
+      .filter((member) => !inTalk || inTalk.has(member.userId));
+    // A chat room everyone left is closed too.
+    if (!inTalk && members.length === 0) return [];
     const owner = members.find((member) => member.userId === record.ownerUserId) ?? null;
     const faces = [...(owner ? [owner] : []), ...members.filter((member) => member !== owner)].slice(0, 4);
-    const live = activity.get(record.id);
-    return {
+    return [{
       id: record.id,
       title: record.title,
       topic: record.topic?.trim() || null,
@@ -4267,7 +4279,7 @@ export async function listOpenRooms(
       womenOnly: record.womenOnly,
       locked: record.womenOnly && !viewerIsWoman,
       updatedAt: record.updatedAt.toISOString(),
-    };
+    }];
   });
   return sortOpenRooms(cards).slice(0, OPEN_ROOMS_LIMIT);
 }
