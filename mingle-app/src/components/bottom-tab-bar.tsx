@@ -196,6 +196,15 @@ export default function BottomTabBar({
   useEffect(() => {
     badgeUserIdRef.current = badgeUserId;
   }, [badgeUserId]);
+  // The chats list passes its own count: what it shows is the newest answer, so
+  // the other tabs start from it. Without this, reading the messages left the
+  // last loaded count (2) for the next tab, until a reload 30 s later (owner,
+  // 2026-12-08: "2" on the chats tab after switching, then gone).
+  useEffect(() => {
+    if (unreadConversationMessageCount === undefined) return;
+    lastUnreadBadge.count = Math.max(0, Math.floor(unreadConversationMessageCount));
+    lastUnreadBadge.loadedAt = Date.now();
+  }, [unreadConversationMessageCount]);
   useEffect(() => {
     if (unreadConversationMessageCount !== undefined) return;
 
