@@ -161,8 +161,12 @@ export async function joinVoiceCall(
      * the stage's seats). Someone the host put on the stage keeps the seat
      * across a reconnect while one is free. Left out: a chat room's call,
      * where everyone speaks.
+     *
+     * `open` (the lounge, owner 2026-12-08): the call is always on, and taking
+     * the mic is going up on the stage. Everyone comes in listening, the one
+     * who happens to start the call too; a listener steps up on their own.
      */
-    stage?: { hostUserId: string };
+    stage?: { hostUserId: string; open?: boolean };
   },
 ): Promise<VoiceCallView & { created: boolean }> {
   const now = input.now ?? new Date();
@@ -182,7 +186,7 @@ export async function joinVoiceCall(
     if (input.stage) {
       const previous = await tx.findParticipant(call.id, input.userId);
       const speakersElsewhere = active.filter((participant) => participant.userId !== input.userId && participantRole(participant) === "speaker").length;
-      const wantsStage = created || input.userId === input.stage.hostUserId || (previous !== null && participantRole(previous) === "speaker");
+      const wantsStage = (created && !input.stage.open) || input.userId === input.stage.hostUserId || (previous !== null && participantRole(previous) === "speaker");
       role = wantsStage && speakersElsewhere < voiceStageSeats(call) ? "speaker" : "listener";
     } else if (!alreadyIn && active.length >= voiceStageSeats(call)) {
       throw new VoiceRoomFullError();

@@ -67,7 +67,7 @@ describe("1:1 voice talk from a post", () => {
     const conversations = read("src/lib/app-conversations.ts");
     expect(conversations).toContain("isDuoCall: false,");
     expect(conversations).toContain("data: { isDuoCall: true }");
-    expect(read("src/server/api/controllers/shared/voice-call-controller.ts")).toContain("if (created && !duoCall) {");
+    expect(read("src/server/api/controllers/shared/voice-call-controller.ts")).toContain("if (created && !duoCall && !stage?.open) {");
   });
 
   it("opens over whatever tab is on screen, folds into a bubble on back, and keeps the call going", () => {

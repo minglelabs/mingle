@@ -102,6 +102,44 @@ describe("open room call: raising a hand and the host's stage", () => {
   });
 });
 
+// Owner, 2026-12-08: the lounge's voice talk is always on, and taking the mic is
+// going up on the stage, on one's own.
+describe("the lounge: an open stage", () => {
+  const openStage = { hostUserId: "host", open: true };
+  const joinOpen = (store: ReturnType<typeof createMemoryVoiceStore>, userId: string) =>
+    joinVoiceCall(store, { channelId: CHANNEL, userId, lang: "ko", interpretOn: false, stage: openStage });
+  const act = (store: ReturnType<typeof createMemoryVoiceStore>, actorUserId: string, action: Parameters<typeof changeVoiceStage>[1]["action"], open: boolean) =>
+    changeVoiceStage(store, { channelId: CHANNEL, actorUserId, hostUserId: "host", action, open });
+
+  it("lets everyone in listening, the one who starts the call too", async () => {
+    const store = createMemoryVoiceStore();
+    expect(roleOf(await joinOpen(store, "starter"), "starter")).toBe("listener");
+    expect(roleOf(await joinOpen(store, "guest"), "guest")).toBe("listener");
+  });
+
+  it("lets a listener step up and down on their own", async () => {
+    const store = createMemoryVoiceStore();
+    await joinOpen(store, "guest");
+    const up = await act(store, "guest", "step_up", true);
+    expect(up.ok && up.changed).toEqual({ userId: "guest", role: "speaker" });
+    const down = await act(store, "guest", "step_down", true);
+    expect(down.ok && down.changed).toEqual({ userId: "guest", role: "listener" });
+    expect(isVoiceStageAction("step_up")).toBe(true);
+  });
+
+  it("refuses stepping up on a room's stage with a host, and on a full stage", async () => {
+    const store = createMemoryVoiceStore();
+    await join(store, "host");
+    await join(store, "guest");
+    expect(await act(store, "guest", "step_up", false)).toEqual({ ok: false, error: "forbidden" });
+
+    const lounge = createMemoryVoiceStore();
+    for (let i = 0; i < 9; i += 1) await joinOpen(lounge, `guest-${i}`);
+    for (let i = 0; i < 8; i += 1) await act(lounge, `guest-${i}`, "step_up", true);
+    expect(await act(lounge, "guest-8", "step_up", true)).toEqual({ ok: false, error: "stage_full" });
+  });
+});
+
 describe("open room call: the media server follows the stage", () => {
   const config = { url: "wss://lk.example", apiKey: "key", apiSecret: "secret" };
 
