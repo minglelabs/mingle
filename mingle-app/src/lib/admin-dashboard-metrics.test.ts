@@ -115,7 +115,7 @@ describe("platform filter", () => {
 });
 
 describe("dashboard tabs", () => {
-  it("lists 가입·리텐션 · 사용량·성능 · 번역 모델 · SNS · 운영 계정 글 · 대화방 in order", () => {
+  it("lists 가입·리텐션 · 사용량·성능 · 번역 모델 · SNS · 운영 계정 글 · 대화방 · 신규 가입자 in order", () => {
     expect(ADMIN_DASHBOARD_TAB_OPTIONS.map((option) => [option.value, option.label])).toEqual([
       ["growth", "가입·리텐션"],
       ["usage", "사용량·성능"],
@@ -123,6 +123,7 @@ describe("dashboard tabs", () => {
       ["sns", "SNS"],
       ["operators", "운영 계정 글"],
       ["rooms", "대화방"],
+      ["newUsers", "신규 가입자"],
     ]);
   });
 
