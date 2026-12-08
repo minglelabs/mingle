@@ -21,6 +21,7 @@ import DmOpenCoinsGate from "@/components/dm-open-coins-gate";
 import KeyboardInsetVar from "@/components/keyboard-inset-var";
 import IosEdgeSwipeGuard from "@/components/ios-edge-swipe-guard";
 import PushPermissionPrompt from "@/components/push-permission-prompt";
+import StoreReviewPrompt from "@/components/store-review-prompt";
 import LastSignInMethodRecorder from "@/components/last-sign-in-method-recorder";
 import { AuthSessionProvider } from "@/components/auth-session-provider";
 import MobileCanvasShell from "@/components/mobile-canvas-shell";
@@ -168,6 +169,7 @@ export default async function RootLayout({
                 <KeyboardInsetVar />
                 <IosEdgeSwipeGuard />
                 <PushPermissionPrompt />
+                <StoreReviewPrompt />
                 <LastSignInMethodRecorder />
                 <NativePushTapReceiver />
                 <NativeShareInboxReceiver />

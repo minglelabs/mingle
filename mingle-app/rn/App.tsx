@@ -195,6 +195,7 @@ import {
   normalizeNativeShareTargetDonation,
   type NativeShareInboxPayload,
 } from './src/nativeShareInbox';
+import InAppReview from 'react-native-in-app-review';
 import { VoiceRoomHost, type VoiceRoomHostHandle } from './src/voice/VoiceRoomHost';
 import {
   buildVoiceEventScript,
@@ -1034,6 +1035,11 @@ type NativeHistoryDebugCommand = {
   payload?: Record<string, unknown>;
 };
 
+/** The page decided this is a good moment to ask for a store rating (src/lib/store-review.ts). */
+type NativeStoreReviewCommand = {
+  type: 'native_store_review_request';
+};
+
 type NativeOpenUpdateStoreCommand = {
   type: 'native_open_update_store';
   payload?: {
@@ -1141,6 +1147,7 @@ type WebViewCommand =
   | NativeBackAtTabRootCommand
   | NativeHistoryDebugCommand
   | NativeOpenUpdateStoreCommand
+  | NativeStoreReviewCommand
   | NativeUiOverlayStateCommand
   | NativeSetAdBannerPositionCommand
   | NativeSetBannerZoneCommand
@@ -4884,6 +4891,16 @@ function AppInner(): React.JSX.Element {
       } catch {
         NATIVE_CONVERSATION_RESTORE_STORAGE.recordHistoryDebug?.('{"error":"unable_to_serialize"}');
         console.warn('[MingleHistoryDebug] unable to serialize diagnostic payload');
+      }
+      return;
+    }
+
+    if (parsed.type === 'native_store_review_request') {
+      // The OS decides whether the sheet shows (iOS: at most 3 times a year).
+      try {
+        if (InAppReview.isAvailable()) void InAppReview.RequestInAppReview().catch(() => undefined);
+      } catch {
+        // no review module in this build
       }
       return;
     }
