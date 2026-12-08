@@ -4,7 +4,7 @@ vi.mock('@/lib/prisma', () => ({ prisma: { user: { findMany: vi.fn(async () => [
 
 import type { GenerateJsonRequest } from '@/server/llm/generate-json'
 import { LlmError } from '@/server/llm/generate-json'
-import { generatePersonaDrafts, parsePersonaDraftRequest, planPersonaSlots, type PersonaDraftDeps, type PersonaDraftRequest } from './persona-draft'
+import { generatePersonaDrafts, parsePersonaDraftRequest, pickLatinCountryNameStyle, planPersonaSlots, type PersonaDraftDeps, type PersonaDraftRequest } from './persona-draft'
 import { findPersonaCountry } from './persona-countries'
 
 const NOW = new Date('2026-09-30T00:00:00Z')
@@ -213,5 +213,17 @@ describe('Korea plans in bios', () => {
     expect(share).toBeLessThan(0.65)
     const korean = planPersonaSlots({ ...REQUEST, count: 50, countries: ['KR'] }, { random: seeded(3), now: NOW })
     expect(korean.every((slot) => slot.koreaPlan === null)).toBe(true)
+  })
+})
+
+// Owner, 2026-12-08: Korean, Chinese and Japanese people mostly sign up with Latin-letter names.
+describe('latin names for East Asian personas', () => {
+  it('picks a Latin-letter style (romanized or nickname) most of the time', () => {
+    let seed = 1
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const styles = Array.from({ length: 2000 }, () => pickLatinCountryNameStyle(random))
+    const latin = styles.filter((style) => style === 'romanized' || style === 'nickname').length / styles.length
+    expect(latin).toBeGreaterThan(0.72)
+    expect(latin).toBeLessThan(0.88)
   })
 })
