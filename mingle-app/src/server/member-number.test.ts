@@ -21,6 +21,14 @@ describe("member number", () => {
     expect(hasMemberNumber({ isOfficial: true })).toBe(false);
   });
 
+  // Owner, 2026-12-08: deleting operator accounts in the review tool moved later members' numbers.
+  it("is stored on the account and found by it, so a deleted account moves nobody", () => {
+    const source = read("./member-number.ts");
+    expect(source).toContain("select: { memberNumber: true }");
+    expect(source).toContain("where: { memberNumber: n, isOfficial: false }");
+    expect(read("../../prisma/schema.prisma")).toContain("nextval('app.app_users_member_number_seq'::regclass)");
+  });
+
   it("reads naturally in every app language, with grouped digits", () => {
     expect([...MEMBER_NUMBER_COPY_LOCALES].sort()).toEqual([...PRIMARY_UI_LOCALES].sort());
     expect(formatMemberNumber("ko", 1234)).toBe("해시챗 1,234번째 가입자");
