@@ -13,7 +13,7 @@
  * action is never blocked.
  */
 export type ProfileBasicsField =
-  | 'nationality' | 'korea-trip-plan' | 'korea-visit' | 'korea-visit-past'
+  | 'nationality'
   | 'gender' | 'height' | 'birth-date' | 'profile-photo' | 'bio'
 
 type ProfileBasicsHandler = () => Promise<boolean>
@@ -69,7 +69,7 @@ export function resolveMissingProfileBasics(
   const setUp = hasGender && hasBirthDate && hasPhoto
   const missing: ProfileBasicsField[] = []
   if (!setUp && device.nationalityAnswered === false) {
-    missing.push('nationality', 'korea-trip-plan', 'korea-visit', 'korea-visit-past')
+    missing.push('nationality')
   }
   if (!hasGender) missing.push('gender')
   // Height is asked of men only (owner decision 2026-11-19). With no gender

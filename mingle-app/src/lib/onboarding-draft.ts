@@ -20,9 +20,6 @@ export type OnboardingDraft = {
   birthDatePicked: boolean;
   heightCm: number | null;
   heightPicked: boolean;
-  tripPlan: string | null;
-  koreaVisit: { start: string | null; end: string | null };
-  visitedAgo: string | null;
   interestCode: string | null;
   interestLevel: number;
   discoverySource: string | null;
@@ -37,7 +34,6 @@ function storage(): Storage | null {
 }
 
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
-const day = (value: unknown): string | null => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
 
 export function parseOnboardingDraft(raw: string | null): OnboardingDraft | null {
   if (!raw) return null;
@@ -50,8 +46,6 @@ export function parseOnboardingDraft(raw: string | null): OnboardingDraft | null
     const birthDate = birth && [birth.year, birth.month, birth.day].every((part) => Number.isInteger(part))
       ? { year: birth.year as number, month: birth.month as number, day: birth.day as number }
       : null;
-    const visit = value.koreaVisit as Record<string, unknown> | null | undefined;
-    const start = day(visit?.start);
     return {
       step,
       language,
@@ -60,9 +54,6 @@ export function parseOnboardingDraft(raw: string | null): OnboardingDraft | null
       birthDatePicked: birthDate !== null && value.birthDatePicked === true,
       heightCm: Number.isInteger(value.heightCm) ? value.heightCm as number : null,
       heightPicked: Number.isInteger(value.heightCm) && value.heightPicked === true,
-      tripPlan: text(value.tripPlan),
-      koreaVisit: { start, end: start ? day(visit?.end) : null },
-      visitedAgo: text(value.visitedAgo),
       interestCode: text(value.interestCode),
       interestLevel: Number.isInteger(value.interestLevel) ? value.interestLevel as number : 1,
       discoverySource: text(value.discoverySource),

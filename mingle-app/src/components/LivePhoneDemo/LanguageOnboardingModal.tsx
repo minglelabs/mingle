@@ -6,22 +6,7 @@ import dynamic from "next/dynamic";
 import { readKoreanAnswer, readNationalityAnswer, writeKoreanAnswer, writeNationalityAnswer, type KoreanAnswer } from "@/lib/korean-signup";
 import { MAJOR_NATIONALITY_CODES, NATIONALITY_COUNTRY_CODES, countryFlagEmoji, getCountryDisplayName, supportedLanguageNationalityCodes } from "@/lib/nationality";
 import { PRIMARY_UI_LOCALES } from "@/i18n/mingle-locales";
-import { resolveKoreaVisitCopy } from "@/i18n/korea-visit-copy";
-import {
-  fromIsoDay,
-  KOREA_VISIT_AGO_OPTIONS,
-  koreaVisitEventProperties,
-  pickKoreaVisitDay,
-  toIsoDay,
-  writeKoreaVisitAnswer,
-  type KoreaVisitAgo,
-  type KoreaVisitAnswer,
-  type KoreaVisitField,
-  type KoreaVisitPlan,
-  type KoreaVisitRange,
-} from "@/lib/korea-visit";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
-import KoreaVisitCalendar from "@/components/onboarding/korea-visit-calendar";
 import { resolveOnboardingExtraCopy } from "@/i18n/onboarding-extra-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { canAskMicPermission, requestMicPermission, type MicPermissionResult } from "@/lib/mic-permission";
@@ -145,11 +130,8 @@ interface LanguageOnboardingModalProps {
   onHaveAccount?: (language: string) => void;
 }
 
-export type OnboardingStep = "language" | "bio" | "nationality" | "korea-trip-plan" | "korea-visit" | "korea-visit-past" | "interest-language" | "profile-photo" | "voice-intro" | "usage-purpose" | "discovery-source" | "gender" | "birth-date" | "height";
+export type OnboardingStep = "language" | "bio" | "nationality" | "interest-language" | "profile-photo" | "voice-intro" | "usage-purpose" | "discovery-source" | "gender" | "birth-date" | "height";
 
-// The Korea trip, for someone not Korean (see @/lib/korea-visit): first
-// "korea-trip-plan" (planned / not yet / was there recently), then the
-// calendar ("korea-visit") or how long ago ("korea-visit-past").
 // "interest-language": asked up front (owner, 2026-11-23), not later on the feed;
 // someone who is not Korean starts with Korean checked.
 // One pass before sign-in (owner, 2026-11-24): everything a profile needs is
@@ -174,9 +156,11 @@ export type OnboardingStep = "language" | "bio" | "nationality" | "korea-trip-pl
 // self-introduction, then the microphone. The profile questions asked on the
 // first step toward strangers (PROFILE_SETUP_STEPS) stay for accounts made
 // before this, and ask nothing of a profile set up here.
+// The Korea trip question is gone (owner, 2026-12-08): 35 of 45 answers were
+// "not decided yet" and most dates were the calendar's first day tapped through.
 export const FIRST_RUN_ONBOARDING_STEPS: readonly OnboardingStep[] = [
   "language", "interest-language",
-  "nationality", "korea-trip-plan", "korea-visit", "korea-visit-past",
+  "nationality",
   "gender", "height", "birth-date",
   "discovery-source",
   "profile-photo", "bio",
@@ -184,7 +168,7 @@ export const FIRST_RUN_ONBOARDING_STEPS: readonly OnboardingStep[] = [
 ];
 /** The profile questions, in the order they are asked (see @/lib/profile-basics). */
 export const PROFILE_SETUP_STEPS: readonly OnboardingStep[] = [
-  "nationality", "korea-trip-plan", "korea-visit", "korea-visit-past",
+  "nationality",
   "gender", "height", "birth-date", "profile-photo", "bio",
 ];
 // A profile needs a face-verified photo (no "later"). Everyone may write a
@@ -195,9 +179,6 @@ const BIO_PREVIEW_IDLE_MS = 5000;
 export const INVITE_ONBOARDING_STEPS: readonly OnboardingStep[] = FIRST_RUN_ONBOARDING_STEPS.filter(
   (entry) => entry !== "discovery-source",
 );
-
-// Long enough to see the tapped gender light up before the next screen slides in.
-const GENDER_AUTO_ADVANCE_MS = 220;
 
 // Rendered only while the picker is open (see LivePhoneDemo.tsx), so mount-time
 // state initializers below always pick up the latest defaults with no reset effect.
@@ -219,14 +200,6 @@ export default function LanguageOnboardingModal({
   const [draft] = useState(() => (keepsDraft ? readOnboardingDraft() : null));
   const [gender, setGender] = useState<ProfileGender | null>(() => (isProfileGender(draft?.gender) ? draft.gender : null));
   const [koreanAnswer, setKoreanAnswer] = useState<KoreanAnswer | null>(() => readKoreanAnswer());
-  const [koreaVisit, setKoreaVisit] = useState<KoreaVisitRange>(() => draft?.koreaVisit ?? { start: null, end: null });
-  const [tripPlan, setTripPlan] = useState<KoreaVisitPlan | null>(() => (
-    draft?.tripPlan === "planned" || draft?.tripPlan === "undecided" || draft?.tripPlan === "visited" ? draft.tripPlan : null
-  ));
-  const [tripField, setTripField] = useState<KoreaVisitField>(() => (draft?.koreaVisit.start ? "end" : "start"));
-  const [visitedAgo, setVisitedAgo] = useState<KoreaVisitAgo | null>(() => (
-    KOREA_VISIT_AGO_OPTIONS.find((option) => option === draft?.visitedAgo) ?? null
-  ));
   // 국적 for someone who is not Korean; the avatar flag (2026-11-24), apart from languages.
   const [nationality, setNationality] = useState<string | null>(() => (
     readNationalityAnswer() ?? (readKoreanAnswer() === "yes" ? "KR" : null)
@@ -239,7 +212,7 @@ export default function LanguageOnboardingModal({
     writeKoreanAnswer(answer);
   };
   const [nationalityQuery, setNationalityQuery] = useState("");
-  // Steps passed with "later" (the trip, the photo): finishing does not wait for them.
+  // Steps passed with "later" (the photo): finishing does not wait for them.
   const [skippedSteps, setSkippedSteps] = useState<readonly OnboardingStep[]>([]);
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(() => readPendingPhoto());
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -271,14 +244,10 @@ export default function LanguageOnboardingModal({
   // step appears once "male" is picked; asked alone, the caller already knows.
   const stepsFor = useCallback((
     nextGender: ProfileGender | null,
-    nextPlan: KoreaVisitPlan | null,
   ) => baseSteps.filter((entry) => (
-    (entry !== "height" || nextGender === "male" || !baseSteps.includes("gender"))
-    && (!entry.startsWith("korea-") || koreanAnswer === "no")
-    && (entry !== "korea-visit" || nextPlan === "planned")
-    && (entry !== "korea-visit-past" || nextPlan === "visited")
-  )), [baseSteps, koreanAnswer]);
-  const steps = useMemo(() => stepsFor(gender, tripPlan), [gender, stepsFor, tripPlan]);
+    entry !== "height" || nextGender === "male" || !baseSteps.includes("gender")
+  )), [baseSteps]);
+  const steps = useMemo(() => stepsFor(gender), [gender, stepsFor]);
   // Mounted only while onboarding is on screen: no native ad banner at any
   // step, whatever zone the screen underneath asked for.
   useNativeBannerSuppression();
@@ -309,9 +278,9 @@ export default function LanguageOnboardingModal({
     if (!keepsDraft) return;
     writeOnboardingDraft({
       step, language, gender, birthDate, birthDatePicked, heightCm, heightPicked,
-      tripPlan, koreaVisit, visitedAgo, interestCode, interestLevel, discoverySource,
+      interestCode, interestLevel, discoverySource,
     });
-  }, [birthDate, birthDatePicked, discoverySource, gender, heightCm, heightPicked, interestCode, interestLevel, keepsDraft, koreaVisit, language, step, tripPlan, visitedAgo]);
+  }, [birthDate, birthDatePicked, discoverySource, gender, heightCm, heightPicked, interestCode, interestLevel, keepsDraft, language, step]);
   const [discoveryOptionCodes, setDiscoveryOptionCodes] = useState(shuffleDiscoverySourceCodes);
   const [isConfirming, setIsConfirming] = useState(false);
 
@@ -328,7 +297,6 @@ export default function LanguageOnboardingModal({
   const womenCopy = useMemo(() => resolveWomenSafetyCopy(language), [language]);
   const [blockMaleDms, setBlockMaleDms] = useState(() => readPendingBlockMaleDms());
   const heightCopy = useMemo(() => resolveProfileHeightCopy(language), [language]);
-  const koreaVisitCopy = useMemo(() => resolveKoreaVisitCopy(language), [language]);
   const extraCopy = useMemo(() => resolveOnboardingExtraCopy(language), [language]);
   const countryNameLocale = resolveUiLocaleForLanguage(language);
   // Five on top, then the countries of the app's languages, then every other
@@ -350,10 +318,6 @@ export default function LanguageOnboardingModal({
     );
     return { major: major.filter(matches), more: more.filter(matches), rest: rest.filter(matches) };
   }, [countryNameLocale, nationalityQuery]);
-  const formatTripDay = useCallback(
-    (day: string) => new Intl.DateTimeFormat(resolveUiLocaleForLanguage(language), { month: "short", day: "numeric", weekday: "short" }).format(fromIsoDay(day)),
-    [language],
-  );
   const discoveryOptions = useMemo(() => {
     const optionsByCode = new Map(discoveryCopy.options.map((option) => [option.code, option]));
     return discoveryOptionCodes
@@ -498,18 +462,6 @@ export default function LanguageOnboardingModal({
     return () => window.cancelAnimationFrame(frame);
   }, [interestCode, step]);
 
-  const genderAdvanceTimerRef = useRef<number | null>(null);
-  const clearGenderAdvance = useCallback(() => {
-    if (genderAdvanceTimerRef.current === null) return;
-    window.clearTimeout(genderAdvanceTimerRef.current);
-    genderAdvanceTimerRef.current = null;
-  }, []);
-  // Leaving the gender screen any other way (back gesture) cancels a pending advance.
-  useEffect(() => {
-    if (step !== "gender") clearGenderAdvance();
-  }, [clearGenderAdvance, step]);
-  useEffect(() => clearGenderAdvance, [clearGenderAdvance]);
-
   const edgeSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const handleEdgeSwipeStart = useCallback((event: ReactTouchEvent<HTMLElement>) => {
@@ -564,10 +516,6 @@ export default function LanguageOnboardingModal({
   const isStepAnswered = (target: OnboardingStep): boolean => (
     target === "language" ? true
       : target === "nationality" ? Boolean(nationality)
-      : target === "korea-trip-plan" ? tripPlan !== null
-      // The arrival alone is enough: the departure may not be known yet.
-      : target === "korea-visit" ? Boolean(koreaVisit.start)
-      : target === "korea-visit-past" ? visitedAgo !== null
       // Women: the photo alone, no selfie check (owner, 2026-11-25).
       : target === "profile-photo" ? Boolean(photoDataUrl) && (faceVerified || !selfieAsked)
       // Men: at least BIO_MIN_LENGTH characters; others may leave it empty (owner, 2026-11-25).
@@ -616,45 +564,6 @@ export default function LanguageOnboardingModal({
     } finally {
       setIsConfirming(false);
     }
-  };
-
-  const recordKoreaVisit = (answer: KoreaVisitAnswer) => {
-    writeKoreaVisitAnswer(answer);
-    captureMingleClientEvent("mingle_korea_visit", koreaVisitEventProperties(answer, toIsoDay(new Date())));
-  };
-
-  // One tap answers and moves on, like the gender (the footer button stays).
-  const advanceAfterTap = (from: OnboardingStep, nextSteps: readonly OnboardingStep[]) => {
-    clearGenderAdvance();
-    const next = nextSteps[nextSteps.indexOf(from) + 1];
-    if (!next) return;
-    genderAdvanceTimerRef.current = window.setTimeout(() => {
-      genderAdvanceTimerRef.current = null;
-      goToStep(next);
-    }, GENDER_AUTO_ADVANCE_MS);
-  };
-
-  const handleTripPlanSelect = (plan: KoreaVisitPlan) => {
-    if (isConfirming) return;
-    setTripPlan(plan);
-    if (plan === "undecided") recordKoreaVisit({ kind: "undecided" });
-    if (plan === "planned") setTripField(koreaVisit.start ? "end" : "start");
-    if (isLastStep && plan === "undecided") return;
-    advanceAfterTap("korea-trip-plan", stepsFor(gender, plan));
-  };
-
-  const handleVisitedAgoSelect = (ago: KoreaVisitAgo) => {
-    if (isConfirming) return;
-    setVisitedAgo(ago);
-    recordKoreaVisit({ kind: "visited", ago });
-    if (isLastStep) return;
-    advanceAfterTap("korea-visit-past", steps);
-  };
-
-  const handleTripDayPick = (day: string) => {
-    const picked = pickKoreaVisitDay(koreaVisit, day, tripField);
-    setKoreaVisit(picked.range);
-    setTripField(picked.field);
   };
 
   // The app's gallery with its camera tile when the app has one (owner, 2026-11-28), else the system picker.
@@ -721,10 +630,6 @@ export default function LanguageOnboardingModal({
   // The footer button: on to the next screen, or finish on the last one.
   const handleStepNext = () => {
     if (isConfirming || !isStepAnswered(step)) return;
-    if (step === "korea-visit" && koreaVisit.start) {
-      recordKoreaVisit({ kind: "dates", start: koreaVisit.start, end: koreaVisit.end });
-    }
-    if (step === "gender") clearGenderAdvance();
     // Continue before the idle timer translated it (owner, 2026-11-25): the
     // translation is shown now, in the first other language; the next tap goes on.
     const bioText = bio.trim();
@@ -756,7 +661,6 @@ export default function LanguageOnboardingModal({
   const handleGenderSelect = (nextGender: ProfileGender) => {
     if (isConfirming) return;
     setGender(nextGender);
-    clearGenderAdvance();
   };
 
   // Row layout matches LanguageSelector.tsx (the in-room language picker) so the
@@ -998,52 +902,6 @@ export default function LanguageOnboardingModal({
                 />
               </div>
             </div>
-          ) : step === "korea-trip-plan" ? (
-            <div className="px-6 pb-4 pt-0 text-center">
-              <h2 id={titleId} className="text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em] text-slate-950">
-                {koreaVisitCopy.planQuestion}
-              </h2>
-            </div>
-          ) : step === "korea-visit-past" ? (
-            <div className="px-6 pb-4 pt-0 text-center">
-              <h2 id={titleId} className="text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em] text-slate-950">
-                {koreaVisitCopy.visitedTitle}
-              </h2>
-            </div>
-          ) : step === "korea-visit" ? (
-            <div className="space-y-3 px-5 pb-3 pt-0">
-              <h2 id={titleId} className="text-center text-[1.5rem] font-extrabold leading-tight tracking-[-0.02em] text-slate-950">
-                {koreaVisitCopy.title}
-              </h2>
-              <div className="grid grid-cols-2 gap-2">
-                {(["start", "end"] as const).map((field) => {
-                  const value = koreaVisit[field];
-                  const locked = field === "end" && !koreaVisit.start;
-                  const active = tripField === field && !locked;
-                  return (
-                    <button
-                      key={field}
-                      type="button"
-                      data-qa={`korea-visit-field-${field}`}
-                      aria-pressed={active}
-                      disabled={isConfirming || locked}
-                      onClick={() => setTripField(field)}
-                      className={`flex flex-col items-start rounded-2xl border-2 px-3.5 py-2.5 text-start transition disabled:opacity-40 ${
-                        active ? "border-amber-500 bg-amber-50" : "border-[#e6dfd2] bg-white"
-                      }`}
-                    >
-                      <span className={`flex items-center gap-1 text-[0.8rem] font-bold ${value ? "text-emerald-600" : "text-slate-500"}`}>
-                        {value ? <Check size={14} strokeWidth={3} aria-hidden /> : null}
-                        {field === "start" ? koreaVisitCopy.arrive : koreaVisitCopy.leave}
-                      </span>
-                      <span className={`mt-0.5 text-[1.02rem] font-bold ${value ? "text-slate-950" : "text-slate-300"}`}>
-                        {value ? formatTripDay(value) : "—"}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           ) : step === "profile-photo" ? (
             <div className="space-y-2 px-6 pb-4 pt-0 text-center">
               <h2 id={titleId} className="text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em] text-slate-950">
@@ -1239,51 +1097,6 @@ export default function LanguageOnboardingModal({
                 <p className="px-1 pt-4 text-[0.78rem] font-bold text-slate-500">{extraCopy.nationalityAll}</p>
               ) : null}
               {nationalityRows.rest.map(renderNationalityRow)}
-            </div>
-          </div>
-        ) : step === "korea-visit" ? (
-          <div className="min-h-0 flex-1 border-t border-gray-100">
-            <KoreaVisitCalendar
-              locale={resolveUiLocaleForLanguage(language)}
-              value={koreaVisit}
-              onPickDay={handleTripDayPick}
-              disabled={isConfirming}
-            />
-          </div>
-        ) : step === "korea-trip-plan" || step === "korea-visit-past" ? (
-          <div
-            className="flex flex-1 flex-col justify-center overflow-y-auto px-6 py-4"
-            style={{ paddingBottom: "max(16px, calc(env(safe-area-inset-bottom, 0px) + 12px))" }}
-          >
-            <div className="mx-auto flex w-full max-w-sm flex-col gap-3" role="radiogroup" aria-labelledby={titleId}>
-              {(step === "korea-trip-plan"
-                ? (["planned", "undecided", "visited"] as const).map((plan) => ({
-                  key: plan,
-                  label: koreaVisitCopy[plan],
-                  selected: tripPlan === plan,
-                  onSelect: () => handleTripPlanSelect(plan),
-                }))
-                : KOREA_VISIT_AGO_OPTIONS.map((ago) => ({
-                  key: ago,
-                  label: koreaVisitCopy.ago[ago],
-                  selected: visitedAgo === ago,
-                  onSelect: () => handleVisitedAgoSelect(ago),
-                }))
-              ).map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={option.selected}
-                  data-qa={`korea-visit-option-${option.key}`}
-                  disabled={isConfirming}
-                  onClick={option.onSelect}
-                  className={`flex h-[3.75rem] w-full items-center justify-center gap-2 rounded-[20px] border-2 text-[1.08rem] font-bold transition active:scale-[0.99] ${option.selected ? "border-amber-500 bg-amber-50 text-slate-950" : "border-[#e6dfd2] bg-white text-slate-700"}`}
-                >
-                  {option.label}
-                  {option.selected ? <Check size={20} strokeWidth={3} className="text-amber-600" aria-hidden /> : null}
-                </button>
-              ))}
             </div>
           </div>
         ) : step === "profile-photo" ? (
@@ -1650,7 +1463,7 @@ export default function LanguageOnboardingModal({
                 ? extraCopy.faceCheck
                 : step === "voice-intro" && canAskMicPermission() && micResult !== "granted"
               ? extraCopy.micAllow
-              : isLastStep && (step === "language" || step === "korea-visit" || step === "interest-language" || step === "voice-intro")
+              : isLastStep && (step === "language" || step === "interest-language" || step === "voice-intro")
                 ? copy.confirmButtonLabel
                 : signupCopy.continueAction}
           </button>
