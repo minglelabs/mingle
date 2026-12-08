@@ -208,7 +208,9 @@ const RoomMessageList = memo(function RoomMessageList({
         const koId = korean ? staffKoreanCandidateId(item.utterance) : null
         const deleted = isRevealedUnsent(item.utterance)
         return (
-          <div key={item.key} data-utterance-id={item.utterance.id} className="px-3 py-1">
+          // Staff on a PC drag over messages and copy them as they are (owner, 2026-12-08):
+          // the app's bubble turns text selection off for its long-press menu, so it is turned back on here.
+          <div key={item.key} data-utterance-id={item.utterance.id} className="px-3 py-1 [&_[data-copyable-bubble]]:select-text">
             <ChatBubble
               deletedForOthers={deleted}
               utterance={koId ? withStaffKorean(bubble, koById[koId], !(koId in koById)) : bubble}
