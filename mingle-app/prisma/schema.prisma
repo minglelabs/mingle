@@ -141,6 +141,8 @@ model User {
   isOfficial                   Boolean   @default(false) @map("is_official")
   /// Operator account run by HashChat staff (admin operator accounts): labeled "운영 계정" wherever its name is shown. Display and admin scoping only; never affects ranking or counts. Never true together with `isOfficial` (DB check app_users_operator_not_official_chk).
   isOperator                   Boolean   @default(false) @map("is_operator")
+  /// "Member #N" on the profile (src/server/member-number.ts): taken from a sequence when the account is made and never changed, so deleting another account never moves it. Null only for the official account.
+  memberNumber                 Int?      @unique @default(dbgenerated("nextval('app.app_users_member_number_seq'::regclass)")) @map("member_number")
   firstSeenAt                  DateTime  @default(now()) @map("first_seen_at")
   lastSeenAt                   DateTime  @default(now()) @map("last_seen_at")
   createdAt                    DateTime  @default(now()) @map("created_at")

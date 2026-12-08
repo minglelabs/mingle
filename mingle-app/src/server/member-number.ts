@@ -11,9 +11,17 @@ import { prisma } from "@/lib/prisma";
  * left out and has none. Deleted, banned and merged accounts still count, and
  * accounts are only ever added after the newest one, so a number never changes
  * once given.
+ *
+ * Stored on the account (`User.memberNumber`, owner 2026-12-08): the review
+ * tool's 삭제 removes an operator account's row outright, and counting at read
+ * time then moved every later member's number down. Each new account takes the
+ * next number from a sequence when it is made; the counting below is only a
+ * fallback for an account that somehow has none.
  */
 export type MemberNumberInput = {
   id: string;
+  /** The stored number; read from the account when not passed. */
+  memberNumber?: number | null;
   createdAt: Date;
   isOperator?: boolean | null;
   isOfficial?: boolean | null;
@@ -37,6 +45,10 @@ export function memberNumberWhere(user: MemberNumberInput) {
 export async function getMemberNumber(user: MemberNumberInput): Promise<number | null> {
   if (!hasMemberNumber(user) || !(user.createdAt instanceof Date) || !Number.isFinite(user.createdAt.getTime())) return null;
   try {
+    const stored = user.memberNumber !== undefined
+      ? user.memberNumber
+      : (await prisma.user.findUnique({ where: { id: user.id }, select: { memberNumber: true } }))?.memberNumber ?? null;
+    if (typeof stored === "number" && stored > 0) return stored;
     const count = await prisma.user.count({ where: memberNumberWhere(user) });
     return count > 0 ? count : null;
   } catch (error) {
@@ -49,11 +61,6 @@ export async function getMemberNumber(user: MemberNumberInput): Promise<number |
 /** The account holding member number `n` (staff search, owner 2026-12-02: "#477" is how they know an account). */
 export async function findUserIdByMemberNumber(n: number): Promise<string | null> {
   if (!Number.isInteger(n) || n < 1 || n > 10_000_000) return null;
-  const user = await prisma.user.findFirst({
-    where: { isOfficial: false },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    skip: n - 1,
-    select: { id: true },
-  });
+  const user = await prisma.user.findFirst({ where: { memberNumber: n, isOfficial: false }, select: { id: true } });
   return user?.id ?? null;
 }
