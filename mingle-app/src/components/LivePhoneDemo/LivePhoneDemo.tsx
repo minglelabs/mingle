@@ -1935,9 +1935,11 @@ const MemoizedLivePhoneDemoChatMessageRow = memo(
 function LivePhoneDemoLeaveNoticeRow({
   notice,
   uiLocale,
+  onOpenProfile,
 }: {
   notice: ConversationLeaveNotice
   uiLocale: string
+  onOpenProfile?: (userId: string) => void
 }) {
   const displayName = notice.name?.trim() || (notice.handle ? `@${notice.handle.trim()}` : '')
   if (!displayName) return null
@@ -1950,9 +1952,22 @@ function LivePhoneDemoLeaveNoticeRow({
       style={CHAT_MESSAGE_ROW_STYLE}
       className="flex justify-center py-1"
     >
-      <span className="rounded-full bg-gray-100 px-3 py-1 text-[0.78rem] text-gray-500">
-        {formatLivePhoneDemoLeaveNoticeText(uiLocale, labeledName)}
-      </span>
+      {onOpenProfile ? (
+        // Tapping the line opens the profile of the one who left (they are no
+        // longer in the people list, so this is the only way to them).
+        <button
+          type="button"
+          data-qa="leave-notice-open-profile"
+          onClick={() => onOpenProfile(notice.userId)}
+          className="rounded-full bg-gray-100 px-3 py-1 text-[0.78rem] text-gray-500 transition active:bg-gray-200"
+        >
+          {formatLivePhoneDemoLeaveNoticeText(uiLocale, labeledName)}
+        </button>
+      ) : (
+        <span className="rounded-full bg-gray-100 px-3 py-1 text-[0.78rem] text-gray-500">
+          {formatLivePhoneDemoLeaveNoticeText(uiLocale, labeledName)}
+        </span>
+      )}
     </div>
   )
 }
@@ -11210,6 +11225,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                       <MemoizedLivePhoneDemoLeaveNoticeRow
                         notice={item.notice}
                         uiLocale={uiLocale}
+                        onOpenProfile={handleOpenProfileForBubble}
                       />
                     ) : item.kind === 'invite-notice' ? (
                       <MemoizedLivePhoneDemoInviteNoticeRow
