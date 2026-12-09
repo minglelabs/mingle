@@ -50,7 +50,7 @@ export function didLongPressQualify(
   return startedAtMs !== null && (endedAtMs - startedAtMs) >= LONG_PRESS_COPY_DELAY_MS
 }
 
-type TooltipPos =
+export type TooltipPos =
   | { side: 'above'; bottom: number; left: number }
   | { side: 'below'; top: number; left: number }
 
@@ -60,6 +60,19 @@ export function chooseTooltipSide(aboveSpace: number, belowSpace: number): 'abov
   return availableAbove >= TOOLTIP_ESTIMATED_MAX_HEIGHT_PX || availableAbove >= availableBelow
     ? 'above'
     : 'below'
+}
+
+/** The bubble has scrolled wholly above or below the screen. */
+export function isBubbleOffScreen(rect: { top: number; bottom: number }, viewportHeight: number): boolean {
+  return rect.bottom <= 0 || rect.top >= viewportHeight
+}
+
+export function isSameTooltipPos(left: TooltipPos | null, right: TooltipPos | null): boolean {
+  if (!left || !right) return left === right
+  if (left.side !== right.side || Math.abs(left.left - right.left) >= 0.5) return false
+  return left.side === 'above' && right.side === 'above'
+    ? Math.abs(left.bottom - right.bottom) < 0.5
+    : left.side === 'below' && right.side === 'below' && Math.abs(left.top - right.top) < 0.5
 }
 
 export default function CopyableBubbleSurface({
@@ -136,8 +149,12 @@ export default function CopyableBubbleSurface({
     setTooltipPos(null)
   }, [])
 
-  // 외부 클릭/스크롤/리사이즈로 메뉴 닫기
+  // 외부 클릭으로 메뉴 닫기
   // 핵심: portal로 렌더된 menuRef도 "내부"로 간주해야 듣기 버튼 작동
+  // The room moving does not close it (owner, 2026-12-09): a new message, a
+  // bubble growing as its text streams in or the keyboard all scroll or
+  // resize the list, and the menu closed under the finger reaching for a
+  // reaction. It follows its bubble instead (see the effect below).
   useEffect(() => {
     if (!isCopyMenuOpen) return
 
@@ -154,16 +171,32 @@ export default function CopyableBubbleSurface({
     const handleEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') closeMenu() }
     document.addEventListener('keydown', handleEscape)
     document.addEventListener('pointerdown', handlePointerDown, true)
-    window.addEventListener('scroll', closeMenu, true)
-    window.addEventListener('resize', closeMenu)
 
     return () => {
       document.removeEventListener('keydown', handleEscape)
       document.removeEventListener('pointerdown', handlePointerDown, true)
-      window.removeEventListener('scroll', closeMenu, true)
-      window.removeEventListener('resize', closeMenu)
     }
   }, [isCopyMenuOpen, closeMenu])
+
+  // While open, the menu stays on its bubble: each frame its place is read
+  // again, so a scroll, a resize or a bubble changing size moves the menu
+  // with it. It closes only once the bubble has left the screen.
+  useEffect(() => {
+    if (!isCopyMenuOpen) return
+    let frame = 0
+    const follow = () => {
+      const rect = surfaceRef.current?.getBoundingClientRect()
+      if (!rect || isBubbleOffScreen(rect, window.innerHeight)) {
+        closeMenu()
+        return
+      }
+      const next = calcTooltipPos()
+      if (next) setTooltipPos((current) => (isSameTooltipPos(current, next) ? current : next))
+      frame = window.requestAnimationFrame(follow)
+    }
+    frame = window.requestAnimationFrame(follow)
+    return () => window.cancelAnimationFrame(frame)
+  }, [isCopyMenuOpen, calcTooltipPos, closeMenu])
 
   // Android back closes the open menu only; the room stays.
   useEffect(() => {
