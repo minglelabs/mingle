@@ -1,3 +1,4 @@
+import { findNonMutualGroupInvitees } from "@/server/follows/group-invite-rule";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth-options";
@@ -526,6 +527,16 @@ export async function postConversationMembersResponse(
     : [];
   if (inviteeUserIds.length === 0) {
     return NextResponse.json({ error: "invalid_invitees" }, { status: 400 });
+  }
+
+  // A room of three or more: mutual follows only (1:1 stays open to anyone).
+  const nonMutualInviteeIds = await findNonMutualGroupInvitees({
+    userId: resolvedUser.userId,
+    inviteeUserIds,
+    conversationId,
+  });
+  if (nonMutualInviteeIds.length > 0) {
+    return NextResponse.json({ error: "not_mutual_follow", userIds: nonMutualInviteeIds }, { status: 403 });
   }
 
   // Adding someone new to a room: the same first-message gate as a 1:1 message.

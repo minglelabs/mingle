@@ -78,3 +78,27 @@ export function formatLivePhoneDemoInviteNoticeText(
   const copy = resolveLivePhoneDemoConversationInviteCopy(uiLocale)
   return copy.noticeTemplate.replace('{inviterName}', inviterName).replace('{inviteeName}', inviteeName)
 }
+
+export type LivePhoneDemoInviteNoticePart =
+  | { kind: 'text'; text: string }
+  | { kind: 'inviter' | 'invitee'; text: string }
+
+/**
+ * The invite line cut at its two names, in the sentence's own order, so each
+ * name can be its own tap target (it opens that person's profile).
+ */
+export function splitLivePhoneDemoInviteNoticeParts(
+  uiLocale: string,
+  inviterName: string,
+  inviteeName: string,
+): LivePhoneDemoInviteNoticePart[] {
+  const copy = resolveLivePhoneDemoConversationInviteCopy(uiLocale)
+  return copy.noticeTemplate
+    .split(/(\{inviterName\}|\{inviteeName\})/)
+    .filter((piece) => piece.length > 0)
+    .map((piece): LivePhoneDemoInviteNoticePart => (
+      piece === '{inviterName}' ? { kind: 'inviter', text: inviterName }
+        : piece === '{inviteeName}' ? { kind: 'invitee', text: inviteeName }
+          : { kind: 'text', text: piece }
+    ))
+}

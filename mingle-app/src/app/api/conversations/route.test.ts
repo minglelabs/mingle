@@ -33,6 +33,11 @@ const {
   mockUserFindMany: vi.fn(),
 }));
 
+const mockFindNonMutualGroupInvitees = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []));
+vi.mock("@/server/follows/group-invite-rule", () => ({
+  findNonMutualGroupInvitees: mockFindNonMutualGroupInvitees,
+}));
+
 vi.mock("next-auth", () => ({
   getServerSession: mockGetServerSession,
 }));
@@ -433,6 +438,23 @@ describe("/api/conversations route", () => {
     expect(response.status).toBe(400);
     expect(json).toEqual({ error: "invalid_invitee_user_ids" });
     expect(mockFindExistingConversationWithExactMembers).not.toHaveBeenCalled();
+    expect(mockCreateConversationChannelForUser).not.toHaveBeenCalled();
+  });
+
+  it("refuses a group with someone who is not a mutual follow", async () => {
+    mockFindNonMutualGroupInvitees.mockResolvedValueOnce(["user-b"]);
+
+    const response = await POST(new NextRequest("https://example.com/api/conversations", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-mingle-user-id": "anon_local_storage_user",
+      },
+      body: JSON.stringify({ inviteeUserIds: ["user-a", "user-b"], force: true }),
+    }));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "not_mutual_follow", userIds: ["user-b"] });
     expect(mockCreateConversationChannelForUser).not.toHaveBeenCalled();
   });
 

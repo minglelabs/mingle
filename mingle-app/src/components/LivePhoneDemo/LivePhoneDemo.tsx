@@ -384,7 +384,7 @@ import { CONVERSATION_TOAST_EVENT } from './conversation-image-save'
 import { resolveLivePhoneDemoCopyActionCopy } from './live-phone-demo.copy-actions'
 import { resolveLivePhoneDemoConversationDeleteCopy } from './live-phone-demo.delete-copy'
 import { formatLivePhoneDemoLeaveNoticeText, resolveLivePhoneDemoConversationLeaveCopy } from './live-phone-demo.leave-copy'
-import { formatLivePhoneDemoInviteNoticeText } from './live-phone-demo.invite-copy'
+import { formatLivePhoneDemoInviteNoticeText, splitLivePhoneDemoInviteNoticeParts } from './live-phone-demo.invite-copy'
 import { resolveLivePhoneDemoRoomManagementCopy } from './live-phone-demo.room-management-copy'
 import { resolveLivePhoneDemoTtsActionCopy } from './live-phone-demo.tts-actions'
 import {
@@ -1982,9 +1982,11 @@ const MemoizedLivePhoneDemoLeaveNoticeRow = memo(LivePhoneDemoLeaveNoticeRow)
 function LivePhoneDemoInviteNoticeRow({
   notice,
   uiLocale,
+  onOpenProfile,
 }: {
   notice: ConversationInviteNotice
   uiLocale: string
+  onOpenProfile?: (userId: string) => void
 }) {
   const inviterName = notice.invitedByName?.trim() || (notice.invitedByHandle ? `@${notice.invitedByHandle.trim()}` : '')
   const inviteeName = notice.inviteeName?.trim() || (notice.inviteeHandle ? `@${notice.inviteeHandle.trim()}` : '')
@@ -1997,7 +1999,27 @@ function LivePhoneDemoInviteNoticeRow({
       className="flex justify-center py-1"
     >
       <span className="rounded-full bg-gray-100 px-3 py-1 text-[0.78rem] text-gray-500">
-        {formatLivePhoneDemoInviteNoticeText(
+        {onOpenProfile ? (
+          // Each name opens that person's profile (two people in one line, so
+          // the names are the tap targets, not the whole line).
+          splitLivePhoneDemoInviteNoticeParts(
+            uiLocale,
+            labelNameWithAccountBadge(inviterName, notice.invitedByBadge, uiLocale),
+            labelNameWithAccountBadge(inviteeName, notice.inviteeBadge, uiLocale),
+          ).map((part, index) => (part.kind === 'text' ? (
+            <span key={index}>{part.text}</span>
+          ) : (
+            <button
+              key={index}
+              type="button"
+              data-qa={`invite-notice-open-${part.kind}-profile`}
+              onClick={() => onOpenProfile(part.kind === 'inviter' ? notice.invitedByUserId : notice.inviteeUserId)}
+              className="-my-1 py-1 font-semibold text-gray-600 active:text-gray-900"
+            >
+              {part.text}
+            </button>
+          )))
+        ) : formatLivePhoneDemoInviteNoticeText(
           uiLocale,
           labelNameWithAccountBadge(inviterName, notice.invitedByBadge, uiLocale),
           labelNameWithAccountBadge(inviteeName, notice.inviteeBadge, uiLocale),
@@ -11231,6 +11253,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                       <MemoizedLivePhoneDemoInviteNoticeRow
                         notice={item.notice}
                         uiLocale={uiLocale}
+                        onOpenProfile={handleOpenProfileForBubble}
                       />
                     ) : item.kind === 'date-divider' ? (
                       <MemoizedLivePhoneDemoDateDividerRow
