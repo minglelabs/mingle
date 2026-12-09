@@ -379,10 +379,23 @@ export default function LanguageOnboardingModal({
     () => sortByBrowseOrder(filterLanguageSelectorItems(languageItems, query)),
     [languageItems, query, sortByBrowseOrder],
   );
-  const { priorityItems, otherItems } = useMemo(
-    () => partitionLanguageSelectorItemsByPriority(filteredItems),
-    [filteredItems],
-  );
+  // The language the screen opens with (the phone's) leads the list. It is
+  // already ticked, but Arabic is twelfth: an Arabic speaker saw English,
+  // Korean and Japanese with nothing ticked and tapped English. Fixed at
+  // open, so a tap still does not move the list.
+  const [openingLanguageCode] = useState(() => canonicalizeSttLanguageCode(language));
+  const { priorityItems, otherItems } = useMemo(() => {
+    const parts = partitionLanguageSelectorItemsByPriority(filteredItems);
+    const isOpening = (item: LanguageSelectorItem) => (
+      Boolean(openingLanguageCode) && canonicalizeSttLanguageCode(item.code) === openingLanguageCode
+    );
+    const opening = filteredItems.find(isOpening);
+    if (!opening) return parts;
+    return {
+      priorityItems: [opening, ...parts.priorityItems.filter((item) => !isOpening(item))],
+      otherItems: parts.otherItems.filter((item) => !isOpening(item)),
+    };
+  }, [filteredItems, openingLanguageCode]);
   const ownLanguageCode = canonicalizeSttLanguageCode(language);
   const ownLanguageItem = useMemo(
     () => languageItems.find((item) => canonicalizeSttLanguageCode(item.code) === ownLanguageCode) ?? null,
