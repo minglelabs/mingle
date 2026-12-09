@@ -26,3 +26,15 @@ describe('live-phone-demo.invite-copy', () => {
     expect(formatLivePhoneDemoInviteNoticeText('en-US', 'Alice', 'Bob')).toBe('Alice invited Bob.')
   })
 })
+
+describe("splitLivePhoneDemoInviteNoticeParts", () => {
+  it("cuts the line at the two names, in the sentence's order", async () => {
+    const { splitLivePhoneDemoInviteNoticeParts, formatLivePhoneDemoInviteNoticeText } = await import("./live-phone-demo.invite-copy");
+    for (const locale of ["ko", "en", "ja", "ar", "de"]) {
+      const parts = splitLivePhoneDemoInviteNoticeParts(locale, "Mina", "Ken");
+      expect(parts.map((part) => part.text).join("")).toBe(formatLivePhoneDemoInviteNoticeText(locale, "Mina", "Ken"));
+      expect(parts.filter((part) => part.kind === "inviter").map((part) => part.text)).toEqual(["Mina"]);
+      expect(parts.filter((part) => part.kind === "invitee").map((part) => part.text)).toEqual(["Ken"]);
+    }
+  });
+});

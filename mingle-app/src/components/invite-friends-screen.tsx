@@ -1,5 +1,6 @@
 "use client";
 
+import { groupInviteMutualOnlyMessage } from "@/i18n/group-invite-mutual-copy";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import { parseFirstMessageSetupNeeds, requestFirstMessageSetup } from "@/lib/first-message-setup";
 import type { AppDictionary, AppLocale } from "@/i18n";
@@ -59,7 +60,20 @@ type InviteFriendsUser = {
   /** Badge flags; absent means false. */
   isOfficial?: boolean;
   isOperator?: boolean;
+  /** The viewer follows them / they follow the viewer (profile-follow-list). */
+  isFollowing?: boolean;
+  isFollowedBy?: boolean;
 };
+
+/** Follows each other with the viewer: the only people a group takes. */
+function isMutualFollow(user: InviteFriendsUser): boolean {
+  return user.isFollowing === true && user.isFollowedBy === true;
+}
+
+async function isNotMutualFollowRefusal(response: Response): Promise<boolean> {
+  const body = await response.clone().json().catch(() => null) as { error?: unknown } | null;
+  return body?.error === "not_mutual_follow";
+}
 
 const INVITE_FRIENDS_TRANSITION = {
   duration: 0.32,
@@ -120,6 +134,7 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [capMessageVisible, setCapMessageVisible] = useState(false);
+  const [mutualOnlyMessageVisible, setMutualOnlyMessageVisible] = useState(false);
   const [existingConversationId, setExistingConversationId] = useState<string | null>(null);
   // Already-in-the-room people, hidden from the picker when adding to an
   // existing conversation — inviting them again would just 400.
@@ -226,19 +241,36 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
     navigateBackToConversation();
   }, [navigateBackToConversation]);
 
+  // People already in the room being added to, the viewer not counted.
+  const viewerUserId = typeof session?.user?.id === "string" ? session.user.id : "";
+  const othersAlreadyInRoom = useMemo(
+    () => [...existingMemberIds].filter((id) => id !== viewerUserId).length,
+    [existingMemberIds, viewerUserId],
+  );
+
   const toggleUser = useCallback((user: InviteFriendsUser) => {
     setSelectedUsers((current) => {
       if (current.some((candidate) => candidate.id === user.id)) {
+        setMutualOnlyMessageVisible(false);
         return current.filter((candidate) => candidate.id !== user.id);
       }
       if (current.length >= MAX_INVITEES) {
         setCapMessageVisible(true);
         return current;
       }
+      // Three or more in the room: mutual follows only. Someone who does not
+      // follow back can be picked alone, for a 1:1 room (the server checks too).
+      const next = [...current, user];
+      if (othersAlreadyInRoom + next.length >= 2 && next.some((candidate) => !isMutualFollow(candidate))) {
+        setCapMessageVisible(false);
+        setMutualOnlyMessageVisible(true);
+        return current;
+      }
       setCapMessageVisible(false);
-      return [...current, user];
+      setMutualOnlyMessageVisible(false);
+      return next;
     });
-  }, []);
+  }, [othersAlreadyInRoom]);
 
   const requestConversationStart = useCallback(async (force: boolean) => {
     const response = await sendPassingFirstMessageGate(() => fetch(buildClientApiPath("/conversations"), {
@@ -250,6 +282,7 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
         force,
       }),
     }));
+    if (response.status === 403 && await isNotMutualFollowRefusal(response)) throw new Error("not_mutual_follow");
     if (!response.ok) throw new Error("group_conversation_create_failed");
     const data = await response.json() as { conversation?: { id?: string }; reused?: boolean };
     const conversationId = data.conversation?.id;
@@ -278,6 +311,7 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
         body: JSON.stringify({ inviteeUserIds: selectedUsers.map((user) => user.id) }),
       },
     ));
+    if (response.status === 403 && await isNotMutualFollowRefusal(response)) throw new Error("not_mutual_follow");
     if (!response.ok) throw new Error("conversation_member_invite_failed");
   }, [normalizedConversationId, selectedUsers]);
 
@@ -343,8 +377,10 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
         return;
       }
       await navigateToConversation(conversationId);
-    } catch {
-      setStartError(submitErrorMessage ?? null);
+    } catch (error) {
+      setStartError(error instanceof Error && error.message === "not_mutual_follow"
+        ? groupInviteMutualOnlyMessage(locale)
+        : submitErrorMessage ?? null);
     } finally {
       setIsStarting(false);
     }
@@ -497,6 +533,11 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
           {capMessageVisible ? (
             <p className="mt-1 text-[12px] text-amber-600" role="alert">
               {copy.inviteFriendsMaxMembersReachedMessage}
+            </p>
+          ) : null}
+          {mutualOnlyMessageVisible ? (
+            <p data-qa="invite-friends-mutual-only" className="mt-1 text-[12px] text-amber-600" role="alert">
+              {groupInviteMutualOnlyMessage(locale)}
             </p>
           ) : null}
         </div>
