@@ -93,7 +93,8 @@ export async function describePostPhotos(
       })
       const keys = Array.from(new Set([post.imageObjectKey!, ...extra.map((row) => row.imageObjectKey)])).slice(0, MAX_DESCRIBED_PHOTOS)
       const loaded = await Promise.all(keys.map((key) => (options.load ?? getPostImage)(key).then((bytes) => Buffer.from(bytes), () => null)))
-      const photos = loaded.filter((bytes): bytes is Buffer => Boolean(bytes))
+      const photos: Buffer[] = []
+      for (const bytes of loaded) if (bytes) photos.push(bytes)
       if (!photos.length) return null
       const description = cleanPhotoDescription(await (options.describe ?? describeWithClaude)(photos))
       if (description) {

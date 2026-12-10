@@ -174,6 +174,7 @@ import {
 } from './language-selector.logic'
 import TranslationBubbleRow from './TranslationBubbleRow'
 import LanguageFlag from '@/components/language-flag'
+import { fillSpeakerCountries } from './speaker-country'
 import useRealtimeSTT from './useRealtimeSTT'
 import { buildStorageKey, getOrCreateSessionKey, getOrCreateTrackingUserId, mergeDisplayUtterances, type ConversationInviteNotice, type ConversationLeaveNotice, type SttStopSource } from './use-realtime-stt'
 import MingleWordmark from '@/components/mingle-wordmark'
@@ -8046,10 +8047,10 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       .filter((utterance) => !committedUtteranceIds.has(utterance.id))
       .map((utterance) => utterance.id),
   ), [committedUtteranceIds, liveUtterances])
-  const displayUtterances = useMemo(() => mergeDisplayUtterances({
+  const displayUtterances = useMemo(() => fillSpeakerCountries(mergeDisplayUtterances({
     utterances,
     liveUtterances,
-  }), [liveUtterances, utterances])
+  })), [liveUtterances, utterances])
 
   // ── Earphone mode (auto-read) ────────────────────────────────────────────
   const draftUtterances = useMemo(

@@ -123,16 +123,17 @@ describe('voice talk panel', () => {
 })
 
 describe('voice talk seat', () => {
-  const seat = { key: 'u1', userId: 'u1', name: 'Mina', isLocal: false, isSpeaking: false, image: null, lang: 'ko', micOn: true }
+  const seat = { key: 'u1', userId: 'u1', name: 'Mina', isLocal: false, isSpeaking: false, image: null, lang: 'en', country: 'KR' as string | null, micOn: true }
   const render = (overrides: Partial<typeof seat>, onOpenProfile?: (userId: string) => void) => renderToStaticMarkup(
     createElement(VoiceTalkSeatView, { seat: { ...seat, ...overrides }, label: 'Mina', mutedLabel: '음소거', onOpenProfile }),
   )
 
-  it('shows the language flag at the bottom-left of the avatar', () => {
+  it('shows the nationality flag at the bottom-left of the avatar, never the call language', () => {
     const html = render({})
     expect(html).toContain('data-qa="voice-talk-seat-flag"')
+    expect(html).toContain('🇰🇷')
     expect(html).toMatch(/-bottom-\[2px\] -left-\[2px\]/)
-    expect(render({ lang: '' })).not.toContain('data-qa="voice-talk-seat-flag"')
+    expect(render({ country: null })).not.toContain('data-qa="voice-talk-seat-flag"')
   })
 
   it('covers the middle of the avatar with a mute icon while the mic is off', () => {

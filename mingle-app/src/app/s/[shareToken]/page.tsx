@@ -106,6 +106,7 @@ export default async function ConversationSpectatePage({ params }: ConversationS
             speakerUserId: utterance.speakerAlias,
             speakerImage: utterance.speakerImage,
             ...(readAccountBadgeKind(utterance.speakerBadge) ? { speakerBadge: readAccountBadgeKind(utterance.speakerBadge)! } : {}),
+            ...(utterance.speakerCountry ? { speakerCountry: utterance.speakerCountry } : {}),
           })),
         };
       } else {

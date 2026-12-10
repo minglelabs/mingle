@@ -85,6 +85,7 @@ export function toUtterance(raw: Record<string, unknown>): Utterance | null {
     speakerUserId: typeof raw.speakerAlias === 'string' ? raw.speakerAlias : null,
     speakerImage: typeof raw.speakerImage === 'string' ? raw.speakerImage : null,
     ...(speakerBadge ? { speakerBadge } : {}),
+    ...(typeof raw.speakerCountry === 'string' && raw.speakerCountry ? { speakerCountry: raw.speakerCountry } : {}),
   })
 }
 

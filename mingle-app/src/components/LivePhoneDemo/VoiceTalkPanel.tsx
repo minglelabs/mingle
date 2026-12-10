@@ -20,7 +20,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
 import { ArrowDown, ArrowUp, ChevronUp, Hand, Headphones, Languages, Mic, MicOff, PhoneOff, Phone, Plus, Volume2, VolumeX } from 'lucide-react'
-import LanguageFlag from '@/components/language-flag'
+import FlagEmoji from '@/components/flag-emoji'
+import { countryFlagEmoji } from '@/lib/nationality'
 import VoiceTalkParticipantStrip, { sameVoiceTalkParticipants, type VoiceTalkParticipantChip } from './VoiceTalkParticipantStrip'
 import { buildClientApiPath, clientApiNamespace, namespaceSupportsVoiceTalk } from '@/lib/api-contract'
 import { useRoomPresence } from '@/lib/room-presence'
@@ -45,7 +46,7 @@ export const NATIVE_VOICE_EVENT = 'mingle:native-voice'
 const MAX_SEATS = VOICE_TALK_MAX_SEATS
 
 // `role` and `handRaised` come with an open room's call (it has a stage).
-type CallParticipant = { userId: string; name: string | null; image: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean }
+type CallParticipant = { userId: string; name: string | null; image: string | null; country?: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean }
 // `startedBy` comes from servers that send it.
 type StatusCall = { id: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string; open?: boolean } | null } | null
 // `lang` and `micOn` come from app builds that share them; older builds send neither.
@@ -504,6 +505,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
           isLocal: m.isLocal,
           isSpeaking: m.isSpeaking,
           image: call?.participants.find((p) => p.userId === m.userId)?.image ?? null,
+          country: call?.participants.find((p) => p.userId === m.userId)?.country ?? null,
           lang: m.lang || (m.isLocal ? myLang : '') || call?.participants.find((p) => p.userId === m.userId)?.speechLanguage || '',
           // My own switch shows at once; the others' comes from the call.
           micOn: m.isLocal ? !listenOnly : m.micOn !== false,
@@ -515,6 +517,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
           isLocal: false,
           isSpeaking: false,
           image: p.image,
+          country: p.country ?? null,
           lang: p.speechLanguage || '',
           micOn: true,
         }))
@@ -581,7 +584,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
 
   // The same people, small, for the join dialog and the room's call message.
   const participantChips = useMemo<VoiceTalkParticipantChip[]>(
-    () => (live ? seats.map((seat) => ({ userId: seat.userId, name: seat.name, image: seat.image, lang: seat.lang })) : []),
+    () => (live ? seats.map((seat) => ({ userId: seat.userId, name: seat.name, image: seat.image, lang: seat.lang, country: seat.country ?? null })) : []),
     [live, seats],
   )
   const lastChipsRef = useRef<VoiceTalkParticipantChip[] | null>(null)
@@ -1402,7 +1405,9 @@ type VoiceTalkSeat = {
   isLocal: boolean
   isSpeaking: boolean
   image: string | null
-  /** Speech language, for the flag. Empty = no flag. */
+  /** 국적 for the flag on the photo (owner, 2026-12-11: never a language). None = no flag. */
+  country?: string | null
+  /** Speech language. */
   lang: string
   /** False = listen only: a mute icon covers the avatar. */
   micOn: boolean
@@ -1465,13 +1470,13 @@ export function VoiceTalkSeatView(props: {
         ) : (
           <span className="relative">{face}</span>
         )}
-        {seat?.lang ? (
+        {seat?.country ? (
           <span
             aria-hidden="true"
             data-qa="voice-talk-seat-flag"
             className="pointer-events-none absolute -bottom-[2px] -left-[2px] flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white px-[2px] ring-1 ring-gray-200"
           >
-            <LanguageFlag language={seat.lang} className="text-[11px] leading-none" />
+            <FlagEmoji emoji={countryFlagEmoji(seat.country)} className="text-[11px] leading-none" />
           </span>
         ) : null}
       </span>

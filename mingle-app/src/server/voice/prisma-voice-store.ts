@@ -1,3 +1,4 @@
+import { resolveNationalityCountry } from "@/lib/nationality";
 import { prisma } from "@/lib/prisma";
 import type { VoiceCallRecord, VoiceStore, VoiceTx } from "@/server/voice/voice-calls";
 
@@ -39,13 +40,14 @@ function bindTx(tx: PrismaTx): VoiceTx {
           joinedAt: true,
           role: true,
           handRaisedAt: true,
-          user: { select: { name: true, image: true } },
+          user: { select: { name: true, image: true, nationalityCountry: true, primaryLanguages: true } },
         },
       });
       return rows.map((row) => ({
         userId: row.userId,
         name: row.user?.name ?? null,
         image: row.user?.image ?? null,
+        country: row.user ? resolveNationalityCountry(row.user.nationalityCountry, row.user.primaryLanguages) : null,
         interpretOn: row.interpretOn,
         speechLanguage: row.speechLanguage,
         joinedAt: row.joinedAt,

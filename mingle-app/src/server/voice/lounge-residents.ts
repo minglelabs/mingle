@@ -91,6 +91,7 @@ export async function withLoungeResidents<T extends VoiceCallView>(call: T, chan
         userId: resident.userId,
         name: resident.name,
         image: resident.image,
+        country: "KR",
         interpretOn: false,
         speechLanguage: "ko",
         joinedAt: call.startedAt,

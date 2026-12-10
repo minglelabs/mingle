@@ -175,8 +175,8 @@ describe('room timeline', () => {
   })
 
   it('flags the avatar with the sender\'s own language, not the message\'s', () => {
-    expect(toBubbleUtterance(utterance('a', 1), 'ja').speakerFlagLanguage).toBe('ja')
-    expect(toBubbleUtterance(utterance('a', 1)).speakerFlagLanguage).toBeUndefined()
+    expect(toBubbleUtterance(utterance('a', 1), 'JP').speakerCountry).toBe('JP')
+    expect(toBubbleUtterance(utterance('a', 1)).speakerCountry).toBeUndefined()
   })
 })
 

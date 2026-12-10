@@ -1,3 +1,4 @@
+import { resolveNationalityCountry } from '@/lib/nationality'
 import type { Prisma } from '@prisma/client/index'
 import { normalizeMessageReplyReference } from '@/lib/message-reply'
 import { resolveVerifiedMessageReplyReference } from '@/server/message-reply-target'
@@ -413,7 +414,7 @@ export async function handleLogClientEventV1(request: NextRequest) {
               id: true,
               createdAt: true,
               metadata: true,
-              user: { select: { name: true, image: true, isOfficial: true, isOperator: true } },
+              user: { select: { name: true, image: true, isOfficial: true, isOperator: true, nationalityCountry: true, primaryLanguages: true } },
             },
           })
         })
@@ -536,6 +537,7 @@ export async function handleLogClientEventV1(request: NextRequest) {
             // An operator / official sender stays labeled on the live bubble
             // too (`speakerBadge`, only present when the sender has a badge).
             const speakerBadge = resolveAccountBadge(message.user)
+            const speakerCountry = message.user ? resolveNationalityCountry(message.user.nationalityCountry, message.user.primaryLanguages) : null
             await notifyConversationMessage(tracking.sessionKey, memberUserIds, {
               id: clientMessageId, originalText: sourceText, originalLang: sourceLanguage,
               ...(originalDisplayText ? { originalDisplayText } : {}),
@@ -546,6 +548,7 @@ export async function handleLogClientEventV1(request: NextRequest) {
               serverPersistedAtMs: message.createdAt.getTime(),
               speakerUserId: userId, speakerName: message.user?.name ?? null, speakerImage: message.user?.image ?? null,
               ...(speakerBadge ? { speakerBadge } : {}),
+              ...(speakerCountry ? { speakerCountry } : {}),
               ...(replyTo ? { replyTo } : {}),
             })
           } else {

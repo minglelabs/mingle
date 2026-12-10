@@ -1239,6 +1239,9 @@ export function normalizeConversationHydrationUtterances(
           ? { speakerImage: record.speakerImage.trim() }
           : {}),
         ...(speakerBadge ? { speakerBadge } : {}),
+        ...(typeof record.speakerCountry === 'string' && record.speakerCountry.trim()
+          ? { speakerCountry: record.speakerCountry.trim() }
+          : {}),
         ...(replyTo ? { replyTo } : {}),
       }, roomLanguages)
     })
@@ -2466,6 +2469,7 @@ function areUtterancesEqual(left: Utterance, right: Utterance): boolean {
     && left.speakerUserId === right.speakerUserId
     && left.speakerImage === right.speakerImage
     && left.speakerBadge === right.speakerBadge
+    && left.speakerCountry === right.speakerCountry
     && left.image?.conversationId === right.image?.conversationId
     && left.image?.messageId === right.image?.messageId
     && left.image?.width === right.image?.width
@@ -2701,6 +2705,7 @@ export function toRecalledUtterance(utterance: Utterance): Utterance {
     ...(utterance.speakerName !== undefined ? { speakerName: utterance.speakerName } : {}),
     ...(utterance.speakerUserId !== undefined ? { speakerUserId: utterance.speakerUserId } : {}),
     ...(utterance.speakerImage !== undefined ? { speakerImage: utterance.speakerImage } : {}),
+    ...(utterance.speakerCountry ? { speakerCountry: utterance.speakerCountry } : {}),
     ...(utterance.createdAtMs !== undefined ? { createdAtMs: utterance.createdAtMs } : {}),
     ...(utterance.serverCreatedAtMs !== undefined ? { serverCreatedAtMs: utterance.serverCreatedAtMs } : {}),
     ...(utterance.serverMessageId !== undefined ? { serverMessageId: utterance.serverMessageId } : {}),

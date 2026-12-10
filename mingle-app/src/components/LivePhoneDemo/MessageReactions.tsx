@@ -14,6 +14,8 @@ type RoomContext = {
   pending: ReadonlySet<string>
   errors: ReadonlySet<string>
   select: (id: string, kind: MessageReactionKind) => Promise<void>
+  /** Set by a host screen: only these bubbles take a reaction. */
+  messageIds?: Readonly<Record<string, string>>
 }
 const Room = createContext<RoomContext | null>(null)
 const Message = createContext<{ id: string; locale: string } | null>(null)
@@ -111,6 +113,35 @@ function ReactionRoom({ conversationId, enabled, active, children }: { conversat
   return <Room.Provider value={enabled ? value : null}>{children}</Room.Provider>
 }
 
+const NO_IDS: ReadonlySet<string> = new Set()
+const registerNothing = () => () => {}
+
+/**
+ * Reactions owned by the host screen instead of the room's own endpoint (the
+ * staff inbox, which reacts as an operator account). Only the long-press menu's
+ * picker reads it: `active` is false, so the bubble draws no badges of its own
+ * and the host shows the counts. `messageIds` lists the bubbles that take one.
+ */
+export function MessageReactionsHostProvider({ reactions, messageIds, onSelect, children }: {
+  reactions: Record<string, MessageReactionSummary[]>
+  messageIds: Readonly<Record<string, string>>
+  onSelect: ((id: string, kind: MessageReactionKind) => Promise<void>) | null
+  children: ReactNode
+}) {
+  const [pending, setPending] = useState<ReadonlySet<string>>(NO_IDS)
+  const select = useCallback(async (id: string, kind: MessageReactionKind) => {
+    if (!onSelect) return
+    setPending(value => new Set(value).add(id))
+    try { await onSelect(id, kind) } finally {
+      setPending(value => { const next = new Set(value); next.delete(id); return next })
+    }
+  }, [onSelect])
+  const value = useMemo<RoomContext & { messageIds: Readonly<Record<string, string>> }>(() => ({
+    register: registerNothing, reactions, pending, errors: NO_IDS, select, endpoint: '', active: false, messageIds,
+  }), [messageIds, pending, reactions, select])
+  return <Room.Provider value={onSelect ? value : null}>{children}</Room.Provider>
+}
+
 export function MessageReactionScope({ id, locale, children }: { id?: string; locale: string; children: ReactNode }) {
   const register = useContext(Room)?.register
   useEffect(() => id && register ? register(id) : undefined, [id, register])
@@ -121,8 +152,9 @@ export function MessageReactionPicker({ onSelect }: { onSelect: () => void }) {
   const room = useContext(Room)
   const message = useContext(Message)
   if (!room || !message) return null
+  if (room.messageIds && !room.messageIds[message.id]) return null
   const copy = messageReactionCopy(message.locale)
-  return <div role="group" aria-label={copy.label} className="flex border-b border-slate-100 p-1">
+  return <div role="group" aria-label={copy.label} data-qa="message-reaction-picker" className="flex border-b border-slate-100 p-1">
     {MESSAGE_REACTIONS.map(({ kind, emoji }) => <button key={kind} type="button"
       aria-label={copy[kind]} aria-pressed={room.reactions[message.id]?.some(row => row.kind === kind && row.mine) ?? false}
       disabled={room.pending.has(message.id)}

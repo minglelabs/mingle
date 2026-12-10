@@ -20,6 +20,8 @@ export type VoiceParticipantRecord = {
   userId: string;
   name: string | null;
   image: string | null;
+  /** 국적 (ISO 3166-1 alpha-2) for the flag on the seat's photo. */
+  country?: string | null;
   interpretOn: boolean;
   speechLanguage: string | null;
   joinedAt: Date;
@@ -82,6 +84,8 @@ export type VoiceCallView = {
     userId: string;
     name: string | null;
     image: string | null;
+    /** 국적 (ISO 3166-1 alpha-2) for the flag on the seat's photo. */
+    country?: string | null;
     interpretOn: boolean;
     speechLanguage: string | null;
     joinedAt: string;
@@ -135,6 +139,7 @@ export function toCallView(call: VoiceCallRecord, participants: VoiceParticipant
       userId: participant.userId,
       name: participant.name,
       image: participant.image,
+      country: participant.country ?? null,
       interpretOn: participant.interpretOn,
       speechLanguage: participant.speechLanguage,
       joinedAt: participant.joinedAt.toISOString(),
