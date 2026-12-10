@@ -1,3 +1,4 @@
+import { summarizeMessageReactions, type MessageReactionKind, type MessageReactionSummary } from '@/lib/message-reactions'
 import type { MessageReadReceiptMember } from '@/lib/message-read-receipts'
 import { MESSAGE_RECALLED_AT_METADATA_KEY, readMessageRecalledAtMs } from '@/lib/message-recall'
 import { Prisma } from '@prisma/client'
@@ -145,6 +146,8 @@ export type InboxRoomView = {
   hydration: ConversationHydrationState
   /** Active members' read cursors, for the per-message read mark (same as the app's). */
   readReceiptMembers: MessageReadReceiptMember[]
+  /** Server message id -> its reactions, `mine` being the acting operator's. Every message of this page has an entry. */
+  reactions: Record<string, MessageReactionSummary[]>
 }
 
 export type InboxRoomViewResult =
@@ -895,6 +898,9 @@ export async function loadInboxRoomView(args: {
     lastReadAtMs: member.lastReadAt ? member.lastReadAt.getTime() : null,
   }))
 
+  const messageIds = hydration.utterances.flatMap((utterance) => utterance.serverMessageId ? [utterance.serverMessageId] : [])
+  const reactions = await loadInboxReactions(messageIds, operatorUserId)
+
   if (args.auditOpen) {
     await writeAdminAudit(args.ctx, {
       action: 'inbox.open',
@@ -903,7 +909,85 @@ export async function loadInboxRoomView(args: {
       targetId: access.room.conversationId,
     })
   }
-  return { ok: true, view: { room: toRoomDetail(access.room), hydration, readReceiptMembers } }
+  return { ok: true, view: { room: toRoomDetail(access.room), hydration, readReceiptMembers, reactions } }
+}
+
+/** Reactions of the given messages (by primary key, never a scan), summarized with the operator as viewer. */
+async function loadInboxReactions(messageIds: string[], operatorUserId: string): Promise<Record<string, MessageReactionSummary[]>> {
+  if (messageIds.length === 0) return {}
+  const rows = await prisma.appMessageReaction.findMany({
+    where: { messageId: { in: messageIds } },
+    select: { messageId: true, kind: true, userId: true },
+  })
+  const byMessage = new Map<string, { kind: string; userId: string }[]>()
+  for (const row of rows) {
+    const list = byMessage.get(row.messageId)
+    if (list) list.push(row)
+    else byMessage.set(row.messageId, [row])
+  }
+  return Object.fromEntries(messageIds.map((id) => [id, summarizeMessageReactions(byMessage.get(id) ?? [], operatorUserId)]))
+}
+
+export type InboxReactionError = InboxRoomAccessError | 'operator_required' | 'message_not_found' | 'blocked'
+
+/**
+ * Staff react to a message as the operator account (`kind`), or take that
+ * account's reaction back (`null`): the app's own reaction, one per account
+ * and message, on any message of the room that is still there. Audited.
+ */
+export async function setInboxMessageReaction(args: {
+  ctx: AdminContext
+  conversationId: string
+  operatorUserId?: string | null
+  messageId: string
+  kind: MessageReactionKind | null
+}): Promise<{ ok: true; messageId: string; reactions: MessageReactionSummary[] } | { ok: false; error: InboxReactionError }> {
+  const access = await resolveInboxRoomAccess({
+    conversationId: args.conversationId,
+    operatorUserId: args.operatorUserId,
+    requireExplicitOperator: true,
+  })
+  if (!access.ok) return access
+  const operatorUserId = access.room.operator.userId
+  try {
+    await requireInboxAccount(operatorUserId)
+  } catch (error) {
+    if (error instanceof OperatorAccountRequiredError) return { ok: false, error: 'operator_required' }
+    throw error
+  }
+  // A blocked room takes no reactions, as in the app.
+  if (access.room.blocked) return { ok: false, error: 'blocked' }
+
+  const message = await prisma.appMessage.findFirst({
+    where: { id: args.messageId, sessionKey: access.room.sessionKey, OR: [{ isDeleted: null }, { isDeleted: false }] },
+    select: { id: true, metadata: true },
+  })
+  if (!message || readMessageRecalledAtMs(message.metadata) !== null) return { ok: false, error: 'message_not_found' }
+
+  if (args.kind === null) {
+    await prisma.appMessageReaction.deleteMany({ where: { messageId: message.id, userId: operatorUserId } })
+  } else {
+    await prisma.appMessageReaction.upsert({
+      where: { messageId_userId: { messageId: message.id, userId: operatorUserId } },
+      create: { messageId: message.id, userId: operatorUserId, kind: args.kind },
+      update: { kind: args.kind },
+    })
+  }
+  const rows = await prisma.appMessageReaction.findMany({ where: { messageId: message.id }, select: { kind: true, userId: true } })
+  // Open rooms of the other members show it at once, as when a member reacts.
+  try {
+    await notifyConversationMessage(access.room.sessionKey, [], undefined, { timeoutMs: 3000 })
+  } catch (error) {
+    console.warn('[operator-inbox] reaction_notify_failed', { error: error instanceof Error ? error.name : 'unknown' })
+  }
+  await writeAdminAudit(args.ctx, {
+    action: 'inbox.reaction',
+    operatorUserId,
+    targetType: 'conversation',
+    targetId: access.room.conversationId,
+    metadata: { messageId: message.id, kind: args.kind },
+  })
+  return { ok: true, messageId: message.id, reactions: summarizeMessageReactions(rows, operatorUserId) }
 }
 
 /** Marks the room read AS the operator (their own lastReadAt only) and audits it. */
