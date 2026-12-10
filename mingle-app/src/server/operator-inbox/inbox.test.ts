@@ -15,6 +15,10 @@ const m = vi.hoisted(() => ({
   writeAdminAudit: vi.fn(),
   requireOperatorAccount: vi.fn(),
   translateForStaff: vi.fn(),
+  reactionFindMany: vi.fn(),
+  reactionUpsert: vi.fn(),
+  reactionDeleteMany: vi.fn(),
+  notify: vi.fn(),
 }))
 
 vi.mock('@/lib/prisma', () => ({
@@ -25,12 +29,14 @@ vi.mock('@/lib/prisma', () => ({
     appConversationChannel: { findFirst: m.channelFindFirst },
     userBlock: { findMany: m.blockFindMany },
     user: { findMany: m.userFindMany },
+    appMessageReaction: { findMany: m.reactionFindMany, upsert: m.reactionUpsert, deleteMany: m.reactionDeleteMany },
   },
 }))
 vi.mock('@/lib/app-conversations', () => ({
   getConversationHydrationStateForUser: m.hydrate,
   markConversationChannelRead: m.markRead,
 }))
+vi.mock('@/server/conversation-realtime', () => ({ notifyConversationMessage: m.notify }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: m.writeAdminAudit }))
 vi.mock('@/server/operators/operator-guard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/operators/operator-guard')>()),
@@ -54,6 +60,7 @@ import {
   markInboxRoomRead,
   resolveInboxPhotoObjectKey,
   resolveInboxRoomAccess,
+  setInboxMessageReaction,
 } from '@/server/operator-inbox/inbox'
 
 const ctx = { sessionId: 'adm_1', ip: '127.0.0.1', userAgent: 'test' }
@@ -381,6 +388,62 @@ describe('operator inbox room access', () => {
     await expect(loadInboxRoomView({ ctx, conversationId: 'c1', auditOpen: true }))
       .resolves.toEqual({ ok: false, error: 'operator_required' })
     expect(m.hydrate).not.toHaveBeenCalled()
+    expect(m.writeAdminAudit).not.toHaveBeenCalled()
+  })
+
+  it('lists each message\'s reactions with the operator as viewer', async () => {
+    m.hydrate.mockResolvedValue({
+      conversation: { id: 'c1' }, leaveNotices: [], inviteNotices: [],
+      utterances: [{ id: 'u1', serverMessageId: 'm1' }, { id: 'u2', serverMessageId: 'm2' }, { id: 'local' }],
+    })
+    m.reactionFindMany.mockResolvedValue([
+      { messageId: 'm1', kind: 'heart', userId: 'op_1' },
+      { messageId: 'm1', kind: 'heart', userId: 'user_1' },
+    ])
+    const result = await loadInboxRoomView({ ctx, conversationId: 'c1' })
+    expect(m.reactionFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { messageId: { in: ['m1', 'm2'] } } }))
+    expect(result.ok && result.view.reactions).toEqual({ m1: [{ kind: 'heart', count: 2, mine: true }], m2: [] })
+  })
+
+  it('reacts as the operator, takes the reaction back with null, and audits both', async () => {
+    m.messageFindFirst.mockResolvedValue({ id: 'm1', metadata: null })
+    m.reactionFindMany.mockResolvedValue([{ kind: 'laugh', userId: 'op_1' }])
+    await expect(setInboxMessageReaction({ ctx, conversationId: 'c1', operatorUserId: 'op_1', messageId: 'm1', kind: 'laugh' }))
+      .resolves.toEqual({ ok: true, messageId: 'm1', reactions: [{ kind: 'laugh', count: 1, mine: true }] })
+    expect(m.messageFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'm1', sessionKey: 's1', OR: [{ isDeleted: null }, { isDeleted: false }] },
+    }))
+    expect(m.reactionUpsert).toHaveBeenCalledWith({
+      where: { messageId_userId: { messageId: 'm1', userId: 'op_1' } },
+      create: { messageId: 'm1', userId: 'op_1', kind: 'laugh' },
+      update: { kind: 'laugh' },
+    })
+    expect(m.notify).toHaveBeenCalledWith('s1', [], undefined, { timeoutMs: 3000 })
+    expect(m.writeAdminAudit).toHaveBeenCalledWith(ctx, expect.objectContaining({
+      action: 'inbox.reaction', operatorUserId: 'op_1', targetId: 'c1', metadata: { messageId: 'm1', kind: 'laugh' },
+    }))
+
+    m.reactionFindMany.mockResolvedValue([])
+    await expect(setInboxMessageReaction({ ctx, conversationId: 'c1', operatorUserId: 'op_1', messageId: 'm1', kind: null }))
+      .resolves.toEqual({ ok: true, messageId: 'm1', reactions: [] })
+    expect(m.reactionDeleteMany).toHaveBeenCalledWith({ where: { messageId: 'm1', userId: 'op_1' } })
+  })
+
+  it('refuses a reaction in a blocked room, on a missing message, and without the operator guard', async () => {
+    m.messageFindFirst.mockResolvedValue(null)
+    await expect(setInboxMessageReaction({ ctx, conversationId: 'c1', operatorUserId: 'op_1', messageId: 'gone', kind: 'like' }))
+      .resolves.toEqual({ ok: false, error: 'message_not_found' })
+
+    m.messageFindFirst.mockResolvedValue({ id: 'm1', metadata: null })
+    m.blockFindMany.mockResolvedValue([{ blockerId: 'user_1', blockedId: 'op_1' }])
+    await expect(setInboxMessageReaction({ ctx, conversationId: 'c1', operatorUserId: 'op_1', messageId: 'm1', kind: 'like' }))
+      .resolves.toEqual({ ok: false, error: 'blocked' })
+    m.blockFindMany.mockResolvedValue([])
+
+    m.requireOperatorAccount.mockRejectedValue(new OperatorAccountRequiredError('op_1'))
+    await expect(setInboxMessageReaction({ ctx, conversationId: 'c1', operatorUserId: 'op_1', messageId: 'm1', kind: 'like' }))
+      .resolves.toEqual({ ok: false, error: 'operator_required' })
+    expect(m.reactionUpsert).not.toHaveBeenCalled()
     expect(m.writeAdminAudit).not.toHaveBeenCalled()
   })
 

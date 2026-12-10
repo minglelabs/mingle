@@ -15,7 +15,8 @@ import {
 } from 'react'
 import { MessageReplyComposerBar, MessageReplyProvider } from '@/components/LivePhoneDemo/MessageReply'
 import type { MessageReplyReference } from '@/lib/message-reply'
-import { ArrowDown, ChevronLeft, ImagePlus, Loader2, MoreVertical, SendHorizontal, Trash2 } from 'lucide-react'
+import { ArrowDown, ChevronLeft, ImagePlus, Loader2, MoreVertical, SendHorizontal, SmilePlus, Trash2 } from 'lucide-react'
+import { MESSAGE_REACTIONS, type MessageReactionKind, type MessageReactionSummary } from '@/lib/message-reactions'
 import ChatBubble from '@/components/LivePhoneDemo/ChatBubble'
 import {
   ConversationImageSrcProvider,
@@ -145,6 +146,88 @@ type MessageListProps = {
   /** Operator accounts of the room: their messages get a 삭제 button. */
   operatorIds: ReadonlySet<string>
   onDeleteMessage: (messageId: string) => Promise<boolean>
+  /** Server message id -> reactions (`mine` = the acting operator's). */
+  reactions: Readonly<Record<string, MessageReactionSummary[]>>
+  /** Null when the room takes no reactions (blocked): what is there still shows. */
+  onReact: ((messageId: string, kind: MessageReactionKind | null) => Promise<boolean>) | null
+}
+
+/**
+ * A message's reactions, and the operator account's own: tap a chip to add or
+ * take back that reaction, or the smiley to pick one of the app's five.
+ */
+function ReactionRow({ messageId, alignRight, reactions, onReact }: {
+  messageId: string
+  alignRight: boolean
+  reactions: readonly MessageReactionSummary[]
+  onReact: ((messageId: string, kind: MessageReactionKind | null) => Promise<boolean>) | null
+}) {
+  const [open, setOpen] = useState(false)
+  const [state, setState] = useState<'idle' | 'pending' | 'failed'>('idle')
+  useEffect(() => {
+    if (state !== 'failed') return
+    const timer = window.setTimeout(() => setState('idle'), 4000)
+    return () => window.clearTimeout(timer)
+  }, [state])
+  const react = useCallback((kind: MessageReactionKind | null) => {
+    if (!onReact || state === 'pending') return
+    setOpen(false)
+    setState('pending')
+    void onReact(messageId, kind).then((ok) => setState(ok ? 'idle' : 'failed'))
+  }, [messageId, onReact, state])
+  if (!onReact && reactions.length === 0) return null
+  const mine = reactions.find((reaction) => reaction.mine)?.kind ?? null
+  return (
+    <div data-qa="inbox-reactions" className={`mt-0.5 flex flex-wrap items-center gap-1 ${alignRight ? 'justify-end pr-1' : 'pl-12'}`}>
+      {reactions.map((reaction) => (
+        <button
+          key={reaction.kind}
+          type="button"
+          disabled={!onReact || state === 'pending'}
+          onClick={() => react(reaction.mine ? null : reaction.kind)}
+          aria-pressed={reaction.mine}
+          aria-label={`${reaction.kind} ${reaction.count}`}
+          className={`inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-xs ${
+            reaction.mine ? 'bg-sky-50 font-semibold text-sky-700 ring-1 ring-sky-300' : 'bg-slate-100 text-slate-600'
+          }`}
+        >
+          <span aria-hidden="true">{MESSAGE_REACTIONS.find((item) => item.kind === reaction.kind)?.emoji}</span>
+          {reaction.count}
+        </button>
+      ))}
+      {onReact ? (
+        open ? (
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-white px-1 ring-1 ring-slate-200">
+            {MESSAGE_REACTIONS.map((item) => (
+              <button
+                key={item.kind}
+                type="button"
+                data-qa={`inbox-reaction-${item.kind}`}
+                onClick={() => react(mine === item.kind ? null : item.kind)}
+                aria-label={item.kind}
+                aria-pressed={mine === item.kind}
+                className={`flex h-8 w-8 items-center justify-center rounded-full text-base ${mine === item.kind ? 'bg-sky-100' : 'active:bg-slate-100'}`}
+              >
+                {item.emoji}
+              </button>
+            ))}
+          </span>
+        ) : (
+          <button
+            type="button"
+            data-qa="inbox-reaction-open"
+            onClick={() => setOpen(true)}
+            disabled={state === 'pending'}
+            aria-label="리액션"
+            className="inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-1.5 text-xs text-slate-400 active:bg-slate-100"
+          >
+            {state === 'pending' ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <SmilePlus size={14} aria-hidden="true" />}
+            {state === 'failed' ? <span className="font-semibold text-rose-600">실패 · 다시</span> : null}
+          </button>
+        )
+      ) : null}
+    </div>
+  )
 }
 
 /** 삭제 under an operator's message: tap, then tap again within 4 s to delete it for everyone. */
@@ -185,6 +268,8 @@ function DeleteMessageButton({ messageId, alignRight, onDelete }: {
   )
 }
 
+const NO_REACTIONS: readonly MessageReactionSummary[] = []
+
 /** The bubbles, through the app's own ChatBubble with the operator as viewer. Memoized: typing never re-renders it. */
 const RoomMessageList = memo(function RoomMessageList({
   timeline,
@@ -196,6 +281,8 @@ const RoomMessageList = memo(function RoomMessageList({
   ownLanguages,
   operatorIds,
   onDeleteMessage,
+  reactions,
+  onReact,
 }: MessageListProps) {
   return (
     <ConversationImageSrcProvider resolve={resolveInboxImageSrc}>
@@ -229,6 +316,14 @@ const RoomMessageList = memo(function RoomMessageList({
                 <Trash2 size={12} aria-hidden="true" />
                 삭제한 메시지 · 상대에겐 안 보여요
               </p>
+            ) : null}
+            {item.utterance.serverMessageId && !item.utterance.recalled && !deleted ? (
+              <ReactionRow
+                messageId={item.utterance.serverMessageId}
+                alignRight={speakerId === viewerUserId}
+                reactions={reactions[item.utterance.serverMessageId] ?? NO_REACTIONS}
+                onReact={onReact}
+              />
             ) : null}
             {speakerId && operatorIds.has(speakerId) && item.utterance.serverMessageId && !item.utterance.recalled ? (
               <DeleteMessageButton
@@ -420,6 +515,7 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
   })
   const [utterances, setUtterances] = useState<RoomUtterance[]>(initialView.hydration.utterances)
   const [readReceiptMembers, setReadReceiptMembers] = useState(initialView.readReceiptMembers)
+  const [reactions, setReactions] = useState<Record<string, MessageReactionSummary[]>>(initialView.reactions ?? {})
   const [olderCursor, setOlderCursor] = useState<ConversationHydrationCursor | null>(initialView.hydration.oldestMessageCursor)
   const [hasMoreOlder, setHasMoreOlder] = useState(initialView.hydration.hasMoreUtterances)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -479,6 +575,7 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
     const next = await response.json() as InboxRoomView
     setRoom(next.room)
     setReadReceiptMembers(next.readReceiptMembers)
+    setReactions((current) => ({ ...current, ...(next.reactions ?? {}) }))
     setConversation(next.hydration.conversation)
     setNotices({ leave: next.hydration.leaveNotices, invite: next.hydration.inviteNotices })
     setUtterances((current) => mergeUtterancePages(current, next.hydration.utterances))
@@ -624,6 +721,7 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
       const scroller = scrollerRef.current
       restoreFromBottomRef.current = scroller ? scroller.scrollHeight - scroller.scrollTop : null
       setUtterances((current) => mergeUtterancePages(next.hydration.utterances, current))
+      setReactions((current) => ({ ...(next.reactions ?? {}), ...current }))
       setOlderCursor(next.hydration.oldestMessageCursor)
       setHasMoreOlder(next.hydration.hasMoreUtterances)
     } catch {
@@ -758,6 +856,23 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
     dispatchAdminInboxUpdated()
     return true
   }, [conversationId, refresh])
+  const reactToMessage = useCallback(async (messageId: string, kind: MessageReactionKind | null) => {
+    try {
+      const response = await fetch(`/admin/inbox/api/rooms/${encodeURIComponent(conversationId)}/reactions`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ messageId, kind, as: operatorId }),
+      })
+      if (response.status === 401) { goToLogin(); return false }
+      if (!response.ok) return false
+      const payload = await response.json() as { reactions?: MessageReactionSummary[] }
+      setReactions((current) => ({ ...current, [messageId]: payload.reactions ?? [] }))
+      return true
+    } catch {
+      return false
+    }
+  }, [conversationId, operatorId])
   const [moderationOpen, setModerationOpen] = useState(false)
   const moderate = useCallback(async (body: Record<string, unknown>) => {
     try {
@@ -905,6 +1020,8 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
             ownLanguages={ownLanguages}
             operatorIds={operatorIds}
             onDeleteMessage={deleteMessage}
+            reactions={reactions}
+            onReact={room.blocked ? null : reactToMessage}
           />
           </MessageReadReceiptsStaticProvider>
           {pending.map((reply) => (

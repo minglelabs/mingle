@@ -19,6 +19,7 @@ export type AdminAuditAction =
   | 'inbox.reply'
   | 'inbox.mark_read'
   | 'inbox.delete_message'
+  | 'inbox.reaction'
   | 'inbox.block'
   | 'inbox.unblock'
   | 'inbox.report'

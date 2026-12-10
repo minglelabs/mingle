@@ -50,6 +50,7 @@ const roomView: InboxRoomViewData = {
     replyUnavailableReason: null,
   },
   readReceiptMembers: [],
+  reactions: { msg_0: [], msg_1: [{ kind: 'heart', count: 2, mine: true }], msg_2: [] },
   hydration: {
     conversation: {
       id: 'conv_1', sequenceNumber: 1, title: 'João', status: 'active', sessionKey: 'sess_1',
@@ -124,6 +125,19 @@ describe('admin inbox screens (server render)', () => {
     expect(html).toContain('이전 메시지 보기')
     expect(html).toContain('어떤 언어로 써도 번역해서 보냅니다')
     expect(html).toContain('Mina 이름으로 전송 · 포르투갈어 번역')
+  })
+
+  it('shows each message\'s reactions, the operator\'s own marked, with a button to add one; a blocked room only shows them', () => {
+    const html = render(createElement(InboxRoomView, { initialView: roomView }))
+    expect(html).toContain('aria-pressed="true" aria-label="heart 2"')
+    expect(html.match(/data-qa="inbox-reaction-open"/g)).toHaveLength(3)
+
+    const blocked = render(createElement(InboxRoomView, {
+      initialView: { ...roomView, room: { ...roomView.room, blocked: true, replyUnavailableReason: 'blocked' } },
+    }))
+    expect(blocked).toContain('aria-label="heart 2"')
+    expect(blocked).not.toContain('data-qa="inbox-reaction-open"')
+    expect(blocked.match(/data-qa="inbox-reactions"/g)).toHaveLength(1)
   })
 
   it('replaces the composer with the reason when a reply is not possible', () => {
