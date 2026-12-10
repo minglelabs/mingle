@@ -288,6 +288,24 @@ describe("/api/users/[userId] route", () => {
     expect((await staff.json()).staffAccountStatus).toMatchObject({ code: "dormant", dormantAt: "2026-11-25T07:00:00.000Z" });
   });
 
+  it("refuses a reader with no app login, unless the browser holds an admin session (read-only)", async () => {
+    mockGetServerSession.mockResolvedValue(null);
+    const refused = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect(refused.status).toBe(401);
+    expect(mockIsStaffViewer).toHaveBeenCalledWith("");
+
+    mockIsStaffViewer.mockResolvedValue(true);
+    mockUserFindUnique.mockResolvedValue({
+      id: "user_456", handle: "mina.song", image: null, name: "미나", bio: "Hello", nationality: "ko", primaryLanguages: ["ko"],
+      _count: { followerRelations: 4, followingRelations: 2 }, followerRelations: [],
+    });
+    const staff = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect(staff.status).toBe(200);
+    expect(await staff.json()).toMatchObject({ id: "user_456", name: "미나", isFollowing: false, isBlocked: false });
+    expect(mockUserBlockFindFirst).not.toHaveBeenCalled();
+    expect(mockUserFindUnique).toHaveBeenCalledTimes(1);
+  });
+
   it("does not ask who the reader is for an active account", async () => {
     await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
     expect(mockIsStaffViewer).not.toHaveBeenCalled();
