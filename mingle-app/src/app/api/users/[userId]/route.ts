@@ -86,7 +86,10 @@ const userProfileSelect = {
 
 export async function GET(request: NextRequest, { params }: UserProfileRouteProps) {
   const viewerId = getSessionUserId(await getServerSession(getAuthOptions()));
-  if (!viewerId) {
+  // Staff open profiles from the admin tool in a browser with no app login
+  // (owner, 2026-12-10: every profile there said it could not load). An admin
+  // session alone reads the profile, as nobody: no follow, no block, no reader name.
+  if (!viewerId && !(await isStaffViewer(""))) {
     return responseJson({ error: "unauthorized" }, { status: 401 });
   }
 
@@ -147,7 +150,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
       }
     : null;
 
-  const block = await prisma.userBlock.findFirst({
+  const block = !viewerId ? null : await prisma.userBlock.findFirst({
     where: {
       OR: [
         { blockerId: viewerId, blockedId: user.id },
@@ -166,7 +169,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     user.nationality ? [user.nationality] : [],
   );
   // The name written for the reader (owner, 2026-11-25): 李伟 → 리웨이 for a Korean reader.
-  const reader = await prisma.user.findUnique({
+  const reader = !viewerId ? null : await prisma.user.findUnique({
     where: { id: viewerId },
     select: { defaultDisplayLanguage: true, primaryLanguages: true, defaultConversationLanguages: true },
   });
@@ -217,7 +220,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     followersCount: user._count.followerRelations,
     followingCount: user._count.followingRelations,
     isFollowing: user.followerRelations.length > 0,
-    isBlocked: block?.blockerId === viewerId,
+    isBlocked: Boolean(viewerId) && block?.blockerId === viewerId,
     // Badge flags (official / operator) only when true; absent means false.
     ...identityBadgeFlags(user),
     // Passed the selfie check for the current photo.
