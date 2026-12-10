@@ -113,6 +113,10 @@ export function commentLanguageFor(commenter: Pick<CommenterPersona, 'id' | 'lan
   return { language: commenter.language, asLearner: false }
 }
 
+/** A donut photo got "what did you eat?" and a photo-only post got "Empty post?" (owner, 2026-12-10). */
+export const PHOTO_RULE =
+  'The photo: "post.photo" is what the post\'s photo shows; treat it as something the commenter is looking at. Never ask what the photo already shows (no "what did you eat?" under a photo of the food) and never contradict it. When "post.photoUnseen" is true the post has a photo that you were not shown: never call the post empty or blank, never ask why there is nothing, and never guess what is in the photo; write something short that fits any photo or goes with the text. A post is only empty when it has no text, no "post.photo" and "post.photoUnseen" is false.'
+
 export function buildCommentInstructions(language: string, reply = false): string {
   const languageName = getSttLanguageDisplayName(language, 'en') || language
   return [
@@ -140,6 +144,7 @@ export function buildCommentInstructions(language: string, reply = false): strin
     'Follow "voice" for register, laughter, emoji and punctuation, lightly: a quirk from "voice" appears in at most one comment in three, so usually leave it out. No hashtags.',
     'Do not claim to have visited a place the post mentions, and do not name a specific shop, restaurant or business unless the post already names it.',
     'Only say what the post, its photo description, the thread or the commenter\'s profile supports. When the comment asks about something you cannot know (a detail of the photo, what exactly is in it, a fact you are not sure of), answer vaguely or casually, or turn it back with a question; never invent a confident specific.',
+    PHOTO_RULE,
     'Never include contact details, links, other apps, @mentions or phone numbers, and never mention being an AI.',
     IMMERSION_RULE,
     'Answer with JSON: {"text": "<the comment>"}.',
@@ -201,7 +206,8 @@ type GenerateFn = <T>(request: GenerateJsonRequest<T>) => Promise<T>
 /** One model call. Returns the comment and its language, or null when the answer is unusable. Throws `LlmError` when the call fails. */
 export async function generateOperatorComment(args: {
   commenter: CommenterPersona
-  post: { text: string | null; language: string | null; photo?: string | null }
+  /** `hasPhoto` with no `photo`: the post has a photo nobody could describe, so the writer is told not to call it empty. */
+  post: { text: string | null; language: string | null; photo?: string | null; hasPhoto?: boolean }
   existingComments: string[]
   /** Set for a reply: the comment answered, what is already under it, and whether the replier wrote the post. */
   replyTo?: { text: string; language: string | null; thread: string[]; asPostAuthor: boolean }
@@ -225,7 +231,7 @@ export async function generateOperatorComment(args: {
         voice: profile.voice,
         asLearner: choice.asLearner,
         learnerLevel: choice.asLearner ? learner.level.brief : null,
-        post: { text: args.post.text ?? '', language: args.post.language, photo: args.post.photo ?? null },
+        post: { text: args.post.text ?? '', language: args.post.language, photo: args.post.photo ?? null, photoUnseen: Boolean(args.post.hasPhoto) && !args.post.photo },
         ...(args.replyTo
           ? { replyingTo: args.replyTo.text, thread: args.replyTo.thread.slice(-6), asPostAuthor: args.replyTo.asPostAuthor }
           : { existingComments: args.existingComments.slice(-8) }),
