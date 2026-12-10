@@ -1,13 +1,16 @@
 'use client'
 
-import LanguageFlag from '@/components/language-flag'
+import FlagEmoji from '@/components/flag-emoji'
+import { countryFlagEmoji } from '@/lib/nationality'
 
 export type VoiceTalkParticipantChip = {
   userId: string
   name: string
   image: string | null
-  /** The language they speak in the call ('' when unknown: no flag). */
+  /** The language they speak in the call ('' when unknown). */
   lang: string
+  /** 국적 for the flag on the photo. None = no flag. */
+  country?: string | null
 }
 
 function initial(name: string): string {
@@ -19,7 +22,7 @@ function initial(name: string): string {
 export function sameVoiceTalkParticipants(left: readonly VoiceTalkParticipantChip[], right: readonly VoiceTalkParticipantChip[]): boolean {
   return left.length === right.length && left.every((chip, index) => {
     const other = right[index]
-    return !!other && chip.userId === other.userId && chip.name === other.name && chip.image === other.image && chip.lang === other.lang
+    return !!other && chip.userId === other.userId && chip.name === other.name && chip.image === other.image && chip.lang === other.lang && (chip.country ?? null) === (other.country ?? null)
   })
 }
 
@@ -45,13 +48,13 @@ export default function VoiceTalkParticipantStrip(props: {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {chip.image ? <img src={chip.image} alt="" className="h-full w-full object-cover" /> : initial(chip.name)}
           </span>
-          {chip.lang ? (
+          {chip.country ? (
             <span
               aria-hidden="true"
               data-qa="voice-talk-participant-flag"
               className="pointer-events-none absolute -bottom-[2px] -left-[3px] flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-white px-[1px] ring-1 ring-gray-200"
             >
-              <LanguageFlag language={chip.lang} className="text-[9px] leading-none" />
+              <FlagEmoji emoji={countryFlagEmoji(chip.country)} className="text-[9px] leading-none" />
             </span>
           ) : null}
         </span>

@@ -11,6 +11,7 @@ import {
   type ConversationHydrationState,
 } from '@/lib/app-conversations'
 import { sanitizeSttLanguageSelection } from '@/lib/stt-languages'
+import { resolveNationalityCountry } from '@/lib/nationality'
 import { canonicalizeTranslationLanguageCode } from '@/lib/translation-languages'
 import { writeAdminAudit } from '@/server/admin/audit'
 import { recallMessageForEveryone } from '@/server/message-recall'
@@ -54,6 +55,8 @@ export type InboxPerson = IdentityBadgeFlags & {
   userId: string
   /** primaryLanguages[0]: the person's own language (the avatar flag in the room view). */
   primaryLanguage?: string | null
+  /** 국적 (ISO 3166-1 alpha-2): the flag on the person's avatar in the room view. */
+  country?: string | null
   handle: string | null
   name: string | null
   image: string | null
@@ -359,6 +362,7 @@ const INBOX_MEMBER_USER_SELECT = {
   isDeleted: true,
   isActive: true,
   primaryLanguages: true,
+  nationalityCountry: true,
   defaultDisplayLanguage: true,
 } satisfies Prisma.UserSelect
 
@@ -407,6 +411,7 @@ function toInboxPerson(user: InboxMemberUser): InboxPerson {
     imageCropX: user.imageCropX ?? null,
     imageCropY: user.imageCropY ?? null,
     primaryLanguage: resolvePersonaLanguage(user),
+    country: resolveNationalityCountry(user.nationalityCountry, user.primaryLanguages),
     ...identityBadgeFlags(user),
   }
 }

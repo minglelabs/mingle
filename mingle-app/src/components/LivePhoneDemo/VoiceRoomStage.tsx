@@ -2,7 +2,8 @@
 
 import { ArrowDown, ArrowUp, ChevronUp, Crown, Hand, Headphones, Languages, Loader2, Mic, MicOff, PhoneOff, Plus, Volume2, VolumeX } from 'lucide-react'
 import type { ReactNode } from 'react'
-import LanguageFlag from '@/components/language-flag'
+import FlagEmoji from '@/components/flag-emoji'
+import { countryFlagEmoji } from '@/lib/nationality'
 import LiveBars from '@/components/live-bars'
 
 /**
@@ -23,7 +24,9 @@ export type VoiceRoomSeat = {
   isLocal: boolean
   isSpeaking: boolean
   image: string | null
-  /** Speech language, for the flag. Empty = no flag. */
+  /** 국적 for the flag on the photo. None = no flag. */
+  country?: string | null
+  /** Speech language. */
   lang: string
   micOn: boolean
 }
@@ -241,9 +244,9 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
                       <MicOff size={11} strokeWidth={2.6} />
                     </span>
                   )}
-                  {seat.lang ? (
+                  {seat.country ? (
                     <span aria-hidden="true" className="pointer-events-none absolute -bottom-0.5 -left-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-[2px] ring-1 ring-amber-100">
-                      <LanguageFlag language={seat.lang} className="text-[11px] leading-none" />
+                      <FlagEmoji emoji={countryFlagEmoji(seat.country)} className="text-[11px] leading-none" />
                     </span>
                   ) : null}
                   {isHostSeat ? (

@@ -16,6 +16,8 @@ import {
 } from '@/lib/chinese-variant'
 import { getSttLanguageDisplayName, getSttLanguageFlag } from '@/lib/stt-languages'
 import LanguageFlag from '@/components/language-flag'
+import FlagEmoji from '@/components/flag-emoji'
+import { countryFlagEmoji, normalizeNationalityCountry } from '@/lib/nationality'
 import {
   hasRenderableChatBubbleTimestamp,
   formatChatBubbleTimestampLines,
@@ -201,9 +203,9 @@ export interface Utterance {
   // what makes a shared room read as "a conversation with a person" rather
   // than a solo interpreter session.
   speakerImage?: string | null
-  // The sender's own language (staff inbox): the avatar's flag shows it
-  // instead of the language this message was written in.
-  speakerFlagLanguage?: string | null
+  // The sender's 국적 (ISO 3166-1 alpha-2): the flag on the avatar. A person's
+  // flag is always their nationality, never a language (owner, 2026-12-11).
+  speakerCountry?: string | null
   // The sender's account badge ('operator' = run by HashChat staff, 'official'
   // = the HashChat team's account), shown next to speakerName. Comes from
   // hydration, committed live utterances and live previews (the latter from
@@ -959,7 +961,10 @@ function ChatBubble({
   const originalDisplayLanguage = displayLanguageResolver.originalLanguage
   const originalDisplayText = resolveOriginalDisplayText(utterance)
   const flag = getSttLanguageFlag(originalDisplayLanguage)
-  const avatarFlagLanguage = utterance.speakerFlagLanguage || originalDisplayLanguage
+  const speakerCountry = normalizeNationalityCountry(utterance.speakerCountry)
+  // Only a voice with no account behind it (a solo session's diarized speaker)
+  // keeps the language it spoke in; an account shows its nationality or nothing.
+  const avatarFlagLanguage = utterance.speakerUserId ? null : originalDisplayLanguage
   const originalLanguageBadgeLabel = getOriginalLanguageBadgeLabel(originalDisplayLanguage)
   const avatar = getSpeakerAvatar(
     utterance.speaker,
@@ -1387,16 +1392,17 @@ function ChatBubble({
         ) : (
           avatarImage
         )}
-        {avatarFlagLanguage && getSttLanguageFlag(avatarFlagLanguage) !== '🌐' && !announcementCard ? (
-          // The language this message was spoken in (or, in the staff inbox, the
-          // sender's own language), small at the avatar's bottom-left.
-          // A language without a flag of its own shows none.
+        {!announcementCard && (speakerCountry || (avatarFlagLanguage && getSttLanguageFlag(avatarFlagLanguage) !== '🌐')) ? (
+          // The sender's 국적, small at the avatar's bottom-left (for a voice
+          // with no account, the language it spoke in).
           <span
             aria-hidden="true"
-            data-speaker-avatar-flag={avatarFlagLanguage}
+            data-speaker-avatar-flag={speakerCountry ?? avatarFlagLanguage ?? undefined}
             className="pointer-events-none absolute -bottom-[3px] -start-[3px] flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-white px-[1px] ring-1 ring-gray-200"
           >
-            <LanguageFlag language={avatarFlagLanguage} className="text-[9px] leading-none" />
+            {speakerCountry
+              ? <FlagEmoji emoji={countryFlagEmoji(speakerCountry)} className="text-[9px] leading-none" />
+              : <LanguageFlag language={avatarFlagLanguage ?? ''} className="text-[9px] leading-none" />}
           </span>
         ) : null}
       </div>
@@ -1698,6 +1704,7 @@ function chatBubbleAreEqual(prev: ChatBubbleProps, next: ChatBubbleProps): boole
     if (pu.speakerUserId !== nu.speakerUserId) return false
     if (pu.speakerImage !== nu.speakerImage) return false
     if (pu.speakerBadge !== nu.speakerBadge) return false
+    if (pu.speakerCountry !== nu.speakerCountry) return false
     if (pu.createdAtMs !== nu.createdAtMs) return false
     if (pu.serverPersistedAtMs !== nu.serverPersistedAtMs) return false
     if (pu.originalText !== nu.originalText) return false

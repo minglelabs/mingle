@@ -61,6 +61,8 @@ export type PublicSpectateUtterance = {
   speakerImage: string | null;
   // The sender's account badge, present only when they carry one.
   speakerBadge?: string;
+  // The sender's 국적 for the avatar flag, present only when known.
+  speakerCountry?: string;
 };
 
 export type PublicSpectateSnapshot = {
@@ -92,6 +94,7 @@ type ShareSnapshotUtteranceInput = {
   speakerUserId: string | null;
   speakerImage: string | null;
   speakerBadge?: string;
+  speakerCountry?: string;
 };
 
 type ShareSnapshotInput = {
@@ -140,6 +143,7 @@ export function toPublicSpectateUtterances(
       speakerAlias,
       speakerImage: utterance.speakerImage,
       ...(utterance.speakerBadge ? { speakerBadge: utterance.speakerBadge } : {}),
+      ...(utterance.speakerCountry ? { speakerCountry: utterance.speakerCountry } : {}),
     };
   });
 }

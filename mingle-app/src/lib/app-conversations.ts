@@ -174,6 +174,8 @@ export type ConversationHydrationUtterance = {
   // through readAccountBadgeKind, which filters to the currently supported
   // badge kinds ('official'). Legacy or admin-only values pass through as-is.
   speakerBadge?: string;
+  /** The sender's 국적 (ISO 3166-1 alpha-2): the flag on the bubble's avatar. Gated like speakerImage. */
+  speakerCountry?: string;
   replyTo?: MessageReplyReference;
 };
 
@@ -3413,6 +3415,7 @@ async function getConversationHydrationStateForRecord(args: {
   ) >= 2;
   const realMembers = members ?? [];
   const imageByUserId = new Map((members ?? []).map((member) => [member.userId, member.image]));
+  const countryByUserId = new Map((members ?? []).map((member) => [member.userId, member.nationalityCountry]));
   const nameByUserId = new Map((members ?? []).map((member) => [member.userId, member.name]));
   const handleByUserId = new Map((members ?? []).map((member) => [member.userId, member.handle]));
   const badgeByUserId = new Map((members ?? []).map((member) => [member.userId, resolveAccountBadge(member)]));
@@ -3541,6 +3544,9 @@ async function getConversationHydrationStateForRecord(args: {
         ? (imageByUserId.get(message.userId) ?? null)
         : null,
       ...(speakerBadge ? { speakerBadge } : {}),
+      ...((isMultiMemberAtMessage || image || announcement) && message.userId && message.userId !== blockedCounterpartUserId && countryByUserId.get(message.userId)
+        ? { speakerCountry: countryByUserId.get(message.userId)! }
+        : {}),
       ...(replyTo ? {
         replyTo: recalledReplyTargetIds.has(replyTo.id) ? toRecalledMessageReplyReference(replyTo) : replyTo,
       } : {}),

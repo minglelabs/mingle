@@ -46,13 +46,18 @@ describe('VoiceCallStartedBubble', () => {
 
   it('shows who is in the live call, small, with each one\'s flag', () => {
     const participants = [
-      { userId: 'u1', name: '민아', image: 'https://example.com/a.png', lang: 'ko' },
-      { userId: 'u2', name: 'Ken', image: null, lang: 'ja' },
+      { userId: 'u1', name: '민아', image: 'https://example.com/a.png', lang: 'en', country: 'KR' },
+      { userId: 'u2', name: 'Ken', image: null, lang: 'ko', country: 'JP' },
+      { userId: 'u3', name: 'Ann', image: null, lang: 'en' },
     ]
     const html = render({ liveCallId: 'c1', joined: false, participants, join: () => {} })
     expect(html).toContain('data-qa="voice-talk-participant-strip"')
-    expect(html.split('data-qa="voice-talk-participant-chip"').length - 1).toBe(2)
+    expect(html.split('data-qa="voice-talk-participant-chip"').length - 1).toBe(3)
+    // The flag is the person's nationality, not the language they speak in the call; nobody without one gets a flag.
     expect(html.split('data-qa="voice-talk-participant-flag"').length - 1).toBe(2)
+    expect(html).toContain('🇰🇷')
+    expect(html).toContain('🇯🇵')
+    expect(html).not.toContain('🇺🇸')
     expect(html).toContain('https://example.com/a.png')
     expect(html).toContain('>K<')
     // Not on the card of a call that is over.

@@ -17,6 +17,7 @@ import { MessageReplyComposerBar, MessageReplyProvider } from '@/components/Live
 import type { MessageReplyReference } from '@/lib/message-reply'
 import { ArrowDown, ChevronLeft, ImagePlus, Loader2, MoreVertical, SendHorizontal, SmilePlus, Trash2 } from 'lucide-react'
 import { MESSAGE_REACTIONS, type MessageReactionKind, type MessageReactionSummary } from '@/lib/message-reactions'
+import { MessageReactionsHostProvider } from '@/components/LivePhoneDemo/MessageReactions'
 import ChatBubble from '@/components/LivePhoneDemo/ChatBubble'
 import { BubbleTextSelectableProvider } from '@/components/LivePhoneDemo/CopyableBubbleSurface'
 import {
@@ -143,7 +144,7 @@ type MessageListProps = {
   languageOrder: readonly string[]
   viewerUserId: string
   /** userId -> the member's own language, for the avatar flag. */
-  ownLanguages: Readonly<Record<string, string>>
+  ownCountries: Readonly<Record<string, string>>
   /** Operator accounts of the room: their messages get a 삭제 button. */
   operatorIds: ReadonlySet<string>
   onDeleteMessage: (messageId: string) => Promise<boolean>
@@ -279,21 +280,45 @@ const RoomMessageList = memo(function RoomMessageList({
   displayLanguage,
   languageOrder,
   viewerUserId,
-  ownLanguages,
+  ownCountries,
   operatorIds,
   onDeleteMessage,
   reactions,
   onReact,
 }: MessageListProps) {
+  // A long press on a bubble opens the app's own menu; with these it starts with the five reactions (owner, 2026-12-11).
+  const messageIdByBubbleId = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const item of timeline) {
+      if (item.kind !== 'message' || !item.utterance.serverMessageId || item.utterance.recalled || isRevealedUnsent(item.utterance)) continue
+      map[item.utterance.id] = item.utterance.serverMessageId
+    }
+    return map
+  }, [timeline])
+  const reactionsByBubbleId = useMemo(() => {
+    const map: Record<string, MessageReactionSummary[]> = {}
+    for (const [bubbleId, messageId] of Object.entries(messageIdByBubbleId)) {
+      const rows = reactions[messageId]
+      if (rows?.length) map[bubbleId] = rows
+    }
+    return map
+  }, [messageIdByBubbleId, reactions])
+  const reactFromMenu = useCallback(async (bubbleId: string, kind: MessageReactionKind) => {
+    const messageId = messageIdByBubbleId[bubbleId]
+    if (!messageId || !onReact) return
+    const mine = (reactions[messageId] ?? NO_REACTIONS).some((row) => row.kind === kind && row.mine)
+    await onReact(messageId, mine ? null : kind)
+  }, [messageIdByBubbleId, onReact, reactions])
   return (
     <ConversationImageSrcProvider resolve={resolveInboxImageSrc}>
       <BubbleTextSelectableProvider value>
+      <MessageReactionsHostProvider reactions={reactionsByBubbleId} messageIds={messageIdByBubbleId} onSelect={onReact ? reactFromMenu : null}>
       {timeline.map((item) => {
         if (item.kind === 'notice') {
           return <p key={item.key} className="px-6 py-2 text-center text-xs text-slate-500 break-words">{item.text}</p>
         }
         const speakerId = item.utterance.speakerUserId
-        const bubble = toBubbleUtterance(item.utterance, speakerId ? ownLanguages[speakerId] : null)
+        const bubble = toBubbleUtterance(item.utterance, speakerId ? ownCountries[speakerId] : null)
         const koId = korean ? staffKoreanCandidateId(item.utterance) : null
         const deleted = isRevealedUnsent(item.utterance)
         return (
@@ -337,6 +362,7 @@ const RoomMessageList = memo(function RoomMessageList({
           </div>
         )
       })}
+      </MessageReactionsHostProvider>
       </BubbleTextSelectableProvider>
     </ConversationImageSrcProvider>
   )
@@ -833,11 +859,10 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
   }, [sendReply])
 
   const counterpartTitle = inboxCounterpartTitle(room.counterparts)
-  const ownLanguages = useMemo(() => {
+  const ownCountries = useMemo(() => {
     const map: Record<string, string> = {}
     for (const person of [...room.operators, ...room.counterparts]) {
-      const language = person.primaryLanguage ?? (person as { personaLanguage?: string | null }).personaLanguage
-      if (language) map[person.userId] = language
+      if (person.country) map[person.userId] = person.country
     }
     return map
   }, [room.operators, room.counterparts])
@@ -1020,7 +1045,7 @@ export function InboxRoomView({ initialView }: { initialView: InboxRoomView }) {
             displayLanguage={displayLanguage}
             languageOrder={languageOrder}
             viewerUserId={operatorId}
-            ownLanguages={ownLanguages}
+            ownCountries={ownCountries}
             operatorIds={operatorIds}
             onDeleteMessage={deleteMessage}
             reactions={reactions}

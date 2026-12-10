@@ -40,9 +40,10 @@ export function isRevealedUnsent(utterance: RoomUtterance): boolean {
 }
 
 /** ChatBubble's optional-field shape (it uses undefined where hydration uses null). */
-export function toBubbleUtterance(utterance: RoomUtterance, speakerFlagLanguage?: string | null): Utterance {
+export function toBubbleUtterance(utterance: RoomUtterance, speakerCountry?: string | null): Utterance {
+  const country = speakerCountry ?? utterance.speakerCountry
   return {
-    ...(speakerFlagLanguage ? { speakerFlagLanguage } : {}),
+    ...(country ? { speakerCountry: country } : {}),
     // Staff still get an unsent message's content (see isRevealedUnsent); without any, it is the app's placeholder.
     ...(utterance.recalled && !isRevealedUnsent(utterance) ? { recalled: true } : {}),
     ...(utterance.replyTo ? { replyTo: utterance.replyTo } : {}),
