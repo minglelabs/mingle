@@ -193,4 +193,19 @@ describe('translate/finalize utils', () => {
       en: 'hello',
     })
   })
+
+  it('reads the conversation context: last 4 lines, cut to 200 characters, unknown speaker = self', async () => {
+    const { parseConversationContext } = await import('./utils')
+    const lines = parseConversationContext([
+      { speaker: 'other', sourceLanguage: 'en', text: 'dropped' },
+      { speaker: 'other', sourceLanguage: 'EN', text: '  Did you\n finish? ' },
+      { speaker: 'x', sourceLanguage: 'ko', text: '네' },
+      { speaker: 'self', text: '' },
+      { speaker: 'other', sourceLanguage: 'ja', text: 'あ'.repeat(300) },
+    ])
+    expect(lines.map((line) => line.speaker)).toEqual(['other', 'self', 'other'])
+    expect(lines[0].text).toBe('Did you finish?')
+    expect(lines[2].text).toHaveLength(200)
+    expect(parseConversationContext('nope')).toEqual([])
+  })
 })

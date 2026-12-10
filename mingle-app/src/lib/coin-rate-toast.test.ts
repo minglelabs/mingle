@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('sonner', () => ({ toast: vi.fn() }))
 
-import { buildCoinRateToast, coinRatePerMinute } from './coin-rate-toast'
+import { buildCoinRateToast, claimCoinRateToast, coinRatePerMinute, resetCoinRateToastsSeenForTest } from './coin-rate-toast'
 
 const rates = { sttCoinsPerMinute: 10, voiceWithTtsCoinsPerMinute: 16.4, ttsCoinsPerAudioMinute: 17.5 }
 
@@ -23,5 +23,15 @@ describe('coin rate toast', () => {
 
   it('says nothing about a rate it does not know', () => {
     expect(buildCoinRateToast({ feature: 'speech', on: true, rates: undefined, locale: 'ko' })).toBeNull()
+  })
+
+  it('shows each switch and direction once, then never again', () => {
+    resetCoinRateToastsSeenForTest()
+    expect(claimCoinRateToast('speech', true)).toBe(true)
+    expect(claimCoinRateToast('speech', true)).toBe(false)
+    expect(claimCoinRateToast('speech', false)).toBe(true)
+    expect(claimCoinRateToast('speech', false)).toBe(false)
+    expect(claimCoinRateToast('read_aloud', true)).toBe(true)
+    expect(claimCoinRateToast('read_aloud', true)).toBe(false)
   })
 })

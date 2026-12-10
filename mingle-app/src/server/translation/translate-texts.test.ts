@@ -278,6 +278,35 @@ describe('translate-texts', () => {
       expect(result.userPrompt).toContain('is_final=yes')
     })
 
+    it('shows what the others in the room said before, as context only', async () => {
+      const { buildPrompt, CONVERSATION_CONTEXT_RULE } = await import('./translate-texts')
+      const base = {
+        text: '네, 어제 했어요.',
+        sourceLanguage: 'ko',
+        targetLanguages: ['en'],
+        provider: 'gemini' as const,
+        shouldRedetectSourceLanguage: false,
+        immediatePreviousTurn: null,
+        isFinal: true,
+      }
+      const conversationContext = [
+        { speaker: 'other' as const, sourceLanguage: 'en', text: 'Did you finish the report?' },
+        { speaker: 'self' as const, sourceLanguage: 'ko', text: '잠깐만요.' },
+      ]
+      const plain = buildPrompt({ ...base, conversationContext })
+      expect(plain.systemPrompt).toContain(CONVERSATION_CONTEXT_RULE)
+      expect(plain.userPrompt).toContain('Conversation before this (context only):\n  other (en): "Did you finish the report?"\n  speaker (ko): "잠깐만요."')
+      expect(buildPrompt({ ...base, shouldRedetectSourceLanguage: true, conversationContext }).systemPrompt).toContain(CONVERSATION_CONTEXT_RULE)
+      const tail = buildPrompt({ ...base, isFinal: false, conversationContext, bubbleTail: { fixedSource: '', fixedTranslations: {} } })
+      expect(tail.systemPrompt).toContain(CONVERSATION_CONTEXT_RULE)
+      expect(tail.userPrompt).toContain('other (en): "Did you finish the report?"')
+
+      const without = buildPrompt(base)
+      expect(without.systemPrompt).not.toContain(CONVERSATION_CONTEXT_RULE)
+      expect(without.userPrompt).not.toContain('Conversation before this')
+      expect(buildPrompt({ ...base, conversationContext: [] }).userPrompt).toBe(without.userPrompt)
+    })
+
     it('asks to continue a sentence the previous bubble left unfinished, only when there is a previous bubble', async () => {
       const { buildPrompt } = await import('./translate-texts')
       const base = {
