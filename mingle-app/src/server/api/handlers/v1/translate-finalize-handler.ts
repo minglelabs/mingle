@@ -17,6 +17,7 @@ import {
   normalizeSelectedLanguages,
   normalizeTargetLanguages,
   parseCurrentTurnPreviousState,
+  parseConversationContext,
   parseImmediatePreviousTurn,
   type CurrentTurnPreviousState,
   type RecentTurnContext,
@@ -608,6 +609,7 @@ async function runTranslateFinalize(
   const coinRequestDigest = coinKeyDigest(sessionKeyHint, text, targetLanguages.join(','), isFinal)
 
   const immediatePreviousTurn = parseImmediatePreviousTurn(body.immediatePreviousTurn)
+  const conversationContext = parseConversationContext(body.conversationContext)
   const bubbleTailPlan: BubbleTailPlan | null = bubbleTailPayload && bubbleTailRequested
     ? planBubbleTail(bubbleTailPayload, text, targetLanguages)
     : null
@@ -618,6 +620,7 @@ async function runTranslateFinalize(
     provider: providerConfig.provider,
     shouldRedetectSourceLanguage,
     immediatePreviousTurn,
+    ...(conversationContext.length ? { conversationContext } : {}),
     currentTurnPreviousState,
     isFinal,
     // Live conversation translation: always on the fast tier.

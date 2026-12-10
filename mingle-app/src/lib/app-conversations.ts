@@ -2013,6 +2013,17 @@ export async function materializePendingConversationInvitees(
         }),
         skipDuplicates: true,
       });
+      // Someone who left and was invited back keeps their old row (it is never
+      // deleted), so the create above skips them: reopen it, or they stay
+      // "left" and the invite does nothing.
+      await tx.appConversationChannelMember.updateMany({
+        where: {
+          channelId: channel.id,
+          userId: { in: inviteeUserIdsToMaterialize },
+          leftAt: { not: null },
+        },
+        data: { leftAt: null },
+      });
     }
 
     await tx.appConversationChannel.update({
@@ -2829,6 +2840,18 @@ export async function inviteMembersToConversationChannel(args: {
     // {invitee}" notice (see getConversationHydrationStateForUser) shows up
     // immediately instead of waiting for the invitee's first message. Kept
     // consistent with the final freshNewInviteeUserIds.
+    // Inviting back someone who left: their first invite row would make the
+    // create below a no-op (one row per room and invitee), so the new
+    // "invited" line would never show. Replace it.
+    const returningInviteeUserIds = freshNewInviteeUserIds.filter(
+      (id) => freshMembers.some((member) => member.userId === id && member.leftAt),
+    );
+    if (returningInviteeUserIds.length > 0) {
+      await tx.appConversationChannelInvite.deleteMany({
+        where: { channelId: freshChannel.id, inviteeUserId: { in: returningInviteeUserIds } },
+      });
+    }
+
     await tx.appConversationChannelInvite.createMany({
       data: freshNewInviteeUserIds.map((inviteeUserId) => ({
         channelId: freshChannel.id,

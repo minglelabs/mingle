@@ -23,6 +23,7 @@ import {
   parseSourceLanguagesMixed,
   parseSourceTextHasForeignScript,
   parseTranslations,
+  type ConversationContextLine,
   type RecentTurnContext,
 } from '@/app/api/translate/finalize/utils'
 import { sanitizeNonNegativeInt } from '@/lib/app-analytics'
@@ -225,6 +226,8 @@ export type TranslateContext = {
   /** Redetect prompt only: the room's languages when `targetLanguages` leaves one out. */
   languageHints?: string[]
   immediatePreviousTurn: RecentTurnContext | null
+  /** The room's last few bubbles before this one, from everyone in it: meaning only, never joined or translated. */
+  conversationContext?: ConversationContextLine[]
   isFinal: boolean
   /** Live conversation translation: run on the provider's fast tier. Everything else leaves it off. */
   fast?: boolean
@@ -813,6 +816,23 @@ export const WHOLE_SENTENCE_KEY = 'sentence'
 
 export const CONTINUED_SENTENCE_RULE = `The recognizer sometimes splits one sentence across bubbles and ends the first part with a wrong period. Before translating, set ${WHOLE_SENTENCE_KEY}: if the previous bubble's end and the current text make one sentence, even when the current text could stand alone, write that joined source sentence ("어제 만난 그 친구." + "가 한국 사람이라고요?" → "어제 만난 그 친구가 한국 사람이라고요?"); otherwise "". When it is not "", look at how the previous translation ends. If it stops mid-sentence, in any language (no final ".", "?", "!" or "。", or it ends in a connective like "and", "because", "—", "는데", "건", or a comma), continue it: translate only the rest and never repeat its words ("I wanted to go, but" + "시간이 없었어요." → "I didn't have time."). If it ends a sentence, translate the whole ${WHOLE_SENTENCE_KEY} afresh as one sentence (→ en "The friend you met yesterday is Korean?"), never quoting or reusing the previous translation, which may be wrong. This applies only to other languages: a key in the source language itself keeps just the current text.`
 
+/**
+ * What was said just before, by the speaker and by the others in the room. A
+ * reply is often unreadable alone ("네, 그거요." / "I did, yesterday."): the
+ * question it answers is in the other person's bubble.
+ */
+export const CONVERSATION_CONTEXT_RULE = 'The "Conversation before this" lines are what was said just before in the room, oldest first: "speaker" is the person whose text you translate, "other" is someone else. Use them only to understand the current text: what it answers, who or what it refers to, omitted subjects, the right word for an ambiguous one, the tone. Never translate them, never join them with the current text, and never add their content to the translation.'
+
+function conversationContextPromptLines(ctx: Pick<TranslateContext, 'conversationContext'>): string[] {
+  const lines = (ctx.conversationContext || []).filter((line) => line.text)
+  if (lines.length === 0) return []
+  return [
+    '',
+    'Conversation before this (context only):',
+    ...lines.map((line) => `  ${line.speaker === 'other' ? 'other' : 'speaker'}${line.sourceLanguage ? ` (${line.sourceLanguage})` : ''}: "${line.text}"`),
+  ]
+}
+
 const WHOLE_SENTENCE_DESCRIPTION = 'The previous bubble\'s end joined with the current text, in the source language, when they make one sentence; otherwise "".'
 
 const SOURCE_LANGUAGE_CODE_RULE = 'Use one of the requested codes when it matches; for Chinese always answer zh-CN or zh-TW, never zh.'
@@ -863,6 +883,9 @@ export function buildPrompt(ctx: TranslateContext): { systemPrompt: string, user
     )
   }
 
+  const conversationLines = conversationContextPromptLines(ctx)
+  userPromptLines.push(...conversationLines)
+
   if (!ctx.shouldRedetectSourceLanguage) {
     userPromptLines.push('', 'If is_final=no, avoid over-completing unfinished thoughts.')
   }
@@ -879,6 +902,7 @@ export function buildPrompt(ctx: TranslateContext): { systemPrompt: string, user
         'Set sourceTextHasForeignScript=true only when the current text contains substantive non-source-language characters or script for the chosen sourceLanguage; otherwise set it to false. Ignore spaces, punctuation, and digits. For example, in "そんな답답해서 죽겠다고 내가 진짜로.", sourceTextHasForeignScript should be true, and if sourceLanguage is Japanese, "료카이데스" should also set sourceTextHasForeignScript=true because it is written in Hangul rather than Japanese script. Simplified and Traditional Chinese characters are the same script: never set sourceTextHasForeignScript=true only because of Simplified/Traditional differences.',
         'Only if the provided sourceLanguage clearly seems wrong for the current text, replace it with the source language that best matches the current text. For example, if "료카이데스" is given sourceLanguage=ko, it should be corrected to Japanese because it is Korean script that phonetically represents Japanese speech.',
         ...(immediatePreviousTurn ? [CONTINUED_SENTENCE_RULE] : []),
+        ...(conversationLines.length ? [CONVERSATION_CONTEXT_RULE] : []),
         ...chineseGlossaryLines,
       ].join('\n')
       : [
@@ -896,6 +920,7 @@ export function buildPrompt(ctx: TranslateContext): { systemPrompt: string, user
             'Never return only a suffix, delta, patch, completion fragment, or continuation.',
           ]),
         'If is_final=yes, translate the full final text from scratch, not an incremental update.',
+        ...(conversationLines.length ? [CONVERSATION_CONTEXT_RULE] : []),
         ...chineseGlossaryLines,
       ].join('\n')),
     userPrompt: ctx.userPromptOverride || userPromptLines.join('\n'),
@@ -957,6 +982,8 @@ function buildBubbleTailFillPrompt(
       `${tailRestKey('<code>')} = a provisional translation of every word of the blank after your cut (all of the blank when you cut nothing), including the words just heard, so the listener can read it now. It is shown after your translation and redone by the next request, so it may stop mid-sentence. Never repeat words of your translation in it. "" only when nothing is left after your cut.`,
     ]
     : ['Keys: the target language codes. Translate the whole blank.']
+  const conversationLines = conversationContextPromptLines(ctx)
+  userPromptLines.push(...conversationLines)
   return {
     systemPrompt: [
       'You are a live-conversation translator. Return ONLY strict JSON, no extra keys.',
@@ -966,6 +993,7 @@ function buildBubbleTailFillPrompt(
         ? CONTINUED_SENTENCE_RULE
         : 'The blank continues a speech bubble whose previous part is already translated and fixed. Translate only the blank so it continues the fixed translation naturally; never repeat or change the fixed part.',
       ...tailRules,
+      ...(conversationLines.length ? [CONVERSATION_CONTEXT_RULE] : []),
       ...chineseGlossaryLines,
     ].join('\n'),
     userPrompt: userPromptLines.join('\n'),

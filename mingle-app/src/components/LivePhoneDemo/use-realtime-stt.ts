@@ -198,6 +198,44 @@ const NATIVE_STT_EVENT = 'mingle:native-stt'
 const RECENT_TURN_CONTEXT_WINDOW_MS = 10_000
 // A new bubble gets the previous bubble's last piece as context when that bubble ended this recently.
 const PREVIOUS_BUBBLE_PIECE_WINDOW_MS = 10_000
+// The room's last bubbles, from everyone, sent with each translation so a reply is read
+// against what it answers. Older than this, the talk has moved on.
+const CONVERSATION_CONTEXT_WINDOW_MS = 10 * 60_000
+const CONVERSATION_CONTEXT_MAX_LINES = 4
+const CONVERSATION_CONTEXT_MAX_CHARS = 200
+
+export type ConversationContextLinePayload = { speaker: 'self' | 'other', sourceLanguage: string, text: string }
+
+/**
+ * The bubbles shown just before the one being translated, whoever said them.
+ * A long bubble keeps its end: that is what the next one answers.
+ */
+export function buildConversationContextLines(input: {
+  utterances: ReadonlyArray<Pick<Utterance, 'id' | 'originalText' | 'originalLang' | 'speakerUserId' | 'image' | 'createdAtMs'>>
+  viewerUserId: string | null
+  excludeUtteranceId?: string
+  nowMs: number
+}): ConversationContextLinePayload[] {
+  const lines: ConversationContextLinePayload[] = []
+  for (const utterance of input.utterances) {
+    if (utterance.image || utterance.id === input.excludeUtteranceId) continue
+    const text = (utterance.originalText || '').replace(/\s+/g, ' ').trim()
+    if (!text) continue
+    const createdAtMs = inferUtteranceCreatedAtMs(utterance)
+    if (createdAtMs === null || createdAtMs > input.nowMs || input.nowMs - createdAtMs > CONVERSATION_CONTEXT_WINDOW_MS) continue
+    lines.push({
+      speaker: isOtherSpeakerUtterance(utterance, input.viewerUserId) ? 'other' : 'self',
+      sourceLanguage: (utterance.originalLang || '').trim(),
+      text: text.length > CONVERSATION_CONTEXT_MAX_CHARS ? `…${text.slice(-CONVERSATION_CONTEXT_MAX_CHARS)}` : text,
+    })
+  }
+  return lines.slice(-CONVERSATION_CONTEXT_MAX_LINES)
+}
+
+/** Someone else's bubble: it is context for a translation, never a sentence the viewer is still finishing. */
+export function isOtherSpeakerUtterance(utterance: Pick<Utterance, 'speakerUserId'>, viewerUserId: string | null): boolean {
+  return Boolean(viewerUserId && utterance.speakerUserId && utterance.speakerUserId !== viewerUserId)
+}
 const LIVE_TRANSLATE_CLIENT_BUNDLE_REV = 'translation-debug-20260320-1'
 const DEFAULT_PARTIAL_TRANSLATE_INTERVAL_MS = 2_000
 // Listeners see a streamed translation grow in steps this short. Unchanged
@@ -4727,6 +4765,8 @@ export default function useRealtimeSTT({
     for (const utterance of utterancesRef.current) {
       if (utterance.image) continue
       if (excludeUtteranceId && utterance.id === excludeUtteranceId) continue
+      // Only the viewer's own bubble can be the first half of their sentence.
+      if (isOtherSpeakerUtterance(utterance, effectiveViewerUserId)) continue
       const occurredAtMs = inferUtteranceCreatedAtMs(utterance)
       if (occurredAtMs === null || occurredAtMs > now) continue
       const endedAtMs = utterance.id === lastFinished?.utteranceId ? lastFinished.finishedAtMs : occurredAtMs
@@ -4756,7 +4796,16 @@ export default function useRealtimeSTT({
 
     recentTurns.sort((a, b) => a.occurredAtMs - b.occurredAtMs)
     return recentTurns
-  }, [])
+  }, [effectiveViewerUserId])
+
+  const buildConversationContextPayload = useCallback((excludeUtteranceId?: string): ConversationContextLinePayload[] => (
+    buildConversationContextLines({
+      utterances: utterancesRef.current,
+      viewerUserId: effectiveViewerUserId,
+      excludeUtteranceId,
+      nowMs: Date.now(),
+    })
+  ), [effectiveViewerUserId])
 
   // The previous bubble's last piece: what followed its last fixed part, or the
   // whole bubble when nothing in it was fixed. Only bubbles that ended recently.
@@ -4766,6 +4815,7 @@ export default function useRealtimeSTT({
     let previous: Utterance | null = null
     for (const utterance of utterancesRef.current) {
       if (utterance.image || utterance.id === excludeUtteranceId || !utterance.originalText.trim()) continue
+      if (isOtherSpeakerUtterance(utterance, effectiveViewerUserId)) continue
       const endedAtMs = utterance.id === lastFinished?.utteranceId
         ? lastFinished.finishedAtMs
         : inferUtteranceCreatedAtMs(utterance)
@@ -4800,7 +4850,7 @@ export default function useRealtimeSTT({
       ...(sourceLanguage ? { previousSourceLanguage: sourceLanguage } : {}),
       previousTranslations: pieceTranslations,
     }
-  }, [])
+  }, [effectiveViewerUserId])
 
   // ===== HTTP Translation via versioned API namespace =====
   const translateViaApi = useCallback(async (
@@ -4815,6 +4865,8 @@ export default function useRealtimeSTT({
       clientMessageId?: string
       currentTurnPreviousState?: CurrentTurnPreviousStatePayload | null
       excludeUtteranceId?: string
+      /** The bubble being translated, left out of the conversation context. */
+      currentUtteranceId?: string
       sttDurationMs?: number
       totalDurationMs?: number
       bubbleTail?: BubbleTailState
@@ -4841,6 +4893,8 @@ export default function useRealtimeSTT({
         body.recentTurns = recentTurns
         body.immediatePreviousTurn = recentTurns[recentTurns.length - 1]
       }
+      const conversationContext = buildConversationContextPayload(options?.currentUtteranceId || options?.excludeUtteranceId)
+      if (conversationContext.length > 0) body.conversationContext = conversationContext
       body.isFinal = options?.isFinal === true
       body.sessionKey = ensureSessionKey()
       body.clientContext = buildClientContextPayload(usageSec)
@@ -4963,7 +5017,7 @@ export default function useRealtimeSTT({
     } catch {
       return { translations: {} }
     }
-  }, [buildRecentTurnContextPayload, ensureSessionKey, translationModel, ttsModel, usageSec])
+  }, [buildConversationContextPayload, buildRecentTurnContextPayload, ensureSessionKey, translationModel, ttsModel, usageSec])
 
   const logClientEvent = useCallback(async (payload: ClientEventLogPayload) => {
     try {
@@ -5412,6 +5466,7 @@ export default function useRealtimeSTT({
     const sessionKey = ensureSessionKey()
     const clientContext = buildClientContextPayload(usageSec)
     const recentTurns = buildRecentTurnContextPayload(utteranceId)
+    const conversationContext = buildConversationContextPayload(utteranceId)
     // The final request translates only what is left after the fixed part.
     // A bubble finalized twice (stop, then the server's own final) keeps its fixed part.
     const bubbleTail = bubbleTailByUtteranceIdRef.current[utteranceId]
@@ -5431,6 +5486,7 @@ export default function useRealtimeSTT({
       clientBundleRev: LIVE_TRANSLATE_CLIENT_BUNDLE_REV,
       ...(translationModel ? { translationModel } : {}),
       ...(recentTurns.length ? { recentTurns, immediatePreviousTurn: recentTurns[recentTurns.length - 1] } : {}),
+      ...(conversationContext.length ? { conversationContext } : {}),
     }
     // Synchronous write-ahead journal: never clear the composer with the only
     // copy of this message stranded behind a translation request.
@@ -5481,7 +5537,7 @@ export default function useRealtimeSTT({
         delete finalizedTurnTranslationControllersRef.current[utteranceId]
       }
     })
-  }, [buildRecentTurnContextPayload, clearFinalizedTurnTranslationController, clientMessageOutboxOwnerIdentity,
+  }, [buildConversationContextPayload, buildRecentTurnContextPayload, clearFinalizedTurnTranslationController, clientMessageOutboxOwnerIdentity,
     conversationId, ensureSessionKey, finalizationApiNamespace, getCurrentTargetLanguages, outboxTrackingUserId,
     storageNamespace, translationModel, usageSec, livePreviewSender])
 
@@ -7506,6 +7562,7 @@ export default function useRealtimeSTT({
 
       translateViaApi(trimmed, currentLang, targetLanguages, {
         signal: controller.signal,
+        currentUtteranceId: pendingTurn.utteranceId,
         // Each piece shows as the model writes it; the finished answer replaces it.
         onPartialTranslations: (translations) => {
           if (!isCurrentRequest()) return

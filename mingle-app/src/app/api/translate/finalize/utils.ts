@@ -201,6 +201,36 @@ export function parseRecentTurns(raw: unknown): RecentTurnContext[] {
   return turns
 }
 
+/** One earlier bubble of the room, sent so the translation can follow the conversation. */
+export type ConversationContextLine = {
+  /** `self`: the person whose text is being translated. `other`: anyone else in the room. */
+  speaker: 'self' | 'other'
+  sourceLanguage: string
+  text: string
+}
+
+export const MAX_CONVERSATION_CONTEXT_LINES = 4
+export const MAX_CONVERSATION_CONTEXT_CHARS = 200
+
+export function parseConversationContext(raw: unknown): ConversationContextLine[] {
+  if (!Array.isArray(raw)) return []
+  const lines: ConversationContextLine[] = []
+  for (const item of raw.slice(-MAX_CONVERSATION_CONTEXT_LINES)) {
+    if (!item || typeof item !== 'object') continue
+    const record = item as Record<string, unknown>
+    const text = typeof record.text === 'string'
+      ? sanitizeMarkerText(record.text).replace(/\s+/g, ' ').slice(0, MAX_CONVERSATION_CONTEXT_CHARS).trim()
+      : ''
+    if (!text) continue
+    lines.push({
+      speaker: record.speaker === 'other' ? 'other' : 'self',
+      sourceLanguage: normalizeLang(typeof record.sourceLanguage === 'string' ? record.sourceLanguage : ''),
+      text,
+    })
+  }
+  return lines
+}
+
 export function parseImmediatePreviousTurn(raw: unknown): RecentTurnContext | null {
   return parseRecentTurnContextItem(raw)
 }

@@ -3994,6 +3994,25 @@ describe("app-conversations", () => {
       });
     });
 
+    it("reopens the row of someone who left and was invited back (their old row makes the create a no-op)", async () => {
+      mockFindConversationUnique.mockResolvedValue({
+        id: "conv-dm",
+        ownerUserId: "user-1",
+        status: "active",
+        pausedAt: null,
+        pendingInviteeUserIds: ["user-2"],
+      });
+      mockUserFindMany.mockResolvedValue([{ id: "user-2" }]);
+      mockChannelMemberFindMany.mockResolvedValue([{ userId: "user-1" }, { userId: "user-2" }]);
+
+      await materializePendingConversationInvitees("session-dm");
+
+      expect(mockChannelMemberUpdateMany).toHaveBeenCalledWith({
+        where: { channelId: "conv-dm", userId: { in: ["user-2"] }, leftAt: { not: null } },
+        data: { leftAt: null },
+      });
+    });
+
     it("stamps the new member's joinedAt with the triggering message's own createdAt, when given one", async () => {
       mockFindConversationUnique.mockResolvedValue({
         id: "conv-dm",
