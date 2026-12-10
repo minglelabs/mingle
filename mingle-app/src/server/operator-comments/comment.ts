@@ -11,6 +11,7 @@ import { visibleCommentsWhere, visibleSingleCommentWhere } from '@/server/posts/
 import { visibleSinglePostWhere } from '@/server/posts/post-visibility'
 import { detectSourceLanguageVerdict } from '@/server/translation/detect-source-language'
 import { resolveDefaultPostTranslationLanguages, translateCommentBodySettled } from '@/server/translation/post-translation-service'
+import { describePostPhotos } from './describe-photo'
 import { generateOperatorComment } from './generate'
 import { operatorTextProvider } from '@/server/translation/translate-texts'
 
@@ -95,11 +96,12 @@ export async function commentOnPostAsOperator(
     const language = commenter ? sanitizeSttLanguageSelection(commenter.primaryLanguages)[0] : null
     if (!commenter || !language) return { ok: false, error: 'generation_failed' }
     if (comments.some((comment) => comment.authorId === operatorUserId)) return { ok: false, error: 'already_commented' }
+    // The planned photo is only described when it was actually drawn and attached; a photo with no plan (a real member's) is looked at.
+    const photo = post.imageObjectKey ? input.photo ?? reserve?.imagePrompt ?? (await describePostPhotos(post)) : null
 
     const generated = await generateOperatorComment({
       commenter: commenterPersona(operatorUserId, commenter, language, input.now ?? new Date()),
-      // The planned photo is only described when it was actually drawn and attached.
-      post: { text: post.sourceText, language: post.sourceLanguage, photo: post.imageObjectKey ? input.photo ?? reserve?.imagePrompt ?? null : null },
+      post: { text: post.sourceText, language: post.sourceLanguage, photo, hasPhoto: Boolean(post.imageObjectKey) },
       existingComments: comments.map((comment) => comment.sourceText ?? '').filter(Boolean),
     })
     if (!generated) return { ok: false, error: 'generation_failed' }
@@ -188,7 +190,7 @@ export async function replyToCommentAsOperator(
 
     const generated = await generateOperatorComment({
       commenter: commenterPersona(operatorUserId, commenter, language, now),
-      post: { text: post.sourceText, language: post.sourceLanguage, photo: post.imageObjectKey ? reserve?.imagePrompt ?? null : null },
+      post: { text: post.sourceText, language: post.sourceLanguage, photo: post.imageObjectKey ? reserve?.imagePrompt ?? (await describePostPhotos(post)) : null, hasPhoto: Boolean(post.imageObjectKey) },
       existingComments: [],
       replyTo: {
         text: root.sourceText ?? '',
