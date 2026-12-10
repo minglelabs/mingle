@@ -42,7 +42,7 @@ describe("admin tabs", () => {
     expect(resolveActiveAdminTab(pathname)).toBe(tab);
   });
 
-  it("shows a badge only for a positive count, capped at 99+", () => {
+  it("shows a badge only for a positive count, capped at 999+", () => {
     expect(normalizeAdminTabBadge(undefined)).toBe(0);
     expect(normalizeAdminTabBadge(0)).toBe(0);
     expect(normalizeAdminTabBadge(-3)).toBe(0);
@@ -50,6 +50,8 @@ describe("admin tabs", () => {
     expect(normalizeAdminTabBadge(3.7)).toBe(3);
     expect(formatAdminTabBadge(7)).toBe("7");
     expect(formatAdminTabBadge(99)).toBe("99");
-    expect(formatAdminTabBadge(120)).toBe("99+");
+    expect(formatAdminTabBadge(120)).toBe("120");
+    expect(formatAdminTabBadge(999)).toBe("999");
+    expect(formatAdminTabBadge(1000)).toBe("999+");
   });
 });
