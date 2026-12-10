@@ -334,6 +334,13 @@ export default function PublicUserProfileScreen({
       ? "/profile"
       : `/users/${encodeURIComponent(normalizedUserId)}`;
     void fetch(buildClientApiPath(profilePath), { cache: "no-store" })
+      .then((response) => (
+        // No app login: staff opening the profile from the admin tool read it
+        // through the admin's own path, the only one its cookie is sent to.
+        response.status === 401 && !isOwnProfile
+          ? fetch(`/admin/api/user-profile/${encodeURIComponent(normalizedUserId)}`, { cache: "no-store" })
+          : response
+      ))
       .then(async (response) => {
         if (!response.ok) throw new Error("profile_load_failed");
         const data = await response.json() as Partial<PublicUserProfile>;
