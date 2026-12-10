@@ -2,7 +2,9 @@
 
 import { Copy, Download, Volume2 } from 'lucide-react'
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -75,6 +77,26 @@ export function isSameTooltipPos(left: TooltipPos | null, right: TooltipPos | nu
     : left.side === 'below' && right.side === 'below' && Math.abs(left.top - right.top) < 0.5
 }
 
+/**
+ * True where bubbles are read with a mouse (the admin inbox on a PC): the text
+ * can be dragged over and copied, a double-click picks a word, and the
+ * right-click menu is the browser's own. The app keeps selection off: there a
+ * press and hold opens the bubble menu instead.
+ *
+ * A class on a wrapper cannot do this: the surface turns selection off with
+ * inline styles, which beat any stylesheet rule (the admin's `select-text`
+ * wrapper never worked for that reason).
+ */
+const BubbleTextSelectableContext = createContext(false)
+export const BubbleTextSelectableProvider = BubbleTextSelectableContext.Provider
+
+/** The surface's selection styles: off in the app, on where text is read with a mouse. */
+export function bubbleSelectionStyle(selectable: boolean): { WebkitTouchCallout?: 'none'; WebkitUserSelect: 'none' | 'text'; userSelect: 'none' | 'text' } {
+  return selectable
+    ? { WebkitUserSelect: 'text', userSelect: 'text' }
+    : { WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }
+}
+
 export default function CopyableBubbleSurface({
   text,
   allText,
@@ -106,6 +128,7 @@ export default function CopyableBubbleSurface({
   const lastTapRef = useRef<{ time: number, x: number, y: number } | null>(null)
   // 터치 더블탭 이후 dblclick 이벤트가 중복 발동하는 것을 방지
   const touchDoubleTapFiredRef = useRef(false)
+  const textSelectable = useContext(BubbleTextSelectableContext)
   const [isCopyMenuOpen, setIsCopyMenuOpen] = useState(false)
   const [tooltipPos, setTooltipPos] = useState<TooltipPos | null>(null)
 
@@ -346,6 +369,8 @@ export default function CopyableBubbleSurface({
       onContextMenu={(event) => {
         onContextMenu?.(event)
         if (event.defaultPrevented) return
+        // With a mouse the browser's own menu (Copy) is the one wanted.
+        if (textSelectable) return
         event.preventDefault()
         openMenu()
       }}
@@ -353,6 +378,8 @@ export default function CopyableBubbleSurface({
         onDoubleClick?.(event)
         if (onActivate) return
         if (event.defaultPrevented) return
+        // A double-click picks a word; copying the whole bubble would replace that.
+        if (textSelectable) return
         // 터치 더블탭으로 이미 처리된 경우 dblclick 중복 발동 방지
         if (touchDoubleTapFiredRef.current) {
           touchDoubleTapFiredRef.current = false
@@ -436,14 +463,9 @@ export default function CopyableBubbleSurface({
         lastTapRef.current = null
         touchDoubleTapFiredRef.current = false
       }}
-      className={cn('relative select-none touch-manipulation overflow-visible', className)}
+      className={cn('relative touch-manipulation overflow-visible', textSelectable ? 'select-text cursor-text' : 'select-none', className)}
       draggable={false}
-      style={{
-        ...style,
-        WebkitTouchCallout: 'none',
-        WebkitUserSelect: 'none',
-        userSelect: 'none',
-      }}
+      style={{ ...style, ...bubbleSelectionStyle(textSelectable) }}
     >
       {children}
       {tooltipNode}

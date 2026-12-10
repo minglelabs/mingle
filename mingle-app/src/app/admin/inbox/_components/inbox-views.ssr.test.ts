@@ -140,6 +140,20 @@ describe('admin inbox screens (server render)', () => {
     expect(blocked.match(/data-qa="inbox-reactions"/g)).toHaveLength(1)
   })
 
+  it('lets staff drag over a bubble and copy its text: no bubble turns selection off', () => {
+    const html = render(createElement(InboxRoomView, { initialView: roomView }))
+    // Nothing around the bubbles turns it off inline either (an inline style beats any class).
+    expect(html).not.toContain('user-select:none')
+    const surfaces = html.match(/<div[^>]*data-copyable-bubble="[^"]*"[^>]*>/g) ?? []
+    expect(surfaces.length).toBeGreaterThan(0)
+    for (const surface of surfaces) {
+      expect(surface).toContain('user-select:text')
+      expect(surface).toContain('select-text')
+      expect(surface).not.toContain('user-select:none')
+      expect(surface).not.toContain('select-none')
+    }
+  })
+
   it('replaces the composer with the reason when a reply is not possible', () => {
     const html = render(createElement(InboxRoomView, {
       initialView: { ...roomView, room: { ...roomView.room, blocked: true, replyUnavailableReason: 'blocked' } },
