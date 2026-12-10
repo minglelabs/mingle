@@ -18,6 +18,7 @@ import type { MessageReplyReference } from '@/lib/message-reply'
 import { ArrowDown, ChevronLeft, ImagePlus, Loader2, MoreVertical, SendHorizontal, SmilePlus, Trash2 } from 'lucide-react'
 import { MESSAGE_REACTIONS, type MessageReactionKind, type MessageReactionSummary } from '@/lib/message-reactions'
 import ChatBubble from '@/components/LivePhoneDemo/ChatBubble'
+import { BubbleTextSelectableProvider } from '@/components/LivePhoneDemo/CopyableBubbleSurface'
 import {
   ConversationImageSrcProvider,
   type ConversationImageSrcResolver,
@@ -286,6 +287,7 @@ const RoomMessageList = memo(function RoomMessageList({
 }: MessageListProps) {
   return (
     <ConversationImageSrcProvider resolve={resolveInboxImageSrc}>
+      <BubbleTextSelectableProvider value>
       {timeline.map((item) => {
         if (item.kind === 'notice') {
           return <p key={item.key} className="px-6 py-2 text-center text-xs text-slate-500 break-words">{item.text}</p>
@@ -295,9 +297,9 @@ const RoomMessageList = memo(function RoomMessageList({
         const koId = korean ? staffKoreanCandidateId(item.utterance) : null
         const deleted = isRevealedUnsent(item.utterance)
         return (
-          // Staff on a PC drag over messages and copy them as they are (owner, 2026-12-08):
-          // the app's bubble turns text selection off for its long-press menu, so it is turned back on here.
-          <div key={item.key} data-utterance-id={item.utterance.id} className="px-3 py-1 [&_[data-copyable-bubble]]:select-text">
+          // Staff on a PC drag over messages and copy them as they are (owner, 2026-12-08 and
+          // again 12-10): BubbleTextSelectableProvider around the list turns the bubble's selection on.
+          <div key={item.key} data-utterance-id={item.utterance.id} className="px-3 py-1">
             <ChatBubble
               deletedForOthers={deleted}
               utterance={koId ? withStaffKorean(bubble, koById[koId], !(koId in koById)) : bubble}
@@ -335,6 +337,7 @@ const RoomMessageList = memo(function RoomMessageList({
           </div>
         )
       })}
+      </BubbleTextSelectableProvider>
     </ConversationImageSrcProvider>
   )
 })
