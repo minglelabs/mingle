@@ -52,8 +52,8 @@ export function formatInboxRelativeTime(iso: string | null | undefined, nowMs: n
   return `${date.getFullYear()}. ${date.getMonth() + 1}. ${date.getDate()}.`
 }
 
-/** Badge count text: 1-99, then "99+". */
+/** Badge count text: 1-999, then "999+" (owner, 2026-12-10). */
 export function formatInboxUnreadCount(count: number): string {
   if (!Number.isFinite(count) || count <= 0) return ''
-  return count > 99 ? '99+' : String(Math.floor(count))
+  return count > 999 ? '999+' : String(Math.floor(count))
 }

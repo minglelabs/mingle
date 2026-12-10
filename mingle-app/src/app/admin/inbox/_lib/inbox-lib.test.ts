@@ -78,7 +78,9 @@ describe('inbox formatting', () => {
   it('caps unread badges', () => {
     expect(formatInboxUnreadCount(0)).toBe('')
     expect(formatInboxUnreadCount(7)).toBe('7')
-    expect(formatInboxUnreadCount(120)).toBe('99+')
+    expect(formatInboxUnreadCount(120)).toBe('120')
+    expect(formatInboxUnreadCount(999)).toBe('999')
+    expect(formatInboxUnreadCount(1000)).toBe('999+')
   })
 })
 

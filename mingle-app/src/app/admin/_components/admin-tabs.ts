@@ -45,7 +45,7 @@ export function normalizeAdminTabBadge(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
-/** Badge text: the count, capped at "99+". */
+/** Badge text: the count, capped at "999+" (owner, 2026-12-10). */
 export function formatAdminTabBadge(count: number): string {
-  return count > 99 ? "99+" : String(count);
+  return count > 999 ? "999+" : String(count);
 }
