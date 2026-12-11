@@ -378,6 +378,10 @@ Environment:
   DEVBOX_IOS_TEAM_ID       Optional iOS Team ID used by ios-rn-ipa exportOptions.
                            Store it in the MAIN worktree root .env.local or Vault.
                            Example: 3RFBMN8TKZ
+  DEVBOX_VOICE_AGENT       off = do not start the voice interpreter (mingle-voice-agent).
+  DEVBOX_VOICE_ROOM_SCOPE  Room-name scope of this devbox's voice talks on the shared
+                           LiveKit server. Default: dev-<hash of host and worktree>.
+                           Its interpreter takes only "<scope>-voice-*" rooms.
 EOF
 }
 
@@ -1079,6 +1083,25 @@ derive_worktree_name() {
   fallback="$(basename "$(dirname "$ROOT_CANON")")"
   hash="$(printf '%s' "$ROOT_CANON" | cksum | awk '{print $1}')"
   printf '%s-%s' "$fallback" "$((hash % 100000))"
+}
+
+# The room-name scope of this devbox's voice talks (VOICE_ROOM_SCOPE for its
+# app and its interpreter). A devbox uses the LiveKit server production uses:
+# with a scope its rooms are "<scope>-voice-...", which the production
+# interpreter ("voice-...") does not take, and its own interpreter takes
+# nothing else. Stable per machine and worktree, so a restart keeps its calls.
+derive_voice_room_scope() {
+  local scope="${DEVBOX_VOICE_ROOM_SCOPE:-}"
+  if [[ -z "$scope" ]]; then
+    local host hash
+    host="$(hostname -s 2>/dev/null || hostname 2>/dev/null || printf 'host')"
+    hash="$(printf '%s|%s' "$host" "$ROOT_CANON" | cksum | awk '{print $1}')"
+    scope="dev-$hash"
+  fi
+  if [[ ${#scope} -gt 32 || ! "$scope" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ || "-$scope-" == *-voice-* ]]; then
+    die "DEVBOX_VOICE_ROOM_SCOPE must be lowercase letters and digits joined by single dashes (at most 32 characters), without a \"voice\" part: $scope"
+  fi
+  printf '%s' "$scope"
 }
 
 collect_reserved_ports() {
@@ -5602,6 +5625,10 @@ cmd_up() {
   local deferred_app_launch_file=""
   local runtime_nextauth_secret=""
   local runtime_realtime_secret=""
+  local voice_room_scope=""
+  voice_room_scope="$(derive_voice_room_scope)"
+  # Never start with an empty scope: that is production's room names.
+  [[ -n "$voice_room_scope" ]] || die "could not derive a voice room scope for this devbox"
   local runtime_admob_app_id_ios=""
   local runtime_admob_app_id_android=""
   local runtime_admob_banner_unit_id_ios=""
@@ -5953,8 +5980,11 @@ $(ngrok_plan_capacity_hint)"
   # interpretation on, and reports each line to this devbox's app. Its keys
   # (LiveKit, Soniox, Gemini, OpenAI) come from the runtime env and the main
   # checkout's root .env.local. DEVBOX_VOICE_AGENT=off leaves it out.
+  # VOICE_ROOM_SCOPE (the app below gets the same one) keeps it to this
+  # devbox's calls: without it, it would join production's calls on the
+  # LiveKit server they share and fight the production interpreter for them.
   if [[ -d "$ROOT_DIR/mingle-voice-agent" && "${DEVBOX_VOICE_AGENT:-on}" != "off" ]]; then
-    log "starting mingle-voice-agent(health port=${DEVBOX_VOICE_AGENT_PORT:-$((DEVBOX_WEB_PORT + 40))})"
+    log "starting mingle-voice-agent(health port=${DEVBOX_VOICE_AGENT_PORT:-$((DEVBOX_WEB_PORT + 40))}, rooms=${voice_room_scope}-voice-*)"
     (
       cd "$ROOT_DIR/mingle-voice-agent"
       if [[ -s "$runtime_env_file" ]]; then
@@ -5966,6 +5996,7 @@ $(ngrok_plan_capacity_hint)"
       VOICE_POC_ENV_FILE="$(main_worktree_env_file root || true)" \
       APP_INTERNAL_URL="http://127.0.0.1:$DEVBOX_WEB_PORT" \
       VOICE_INTERNAL_SECRET="$runtime_realtime_secret" \
+      VOICE_ROOM_SCOPE="$voice_room_scope" \
       PORT="${DEVBOX_VOICE_AGENT_PORT:-$((DEVBOX_WEB_PORT + 40))}" \
       pnpm service
     ) &
@@ -6000,6 +6031,7 @@ $(ngrok_plan_capacity_hint)"
     export NEXT_PUBLIC_MESSAGING_WS_URL="$DEVBOX_PUBLIC_MESSAGING_WS_URL"
     export MINGLE_MESSAGING_URL="http://127.0.0.1:$DEVBOX_MESSAGING_PORT"
     export MINGLE_REALTIME_SECRET="$runtime_realtime_secret"
+    export VOICE_ROOM_SCOPE="$voice_room_scope"
     export NEXT_PUBLIC_API_NAMESPACE="$IOS_RN_REQUIRED_API_NAMESPACE"
     export RN_ADMOB_APP_ID_IOS="$runtime_admob_app_id_ios"
     export RN_ADMOB_APP_ID_ANDROID="$runtime_admob_app_id_android"

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryVoiceStore } from "@/server/voice/memory-voice-store";
 import {
   applyLiveKitWebhookEvent,
+  buildLiveKitRoomName,
   getLiveCallView,
   joinVoiceCall,
   leaveVoiceCall,
@@ -10,10 +11,16 @@ import {
   setVoiceInterpret,
   voiceCaptionPayer,
   voiceCaptionViewers,
+  voiceRoomPrefix,
   VoiceRoomFullError,
 } from "@/server/voice/voice-calls";
 
 const CHANNEL = "chan-1";
+
+// Some tests give the app a room scope (VOICE_ROOM_SCOPE), as a devbox has.
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 async function joinMany(store: ReturnType<typeof createMemoryVoiceStore>, count: number) {
   for (let index = 1; index <= count; index += 1) {
@@ -149,6 +156,53 @@ describe("LiveKit webhook events", () => {
     const store = createMemoryVoiceStore();
     expect(await applyLiveKitWebhookEvent(store, { event: "room_finished", room: { name: "other" } })).toEqual({ handled: false });
     expect(await applyLiveKitWebhookEvent(store, { event: "room_finished", room: { name: "voice-x-1" } })).toEqual({ handled: false });
+  });
+
+  it("leaves a call of another scope alone, even one it could find", async () => {
+    // One database, two apps (a devbox's and another's): only the app whose
+    // scope named the room acts on its events.
+    const store = createMemoryVoiceStore();
+    vi.stubEnv("VOICE_ROOM_SCOPE", "dev-ab12cd34");
+    const call = await joinVoiceCall(store, { channelId: CHANNEL, userId: "user-1", lang: "ko", interpretOn: true });
+    expect(call.room).toMatch(/^dev-ab12cd34-voice-chan-1-/);
+
+    vi.stubEnv("VOICE_ROOM_SCOPE", "");
+    expect(await applyLiveKitWebhookEvent(store, { event: "room_finished", room: { name: call.room } })).toEqual({ handled: false });
+    expect((await getLiveCallView(store, CHANNEL))?.room).toBe(call.room);
+
+    vi.stubEnv("VOICE_ROOM_SCOPE", "dev-ab12cd34");
+    expect(await applyLiveKitWebhookEvent(store, { event: "room_finished", room: { name: call.room } })).toEqual({ handled: true, ended: true });
+  });
+});
+
+describe("voice room names", () => {
+  it("are voice-<channel>-<time> without a scope, as production's are", () => {
+    expect(voiceRoomPrefix({})).toBe("voice-");
+    expect(voiceRoomPrefix({ VOICE_ROOM_SCOPE: "  " })).toBe("voice-");
+    vi.stubEnv("VOICE_ROOM_SCOPE", "");
+    expect(buildLiveKitRoomName("chan-1", new Date(36 ** 3))).toBe("voice-chan-1-1000");
+  });
+
+  it("start with the scope when one is set, never with voice-", () => {
+    expect(voiceRoomPrefix({ VOICE_ROOM_SCOPE: "dev-ab12cd34" })).toBe("dev-ab12cd34-voice-");
+    expect(voiceRoomPrefix({ VOICE_ROOM_SCOPE: " dev2 " })).toBe("dev2-voice-");
+    vi.stubEnv("VOICE_ROOM_SCOPE", "dev-ab12cd34");
+    expect(buildLiveKitRoomName("chan-1", new Date(36 ** 3))).toBe("dev-ab12cd34-voice-chan-1-1000");
+    expect(buildLiveKitRoomName("chan-1", new Date(36 ** 3), "x-voice-")).toBe("x-voice-chan-1-1000");
+  });
+
+  it("refuse a scope that could land on production's names or on another scope's", () => {
+    // "voice..." would be read by the production interpreter; "dev-voice" would
+    // make "dev-voice-voice-", which the scope "dev" ("dev-voice-") also takes.
+    for (const scope of ["voice", "voice-dev", "dev-voice", "dev-voice-2", "Dev", "dev_1", "dev--1", "-dev", "dev-", "dev 1", "a".repeat(33)]) {
+      expect(() => voiceRoomPrefix({ VOICE_ROOM_SCOPE: scope }), scope).toThrow(/VOICE_ROOM_SCOPE/);
+    }
+    const scopes = ["dev", "dev-1", "dev-ab12cd34", "dev-ab12cd34-2", "voicemail"];
+    const prefixes = scopes.map((scope) => voiceRoomPrefix({ VOICE_ROOM_SCOPE: scope }));
+    for (const prefix of prefixes) {
+      expect(prefix.startsWith("voice-")).toBe(false);
+      expect(prefixes.filter((other) => other.startsWith(prefix))).toEqual([prefix]);
+    }
   });
 });
 

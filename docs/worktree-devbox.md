@@ -51,6 +51,21 @@
   `scripts/devbox down`이 이 워크트리의 슬롯과 폰 점유를 해제합니다.
 - Appium QA도 같은 규칙입니다. 다른 세션이 쓰는 폰을 Appium 세션으로 잡지 않습니다.
 
+### 보이스톡 통역 에이전트는 자기 devbox의 통화만
+
+- devbox는 운영과 같은 음성 서버(`voice.minglelabs.app`)를 씁니다. 통역 에이전트(`mingle-voice-agent`)는
+  방마다 `interpreter-<방 이름>` 한 자리로 들어가서, 두 에이전트가 같은 방을 잡으면 몇 초마다 서로를 내보냅니다.
+  예전에는 devbox 에이전트가 운영 통화에도, 운영 에이전트가 devbox 통화에도 들어갔습니다.
+- 지금은 `scripts/devbox up`이 앱과 에이전트에 같은 `VOICE_ROOM_SCOPE`(기본 `dev-<호스트·워크트리 해시>`)를 줍니다.
+  devbox의 방 이름은 `<scope>-voice-<채널>-<시각>`이 되고, 운영 에이전트는 `voice-`로 시작하는 방만,
+  devbox 에이전트는 자기 scope의 방만 잡습니다. 운영에는 이 값을 두지 않습니다(방 이름 그대로 `voice-...`).
+- 이 변경 전의 커밋에 있는 워크트리는 아직 예전 동작입니다. 그 워크트리에서 devbox를 띄울 때는 main을 받아 오거나
+  `DEVBOX_VOICE_AGENT=off`로 에이전트를 끄세요.
+- 로컬 DB는 워크트리들이 같이 쓰므로, 다른 devbox가 연 통화에 들어가면 그 통화를 연 devbox의 에이전트만 통역합니다.
+  같은 방 이름을 꼭 같이 써야 하면 두 devbox에 같은 `DEVBOX_VOICE_ROOM_SCOPE`를 줍니다(`voice`가 들어간 값은 거부됩니다).
+- devbox 없이 `mingle-app`이나 에이전트를 직접 띄우면 scope가 없어 운영과 같은 `voice-` 방을 씁니다.
+  운영 음성 서버 키로 그렇게 띄우지 마세요. 꼭 필요하면 양쪽에 같은 `VOICE_ROOM_SCOPE`를 줍니다.
+
 ### Cloudflare 슬롯 터널 설정
 
 모든 세션이 로컬 관리형 터널 `mingle-devbox-slots`(id `ce882cab-049d-43f0-85e0-95eb5e974745`) 하나를 같이 씁니다.

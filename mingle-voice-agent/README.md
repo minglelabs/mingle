@@ -15,7 +15,7 @@
 
 `service.ts` is the production entry (`pnpm start`). It does not serve the POC
 page. Every 3 s it lists rooms on the LiveKit server. For each app voice room
-(`voice-*`) that has at least one human, it starts one hidden interpreter
+(`voice-*`, or `<scope>-voice-*` with `VOICE_ROOM_SCOPE`) that has at least one human, it starts one hidden interpreter
 (identity `interpreter-<room>`, attribute `role=interpreter`). The interpreter
 publishes `tr:<lang>` tracks and caption data on topic `interpreter`, exactly
 as the POC below. It leaves 30 s after the last human.
@@ -36,6 +36,13 @@ outbound connections, so it runs fine on Railway without UDP ingress.
 | `PORT` | no | health server port (Railway sets it), default 8080 |
 | `VOICE_AGENT_POLL_MS` | no | room poll interval, default 3000 |
 | `APP_INTERNAL_URL` + `VOICE_INTERNAL_SECRET` | no | where to send usage; both unset = log only |
+| `VOICE_ROOM_SCOPE` | no | unset in production: takes `voice-*` rooms. Set (to the same value as the app's) it takes only `<scope>-voice-*`. `scripts/devbox up` sets one per devbox, because a devbox uses production's LiveKit server |
+
+Two interpreters must never watch the same rooms on one LiveKit server: both
+join as `interpreter-<room>`, and each join throws the other one out. So
+anything that is not production runs with a `VOICE_ROOM_SCOPE` (the app names
+its rooms `<scope>-voice-...`, `mingle-app/src/server/voice/voice-calls.ts`),
+or against a LiveKit server of its own.
 
 ### Reports to the app
 
