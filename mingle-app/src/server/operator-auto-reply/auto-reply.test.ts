@@ -26,7 +26,7 @@ vi.mock('@/lib/prisma', () => ({
 }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: mocks.audit }))
 vi.mock('@/server/operator-inbox/send', () => ({ sendOperatorMessage: mocks.send }))
-vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_OPUS_UNTIL: new Date('2026-12-13T00:00:00+09:00'), operatorTextModel: (now: Date = new Date()) => (now.getTime() < new Date('2026-12-13T00:00:00+09:00').getTime() ? 'claude-opus-5-5' : 'claude-haiku-5-5'), OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-5', OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: mocks.generateJson }))
+vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_OPUS_UNTIL: new Date('2027-01-10T00:00:00+09:00'), operatorTextModel: (now: Date = new Date()) => (now.getTime() < new Date('2027-01-10T00:00:00+09:00').getTime() ? 'claude-opus-5-5' : 'claude-haiku-5-5'), OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-5', OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: mocks.generateJson }))
 
 import { ageOn, buildAutoReplyInstructions, loadAutoReplyContext, resolveAutoReplyModel, validateAutoReply } from './generate'
 import { normalizeAutoReplySettings, parseAutoReplyDelayMinutes, updateAutoReplySettings } from './settings'
@@ -92,9 +92,9 @@ describe('auto-reply settings', () => {
 describe('auto-reply prompt', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('uses Claude Opus 5.5 through 2026-12-12 KST, Haiku 5.5 after, unless overridden', () => {
-    expect(resolveAutoReplyModel({} as NodeJS.ProcessEnv, new Date('2026-12-12T23:59:00+09:00'))).toBe('claude-opus-5-5')
-    expect(resolveAutoReplyModel({} as NodeJS.ProcessEnv, new Date('2026-12-13T00:00:00+09:00'))).toBe('claude-haiku-5-5')
+  it('uses Claude Opus 5.5 through 2027-01-09 KST, Haiku 5.5 after, unless overridden', () => {
+    expect(resolveAutoReplyModel({} as NodeJS.ProcessEnv, new Date('2027-01-09T23:59:00+09:00'))).toBe('claude-opus-5-5')
+    expect(resolveAutoReplyModel({} as NodeJS.ProcessEnv, new Date('2027-01-10T00:00:00+09:00'))).toBe('claude-haiku-5-5')
     expect(resolveAutoReplyModel({ OPERATOR_AUTO_REPLY_MODEL: 'x' } as unknown as NodeJS.ProcessEnv)).toBe('x')
   })
 

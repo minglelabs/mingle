@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const findMany = vi.fn()
 vi.mock('@/lib/prisma', () => ({ prisma: { postImage: { findMany: (...args: unknown[]) => findMany(...args) } } }))
-vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_OPUS_UNTIL: new Date('2026-12-13T00:00:00+09:00'), operatorTextModel: () => 'claude-haiku-5-5', OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-5', OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: vi.fn() }))
+vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_OPUS_UNTIL: new Date('2027-01-10T00:00:00+09:00'), operatorTextModel: () => 'claude-haiku-5-5', OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-5', OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: vi.fn() }))
 vi.mock('@/server/posts/post-image-storage', () => ({ getPostImage: vi.fn(async () => { throw new Error('no storage in tests') }) }))
 
 import { cleanPhotoDescription, describePostPhotos, MAX_DESCRIBED_PHOTOS, resetPostPhotoDescriptions } from './describe-photo'

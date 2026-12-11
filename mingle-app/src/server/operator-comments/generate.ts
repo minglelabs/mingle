@@ -21,7 +21,7 @@ export const OPERATOR_TOP_COMMENT_MAX_CHARS = 45
 const CALL_TIMEOUT_MS = 60_000
 /**
  * Every operator comment and reply goes to the Anthropic API, never the ChatGPT
- * pool: Opus 5.5 through 2026-12-12 (KST), Haiku 5.5 after (operatorTextModel).
+ * pool: Opus 5.5 through 2027-01-09 (KST), Haiku 5.5 after (operatorTextModel).
  */
 export const OPERATOR_COMMENT_OPUS_UNTIL = OPERATOR_TEXT_OPUS_UNTIL
 

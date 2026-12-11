@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_OPUS_UNTIL: new Date('2026-12-13T00:00:00+09:00'), operatorTextModel: (now: Date = new Date()) => (now.getTime() < new Date('2026-12-13T00:00:00+09:00').getTime() ? 'claude-opus-5-5' : 'claude-haiku-5-5'), OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-5', OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: vi.fn() }))
+vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_OPUS_UNTIL: new Date('2027-01-10T00:00:00+09:00'), operatorTextModel: (now: Date = new Date()) => (now.getTime() < new Date('2027-01-10T00:00:00+09:00').getTime() ? 'claude-opus-5-5' : 'claude-haiku-5-5'), OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-5', OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: vi.fn() }))
 
 import { threadBlocksAutoReply } from './comment'
 import { buildCommentInstructions, cleanGeneratedComment, commentLanguageFor, generateOperatorComment, operatorCommentDefaultModel, pickCommentKind, resolveRealUserReplyModel, mixesScripts, AUTHOR_REPLY_KINDS, COMMENT_KINDS, OTHER_REPLY_KINDS } from './generate'
@@ -42,10 +42,10 @@ describe('generated comments', () => {
     expect(generate.mock.calls[0][0]).toMatchObject({ model: operatorCommentDefaultModel(), provider: 'direct' })
   })
 
-  it('writes on Claude Opus 5.5 through 12-12 KST, then Claude Haiku 5.5', () => {
+  it('writes on Claude Opus 5.5 through 2027-01-09 KST, then Claude Haiku 5.5', () => {
     expect(operatorCommentDefaultModel(new Date('2026-11-23T10:00:00+09:00'))).toBe('claude-opus-5-5')
-    expect(operatorCommentDefaultModel(new Date('2026-12-12T23:59:00+09:00'))).toBe('claude-opus-5-5')
-    expect(operatorCommentDefaultModel(new Date('2026-12-13T00:00:00+09:00'))).toBe('claude-haiku-5-5')
+    expect(operatorCommentDefaultModel(new Date('2027-01-09T23:59:00+09:00'))).toBe('claude-opus-5-5')
+    expect(operatorCommentDefaultModel(new Date('2027-01-10T00:00:00+09:00'))).toBe('claude-haiku-5-5')
     expect(resolveRealUserReplyModel({ OPERATOR_REAL_REPLY_MODEL: 'claude-sonnet-5-5' } as unknown as NodeJS.ProcessEnv)).toBe('claude-sonnet-5-5')
   })
 
