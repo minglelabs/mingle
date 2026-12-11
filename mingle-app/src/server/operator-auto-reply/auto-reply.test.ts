@@ -137,7 +137,7 @@ describe('auto-reply prompt', () => {
     })
     expect(mocks.userFindFirst.mock.calls[1][0]).toMatchObject({ where: { id: 'user_1', isDeleted: false } })
     expect(mocks.postFindMany.mock.calls[1][0]).toMatchObject({ where: { authorId: 'user_1', visibility: 'public' }, take: 10 })
-    expect(buildAutoReplyInstructions(context!)).toContain('at most one or two things')
+    expect(buildAutoReplyInstructions(context!)).toContain('Never bring up anything from it')
     expect(context?.transcript.map((turn) => [turn.from, turn.text])).toEqual([
       ['them', 'Olá'], ['me', 'Oi! Tudo bem?'], ['them', '[photo]'],
     ])
