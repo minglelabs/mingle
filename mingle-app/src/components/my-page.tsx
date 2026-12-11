@@ -491,10 +491,12 @@ function ProfileSettingsPanel({
   const activityPostsCopy = useMemo(() => resolveActivityPostsCopy(locale), [locale]);
   const goToMyPosts = useCallback(
     (section: MyPostsSection) => {
-      onClose();
+      // The menu stays open underneath: closing it is a history back, which
+      // cancels the navigation started right after it (nothing opened). Back
+      // from the list returns to the menu.
       postsRouter.push(myPostsHref(locale, section));
     },
-    [locale, onClose, postsRouter],
+    [locale, postsRouter],
   );
   const copy = {
     title: dictionary.profile.menuSettingsTitle,
