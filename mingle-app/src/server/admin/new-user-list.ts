@@ -21,7 +21,7 @@ export type AdminNewUserRow = {
   discoverySource: string | null;
   /** How an invite reached the app: link, install_referrer, code. */
   referralSource: string | null;
-  /** From the install_source event: the store, plus utm source/medium when the link had them. */
+  /** From the install_source event: the store, plus source/medium/campaign and the search term in quotes when the referrer had them. */
   installStore: string | null;
   installUtm: string | null;
   phoneVerified: boolean;
@@ -65,7 +65,8 @@ export async function loadAdminNewUserList(range: AdminDashboardDateRange): Prom
       u.language, u.latest_client_platform AS platform, u.latest_app_version AS app_version,
       u.discovery_source, u.referral_source,
       i.metadata->>'store' AS install_store,
-      nullif(concat_ws('/', i.metadata->>'utm_source', i.metadata->>'utm_medium'), '') AS install_utm,
+      nullif(concat_ws(' ', nullif(concat_ws('/', i.metadata->>'source', i.metadata->>'medium', i.metadata->>'campaign'), ''),
+        '"' || (i.metadata->>'term') || '"'), '') AS install_utm,
       u.phone_verified_at IS NOT NULL AS phone_verified,
       u.total_usage_sec AS usage_sec,
       (SELECT count(*) FROM app.app_messages m WHERE m.user_id = u.id) AS message_count,
