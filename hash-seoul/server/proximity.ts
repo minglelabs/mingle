@@ -1,15 +1,19 @@
 // Who is in a voice talk with whom. People who come within the join radius
 // of each other are put in one talk; a talk holds as long as its people stay
 // within the (larger) leave radius of somebody else in it, so standing at the
-// edge does not flicker in and out. No sockets or timers here: the instance
-// calls update() a few times a second with everybody's position.
+// edge does not flicker in and out. People in the same zone (a gathering spot
+// of the map) count as standing next to each other, wherever in it they are:
+// a zone is one talk. No sockets or timers here: the instance calls update()
+// a few times a second with everybody's position.
 
-export type Point = { id: number; x: number; z: number };
+export type Point = { id: number; x: number; z: number; zone?: string | null };
 
 export type TalkGroupsOptions = {
   joinRadius: number;
   leaveRadius: number;
   maxSize: number;
+  /** How many a talk holds once somebody in it is in a zone (default: maxSize). */
+  zoneMaxSize?: number;
   /** A fresh id for a new talk (also names its LiveKit room). */
   newId?: () => string;
 };
@@ -28,7 +32,7 @@ export class TalkGroups {
   private seq = 0;
 
   constructor(options: TalkGroupsOptions) {
-    this.options = { newId: () => `g${(++this.seq).toString(36)}`, ...options };
+    this.options = { newId: () => `g${(++this.seq).toString(36)}`, zoneMaxSize: options.maxSize, ...options };
   }
 
   groupIdOf(id: number): string | null {
@@ -62,11 +66,14 @@ export class TalkGroups {
   }
 
   update(points: Point[]): TalkUpdate {
-    const { joinRadius, leaveRadius, maxSize, newId } = this.options;
+    const { joinRadius, leaveRadius, maxSize, zoneMaxSize, newId } = this.options;
     const before = new Map(this.groupOf);
     const sizeBefore = new Map([...this.members].map(([groupId, set]) => [groupId, set.size] as const));
     const byId = new Map(points.map((point) => [point.id, point] as const));
-    const near = (a: Point, b: Point, radius: number) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= radius * radius;
+    const sameZone = (a: Point, b: Point) => !!a.zone && a.zone === b.zone;
+    const near = (a: Point, b: Point, radius: number) => sameZone(a, b) || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= radius * radius;
+    /** How many the talk of these people may hold. */
+    const room = (...ids: number[]) => (ids.some((id) => byId.get(id)?.zone) ? Math.max(maxSize, zoneMaxSize) : maxSize);
 
     // 1. People who are gone.
     for (const id of [...this.groupOf.keys()]) {
@@ -105,7 +112,8 @@ export class TalkGroups {
     const pairs: Array<{ a: Point; b: Point; d2: number }> = [];
     for (let i = 0; i < points.length; i++) {
       for (let j = i + 1; j < points.length; j++) {
-        const d2 = (points[i].x - points[j].x) ** 2 + (points[i].z - points[j].z) ** 2;
+        // The people of a zone find each other first.
+        const d2 = sameZone(points[i], points[j]) ? 0 : (points[i].x - points[j].x) ** 2 + (points[i].z - points[j].z) ** 2;
         if (d2 <= joinRadius * joinRadius) pairs.push({ a: points[i], b: points[j], d2 });
       }
     }
@@ -117,13 +125,13 @@ export class TalkGroups {
         if (groupA === groupB) continue;
         const setA = this.members.get(groupA)!;
         const setB = this.members.get(groupB)!;
-        if (setA.size + setB.size > maxSize) continue;
+        if (setA.size + setB.size > room(...setA, ...setB)) continue;
         // The smaller talk moves into the bigger one (fewer people reconnect).
         const [into, from] = setA.size >= setB.size ? [groupA, setB] : [groupB, setA];
         for (const id of [...from]) this.attach(id, into);
       } else if (groupA || groupB) {
         const groupId = (groupA || groupB)!;
-        if (this.members.get(groupId)!.size >= maxSize) continue;
+        if (this.members.get(groupId)!.size >= room(...this.members.get(groupId)!, a.id, b.id)) continue;
         this.attach(groupA ? b.id : a.id, groupId);
       } else {
         const groupId = newId();

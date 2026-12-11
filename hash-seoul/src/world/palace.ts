@@ -19,6 +19,8 @@ import {
   PAGODA,
   PALACE,
   PLAZA,
+  SPOTS,
+  SPOT_RADIUS,
   SEJONG_STATUE,
   STREAM,
   TERRACE,
@@ -32,6 +34,7 @@ import {
 } from '../../shared/map.ts';
 import { Batch, trs } from './batch.ts';
 import { addNoteBoardFrames } from './noteboards.ts';
+import { addSpots } from './spots.ts';
 import { EAVE_GREEN, RIDGE_WHITE, ROOF_EDGE, ROOF_TILE, addGableRoof, addRoof, beam } from './roof.ts';
 
 const STONE = '#e9e4d8';
@@ -482,6 +485,8 @@ function addPavements(batch: Batch): void {
   batch.ground('stone', FOUNTAIN.x0, FOUNTAIN.x1, FOUNTAIN.z0, FOUNTAIN.z1, 0.02, '#aebfc2', 3);
   // Benches along the east side of the square.
   for (let zed = 96; zed < 336; zed += 26) {
+    // Not where people sit on the ground together.
+    if (SPOTS.some((spot) => Math.hypot(24 - spot.x, zed - spot.z) < SPOT_RADIUS + 3.5)) continue;
     batch.box('stone', 24, 0.25, zed, 1.1, 0.5, 4.2, STONE_DARK, { tile: 2, skipBottom: true });
     batch.box('flat', 24, 0.56, zed, 1.3, 0.12, 4.4, '#9b6b45');
   }
@@ -547,6 +552,7 @@ export function buildStaticWorld(): Batch {
   addPavements(batch);
   addLanterns(batch);
   addNoteBoardFrames(batch);
+  addSpots(batch);
   return batch;
 }
 

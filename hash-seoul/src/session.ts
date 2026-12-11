@@ -22,7 +22,7 @@ import {
   type TalkState,
   type VoiceGrant,
 } from '../shared/protocol.ts';
-import { NOTE_BOARD_BY_PLACE, PLACES, freePointNear, pointAround } from '../shared/map.ts';
+import { NOTE_BOARD_BY_PLACE, PLACES, SPOT_ARRIVALS, freePointNear, pointAround } from '../shared/map.ts';
 import { config } from './config.ts';
 import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
 import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
@@ -33,6 +33,7 @@ import type { Engine } from './world/engine.ts';
 
 const PROFILE_KEY = 'hash-seoul:profile';
 const HINT_KEY = 'hash-seoul:hint';
+const SPOTS_KEY = 'hash-seoul:spots';
 const DAILY_KEY = 'hash-seoul:daily';
 const MAX_LINES = 60;
 
@@ -116,6 +117,10 @@ export const store = createStore<AppState>({
   noteCounts: {},
   board: null,
   moved: false,
+  spot: null,
+  seated: false,
+  spotCounts: {},
+  spotsSeen: readFlag(SPOTS_KEY),
   notes: null,
 });
 
@@ -200,7 +205,7 @@ class Session {
     window.clearInterval(this.secondTimer);
   }
 
-  onPose(pose: { x: number; z: number; r: number; m: 0 | 1 | 2 }): void {
+  onPose(pose: { x: number; z: number; r: number; m: 0 | 1 | 2 | 3 }): void {
     const round = (value: number) => Math.round(value * 100) / 100;
     this.client.send({ t: 'pos', x: round(pose.x), z: round(pose.z), r: round(pose.r), m: pose.m });
     if (!store.get().moved && this.arrivedAt && Math.hypot(pose.x - this.arrivedAt.x, pose.z - this.arrivedAt.z) > 1) store.set({ moved: true });
@@ -214,8 +219,52 @@ class Session {
     }
   }
 
-  onNearby(nearby: { chat: number; nearest: number; board: string | null }): void {
-    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board });
+  onNearby(nearby: { chat: number; nearest: number; board: string | null; spot: string | null; seated: boolean }): void {
+    // The first time in a gathering spot: what its circle means.
+    if (nearby.spot && !store.get().spot && !this.spotExplained) {
+      this.spotExplained = true;
+      this.toast('spot.entered');
+      this.spotsKnown();
+    }
+    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board, spot: nearby.spot, seated: nearby.seated });
+  }
+
+  private spotExplained = false;
+
+  onSpots(counts: Record<string, number>): void {
+    store.set({ spotCounts: counts });
+  }
+
+  /** The list of gathering spots (on top of the map). */
+  openSpots(): void {
+    this.spotsKnown();
+    this.openSheet('map');
+  }
+
+  private spotsKnown(): void {
+    if (store.get().spotsSeen) return;
+    store.set({ spotsSeen: true });
+    try {
+      localStorage.setItem(SPOTS_KEY, '1');
+    } catch {
+      // fine without
+    }
+  }
+
+  /** Sits down in the gathering spot the visitor is in, or gets up again. */
+  sitOrStand(): void {
+    if (!this.engine) return;
+    if (store.get().seated) this.engine.stand();
+    else if (!this.engine.sit()) this.toast('spot.full');
+  }
+
+  /** Jumps to a gathering spot picked on the map: a few steps outside its circle, looking in. */
+  goToSpot(id: string): void {
+    const arrival = SPOT_ARRIVALS[id];
+    if (!arrival || !this.engine) return;
+    this.engine.teleport(arrival.x, arrival.z, arrival.r);
+    store.set({ sheet: null });
+    this.toast('toast.moved', { place: t(`spot.${id}` as CopyKey) });
   }
 
   // ------------------------------------------------------------ entering and leaving
@@ -276,7 +325,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.clearSelf();
     this.engine?.setTalk([], []);
-    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, arrival: null, board: null, notes: null });
+    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, arrival: null, board: null, notes: null, spot: null, seated: false, spotCounts: {} });
     if (config.embed) this.tellHost('close');
   }
 
@@ -475,6 +524,7 @@ class Session {
   /** The boards in the world: a slip per note, and a label in the visitor's language. */
   private showNoteBoards(): void {
     this.engine?.setNoteBoards(store.get().noteCounts, t('notes.title'));
+    this.engine?.setSpotLabels((id) => t(`spot.${id}` as CopyKey));
   }
 
   private addPlayer(player: PlayerInfo): void {

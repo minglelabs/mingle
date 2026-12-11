@@ -3,12 +3,13 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { INSTANCE_CAPACITY, LANGUAGES, MAX_INSTANCES, NAME_MAX, NOTES_SHOWN, NOTE_MAX, NOTE_MIN, instanceLabel, type PlaceNote } from '../../shared/protocol.ts';
-import { PLACES } from '../../shared/map.ts';
+import { PLACES, SPOTS } from '../../shared/map.ts';
 import { APP_DEEP_LINK, PARENT_APP_NAME, SERVICE_NAME, STORE_URL, config, platform } from '../config.ts';
 import { t, type CopyKey } from '../i18n/copy.ts';
 import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
 import { MAP_VIEW } from '../world/ground.ts';
+import { SPOT_COLORS } from '../world/spots.ts';
 import { LookPicker } from './LookPicker.tsx';
 import { AppleIcon, CheckIcon, CloseIcon, PeopleIcon, PlayIcon, TranslateIcon } from './icons.tsx';
 
@@ -48,6 +49,7 @@ function clock(seconds: number): string {
 function MapSheet({ onClose }: { onClose: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [dots, setDots] = useState<Array<{ id: number; x: number; z: number; mine: boolean }>>([]);
+  const spotCounts = useStore(store, (state) => state.spotCounts);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -68,10 +70,26 @@ function MapSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet title={t('map.title')} onClose={onClose} testId="sheet-map" tall>
+      <h3 className="spots-title">{t('spots.title')}</h3>
+      <p className="sheet-note">{t('spots.hint')}</p>
+      <div className="spots" data-testid="spot-list">
+        {SPOTS.map((spot) => {
+          const count = spotCounts[spot.id] ?? 0;
+          return (
+            <button key={spot.id} type="button" className={count > 0 ? 'spot-card live' : 'spot-card'} style={{ '--spot': SPOT_COLORS[spot.id] } as CSSProperties} data-testid={`spot-${spot.id}`} onClick={() => session.goToSpot(spot.id)}>
+              <span className="spot-name">{t(`spot.${spot.id}` as CopyKey)}</span>
+              <span className="spot-count">{count > 0 ? t('spots.people', { n: count }) : t('spots.empty')}</span>
+            </button>
+          );
+        })}
+      </div>
       <p className="sheet-note">{t('map.hint')}</p>
       <div className="map-scroll">
         <div className="map">
           <canvas ref={canvasRef} />
+          {SPOTS.map((spot) => (
+            <span key={spot.id} className="map-spot" style={{ left: left(spot.x), top: top(spot.z), '--spot': SPOT_COLORS[spot.id] } as CSSProperties} />
+          ))}
           {dots.map((dot) => (
             <span key={dot.id} className={dot.mine ? 'map-dot mine' : 'map-dot'} style={{ left: left(dot.x), top: top(dot.z) }} />
           ))}

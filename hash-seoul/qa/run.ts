@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from 'playwright-core';
 import WebSocket from 'ws';
-import { NOTE_BOARD_BY_PLACE, PLACES } from '../shared/map.ts';
+import { DECK, NOTE_BOARD_BY_PLACE, PLACES, SPOTS, SPOT_ARRIVALS, SPOT_BY_ID, SPOT_RADIUS } from '../shared/map.ts';
 import { CHAT_RADIUS, CHAT_TRANSLATION_COST_SEC, NOTE_MAX, TALK_JOIN_RADIUS } from '../shared/protocol.ts';
 import { signSeoulTicket } from '../server/ticket.ts';
 import { COPY_TABLES } from '../src/i18n/copy.ts';
@@ -227,6 +227,9 @@ type Seen = {
   arrival: { id: number; name: string; near: boolean } | null;
   dailyDone: boolean;
   board: string | null;
+  spot: string | null;
+  seated: boolean;
+  spotCounts: Record<string, number>;
   noteCounts: Record<string, number>;
   notes: { place: string; loading: boolean; sending: boolean; canAdd: string; items: Array<{ id: string; name: string; lang: string; text: string; tr?: string; mine: boolean }> } | null;
   sheet: string | null;
@@ -352,6 +355,9 @@ class Visitor {
         arrival: state.arrival && { id: state.arrival.id, name: state.arrival.name, near: state.arrival.near },
         dailyDone: state.dailyDone,
         board: state.board,
+        spot: state.spot,
+        seated: state.seated,
+        spotCounts: state.spotCounts,
         noteCounts: state.noteCounts,
         notes: state.notes && {
           place: state.notes.place,
@@ -509,7 +515,7 @@ async function check(name: string, run: () => Promise<void>, visitors: Visitor[]
   }
 }
 
-async function debug(port = PORTS.world): Promise<{ instances: Array<{ index: number; people: number; players: Array<{ id: number; name: string; x: number; z: number; talk: string | null; interpret: boolean; voice: string }>; talks: Array<{ id: string; room: string; members: number[] }> }> }> {
+async function debug(port = PORTS.world): Promise<{ instances: Array<{ index: number; people: number; players: Array<{ id: number; name: string; x: number; z: number; m: number; spot: string | null; talk: string | null; interpret: boolean; voice: string }>; talks: Array<{ id: string; room: string; members: number[] }> }> }> {
   return (await fetch(`http://127.0.0.1:${port}/debug`)).json() as never;
 }
 
@@ -684,6 +690,25 @@ async function coreChecks(): Promise<void> {
 
   console.log('\nMeeting somebody');
   await b.goto('/');
+  await check('alone on the map, a chip points at the places to sit together and opens their list', async () => {
+    const seen = await a.until((state) => state.people <= 1 && state.spot === null, 'to be alone on the open square');
+    assert.equal(seen.talk, null);
+    const chip = a.page.getByTestId('spots-chip');
+    await chip.waitFor({ timeout: 3000 });
+    const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(text.includes(ko['spots.intro'].replace('{n}', String(SPOTS.length))) && text.includes(ko['spots.view']), `the chip says "${text}"`);
+    const box = await a.box('spots-chip');
+    assert.ok(box.height >= 39.5 && box.x >= 0 && box.x + box.width <= 375, `the chip does not fit: ${JSON.stringify(box)}`);
+    await a.shot('02-spots-chip');
+    await chip.tap();
+    await a.page.getByTestId('sheet-map').waitFor();
+    assert.equal(await a.page.getByTestId('spot-list').locator('button').count(), SPOTS.length);
+    await a.page.getByTestId('sheet-close').tap();
+    await a.until((state) => state.sheet === null, 'the map to close');
+    // Looked at once, it does not come back.
+    assert.equal(await a.page.getByTestId('spots-chip').count(), 0);
+  }, [a]);
+
   await check('the entry screen says how many people are inside right now', async () => {
     await b.page.locator('.entry').waitFor();
     const live = b.page.getByTestId('entry-live');
@@ -1277,6 +1302,198 @@ async function coreChecks(): Promise<void> {
     assert.equal(await a.page.getByTestId('note-input').count(), 0);
     await a.page.getByTestId('sheet-close').tap();
     await a.until((seen) => seen.sheet === null, 'the sheet to close');
+  }, [a, b]);
+
+  console.log('\nPlaces to sit together');
+  const LAWN = SPOT_BY_ID.dotjari;
+  const nearestSeat = (spot: { seats: Array<{ x: number; z: number }> }, pose: { x: number; z: number }) => Math.min(...spot.seats.map((seat) => distance(seat, pose)));
+  const spotTag = (visitor: Visitor, id: string) =>
+    visitor.page.locator(`.spot-tag[data-spot="${id}"]`).evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return { shown: getComputedStyle(element).visibility === 'visible', center: box.left + box.width / 2, top: box.top, bottom: box.bottom, text: element.querySelector('span')?.textContent ?? '', count: element.querySelector('b')?.hidden ? '' : (element.querySelector('b')?.textContent ?? '') };
+    });
+
+  await check('the square has places to sit together; stepping into the ring of one offers a seat', async () => {
+    await b.place(MEET.x + 30, MEET.z, 0);
+    await a.place(MEET.x, MEET.z, 0);
+    const away = await a.until((seen) => seen.spot === null && seen.talk === null, 'no spot on the open square');
+    assert.equal(away.seated, false);
+    assert.equal(await a.page.getByTestId('spot-chip').count(), 0);
+    assert.equal(await a.page.locator('.spot-tag').count(), SPOTS.length);
+    assert.ok(SPOTS.length >= 5, 'the square should have several places to sit');
+    // Where the map drops one: outside the ring, the place and its label ahead.
+    const arrival = SPOT_ARRIVALS[LAWN.id];
+    await a.page.evaluate(() => {
+      const engine = window.__seoul.session.engine;
+      engine.distance = 9.5;
+      engine.pitch = 0.3;
+    });
+    await a.place(arrival.x, arrival.z, arrival.r);
+    await sleep(600);
+    assert.equal((await a.seen()).spot, null, 'the map should drop a visitor outside the ring');
+    const label = await spotTag(a, LAWN.id);
+    assert.equal(label.text, ko['spot.dotjari']);
+    assert.ok(label.shown && label.center > 40 && label.center < 335 && label.top > 60 && label.bottom < 700, `the label of the place ahead is out of sight: ${JSON.stringify(label)}`);
+    assert.equal(label.count, '', 'an empty place shows no count');
+    await a.shot('14-spot-arrive');
+    // The same at every place: one arrives outside its ring with the place, and its name, ahead.
+    for (const spot of SPOTS) {
+      const at = SPOT_ARRIVALS[spot.id];
+      await a.place(at.x, at.z, at.r);
+      await sleep(600);
+      assert.equal((await a.seen()).spot, null, `${spot.id}: the map should drop a visitor outside the ring`);
+      const tag = await spotTag(a, spot.id);
+      assert.equal(tag.text, ko[`spot.${spot.id}` as keyof typeof ko]);
+      assert.ok(tag.shown && tag.center > 40 && tag.center < 335 && tag.top > 60 && tag.bottom < 700, `arriving at ${spot.id}, its label is out of sight: ${JSON.stringify(tag)}`);
+      await a.shot(`14-place-${spot.id}`);
+    }
+    // A few steps in: the chip, and once a word on what the ring means.
+    await a.place(LAWN.x - SPOT_RADIUS + 1.2, LAWN.z, arrival.r);
+    await a.until((seen) => seen.spot === LAWN.id, 'to be in the place');
+    await toastOf(a, ko['spot.entered']);
+    const chip = a.page.getByTestId('spot-chip');
+    await chip.waitFor({ timeout: 3000 });
+    const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(text.includes(ko['spot.dotjari']) && text.includes(ko['spot.sit']), `the chip says "${text}"`);
+    const box = await a.box('spot-chip');
+    assert.ok(box.height >= 39.5, `the chip is ${Math.round(box.height)} px tall, too low to tap`);
+    assert.ok(box.x >= 0 && box.x + box.width <= 375, `the chip sticks out: ${JSON.stringify(box)}`);
+    assert.equal((await spotTag(a, LAWN.id)).shown, false, 'inside a place its label makes way for the chip');
+    assert.equal((await a.seen()).talk, null, 'alone in a place there is nobody to talk with');
+    await a.shot('14-spot-inside');
+  }, [a, b]);
+
+  await check('"sit" takes the nearest free seat and shows to the others; moving gets one up', async () => {
+    await a.page.getByTestId('spot-chip').tap();
+    await a.until((seen) => seen.seated, 'to sit down');
+    await a.page.waitForFunction(() => window.__seoul.session.engine.self().m === 3, undefined, { timeout: 4000 });
+    const seatA = await a.pose();
+    assert.ok(nearestSeat(LAWN, seatA) < 0.08, `not on a seat: ${JSON.stringify(seatA)}`);
+    assert.ok((await a.page.getByTestId('spot-chip').innerText()).includes(ko['spot.stand']));
+    // The server passes the sitting on (the page reports its pose ten times a second).
+    const onServer = async (name: string, sitting: boolean) => {
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const player = (await debug()).instances[0].players.find((entry) => entry.name === name);
+        if (player && (player.m === 3) === sitting) return player;
+        await sleep(100);
+      }
+      throw new Error(`the server never saw ${name} ${sitting ? 'sit down' : 'get up'}`);
+    };
+    assert.equal((await onServer('하늘', true)).spot, LAWN.id);
+    // A second visitor walks up to the same seat and asks to sit: they get the next one.
+    await b.place(seatA.x - 0.9, seatA.z + 0.2, 0);
+    await b.until((state) => state.spot === LAWN.id, 'to be in the place');
+    await b.page.getByTestId('spot-chip').tap();
+    await b.until((state) => state.seated, 'to sit down');
+    await b.page.waitForFunction(() => window.__seoul.session.engine.self().m === 3, undefined, { timeout: 4000 });
+    const seatB = await b.pose();
+    assert.ok(nearestSeat(LAWN, seatB) < 0.08, `not on a seat: ${JSON.stringify(seatB)}`);
+    assert.ok(distance(seatA, seatB) > 0.9, 'two people on one seat');
+    await sleep(500);
+    await a.lookAt(LAWN);
+    await a.shot('14-spot-seated');
+    // The button gets one up; so does the joystick.
+    await a.page.getByTestId('spot-chip').tap();
+    await a.until((state) => !state.seated, 'to stand up');
+    assert.ok((await a.page.getByTestId('spot-chip').innerText()).includes(ko['spot.sit']));
+    await b.page.evaluate(() => window.__seoul.session.engine.setStick(0, 1));
+    await sleep(350);
+    await b.page.evaluate(() => window.__seoul.session.engine.setStick(0, 0));
+    await b.until((state) => !state.seated, 'to stand up when moving');
+    await onServer('Emma', false);
+  }, [a, b]);
+
+  await check('everybody inside a place is in one talk and one chat, from one end to the other', async () => {
+    const west = { x: LAWN.x - SPOT_RADIUS + 0.6, z: LAWN.z };
+    const east = { x: LAWN.x + SPOT_RADIUS - 0.6, z: LAWN.z };
+    assert.ok(distance(west, east) > TALK_JOIN_RADIUS * 2, 'the two ends should be farther apart than any walk-up talk');
+    await a.place(west.x, west.z, -Math.PI / 2);
+    await b.place(east.x, east.z, Math.PI / 2);
+    const seenA = await a.until((seen) => seen.talk?.members.length === 2, 'a talk of two across the place');
+    const seenB = await b.until((seen) => seen.talk?.members.length === 2, 'a talk of two across the place');
+    assert.equal(seenA.talk?.room, seenB.talk?.room);
+    assert.deepEqual(seenA.talk?.names, ['Emma']);
+    // The count: on the chip, and on the label over the place.
+    await a.until((seen) => seen.spotCounts[LAWN.id] === 2, 'two people counted in the place');
+    const chip = (await a.page.getByTestId('spot-chip').innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(chip.includes(ko['spot.chip'].replace('{name}', ko['spot.dotjari']).replace('{n}', '2')), `the chip says "${chip}"`);
+    assert.equal((await spotTag(a, LAWN.id)).count, '2');
+    // Chat reaches the far end.
+    await a.until((seen) => seen.nearbyChat >= 1, 'somebody in chat reach');
+    await a.say('여기 앉으세요');
+    await b.until((seen) => seen.lines.some((line) => line.text === '여기 앉으세요'), 'the message at the other end of the place');
+    await a.lookAt(LAWN);
+    await a.shot('14-spot-talk');
+    // Out of the ring and away: the talk ends, the place counts one.
+    await b.place(LAWN.x - SPOT_RADIUS - 24, LAWN.z, 0);
+    await a.until((seen) => seen.talk === null, 'the talk to end');
+    await b.until((seen) => seen.talk === null && seen.spot === null, 'the talk to end');
+    await a.until((seen) => seen.spotCounts[LAWN.id] === 1, 'one person counted in the place');
+    // From outside, the label over the place says so.
+    await b.lookAt(LAWN);
+    await b.until((seen) => seen.spotCounts[LAWN.id] === 1, 'one person counted from outside');
+    const outside = await spotTag(b, LAWN.id);
+    assert.ok(outside.shown && outside.count === '1' && outside.text === en['spot.dotjari'], `from outside the label reads ${JSON.stringify(outside)}`);
+    // And a chip says where somebody sits, in place of the nearest person: one tap goes there.
+    const gather = b.page.getByTestId('gather-chip');
+    await gather.waitFor({ timeout: 3000 });
+    const words = (await gather.innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(words.includes(en['spots.gathered'].replace('{name}', en['spot.dotjari']).replace('{n}', '1')) && words.includes(en['find.go']), `the chip says "${words}"`);
+    assert.equal(await b.page.getByTestId('find-chip').count(), 0, 'one way to people at a time');
+    await b.shot('14-spot-from-outside');
+    await gather.tap();
+    await sleep(500);
+    assert.ok(distance(await b.pose(), SPOT_ARRIVALS[LAWN.id]) < 0.5, 'the chip should bring one to the place');
+    assert.equal((await b.seen()).spot, null, 'outside its ring: the last steps are one\'s own');
+    await b.place(LAWN.x - SPOT_RADIUS - 24, LAWN.z, 0);
+  }, [a, b]);
+
+  await check('the map lists the places with who is there now; a tap goes to one', async () => {
+    await a.page.getByTestId('open-map').tap();
+    await a.page.getByTestId('sheet-map').waitFor();
+    await a.still();
+    assert.equal(await a.page.getByTestId('spot-list').locator('button').count(), SPOTS.length);
+    const busy = (await a.page.getByTestId('spot-dotjari').innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(busy.includes(ko['spot.dotjari']) && busy.includes(ko['spots.people'].replace('{n}', '1')), `the busy place reads "${busy}"`);
+    const empty = (await a.page.getByTestId('spot-neuti').innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(empty.includes(ko['spot.neuti']) && empty.includes(ko['spots.empty']), `the empty place reads "${empty}"`);
+    for (const width of [375, 320]) {
+      await a.page.setViewportSize({ width, height: width === 375 ? 812 : 568 });
+      await sleep(250);
+      for (const spot of SPOTS) {
+        const card = a.page.getByTestId(`spot-${spot.id}`);
+        const box = await card.boundingBox();
+        assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width, `${spot.id} at ${width} px: ${JSON.stringify(box)}`);
+        const clipped = await card.locator('.spot-name').evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+        assert.ok(!clipped, `the name of ${spot.id} is cut off at ${width} px`);
+      }
+      await a.shot(width === 375 ? '14-map-spots' : '14-map-spots-small');
+    }
+    await a.page.setViewportSize({ width: 375, height: 812 });
+    await sleep(250);
+    // To the deck under the zelkova.
+    const deck = SPOT_BY_ID.neuti;
+    await a.page.getByTestId('spot-neuti').tap();
+    await a.until((seen) => seen.sheet === null, 'the map to close');
+    await sleep(500);
+    assert.ok(distance(await a.pose(), SPOT_ARRIVALS.neuti) < 0.5, 'not where the map drops one for the deck');
+    assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['spot.neuti']));
+    assert.equal((await a.seen()).spot, null);
+    await a.shot('14-deck-arrive');
+    // The last steps are one's own: up onto the deck, and down on a cushion.
+    await a.page.evaluate(([x, z]) => window.__seoul.session.engine.walkTo(x, z), [deck.x + 2.2, deck.z + 0.4] as const);
+    await a.until((seen) => seen.spot === deck.id, 'to walk into the place', 10_000);
+    await a.page.waitForFunction(() => window.__seoul.session.engine.self().m === 0, undefined, { timeout: 8000 });
+    await a.page.getByTestId('spot-chip').tap();
+    await a.until((seen) => seen.seated, 'to sit down');
+    await a.page.waitForFunction(() => window.__seoul.session.engine.self().m === 3, undefined, { timeout: 4000 });
+    assert.ok(nearestSeat(deck, await a.pose()) < 0.08, 'not on a seat of the deck');
+    const height = await a.page.evaluate(() => window.__seoul.session.engine.me.y as number);
+    assert.ok(Math.abs(height - DECK.h) < 0.05, `sitting at ${height.toFixed(2)} m, the deck is ${DECK.h} m up`);
+    await sleep(500);
+    await a.shot('14-deck-seated');
+    await a.page.getByTestId('spot-chip').tap();
+    await a.until((seen) => !seen.seated, 'to stand up');
   }, [a, b]);
 
   console.log('\nMap, servers, settings, leaving');

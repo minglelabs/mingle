@@ -5,11 +5,12 @@
 
 import * as THREE from 'three';
 import { CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
-import { HALLS, NOTE_BOARDS, PALACE, WALLS, WALL_THICKNESS, WORLD_BOUNDS, heightAt, isFree, resolveMove, type Rect } from '../../shared/map.ts';
+import { HALLS, NOTE_BOARDS, PALACE, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, heightAt, isFree, resolveMove, spotAt, type Rect, type Seat } from '../../shared/map.ts';
 import { Avatar, BlobShadows } from './avatar.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
 import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } from './noteboards.ts';
 import { buildStaticWorld } from './palace.ts';
+import { SPOT_COLORS, SPOT_LABEL_HEIGHT } from './spots.ts';
 import { HORIZON_COLOR, SUN_DIRECTION, createCity, createClouds, createFountain, createHills, createLanternGlow, createPetals, createSky, createTraffic, createTrees, createWater, type Animated } from './scenery.ts';
 import { createMaterials, dotTexture } from './textures.ts';
 
@@ -24,6 +25,9 @@ export type Nearby = {
   nearest: number;
   /** The place whose guestbook the visitor stands next to, if any. */
   board: string | null;
+  /** The gathering spot the visitor is in, if any, and whether they sit there. */
+  spot: string | null;
+  seated: boolean;
 };
 
 export type EngineOptions = {
@@ -32,6 +36,8 @@ export type EngineOptions = {
   overlay: HTMLElement;
   onPose?: (pose: Pose) => void;
   onNearby?: (nearby: Nearby) => void;
+  /** How many people (demo visitors aside) are in each gathering spot, whenever that changes. */
+  onSpots?: (counts: Record<string, number>) => void;
 };
 
 type Actor = {
@@ -55,7 +61,12 @@ type Actor = {
   visible: boolean;
   /** Half the tag's width in px while a bubble shows (0 = not measured yet). */
   half: number;
+  /** A demo visitor: not in talks, so not counted among a spot's people. */
+  bot: boolean;
 };
+
+/** The floating label of a gathering spot. */
+type SpotTag = { id: string; x: number; y: number; z: number; tag: HTMLDivElement; textEl: HTMLSpanElement; countEl: HTMLElement; visible: boolean };
 
 /** The floating label of a place's guestbook. */
 type BoardTag = { place: string; x: number; y: number; z: number; tag: HTMLDivElement; textEl: HTMLSpanElement; countEl: HTMLElement; visible: boolean };
@@ -102,6 +113,11 @@ export class Engine {
   private readonly shadows: BlobShadows;
   private readonly noteSlips: NoteBoardSlips;
   private readonly boardTags: BoardTag[] = [];
+  private readonly spotTags: SpotTag[] = [];
+  /** The seat the visitor is on, or on the way to. */
+  private seat: Seat | null = null;
+  private mySpot: string | null = null;
+  private lastSpotsKey = '';
   private boardInReach: string | null = null;
   private readonly occluders = buildOccluders();
   private readonly actors = new Map<number, Actor>();
@@ -210,6 +226,21 @@ export class Engine {
       this.boardTags.push({ place: board.place, x: board.x, y: heightAt(board.x, board.z) + NOTE_BOARD_LABEL_HEIGHT, z: board.z, tag, textEl, countEl, visible: false });
     }
 
+    // The gathering spots: a label over each, with how many are there.
+    for (const spot of SPOTS) {
+      const tag = document.createElement('div');
+      tag.className = 'spot-tag';
+      tag.dataset.spot = spot.id;
+      tag.style.setProperty('--spot', SPOT_COLORS[spot.id] ?? '#c9485b');
+      const textEl = document.createElement('span');
+      const countEl = document.createElement('b');
+      countEl.hidden = true;
+      tag.append(textEl, countEl);
+      tag.style.visibility = 'hidden';
+      this.overlay.append(tag);
+      this.spotTags.push({ id: spot.id, x: spot.x, y: SPOT_LABEL_HEIGHT, z: spot.z, tag, textEl, countEl, visible: false });
+    }
+
     this.shadows = new BlobShadows(80, dotTexture('rgba(40,26,20,0.75)', 'rgba(40,26,20,0)', 64));
     this.scene.add(this.shadows.mesh);
 
@@ -257,7 +288,9 @@ export class Engine {
     if (this.me && info.id === this.me.id) return;
     const existing = this.actors.get(info.id);
     if (existing) this.dropActor(existing);
-    this.actors.set(info.id, this.makeActor(info.id, info.name, info.look, info.x, info.z, info.r, info.m, false));
+    const actor = this.makeActor(info.id, info.name, info.look, info.x, info.z, info.r, info.m, false);
+    actor.bot = info.kind === 'bot';
+    this.actors.set(info.id, actor);
   }
 
   removePlayer(id: number): void {
@@ -350,7 +383,7 @@ export class Engine {
     tag.append(emoteEl, bubbleEl, row);
     tag.style.visibility = 'hidden';
     this.overlay.append(tag);
-    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0 };
+    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false };
     if (this.talkMembers.has(id)) tag.classList.add('in-talk');
     return actor;
   }
@@ -364,6 +397,46 @@ export class Engine {
       board.countEl.textContent = String(count);
       board.countEl.hidden = count === 0;
     }
+  }
+
+  /** What the labels over the gathering spots say. */
+  setSpotLabels(label: (id: string) => string): void {
+    for (const spot of this.spotTags) spot.textEl.textContent = label(spot.id);
+  }
+
+  /**
+   * Sits the visitor down on the nearest free seat of the spot they are in.
+   * False when they are in no spot or every seat is taken.
+   */
+  sit(): boolean {
+    const me = this.me;
+    const spot = me ? SPOT_BY_ID[spotAt(me.x, me.z, this.mySpot) ?? ''] : undefined;
+    if (!me || !spot) return false;
+    let best: Seat | null = null;
+    let bestDistance = Infinity;
+    for (const seat of spot.seats) {
+      let taken = false;
+      for (const actor of this.actors.values()) {
+        if (Math.hypot(actor.tx - seat.x, actor.tz - seat.z) < 0.7) {
+          taken = true;
+          break;
+        }
+      }
+      const distance = Math.hypot(seat.x - me.x, seat.z - me.z);
+      if (!taken && distance < bestDistance) {
+        best = seat;
+        bestDistance = distance;
+      }
+    }
+    if (!best) return false;
+    this.seat = best;
+    this.walkTarget = null;
+    this.marker.visible = false;
+    return true;
+  }
+
+  stand(): void {
+    this.seat = null;
   }
 
   private dropActor(actor: Actor): void {
@@ -387,6 +460,7 @@ export class Engine {
     this.me.r = r;
     this.yaw = r;
     this.walkTarget = null;
+    this.seat = null;
     this.lastPoseAt = 0;
   }
 
@@ -592,6 +666,32 @@ export class Engine {
       }
     }
 
+    if (this.seat && (speed > 0 || this.walkTarget)) this.seat = null;
+    if (this.seat) {
+      // To the seat, then down, turned the way the seat looks. No walls on a few steps across a deck.
+      const seat = this.seat;
+      const dx = seat.x - me.x;
+      const dz = seat.z - me.z;
+      const left = Math.hypot(dx, dz);
+      if (left > 0.05) {
+        const stepLength = Math.min(left, WALK_SPEED * dt);
+        me.x += (dx / left) * stepLength;
+        me.z += (dz / left) * stepLength;
+        me.r += angleDelta(me.r, Math.atan2(-dx, -dz)) * Math.min(1, dt * 13);
+        me.m = 1;
+      } else {
+        me.x = seat.x;
+        me.z = seat.z;
+        me.r += angleDelta(me.r, seat.r) * Math.min(1, dt * 10);
+        me.m = 3;
+      }
+      me.y += (heightAt(me.x, me.z) - me.y) * Math.min(1, dt * 14);
+      me.avatar.root.position.set(me.x, me.y, me.z);
+      me.avatar.root.rotation.y = me.r;
+      me.avatar.update(dt, me.m);
+      return;
+    }
+
     let moved = 0;
     if (speed > 0) {
       const stepLength = speed * dt;
@@ -630,7 +730,8 @@ export class Engine {
         actor.r += angleDelta(actor.r, actor.tr) * ease;
       }
       // Keep the legs going until they have really arrived.
-      actor.m = actor.tm !== 0 ? actor.tm : dx * dx + dz * dz > 0.02 ? 1 : 0;
+      const arriving = dx * dx + dz * dz > 0.02;
+      actor.m = actor.tm === 3 ? (arriving ? 1 : 3) : actor.tm !== 0 ? actor.tm : arriving ? 1 : 0;
       actor.y += (heightAt(actor.x, actor.z) - actor.y) * Math.min(1, dt * 14);
       actor.avatar.root.position.set(actor.x, actor.y, actor.z);
       actor.avatar.root.rotation.y = actor.r;
@@ -755,6 +856,33 @@ export class Engine {
     };
     if (this.me) place(this.me);
     for (const actor of this.actors.values()) place(actor);
+    // The gathering spots' labels: seen from far, so one can tell where people sit.
+    for (const spot of this.spotTags) {
+      const distance = Math.hypot(this.camera.position.x - spot.x, this.camera.position.z - spot.z);
+      // Not the one the visitor is in: there the chip on top says it.
+      let visible = distance < 130 && spot.id !== this.mySpot;
+      if (visible) {
+        this.projected.set(spot.x, spot.y, spot.z).project(this.camera);
+        visible = this.projected.z < 1 && this.projected.z > -1 && Math.abs(this.projected.x) < 1.2 && Math.abs(this.projected.y) < 1.2;
+      }
+      if (!visible) {
+        if (spot.visible) {
+          spot.tag.style.visibility = 'hidden';
+          spot.visible = false;
+        }
+        continue;
+      }
+      const x = (this.projected.x * 0.5 + 0.5) * width;
+      const y = (-this.projected.y * 0.5 + 0.5) * height;
+      const scale = Math.max(0.66, Math.min(1, 18 / distance));
+      spot.tag.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+      spot.tag.style.opacity = distance > 100 ? String(Math.max(0, 1 - (distance - 100) / 30)) : '1';
+      spot.tag.style.zIndex = '0';
+      if (!spot.visible) {
+        spot.tag.style.visibility = 'visible';
+        spot.visible = true;
+      }
+    }
     // The guestbook labels: only the ones close enough to walk up to.
     for (const board of this.boardTags) {
       const distance = Math.hypot(this.camera.position.x - board.x, this.camera.position.z - board.z);
@@ -800,9 +928,15 @@ export class Engine {
       let chat = 0;
       let talk = 0;
       let nearest = Infinity;
+      const spot = spotAt(me.x, me.z, this.mySpot);
+      const counts: Record<string, number> = {};
+      if (spot) counts[spot] = 1;
       for (const actor of this.actors.values()) {
         const distance = Math.hypot(actor.x - me.x, actor.z - me.z);
-        if (distance <= CHAT_RADIUS) chat++;
+        const theirs = spotAt(actor.x, actor.z);
+        if (theirs && !actor.bot) counts[theirs] = (counts[theirs] ?? 0) + 1;
+        // A gathering spot is one talk and one chat, from end to end.
+        if (distance <= CHAT_RADIUS || (spot !== null && theirs === spot && !actor.bot)) chat++;
         if (distance <= TALK_JOIN_RADIUS) talk++;
         if (distance < nearest) nearest = distance;
       }
@@ -817,10 +951,22 @@ export class Engine {
         this.boardInReach = board;
         for (const entry of this.boardTags) entry.tag.classList.toggle('near', entry.place === board);
       }
-      const key = `${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}`;
+      const spotsKey = `${spot ?? ''}|${SPOTS.map((entry) => counts[entry.id] ?? 0).join(',')}`;
+      if (spotsKey !== this.lastSpotsKey) {
+        this.lastSpotsKey = spotsKey;
+        this.mySpot = spot;
+        for (const entry of this.spotTags) {
+          const count = counts[entry.id] ?? 0;
+          entry.countEl.textContent = String(count);
+          entry.countEl.hidden = count === 0;
+        }
+        this.options.onSpots?.(counts);
+      }
+      const seated = this.seat !== null;
+      const key = `${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}:${spot ?? ''}:${seated ? 1 : 0}`;
       if (key !== this.lastNearbyKey) {
         this.lastNearbyKey = key;
-        this.options.onNearby?.({ chat, talk, nearest, board });
+        this.options.onNearby?.({ chat, talk, nearest, board, spot, seated });
       }
     }
   }
@@ -829,7 +975,10 @@ export class Engine {
   distanceTo(id: number): number {
     const actor = this.actors.get(id);
     if (!actor || !this.me) return Infinity;
-    return Math.hypot(actor.x - this.me.x, actor.z - this.me.z);
+    const distance = Math.hypot(actor.x - this.me.x, actor.z - this.me.z);
+    // Across a gathering spot everybody is heard as if sitting close.
+    const spot = spotAt(this.me.x, this.me.z, this.mySpot);
+    return spot && spotAt(actor.x, actor.z, spot) === spot ? Math.min(distance, 2.4) : distance;
   }
 
   /** Keeps the frame rate up on weak phones by drawing fewer pixels. */
@@ -876,6 +1025,7 @@ export class Engine {
     if (this.me) this.dropActor(this.me);
     this.clearPlayers();
     for (const board of this.boardTags) board.tag.remove();
+    for (const spot of this.spotTags) spot.tag.remove();
     this.renderer.dispose();
   }
 }

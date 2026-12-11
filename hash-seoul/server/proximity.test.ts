@@ -85,3 +85,81 @@ describe('TalkGroups', () => {
     }
   });
 });
+
+describe('TalkGroups with zones (the gathering spots)', () => {
+  const make = () => new TalkGroups({ joinRadius: 6, leaveRadius: 9.5, maxSize: 8, zoneMaxSize: 12 });
+
+  it('puts everybody of a zone in one talk, however far apart they are in it', () => {
+    const groups = make();
+    groups.update([
+      { id: 1, x: 0, z: 0, zone: 'deck' },
+      { id: 2, x: 13, z: 0, zone: 'deck' },
+      { id: 3, x: 6, z: 6, zone: 'deck' },
+    ]);
+    expect(groups.groupIdOf(1)).not.toBeNull();
+    expect(groups.groupIdOf(2)).toBe(groups.groupIdOf(1));
+    expect(groups.groupIdOf(3)).toBe(groups.groupIdOf(1));
+  });
+
+  it('leaves somebody alone in a zone without a talk, and starts one when a second person steps in', () => {
+    const groups = make();
+    expect(groups.update([{ id: 1, x: 0, z: 0, zone: 'deck' }, { id: 2, x: 20, z: 0 }]).moved).toEqual([]);
+    expect(groups.groupIdOf(1)).toBeNull();
+    const update = groups.update([{ id: 1, x: 0, z: 0, zone: 'deck' }, { id: 2, x: 12, z: 0, zone: 'deck' }]);
+    expect(update.moved.sort()).toEqual([1, 2]);
+    expect(groups.groupIdOf(1)).toBe(groups.groupIdOf(2));
+  });
+
+  it('keeps two zones apart, and people far outside a zone out of it', () => {
+    const groups = make();
+    groups.update([
+      { id: 1, x: 0, z: 0, zone: 'deck' },
+      { id: 2, x: 5, z: 0, zone: 'deck' },
+      { id: 3, x: 60, z: 0, zone: 'fire' },
+      { id: 4, x: 64, z: 0, zone: 'fire' },
+      { id: 5, x: 30, z: 0 },
+    ]);
+    expect(groups.groupIdOf(1)).toBe(groups.groupIdOf(2));
+    expect(groups.groupIdOf(3)).toBe(groups.groupIdOf(4));
+    expect(groups.groupIdOf(1)).not.toBe(groups.groupIdOf(3));
+    expect(groups.groupIdOf(5)).toBeNull();
+  });
+
+  it('keeps a talk two people walked in with: one steps into the zone first, the talk does not break', () => {
+    const groups = make();
+    groups.update([{ id: 1, x: 0, z: 0 }, { id: 2, x: 2, z: 0 }]);
+    const talk = groups.groupIdOf(1);
+    expect(talk).not.toBeNull();
+    expect(groups.update([{ id: 1, x: 4, z: 0, zone: 'deck' }, { id: 2, x: 2, z: 0 }]).moved).toEqual([]);
+    expect(groups.update([{ id: 1, x: 6, z: 0, zone: 'deck' }, { id: 2, x: 5, z: 0, zone: 'deck' }]).moved).toEqual([]);
+    expect(groups.groupIdOf(1)).toBe(talk);
+    expect(groups.groupIdOf(2)).toBe(talk);
+  });
+
+  it('lets a zone hold more people than a chance meeting does, up to its own limit', () => {
+    const groups = make();
+    const inZone = (count: number) => Array.from({ length: count }, (_, index) => ({ id: index + 1, x: index, z: 0, zone: 'deck' }));
+    groups.update(inZone(12));
+    expect(new Set(inZone(12).map((point) => groups.groupIdOf(point.id))).size).toBe(1);
+    expect(groups.membersOf(groups.groupIdOf(1)!).length).toBe(12);
+    // A thirteenth stays out of it.
+    groups.update(inZone(13));
+    expect(groups.membersOf(groups.groupIdOf(1)!).length).toBe(12);
+    expect(groups.groupIdOf(13)).toBeNull();
+    // Outside any zone the limit is the usual one.
+    const open = make();
+    open.update(Array.from({ length: 10 }, (_, index) => ({ id: index + 1, x: index * 0.5, z: 0 })));
+    expect(Math.max(...open.groupIds().map((id) => open.membersOf(id).length))).toBe(8);
+  });
+
+  it('ends the talk for whoever walks out of the zone and away', () => {
+    const groups = make();
+    groups.update([{ id: 1, x: 0, z: 0, zone: 'deck' }, { id: 2, x: 12, z: 0, zone: 'deck' }, { id: 3, x: 6, z: 0, zone: 'deck' }]);
+    const talk = groups.groupIdOf(1);
+    const update = groups.update([{ id: 1, x: 0, z: 0, zone: 'deck' }, { id: 2, x: 30, z: 0 }, { id: 3, x: 6, z: 0, zone: 'deck' }]);
+    expect(update.moved).toEqual([2]);
+    expect(groups.groupIdOf(2)).toBeNull();
+    expect(groups.groupIdOf(1)).toBe(talk);
+    expect(groups.groupIdOf(3)).toBe(talk);
+  });
+});

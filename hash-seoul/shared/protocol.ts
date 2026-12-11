@@ -14,6 +14,8 @@ export const TALK_LEAVE_RADIUS = 9.5;
 export const CHAT_RADIUS = 14;
 /** HashChat's voice talk holds 8 people (VOICE_MAX_PARTICIPANTS). */
 export const MAX_TALK_GROUP = 8;
+/** People in the one talk of a gathering spot (shared/map.ts SPOTS): a spot holds more than a chance meeting. */
+export const SPOT_TALK_MAX = 12;
 /** People per copy of the map ("Seoul 01", "Seoul 02", ...). */
 export const INSTANCE_CAPACITY = 50;
 export const MAX_INSTANCES = 20;
@@ -30,7 +32,7 @@ export const GUEST_AI_LIMIT_SEC = 10 * 60;
 /** What one translated chat message costs of that allowance. */
 export const CHAT_TRANSLATION_COST_SEC = 3;
 
-export type MoveState = 0 | 1 | 2; // idle, walk, run
+export type MoveState = 0 | 1 | 2 | 3; // idle, walk, run, sitting
 
 export const EMOTES = ['bow', 'heart', 'laugh', 'cheer'] as const;
 export type Emote = (typeof EMOTES)[number];

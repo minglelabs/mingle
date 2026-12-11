@@ -291,6 +291,118 @@ export const GYEONGHOERU_PILLARS: Circle[] = [];
 }
 blockCircles.push(...GYEONGHOERU_PILLARS);
 
+// ---------------------------------------------------------------- gathering spots
+
+/**
+ * Places on the square to sit down together: a wooden deck under a zelkova,
+ * mats on a lawn, cushions around a brazier, a deck under silk lanterns, stone
+ * steps that look at the gate. Everybody inside a spot's circle is in one
+ * voice talk, however far apart they sit (server/proximity.ts).
+ */
+export type SpotKind = 'deck' | 'fire' | 'mats' | 'lanterns' | 'steps';
+export type Seat = { x: number; z: number; r: number };
+export type Spot = {
+  id: string;
+  kind: SpotKind;
+  x: number;
+  z: number;
+  /** Which way the map's arrival point lies from the centre: east (+x), west (-x) or north (-z). */
+  open: 'east' | 'west' | 'north';
+  seats: Seat[];
+  /** A tall pole with a cloth banner at the edge of the circle, seen from afar. */
+  pole: { x: number; z: number };
+  /** Things one cannot walk through: a table, a brazier, posts. */
+  solid: Circle[];
+  /** Floors one steps onto: a deck, the tiers of the steps. */
+  floors: Array<{ area: Rect; h: number }>;
+  /** A tree that belongs to the spot (the wood around it is cleared). */
+  tree?: TreeSpec;
+};
+
+/** Inside this distance of a spot's centre one is in it. */
+export const SPOT_RADIUS = 7;
+/** Once in, one stays in until this much farther out: no flicker at the edge. */
+export const SPOT_STAY_MARGIN = 0.8;
+
+export const DECK = { w: 6.4, d: 4.6, h: 0.42 };
+export const LANTERN_DECK = { size: 6.2, h: 0.3, post: 2.9 };
+export const STEPS = { w: 12, run: 2, rise: 0.4, tiers: 3 };
+export const MATS = { away: 2.7, w: 3, d: 1.9 };
+
+/** The unit step from a spot's centre toward where one arrives. */
+export const SPOT_OPEN: Record<Spot['open'], [number, number]> = { east: [1, 0], west: [-1, 0], north: [0, -1] };
+
+function seatFacing(x: number, z: number, toX: number, toZ: number): Seat {
+  return { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, r: Math.atan2(-(toX - x), -(toZ - z)) };
+}
+
+/** Seats on an oval around the centre, all looking at it. */
+function seatRing(x: number, z: number, count: number, rx: number, rz: number, turn = 0): Seat[] {
+  const seats: Seat[] = [];
+  for (let index = 0; index < count; index++) {
+    const angle = turn + (index / count) * Math.PI * 2;
+    seats.push(seatFacing(x + Math.sin(angle) * rx, z + Math.cos(angle) * rz, x, z));
+  }
+  return seats;
+}
+
+function makeSpot(id: string, kind: SpotKind, x: number, z: number, open: Spot['open'], tree?: TreeSpec): Spot {
+  const [dx, dz] = SPOT_OPEN[open];
+  // A little aside of the way in: in sight on arriving, not in the way.
+  const pole = { x: x + dx * (SPOT_RADIUS - 0.4) - dz * 2.5, z: z + dz * (SPOT_RADIUS - 0.4) + dx * 2.5 };
+  const spot: Spot = { id, kind, x, z, open, seats: [], pole, solid: [{ ...pole, r: 0.16 }], floors: [], tree };
+  if (kind === 'deck') {
+    spot.floors.push({ area: around(x, z, DECK.w, DECK.d), h: DECK.h });
+    spot.solid.push({ x, z, r: 0.6 });
+    spot.seats = seatRing(x, z, 8, 2.35, 1.5, Math.PI / 8);
+  } else if (kind === 'fire') {
+    spot.solid.push({ x, z, r: 0.85 });
+    spot.seats = seatRing(x, z, 8, 2.5, 2.5, Math.PI / 8);
+  } else if (kind === 'mats') {
+    spot.solid.push({ x, z, r: 0.42 });
+    for (let mat = 0; mat < 3; mat++) {
+      const angle = (mat / 3) * Math.PI * 2 + Math.PI / 3;
+      const cx = x + Math.sin(angle) * MATS.away;
+      const cz = z + Math.cos(angle) * MATS.away;
+      for (const along of [-1, 0, 1]) spot.seats.push(seatFacing(cx + Math.cos(angle) * along, cz - Math.sin(angle) * along, x, z));
+    }
+  } else if (kind === 'lanterns') {
+    spot.floors.push({ area: around(x, z, LANTERN_DECK.size, LANTERN_DECK.size), h: LANTERN_DECK.h });
+    spot.solid.push({ x, z, r: 0.55 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) spot.solid.push({ x: x + sx * LANTERN_DECK.post, z: z + sz * LANTERN_DECK.post, r: 0.22 });
+    spot.seats = seatRing(x, z, 8, 2, 2, Math.PI / 8);
+  } else {
+    // Tiers rising to the south: whoever sits there looks north, at the gate.
+    const front = z - (STEPS.tiers * STEPS.run) / 2;
+    for (let tier = 0; tier < STEPS.tiers; tier++) {
+      const z0 = front + tier * STEPS.run;
+      spot.floors.push({ area: rect(x - STEPS.w / 2, x + STEPS.w / 2, z0, z0 + STEPS.run), h: (tier + 1) * STEPS.rise });
+      for (const lx of [-4.6, -1.6, 1.6, 4.6]) spot.seats.push({ x: x + lx, z: z0 + 0.65, r: 0 });
+    }
+  }
+  return spot;
+}
+
+// Along the square (z), each sits midway between two lantern posts of the main walk, so none stands in the way on arriving.
+export const SPOTS: Spot[] = [
+  makeSpot('neuti', 'deck', -23, 203, 'east', { x: -23.6, z: 198.4, kind: 'zelkova', scale: 1.5, turn: 0.7 }),
+  makeSpot('hwaro', 'fire', 22, 189, 'west'),
+  makeSpot('dotjari', 'mats', 22, 259, 'west'),
+  makeSpot('chorong', 'lanterns', -23, 259, 'east'),
+  makeSpot('gyedan', 'steps', 21, 103, 'north'),
+  makeSpot('bunsu', 'deck', -24, 301, 'east', { x: -27.2, z: 296.6, kind: 'cherry', scale: 1.3, turn: 2.1 }),
+];
+export const SPOT_BY_ID: Record<string, Spot> = Object.fromEntries(SPOTS.map((spot) => [spot.id, spot]));
+
+/** The spot (x, z) is in, if any. `stay` is the spot one was in a moment ago: it holds a little longer. */
+export function spotAt(x: number, z: number, stay: string | null = null): string | null {
+  for (const spot of SPOTS) {
+    const reach = spot.id === stay ? SPOT_RADIUS + SPOT_STAY_MARGIN : SPOT_RADIUS;
+    if ((x - spot.x) ** 2 + (z - spot.z) ** 2 <= reach * reach) return spot.id;
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------- trees
 
 export type TreeKind = 'pine' | 'cherry' | 'zelkova' | 'ginkgo' | 'willow';
@@ -388,7 +500,13 @@ function isFreeIgnoringTrees(x: number, z: number, radius: number): boolean {
   return true;
 }
 
-export const TREES: TreeSpec[] = buildTrees();
+/** The wood makes room for the gathering spots; each keeps the one tree it is named for or sits under. */
+export const TREES: TreeSpec[] = [
+  ...buildTrees().filter((tree) => !SPOTS.some((spot) => (tree.x - spot.x) ** 2 + (tree.z - spot.z) ** 2 < (SPOT_RADIUS + 1.2) ** 2)),
+  ...SPOTS.flatMap((spot) => (spot.tree ? [spot.tree] : [])),
+];
+// After the trees are sown, so the wood elsewhere stands exactly where it did.
+for (const spot of SPOTS) blockCircles.push(...spot.solid);
 
 const TREE_TRUNK_RADIUS = 0.45;
 // Trees bucketed by 16 m cells, so a step looks at a handful instead of all of them.
@@ -454,6 +572,7 @@ for (const bridge of BRIDGES) {
   else heightZones.push({ kind: 'flat', area: bridge.rect, h: 0.3 });
 }
 heightZones.push({ kind: 'flat', area: GYEONGHOERU_ISLAND, h: 0.3 });
+for (const spot of SPOTS) for (const floor of spot.floors) heightZones.push({ kind: 'flat', area: floor.area, h: floor.h });
 heightZones.push({ kind: 'flat', area: HYANGWON_ISLAND, h: 0.3 });
 
 /** Ground height under (x, z): terraces, stairs and bridge humps; 0 elsewhere. */
@@ -571,6 +690,24 @@ export function pointAround(x: number, z: number, distance: number, fromX: numbe
   }
   return null;
 }
+
+/**
+ * Where the map drops somebody who picks a gathering spot: a few steps outside
+ * its circle, looking in. The last steps, into the talk, are their own.
+ */
+function spotArrival(spot: Spot): { x: number; z: number; r: number } {
+  const [dx, dz] = SPOT_OPEN[spot.open];
+  for (const away of [2.6, 3.2, 2.2, 3.8, 4.4]) {
+    for (const aside of [0, 1.5, -1.5, 3, -3]) {
+      const x = spot.x + dx * (SPOT_RADIUS + away) - dz * aside;
+      const z = spot.z + dz * (SPOT_RADIUS + away) + dx * aside;
+      if (isFree(x, z, 0.9) && heightAt(x, z) === 0 && spotAt(x, z) === null) return { x, z, r: Math.atan2(-(spot.x - x), -(spot.z - z)) };
+    }
+  }
+  throw new Error(`no open ground to arrive at the spot ${spot.id}`);
+}
+
+export const SPOT_ARRIVALS: Record<string, { x: number; z: number; r: number }> = Object.fromEntries(SPOTS.map((spot) => [spot.id, spotArrival(spot)]));
 
 // ---------------------------------------------------------------- note boards
 

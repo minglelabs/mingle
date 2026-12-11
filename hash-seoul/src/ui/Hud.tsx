@@ -4,12 +4,13 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CHAT_MAX, EMOTES, instanceLabel, type Emote } from '../../shared/protocol.ts';
+import { SPOTS } from '../../shared/map.ts';
 import { dailyQuestionKey } from '../daily.ts';
 import { t, type CopyKey } from '../i18n/copy.ts';
 import { session, store } from '../session.ts';
 import { useStore, type Line } from '../store.ts';
 import { Joystick } from './Joystick.tsx';
-import { ChevronDown, CloseIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { ChevronDown, CloseIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
 
@@ -74,6 +75,25 @@ function Status() {
   const typing = useStore(store, (state) => state.typing);
   const board = useStore(store, (state) => state.board);
   const moved = useStore(store, (state) => state.moved);
+  const spot = useStore(store, (state) => state.spot);
+  const seated = useStore(store, (state) => state.seated);
+  const spotPeople = useStore(store, (state) => (state.spot ? (state.spotCounts[state.spot] ?? 1) : 0));
+  const spotsSeen = useStore(store, (state) => state.spotsSeen);
+  // Where people sit together right now: the fullest spot (the first of the list on a tie), as "id:people".
+  const gathered = useStore(store, (state) => {
+    let best = '';
+    let most = 0;
+    for (const entry of SPOTS) {
+      const count = state.spotCounts[entry.id] ?? 0;
+      if (count > most) {
+        most = count;
+        best = entry.id;
+      }
+    }
+    return best ? `${best}:${most}` : '';
+  });
+  const [gatherId, gatherPeople] = gathered.split(':');
+  const free = !talk && !spot && !arrival && hintSeen;
   const boardNotes = useStore(store, (state) => (state.board ? (state.noteCounts[state.board] ?? 0) : 0));
 
   const names = talk ? (talk.names.length <= 2 ? talk.names.join(', ') : `${talk.names.slice(0, 2).join(', ')} ${t('talk.more', { n: talk.names.length - 2 })}`) : '';
@@ -122,7 +142,23 @@ function Status() {
         </button>
       )}
       {!talk && !arrival && hintSeen && people > 1 && nearest > 14 && nearest < IN_SIGHT && <div className="chip hint">{t('hint.approach')}</div>}
-      {!talk && !arrival && hintSeen && people > 1 && nearest >= IN_SIGHT && nearest < Infinity && (
+      {/* People sitting together somewhere: that is where to go, rather than to the nearest person. */}
+      {free && gatherId && (
+        <button type="button" className="chip find" data-testid="gather-chip" onClick={() => session.goToSpot(gatherId)}>
+          <span className="live-dot" />
+          <span className="find-text">{t('spots.gathered', { name: t(`spot.${gatherId}` as CopyKey), n: gatherPeople })}</span>
+          <span className="find-go">{t('find.go')}</span>
+        </button>
+      )}
+      {/* Alone on the map: there are places to sit and wait for company. Shown until looked at once. */}
+      {free && !gatherId && people <= 1 && moved && !spotsSeen && (
+        <button type="button" className="chip find spot" data-testid="spots-chip" onClick={() => session.openSpots()}>
+          <SeatIcon />
+          <span className="find-text">{t('spots.intro', { n: SPOTS.length })}</span>
+          <span className="find-go">{t('spots.view')}</span>
+        </button>
+      )}
+      {!talk && !arrival && hintSeen && !(gatherId && !spot) && people > 1 && nearest >= IN_SIGHT && nearest < Infinity && (
         <button type="button" className="chip find" data-testid="find-chip" onClick={() => session.goToPerson()}>
           <PeopleIcon />
           <span className="find-text">{t('find.nearest', { m: Math.round(nearest / 10) * 10 })}</span>
@@ -135,6 +171,13 @@ function Status() {
           <NoteIcon />
           <span className="find-text">{boardNotes > 0 ? t('notes.chip', { n: boardNotes }) : t('notes.chipEmpty')}</span>
           <span className="find-go">{boardNotes > 0 ? t('notes.view') : t('notes.write')}</span>
+        </button>
+      )}
+      {spot && (
+        <button type="button" className={seated ? 'chip find spot seated' : 'chip find spot'} data-testid="spot-chip" onClick={() => session.sitOrStand()}>
+          <SeatIcon />
+          <span className="find-text">{spotPeople > 1 ? t('spot.chip', { name: t(`spot.${spot}` as CopyKey), n: spotPeople }) : t(`spot.${spot}` as CopyKey)}</span>
+          <span className="find-go">{seated ? t('spot.stand') : t('spot.sit')}</span>
         </button>
       )}
       {nearbyChat > 0 && !dailyDone && !typing && <DailyQuestion />}

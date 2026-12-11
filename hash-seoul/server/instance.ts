@@ -10,6 +10,7 @@ import {
   MAX_TALK_GROUP,
   NOTE_REACH,
   PROTOCOL_VERSION,
+  SPOT_TALK_MAX,
   TALK_JOIN_RADIUS,
   TALK_LEAVE_RADIUS,
   languageBase,
@@ -26,7 +27,7 @@ import {
   type ServerMessage,
   type TalkState,
 } from '../shared/protocol.ts';
-import { NOTE_BOARD_BY_PLACE, WORLD_BOUNDS, spawnPoint } from '../shared/map.ts';
+import { NOTE_BOARD_BY_PLACE, WORLD_BOUNDS, spawnPoint, spotAt } from '../shared/map.ts';
 import type { SeoulTicket } from './ticket.ts';
 import type { AiBudget } from './ai-budget.ts';
 import type { Backend } from './backend.ts';
@@ -49,6 +50,8 @@ export type Player = {
   z: number;
   r: number;
   m: MoveState;
+  /** The gathering spot they are in, if any: its people are one talk. */
+  spot: string | null;
   ws: WebSocket | null;
   /** Position changed since the last snapshot. */
   dirty: boolean;
@@ -97,6 +100,7 @@ export class Instance {
       joinRadius: TALK_JOIN_RADIUS,
       leaveRadius: TALK_LEAVE_RADIUS,
       maxSize: MAX_TALK_GROUP,
+      zoneMaxSize: SPOT_TALK_MAX,
       newId: () => `${this.roomTag}${(++groupSeq).toString(36)}`,
     });
     for (const bot of makeBots(deps.config.bots, index)) {
@@ -115,6 +119,7 @@ export class Instance {
         z: start.z,
         r: 0,
         m: 0,
+        spot: null,
         ws: null,
         dirty: true,
         lastChatAt: 0,
@@ -241,6 +246,7 @@ export class Instance {
       z: spawn.z,
       r: spawn.r,
       m: 0,
+      spot: null,
       ws,
       dirty: true,
       lastChatAt: 0,
@@ -281,7 +287,7 @@ export class Instance {
         player.x = clamp(x, WORLD_BOUNDS.x0, WORLD_BOUNDS.x1);
         player.z = clamp(z, WORLD_BOUNDS.z0, WORLD_BOUNDS.z1);
         player.r = r;
-        player.m = message.m === 1 || message.m === 2 ? message.m : 0;
+        player.m = message.m === 1 || message.m === 2 || message.m === 3 ? message.m : 0;
         player.dirty = true;
         return;
       }
@@ -439,12 +445,17 @@ export class Instance {
     sender.lastChatAt = now;
     this.say(sender, text, cid);
     for (const other of this.players.values()) {
-      if (other.bot && this.near(sender, other, CHAT_RADIUS)) other.bot.heard(now);
+      if (other.bot && this.inChatReach(sender, other)) other.bot.heard(now);
     }
   }
 
   private near(a: Player, b: Player, radius: number): boolean {
     return (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= radius * radius;
+  }
+
+  /** Chat reaches the people standing near, and everybody of the gathering spot one is in. */
+  private inChatReach(a: Player, b: Player): boolean {
+    return (a.spot !== null && a.spot === b.spot) || this.near(a, b, CHAT_RADIUS);
   }
 
   /** A message from somebody to everyone standing near them, then its translations as they arrive. */
@@ -459,7 +470,7 @@ export class Instance {
     };
     const readers: Player[] = [];
     for (const other of this.players.values()) {
-      if (!other.ws || !this.near(sender, other, CHAT_RADIUS)) continue;
+      if (!other.ws || !this.inChatReach(sender, other)) continue;
       this.send(other, { t: 'chat', m: message, ...(other === sender && cid ? { cid } : {}) });
       if (other !== sender) readers.push(other);
     }
@@ -526,7 +537,12 @@ export class Instance {
 
   /** A few times a second: who is close enough to whom to talk. */
   proximity(): void {
-    const points = [...this.players.values()].filter((player) => player.kind !== 'bot').map((player) => ({ id: player.id, x: player.x, z: player.z }));
+    const points = [];
+    for (const player of this.players.values()) {
+      if (player.kind === 'bot') continue;
+      player.spot = spotAt(player.x, player.z, player.spot);
+      points.push({ id: player.id, x: player.x, z: player.z, zone: player.spot });
+    }
     const { moved, touched } = this.groups.update(points);
     const movedSet = new Set(moved);
     for (const id of moved) {
@@ -657,6 +673,8 @@ export class Instance {
         lang: player.lang,
         x: round2(player.x),
         z: round2(player.z),
+        m: player.m,
+        spot: player.spot,
         talk: this.groups.groupIdOf(player.id),
         interpret: !!player.interpretRoom,
         voice: player.voiceState,

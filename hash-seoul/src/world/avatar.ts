@@ -134,6 +134,8 @@ export class Avatar {
   private stride = 0;
   private emote: EmotePlay | null = null;
   private clock = Math.random() * 10;
+  /** 0 standing, 1 sitting on the ground with the legs out in front. */
+  private sit = 0;
 
   constructor(look: AvatarLook) {
     this.body = new THREE.Mesh(bodyGeometry(look), MATERIAL);
@@ -163,10 +165,13 @@ export class Avatar {
     this.emote = { kind, t: 0 };
   }
 
-  /** Advances the walk cycle and any gesture. `move` is 0 idle, 1 walk, 2 run. */
+  /** Advances the walk cycle and any gesture. `move` is 0 idle, 1 walk, 2 run, 3 sitting. */
   update(dtSec: number, move: MoveState): void {
     this.clock += dtSec;
-    const target = move === 0 ? 0 : move === 1 ? 1 : 1.5;
+    const target = move === 0 || move === 3 ? 0 : move === 1 ? 1 : 1.5;
+    this.sit += ((move === 3 ? 1 : 0) - this.sit) * Math.min(1, dtSec * 9);
+    if (this.sit < 0.002) this.sit = 0;
+    const sit = this.sit;
     this.stride += (target - this.stride) * Math.min(1, dtSec * 10);
     this.phase += dtSec * (move === 2 ? 15 : 11) * (this.stride > 0.05 ? 1 : 0);
     const swing = Math.sin(this.phase) * this.stride;
@@ -234,6 +239,21 @@ export class Avatar {
         }
       }
     }
+
+    if (sit > 0) {
+      // Down on the cushion: the body sinks, leans back a little, and the feet come out in front, toes up.
+      leanY -= 0.21 * sit;
+      leanX += 0.07 * sit;
+      hop *= 1 - 0.7 * sit;
+      for (const foot of [this.footL, this.footR]) {
+        foot.position.z -= 0.3 * sit;
+        foot.position.y += 0.03 * sit;
+      }
+    }
+    this.footL.rotation.x = 0.85 * sit;
+    this.footR.rotation.x = 0.85 * sit;
+    this.footL.position.x = -0.16 - 0.03 * sit;
+    this.footR.position.x = 0.16 + 0.03 * sit;
 
     // The bow turns around the hips, not the feet.
     this.lean.position.set(0, leanY + hop, 0);

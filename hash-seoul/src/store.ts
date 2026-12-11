@@ -79,6 +79,12 @@ export type AppState = {
   /** The visitor has left the spot they arrived at (walked, or jumped with the map). */
   moved: boolean;
   notes: OpenNotes | null;
+  /** The gathering spot the visitor is in, whether they sit there, and how many people each spot holds now. */
+  spot: string | null;
+  seated: boolean;
+  spotCounts: Record<string, number>;
+  /** The visitor has opened the list of gathering spots, or been in one (remembered): the chip that points at them is not needed. */
+  spotsSeen: boolean;
 };
 
 type Listener = () => void;

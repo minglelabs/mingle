@@ -48,7 +48,21 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
 - **Interpretation**: on only while a talk has people of different languages. The interpreter joins a
   `voice-seoul-*` room while somebody in it has `interpret: on`, and sends captions and translations on the
   `interpreter` data topic. The page shows them as captions (no spoken translation).
-- **Chat**: reaches people within 14 m, translated into each reader's language.
+- **Gathering spots** (`shared/map.ts` `SPOTS`, `src/world/spots.ts`): six places on the square to sit down
+  together: two low wooden decks with a tea table (one under a zelkova, one by the fountain), straw cushions
+  around a brazier, mats on a lawn, a deck under silk lanterns, stone steps that look at the gate. Each has a
+  7 m ring on the ground, a banner on a pole and a label that counts who is there.
+  - Everybody inside a ring is one talk and one chat, however far apart they sit, up to 12 people
+    (`SPOT_TALK_MAX`; a walk-up talk elsewhere still holds 8). Alone in a ring nobody is connected. In the
+    grouping a spot is a zone: people of one zone count as standing next to each other, so two who walk in
+    while talking keep their room, and somebody a step outside the ring still joins by walking up.
+  - A chip offers "sit": the nearest free seat (8 to 12 a spot), and a sitting pose the others see
+    (`m: 3` in the position messages). Moving, or the same chip, gets one up. Decks and steps are walked onto.
+  - Finding them: the map sheet lists the spots with how many are in each, and a tap lands a few steps
+    outside the ring, looking in. While people sit somewhere, a chip names the fullest spot ("2 at Picnic
+    Lawn", "Go") in place of the nearest person. Somebody alone on the map is pointed at the list once.
+- **Chat**: reaches people within 14 m and everybody of the spot one is in, translated into each reader's
+  language.
 - **Finding people** (`session.goToPerson`, `shared/map.ts` `pointAround`): the entry screen says how many
   people are inside (`/instances`, shown only when somebody is). Inside, a chip announces whoever arrives, with
   a "go" button; far from everybody (60 m or more) a chip gives the distance to the nearest person instead.
@@ -149,7 +163,7 @@ One replica, with a volume for `SEOUL_DATA_DIR`. Not deployed yet.
 
 ```bash
 pnpm typecheck
-pnpm test         # unit: map, proximity, AI clock, guestbook, tickets, the instance, static files, copy tables
+pnpm test         # unit: map and gathering spots, proximity, AI clock, guestbook, tickets, the instance, static files, copy tables
 pnpm qa           # a phone-sized Chrome walks the whole thing against a stand-in backend
 pnpm qa:voice     # the same with the real local stack: two visitors talk, captions are translated
 ```
@@ -158,7 +172,8 @@ pnpm qa:voice     # the same with the real local stack: two visitors talk, capti
 with touch input: entry (and its count of people inside), walking, walls, the arrival and nearest-person chips,
 talk radius, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
 store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
-operator's requests, deleting), map, servers, settings, reconnecting, embed mode, tickets, bots,
+operator's requests, deleting), the gathering spots (arriving at each, the ring, sitting down and getting up,
+one talk and one chat across a spot, the counts, the chips that lead there, the map's list), map, servers, settings, reconnecting, embed mode, tickets, bots,
 other screen sizes and eight languages. It writes `qa/out/report.md`, screenshots in `qa/out/shots/` and logs in
 `qa/out/logs/`. `--only=<word>` runs matching checks, `--headed` shows the browser.
 
@@ -176,4 +191,6 @@ real speech and translation providers for about two minutes.
 - The guestbook lives in a file on the world server, like the used seconds; nobody is told when a note is
   reported, and the operator has HTTP requests only, no screen. Notes are not checked for abusive words: links
   and contacts are refused, the rest is left to reports and the operator.
+- Seats are first come and picked by each page: two people tapping "sit" in the same instant can land on one
+  cushion. The demo visitors do not use the gathering spots.
 - No deployment files; `SEOUL_WEB_ORIGINS` and the secrets are not set anywhere.

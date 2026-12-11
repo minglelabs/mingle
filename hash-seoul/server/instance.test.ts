@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import type { WebSocket } from 'ws';
-import { NOTE_BOARD_BY_PLACE } from '../shared/map.ts';
+import { NOTE_BOARD_BY_PLACE, SPOTS, SPOT_RADIUS } from '../shared/map.ts';
 import { CHAT_TRANSLATION_COST_SEC, PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '../shared/protocol.ts';
 import { AiBudget } from './ai-budget.ts';
 import type { Backend, BackendStatus } from './backend.ts';
@@ -486,6 +486,97 @@ describe('the guestbook', () => {
     expect(writer.socket.last('note_gone')).toEqual({ t: 'note_gone', id, place: 'sejong', canAdd: 'place' });
     expect(notes.count('sejong')).toBe(0);
     expect(other.socket.last('note_count')).toEqual({ t: 'note_count', place: 'sejong', n: 0 });
+  });
+});
+
+describe('the gathering spots', () => {
+  const spot = SPOTS[0];
+  const other = SPOTS[1];
+
+  it('put everybody inside a spot in one voice room, even at opposite ends of it', async () => {
+    const { enter, settle, instance } = world();
+    const a = enter('ko');
+    const b = enter('en');
+    const c = enter('ja');
+    a.at(spot.x - SPOT_RADIUS + 0.4, spot.z);
+    b.at(spot.x + SPOT_RADIUS - 0.4, spot.z);
+    await settle();
+    const talk = a.socket.last('talk')!.talk!;
+    expect(talk.members.sort()).toEqual([a.id, b.id].sort());
+    expect(b.socket.last('talk')!.talk!.room).toBe(talk.room);
+    expect(a.socket.last('talk')!.grant?.token).toBeTruthy();
+    // A third walks in at yet another edge: the same room, nobody reconnects.
+    const tokens = a.socket.of('talk').filter((message) => message.grant).length;
+    c.at(spot.x, spot.z + SPOT_RADIUS - 0.4);
+    await settle();
+    expect(c.socket.last('talk')!.talk!.room).toBe(talk.room);
+    expect(a.socket.last('talk')!.talk!.members.sort()).toEqual([a.id, b.id, c.id].sort());
+    expect(a.socket.of('talk').filter((message) => message.grant).length).toBe(tokens);
+    const seen = instance.debug() as { players: Array<{ id: number; spot: string | null }> };
+    expect(seen.players.map((player) => player.spot)).toEqual([spot.id, spot.id, spot.id]);
+  });
+
+  it('start no talk for somebody alone in a spot, nor with people in another spot', async () => {
+    const { enter, settle } = world();
+    const a = enter('ko');
+    const b = enter('en');
+    a.at(spot.x, spot.z + 3);
+    b.at(other.x, other.z + 3);
+    await settle();
+    expect(a.socket.last('talk')).toBeUndefined();
+    expect(b.socket.last('talk')).toBeUndefined();
+  });
+
+  it('end the talk for whoever walks out, and keep it for the rest', async () => {
+    const { enter, settle } = world();
+    const a = enter('ko');
+    const b = enter('en');
+    const c = enter('ja');
+    a.at(spot.x - 5, spot.z);
+    b.at(spot.x + 5, spot.z);
+    c.at(spot.x, spot.z + 5);
+    await settle();
+    const room = a.socket.last('talk')!.talk!.room;
+    c.at(spot.x, spot.z + SPOT_RADIUS + 25);
+    await settle();
+    expect(c.socket.last('talk')!.talk).toBeNull();
+    expect(a.socket.last('talk')!.talk!.room).toBe(room);
+    expect(a.socket.last('talk')!.talk!.members.sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it('carry chat from one end of a spot to the other, translated, and not to a passer-by outside', async () => {
+    const { enter, settle } = world();
+    const a = enter('ko');
+    const b = enter('en');
+    const outside = enter('en');
+    a.at(spot.x - SPOT_RADIUS + 0.2, spot.z);
+    b.at(spot.x + SPOT_RADIUS - 0.2, spot.z);
+    // Stepped a little past the ring after sitting inside: still of the spot.
+    await settle();
+    b.at(spot.x + SPOT_RADIUS + 0.6, spot.z);
+    outside.at(spot.x + SPOT_RADIUS + 12, spot.z);
+    await settle();
+    a.socket.say({ t: 'chat', text: '여기 앉으세요', cid: 'c1' });
+    await flush();
+    await flush();
+    expect(b.socket.last('chat')?.m.text).toBe('여기 앉으세요');
+    expect(b.socket.last('chat_tr')?.text).toBe('[en] 여기 앉으세요');
+    expect(outside.socket.last('chat')).toBeUndefined();
+  });
+
+  it('show who sits: the sitting state reaches the others', async () => {
+    const { instance, enter } = world();
+    const a = enter('ko');
+    const b = enter('en');
+    const seat = spot.seats[0];
+    a.socket.say({ t: 'pos', x: seat.x, z: seat.z, r: seat.r, m: 3 });
+    instance.tick(0.1);
+    const entry = b.socket.last('state')!.p.find((row) => row[0] === a.id)!;
+    expect(entry[4]).toBe(3);
+    // Anything else is taken for standing.
+    a.socket.say({ t: 'pos', x: seat.x, z: seat.z, r: seat.r, m: 9 as never });
+    instance.tick(0.1);
+    expect(b.socket.last('state')!.p.find((row) => row[0] === a.id)![4]).toBe(0);
   });
 });
 
