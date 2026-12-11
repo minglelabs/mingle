@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { LEGAL_DOCUMENT_LOCALES } from '@/i18n/config'
 import { voiceStageCopy } from '@/i18n/voice-stage-copy'
 import { resolveVoiceStage, voiceStageTransition } from './voice-talk-stage'
+import { voiceStagePromotionRejoins } from './VoiceTalkPanel'
 
 const panelSource = readFileSync(new URL('./VoiceTalkPanel.tsx', import.meta.url), 'utf8')
 const controllerSource = readFileSync(new URL('../../server/api/controllers/shared/voice-call-controller.ts', import.meta.url), 'utf8')
@@ -67,8 +68,25 @@ describe('voice talk stage: the panel', () => {
     expect(panelSource).toContain("stageAct('step_down')")
   })
 
-  it('joins again when put on the stage, and turns the mic off when taken off it', () => {
-    expect(panelSource).toContain("if (change === 'promoted') {\n      post({ type: 'native_voice_close' })")
+  it('stays in the call when put on the stage; only an app that cannot get the right to talk there joins again', () => {
+    // Apps from the 2026-12-11 build report whether they may send their voice.
+    expect(voiceStagePromotionRejoins({ canPublish: false })).toBe(false)
+    expect(voiceStagePromotionRejoins({ canPublish: true })).toBe(false)
+    // Older apps do not: they joined with a listener's pass and need a new one.
+    expect(voiceStagePromotionRejoins({})).toBe(true)
+    expect(voiceStagePromotionRejoins(null)).toBe(true)
+
+    const promoted = panelSource.slice(panelSource.indexOf("if (change === 'promoted') {"), panelSource.indexOf("if (change === 'demoted')"))
+    expect(promoted).toContain('if (voiceStagePromotionRejoins(roomRef.current)) {\n        rejoin()')
+    // Staying: the mic goes on, and nothing is closed.
+    const staying = promoted.slice(promoted.indexOf('} else {'))
+    expect(staying).toContain('onListenOnlyChange?.(false)')
+    expect(staying.indexOf('onListenOnlyChange?.(false)')).toBeLessThan(staying.indexOf('window.setTimeout'))
+    // The right never came (the media server could not be reached): join again after all.
+    expect(staying).toContain("if (roomRef.current?.canPublish !== false) return\n          rejoin()")
+    expect(staying).toContain('}, STAGE_RIGHT_WAIT_MS)')
+    // Joining again is what it was: leave, then join a moment later.
+    expect(promoted).toContain("const rejoin = () => {\n        post({ type: 'native_voice_close' })")
     expect(panelSource).toContain("if (change === 'demoted') onListenOnlyChange?.(true)")
   })
 

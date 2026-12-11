@@ -59,6 +59,12 @@ type RoomSnapshot = {
   members: RoomMember[]
   micOn: boolean
   micAvailable: boolean
+  /**
+   * Builds from 2026-12-11 on: the media server lets this phone send its
+   * voice (false for a listener). An app that sends this also stays in the
+   * call when it is put on the stage, and lets go of a lost call by itself.
+   */
+  canPublish?: boolean
   interpretOn: boolean
   /** Builds from 2026-11-11 on. */
   listenOn?: boolean
@@ -144,6 +150,38 @@ export function isAbandonedJoinedCall(input: {
 
 /** How long "this phone left the call it remembers" must hold before its seat is given up. */
 const ABANDONED_CALL_CONFIRM_MS = 2_500
+/**
+ * After being put on the stage, how long an app that stays connected waits
+ * for the right to talk before it joins the call again to get it (as apps
+ * before the 2026-12-11 build always do).
+ */
+const STAGE_RIGHT_WAIT_MS = 5_000
+
+/**
+ * A call the media server ended for this phone while the app still holds it:
+ * apps before the 2026-12-11 build report it as a room that is "disconnected"
+ * (newer ones let go of the call themselves and never send this).
+ */
+export function isDeadVoiceTalkSnapshot(snapshot: { status?: unknown } | null | undefined): boolean {
+  return snapshot?.status === 'disconnected'
+}
+
+/** The line shown when the app could not join the call, or lost it. */
+export function voiceTalkErrorLine(errorKind: string | undefined, copy: { full: string; error: string; dropped: string }): string {
+  if (errorKind === 'voice_room_full') return copy.full
+  return errorKind === 'disconnected' ? copy.dropped : copy.error
+}
+
+/**
+ * Whether being put on the stage needs the app to join the call again. Apps
+ * before the 2026-12-11 build joined with a listener's pass and can only
+ * talk with a new one. Newer ones (they report `canPublish`) get the right
+ * on the connection they have: no gap in what they hear, and a call they are
+ * alone in does not end and start again.
+ */
+export function voiceStagePromotionRejoins(snapshot: { canPublish?: unknown } | null | undefined): boolean {
+  return typeof snapshot?.canPublish !== 'boolean'
+}
 const RESEAT_MIN_GAP_MS = 15_000
 
 export function isVoiceTalkAvailable(): boolean {
@@ -322,6 +360,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   const joined = phase === 'connecting' || phase === 'connected'
   // The phase as the event handler below needs it (it outlives a render).
   const phaseRef = useRef<Phase>('idle')
+  // The app's latest room report, as the handlers below need it.
+  const roomRef = useRef<RoomSnapshot | null>(null)
   const abandonTimerRef = useRef<number | null>(null)
   const reseatAtRef = useRef(0)
   const myLangRef = useRef(myLang)
@@ -376,6 +416,24 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
         }
         setCall(detail.call)
       } else if (detail.type === 'room') {
+        // Apps before the 2026-12-11 build keep a call the media server
+        // ended (no signal for long, or this account joined on another
+        // phone): "in the call" with no sound, alone, and joining again did
+        // nothing. The app is told to let go, so the room can be joined again.
+        if (isDeadVoiceTalkSnapshot(detail.snapshot)) {
+          if (phaseRef.current === 'connecting' || phaseRef.current === 'connected') {
+            phaseRef.current = 'left'
+            writeJoinedCallMarker(conversationId, null)
+            setPhase('left')
+            setRoom(null)
+            roomRef.current = null
+            onReadingChangeRef.current?.(null)
+            setError(copy.dropped)
+            post({ type: 'native_voice_close' })
+          }
+          return
+        }
+        roomRef.current = detail.snapshot
         setRoom(detail.snapshot)
         // The app's mic is the truth: a muted call stays muted however often
         // this screen is closed and opened.
@@ -397,10 +455,11 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
         }
         if (detail.phase === 'left') writeJoinedCallMarker(conversationId, null)
         setPhase(detail.phase)
-        if (detail.phase === 'error') setError(detail.errorKind === 'voice_room_full' ? copy.full : copy.error)
+        if (detail.phase === 'error') setError(voiceTalkErrorLine(detail.errorKind, copy))
         if (detail.phase === 'connecting') setError(null)
         if (detail.phase === 'left' || detail.phase === 'error') {
           setRoom(null)
+          roomRef.current = null
           onReadingChangeRef.current?.(null)
         }
       }
@@ -416,7 +475,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
       // Leaving the room screen stops the polling; a joined call keeps running.
       post({ type: 'native_voice_status_stop' })
     }
-  }, [conversationId, copy.error, copy.full, viewerUserId])
+  }, [conversationId, copy, viewerUserId])
 
   // An error line goes away by itself.
   useEffect(() => {
@@ -427,6 +486,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
 
   const live = !!call && call.participants.length > 0
   const connected = phase === 'connected'
+  // Joining, or getting the call back after the signal was lost (no sound meanwhile).
+  const connectingNow = phase === 'connecting' || (joined && room?.status === 'reconnecting')
   const liveCallId = live ? call?.id ?? null : null
   // Remember the call this phone is in, for the restart case above.
   useEffect(() => {
@@ -487,6 +548,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     writeJoinedCallMarker(conversationId, null)
     setPhase('left')
     setRoom(null)
+    roomRef.current = null
     if (call) {
       setDeclinedCallId(call.id)
       const localId = viewerUserId ?? room?.members.find((member) => member.isLocal)?.userId ?? null
@@ -556,7 +618,9 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     setStageBusy(false)
   }, [conversationId, stageBusy, stageCopy.failed, stageCopy.stageFull])
 
-  // Put on the stage: the app joined with a listener's pass, so it joins
+  // Put on the stage: the media server lets this phone talk from then on, on
+  // the connection it has, and the mic goes on. Apps before the 2026-12-11
+  // build cannot use that: they joined with a listener's pass, so they join
   // again for one that may send its voice. Taken off it: the mic goes off.
   const lastStageRoleRef = useRef<VoiceStageRole | null>(null)
   const stageRole = joined ? stage.myRole : null
@@ -564,16 +628,33 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     const change = voiceStageTransition(lastStageRoleRef.current, stageRole)
     lastStageRoleRef.current = stageRole
     if (change === 'promoted') {
-      post({ type: 'native_voice_close' })
-      // Not cleared when this effect runs again: closing the call changes the
-      // role to "not in it", and the rejoin must still happen.
-      if (stageRejoinTimerRef.current !== null) window.clearTimeout(stageRejoinTimerRef.current)
-      stageRejoinTimerRef.current = window.setTimeout(() => {
-        stageRejoinTimerRef.current = null
+      const rejoin = () => {
+        post({ type: 'native_voice_close' })
+        // Not cleared when this effect runs again: closing the call changes the
+        // role to "not in it", and the rejoin must still happen.
+        if (stageRejoinTimerRef.current !== null) window.clearTimeout(stageRejoinTimerRef.current)
+        stageRejoinTimerRef.current = window.setTimeout(() => {
+          stageRejoinTimerRef.current = null
+          setStageNote(stageCopy.onStageNow)
+          onListenOnlyChange?.(false)
+          joinVoiceTalk({ conversationId, title: conversationTitle, lang: myLangRef.current })
+        }, 700)
+      }
+      if (voiceStagePromotionRejoins(roomRef.current)) {
+        rejoin()
+      } else {
         setStageNote(stageCopy.onStageNow)
         onListenOnlyChange?.(false)
-        joinVoiceTalk({ conversationId, title: conversationTitle, lang: myLangRef.current })
-      }, 700)
+        // The right to talk comes from the media server a moment later. If it
+        // never does (the server could not reach it), join again as before.
+        if (stageRejoinTimerRef.current !== null) window.clearTimeout(stageRejoinTimerRef.current)
+        stageRejoinTimerRef.current = window.setTimeout(() => {
+          stageRejoinTimerRef.current = null
+          if (phaseRef.current !== 'connected' || lastStageRoleRef.current !== 'speaker') return
+          if (roomRef.current?.canPublish !== false) return
+          rejoin()
+        }, STAGE_RIGHT_WAIT_MS)
+      }
     }
     if (change === 'demoted') onListenOnlyChange?.(true)
   }, [conversationId, conversationTitle, onListenOnlyChange, stageCopy.onStageNow, stageRole])
@@ -969,7 +1050,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
         <div ref={roomStageRef} className="pointer-events-none absolute inset-x-0 z-30" style={{ top: props.topOffset }}>
           <VoiceRoomStage
             labels={{
-              status: phase === 'connecting' ? copy.connecting : (live || joined ? copy.live(onStage) : copy.idle),
+              status: connectingNow ? copy.connecting : (live || joined ? copy.live(onStage) : copy.idle),
               join: roomCopy.join,
               host: roomCopy.host,
               me: copy.me,
@@ -997,7 +1078,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             listeners={stage.listeners}
             bystanders={bystanders}
             joined={joined}
-            connecting={phase === 'connecting'}
+            connecting={connectingNow}
             stageEnabled={stage.enabled}
             stageOpen={stage.open}
             isHost={stage.isHost}
@@ -1071,7 +1152,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
           </span>
           <span className="min-w-0 flex-1 truncate text-[0.88rem] font-semibold text-gray-900">
-            {phase === 'connecting' ? copy.connecting : (live || joined ? copy.live(count) : copy.idle)}
+            {connectingNow ? copy.connecting : (live || joined ? copy.live(count) : copy.idle)}
           </span>
           {joined && listenOnly ? (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[0.72rem] font-semibold text-gray-600">

@@ -1,5 +1,6 @@
 import {
   createVoiceController,
+  DISCONNECT_REASON_DUPLICATE_IDENTITY,
   ROOM_EVENTS,
   type LkParticipant,
   type LkPublication,
@@ -286,5 +287,236 @@ describe('voice controller LiveKit wiring', () => {
     expect(room.disconnect).toHaveBeenCalled();
     expect(api.leave).toHaveBeenCalledWith('c1');
     expect(controller.getSnapshot().status).toBe('disconnected');
+  });
+});
+
+// Lets the controller's own promises run (a switch of the microphone is not awaited by an event).
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe('a listener of an open room, and the stage', () => {
+  function listenerRoom() {
+    const made = makeFakeRoom([]);
+    made.room.localParticipant.permissions = { canPublish: false };
+    return made;
+  }
+
+  it('never opens the microphone of someone who may only listen', async () => {
+    const { room } = listenerRoom();
+    const controller = createVoiceController({ api: fakeApi(), createRoom: () => room, myLang: 'ja', localUserId: 'me' });
+    await expect(controller.connect('c1')).resolves.toBe(true);
+    // Opening it asks for the microphone permission and switches the phone's audio for nothing.
+    expect(room.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalled();
+    expect(controller.getSnapshot()).toMatchObject({ status: 'connected', micOn: false, micAvailable: true, canPublish: false });
+  });
+
+  it('talks on the connection it has once it is put on the stage', async () => {
+    const api = fakeApi();
+    const { room, handlers } = listenerRoom();
+    const controller = createVoiceController({ api, createRoom: () => room, myLang: 'ja', localUserId: 'me' });
+    await controller.connect('c1');
+
+    room.localParticipant.permissions = { canPublish: true };
+    handlers[ROOM_EVENTS.ParticipantPermissionsChanged]({ canPublish: false }, room.localParticipant);
+    await settle();
+
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledTimes(1);
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true);
+    expect(controller.getSnapshot()).toMatchObject({ status: 'connected', micOn: true, canPublish: true });
+    expect(room.localParticipant.setAttributes).toHaveBeenLastCalledWith({ mic: 'on' });
+    // Not joined again: one seat asked for, one connection, never dropped.
+    expect(api.requestToken).toHaveBeenCalledTimes(1);
+    expect(room.connect).toHaveBeenCalledTimes(1);
+    expect(room.disconnect).not.toHaveBeenCalled();
+    expect(api.leave).not.toHaveBeenCalled();
+  });
+
+  it('goes quiet when it is taken off the stage', async () => {
+    const { room, handlers } = makeFakeRoom([]);
+    room.localParticipant.permissions = { canPublish: true };
+    const controller = createVoiceController({ api: fakeApi(), createRoom: () => room, myLang: 'ja', localUserId: 'me' });
+    await controller.connect('c1');
+    expect(controller.getSnapshot()).toMatchObject({ micOn: true, canPublish: true });
+
+    room.localParticipant.permissions = { canPublish: false };
+    handlers[ROOM_EVENTS.ParticipantPermissionsChanged]({ canPublish: true }, room.localParticipant);
+    await settle();
+
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenLastCalledWith(false);
+    expect(controller.getSnapshot()).toMatchObject({ micOn: false, canPublish: false });
+    expect(room.localParticipant.setAttributes).toHaveBeenLastCalledWith({ mic: 'off' });
+  });
+
+  it('stays muted on the stage when its mic button was off, until the button is pressed', async () => {
+    const { room, handlers } = listenerRoom();
+    const controller = createVoiceController({ api: fakeApi(), createRoom: () => room, myLang: 'ja', localUserId: 'me' });
+    await controller.connect('c1');
+    await controller.setMicOn(false);
+
+    room.localParticipant.permissions = { canPublish: true };
+    handlers[ROOM_EVENTS.ParticipantPermissionsChanged]({ canPublish: false }, room.localParticipant);
+    await settle();
+    expect(room.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalled();
+    expect(controller.getSnapshot()).toMatchObject({ micOn: false, canPublish: true });
+
+    await controller.setMicOn(true);
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenLastCalledWith(true);
+    expect(controller.getSnapshot().micOn).toBe(true);
+  });
+
+  it('a mic button pressed by a listener waits for the stage instead of failing', async () => {
+    const { room, handlers } = listenerRoom();
+    const controller = createVoiceController({ api: fakeApi(), createRoom: () => room, myLang: 'ja', localUserId: 'me' });
+    await controller.connect('c1');
+    await controller.setMicOn(true);
+    expect(room.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalled();
+    expect(controller.getSnapshot()).toMatchObject({ micOn: false, micAvailable: true });
+
+    room.localParticipant.permissions = { canPublish: true };
+    handlers[ROOM_EVENTS.ParticipantPermissionsChanged]({ canPublish: false }, room.localParticipant);
+    await settle();
+    expect(controller.getSnapshot().micOn).toBe(true);
+  });
+
+  it('tries a microphone that would not open again when the button is pressed', async () => {
+    const { room } = makeFakeRoom([]);
+    (room.localParticipant.setMicrophoneEnabled as jest.Mock).mockRejectedValueOnce(new Error('denied'));
+    const controller = createVoiceController({ api: fakeApi(), createRoom: () => room, myLang: 'ja', localUserId: 'me' });
+    await controller.connect('c1');
+    expect(controller.getSnapshot()).toMatchObject({ micOn: false, micAvailable: false });
+    // The others are told: the seat is silent.
+    expect(room.localParticipant.setAttributes).toHaveBeenLastCalledWith({ mic: 'off' });
+
+    // Allowed in the phone's settings since.
+    await controller.setMicOn(true);
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledTimes(2);
+    expect(controller.getSnapshot()).toMatchObject({ micOn: true, micAvailable: true });
+    expect(room.localParticipant.setAttributes).toHaveBeenLastCalledWith({ mic: 'on' });
+  });
+});
+
+describe('a call that loses its connection', () => {
+  it('says it is reconnecting while LiveKit gets the call back, and hears the new tracks after', async () => {
+    const { room, handlers } = makeFakeRoom([]);
+    const controller = createVoiceController({ api: fakeApi(), createRoom: () => room, myLang: 'ja', localUserId: 'me' });
+    await controller.connect('c1');
+
+    handlers[ROOM_EVENTS.Reconnecting]();
+    expect(controller.getSnapshot().status).toBe('reconnecting');
+
+    // Joined again by LiveKit: the others come back with new publications.
+    const back = pub({ trackName: 'mic' });
+    room.remoteParticipants.set('u_ko', participant('u_ko', { lang: 'ko' }, [back]));
+    handlers[ROOM_EVENTS.Reconnected]();
+    expect(controller.getSnapshot().status).toBe('connected');
+    expect(back.setSubscribed).toHaveBeenCalledWith(true);
+  });
+
+  it('is over when the media server gives up on it: the seat goes back and the host is told', async () => {
+    const api = fakeApi();
+    const onDropped = jest.fn();
+    const { room, handlers } = makeFakeRoom([]);
+    const controller = createVoiceController({ api, createRoom: () => room, myLang: 'ja', localUserId: 'me', onDropped });
+    await controller.connect('c1');
+
+    handlers[ROOM_EVENTS.Disconnected](undefined);
+
+    expect(onDropped).toHaveBeenCalledWith({ conversationId: 'c1', takenOver: false });
+    expect(api.leave).toHaveBeenCalledWith('c1');
+    expect(controller.getSnapshot()).toMatchObject({ status: 'disconnected', micOn: false });
+    expect(controller._internal.getRoom()).toBeNull();
+  });
+
+  it('keeps the seat when this account took the call over on another phone', async () => {
+    const api = fakeApi();
+    const onDropped = jest.fn();
+    const { room, handlers } = makeFakeRoom([]);
+    const controller = createVoiceController({ api, createRoom: () => room, myLang: 'ja', localUserId: 'me', onDropped });
+    await controller.connect('c1');
+
+    handlers[ROOM_EVENTS.Disconnected](DISCONNECT_REASON_DUPLICATE_IDENTITY);
+
+    expect(onDropped).toHaveBeenCalledWith({ conversationId: 'c1', takenOver: true });
+    // The seat is the other phone's now.
+    expect(api.leave).not.toHaveBeenCalled();
+  });
+
+  it('is not "lost" when this phone left it', async () => {
+    const api = fakeApi();
+    const onDropped = jest.fn();
+    const { room, handlers } = makeFakeRoom([]);
+    // LiveKit says "disconnected" for a leave too.
+    (room.disconnect as jest.Mock).mockImplementation(async () => handlers[ROOM_EVENTS.Disconnected](1));
+    const controller = createVoiceController({ api, createRoom: () => room, myLang: 'ja', localUserId: 'me', onDropped });
+    await controller.connect('c1');
+    await controller.leave();
+
+    expect(onDropped).not.toHaveBeenCalled();
+    expect(api.leave).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('leaving a call that is still being joined', () => {
+  it('never joins when it was left while the seat was being asked for', async () => {
+    const api = fakeApi();
+    const token = deferred<VoiceTokenResponse>();
+    (api.requestToken as jest.Mock).mockReturnValueOnce(token.promise);
+    const { room } = makeFakeRoom([]);
+    const createRoom = jest.fn(() => room);
+    const controller = createVoiceController({ api, createRoom, myLang: 'ja', localUserId: 'me' });
+
+    const joining = controller.connect('c1');
+    await controller.leave();
+    token.resolve(tokenRes);
+
+    // Before: the phone went on to join, mic on, with nothing on screen to end it.
+    await expect(joining).resolves.toBe(false);
+    expect(createRoom).not.toHaveBeenCalled();
+    expect(room.connect).not.toHaveBeenCalled();
+    // The seat the server gave after the leave is handed back.
+    expect(api.leave).toHaveBeenCalledTimes(2);
+    expect(controller.getSnapshot().status).toBe('disconnected');
+  });
+
+  it('is not an error when it was left while reaching the media server', async () => {
+    const api = fakeApi();
+    const connecting = deferred<void>();
+    const { room } = makeFakeRoom([]);
+    (room.connect as jest.Mock).mockReturnValueOnce(connecting.promise);
+    // LiveKit ends a connect that is cut short with an error.
+    (room.disconnect as jest.Mock).mockImplementation(async () => connecting.reject(new Error('Client initiated disconnect')));
+    const controller = createVoiceController({ api, createRoom: () => room, myLang: 'ja', localUserId: 'me' });
+
+    const joining = controller.connect('c1');
+    await settle();
+    await controller.leave();
+
+    await expect(joining).resolves.toBe(false);
+    expect(room.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().status).toBe('disconnected');
+    expect(controller.getSnapshot().errorKind).toBeUndefined();
+  });
+
+  it('fails, and gives its seat back, when the media server drops it before it is in', async () => {
+    const api = fakeApi();
+    const onDropped = jest.fn();
+    const { room, handlers } = makeFakeRoom([]);
+    (room.connect as jest.Mock).mockImplementation(async () => handlers[ROOM_EVENTS.Disconnected](undefined));
+    const controller = createVoiceController({ api, createRoom: () => room, myLang: 'ja', localUserId: 'me', onDropped });
+
+    await expect(controller.connect('c1')).rejects.toBeDefined();
+    expect(controller.getSnapshot().status).toBe('error');
+    expect(api.leave).toHaveBeenCalledWith('c1');
+    // It was never in: the failed join is reported, not a lost call.
+    expect(onDropped).not.toHaveBeenCalled();
   });
 });
