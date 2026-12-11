@@ -2,11 +2,13 @@ import http from 'http';
 import { RoomServiceClient } from 'livekit-server-sdk';
 import { env, missingProviderKeys } from './env';
 import { closeAllInterpreters, ensureInterpreter, onInterpreterClosed, runningRoomNames } from './interpreter';
-import { buildUsageReport, roomsNeedingInterpreter, toHttpUrl, type RoomSnapshot } from './service-logic';
+import { buildUsageReport, roomsNeedingInterpreter, toHttpUrl, voiceRoomPrefix, VOICE_ROOM_PREFIX, type RoomSnapshot } from './service-logic';
 import { appReportsEnabled } from './app-report';
 
 // Production entry. Watches the LiveKit server for app voice rooms
-// ("voice-*") and keeps one hidden interpreter in each room that has a human.
+// ("voice-*", or "<scope>-voice-*" with VOICE_ROOM_SCOPE, which a devbox sets
+// so that it stays out of production's calls: service-logic.ts) and keeps one
+// hidden interpreter in each room that has a human.
 // The interpreter leaves by itself 30 s after the last human (IDLE_LEAVE_MS).
 // No POC page is served here; only /health for Railway.
 //
@@ -22,6 +24,15 @@ const POLL_MS = Math.max(1000, Number(process.env.VOICE_AGENT_POLL_MS) || 3000);
 const INTERPRETER_ENABLED = (process.env.VOICE_AGENT_INTERPRETER || '').trim().toLowerCase() !== 'off';
 const PORT = Number(process.env.PORT) || 8080;
 
+let ROOM_PREFIX = VOICE_ROOM_PREFIX;
+try {
+    ROOM_PREFIX = voiceRoomPrefix();
+} catch (error) {
+    // Never fall back to production's names with a scope that was meant.
+    console.error(`[service] ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+}
+
 const rooms = new RoomServiceClient(toHttpUrl(env.livekitUrl), env.livekitApiKey, env.livekitApiSecret);
 let lastPollOk = 0;
 let lastPollError = '';
@@ -30,7 +41,7 @@ let pollTimer: NodeJS.Timeout | null = null;
 
 async function snapshot(): Promise<RoomSnapshot[]> {
     const list = await rooms.listRooms();
-    const voiceRooms = list.filter((room) => room.name.startsWith('voice-') && room.numParticipants > 0);
+    const voiceRooms = list.filter((room) => room.name.startsWith(ROOM_PREFIX) && room.numParticipants > 0);
     return Promise.all(voiceRooms.map(async (room) => {
         const participants = await rooms.listParticipants(room.name);
         return {
@@ -46,7 +57,7 @@ async function snapshot(): Promise<RoomSnapshot[]> {
 async function poll(): Promise<void> {
     if (stopping) return;
     try {
-        const needing = INTERPRETER_ENABLED ? roomsNeedingInterpreter(await snapshot()) : [];
+        const needing = INTERPRETER_ENABLED ? roomsNeedingInterpreter(await snapshot(), ROOM_PREFIX) : [];
         for (const name of needing) {
             void ensureInterpreter(name).catch(() => undefined);
         }
@@ -102,7 +113,7 @@ if (missing.length) {
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 server.listen(PORT, '0.0.0.0', () => {
-    console.log(`[service] watching ${env.livekitUrl} every ${POLL_MS} ms, health on :${PORT}/health`
+    console.log(`[service] watching ${env.livekitUrl} for "${ROOM_PREFIX}*" rooms every ${POLL_MS} ms, health on :${PORT}/health`
         + (INTERPRETER_ENABLED ? '' : ' (interpreter off: VOICE_AGENT_INTERPRETER=off)')
         + (appReportsEnabled() ? '' : ' (no app reports: APP_INTERNAL_URL / VOICE_INTERNAL_SECRET unset)'));
     void poll();

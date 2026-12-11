@@ -5,6 +5,29 @@
 export const VOICE_MAX_PARTICIPANTS = 8;
 export const INTERPRETER_IDENTITY_PREFIX = "interpreter-";
 
+// How a voice talk's room on the LiveKit server is named. Production has no
+// scope: "voice-<channel>-<time>". A devbox shares that LiveKit server, so
+// scripts/devbox.sh gives its app and its interpreter (mingle-voice-agent) a
+// VOICE_ROOM_SCOPE of their own and the rooms become "<scope>-voice-...". The
+// production interpreter takes only rooms that start with "voice-" and a
+// devbox interpreter only those of its own scope, so neither walks into the
+// other's calls (they share one identity per room and would throw each other
+// out of it every few seconds). mingle-voice-agent/service-logic.ts holds the
+// same rule.
+export const VOICE_ROOM_PREFIX = "voice-";
+const VOICE_ROOM_SCOPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export function voiceRoomPrefix(env: Record<string, string | undefined> = process.env): string {
+  const scope = (env.VOICE_ROOM_SCOPE || "").trim();
+  if (!scope) return VOICE_ROOM_PREFIX;
+  // No "voice" part: a scoped name must never start with "voice-", nor with
+  // another scope's whole prefix.
+  if (scope.length > 32 || !VOICE_ROOM_SCOPE.test(scope) || scope.split("-").includes("voice")) {
+    throw new Error("VOICE_ROOM_SCOPE must be lowercase letters and digits joined by single dashes (at most 32 characters), without a \"voice\" part");
+  }
+  return `${scope}-${VOICE_ROOM_PREFIX}`;
+}
+
 export type VoiceCallRecord = {
   id: string;
   channelId: string;
@@ -124,8 +147,8 @@ export function isInterpreterIdentity(identity: string | null | undefined): bool
   return typeof identity === "string" && identity.startsWith(INTERPRETER_IDENTITY_PREFIX);
 }
 
-export function buildLiveKitRoomName(channelId: string, now: Date = new Date()): string {
-  return `voice-${channelId}-${now.getTime().toString(36)}`;
+export function buildLiveKitRoomName(channelId: string, now: Date = new Date(), prefix: string = voiceRoomPrefix()): string {
+  return `${prefix}${channelId}-${now.getTime().toString(36)}`;
 }
 
 export function toCallView(call: VoiceCallRecord, participants: VoiceParticipantRecord[]): VoiceCallView {
@@ -309,13 +332,15 @@ export type LiveKitWebhookEvent = {
 
 // Applies one LiveKit webhook event. Interpreter participants never count as
 // humans. room_finished ends the call at most once, however often it repeats.
+// Rooms of another scope (a devbox's, seen by production) are not looked up.
 export async function applyLiveKitWebhookEvent(
   store: VoiceStore,
   event: LiveKitWebhookEvent,
   now: Date = new Date(),
+  roomPrefix: string = voiceRoomPrefix(),
 ): Promise<{ handled: boolean; ended?: boolean }> {
   const roomName = event.room?.name;
-  if (!roomName || !roomName.startsWith("voice-")) return { handled: false };
+  if (!roomName || !roomName.startsWith(roomPrefix)) return { handled: false };
   const call = await store.findCallByRoom(roomName);
   if (!call) return { handled: false };
   const identity = event.participant?.identity;
