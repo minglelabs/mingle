@@ -88,7 +88,21 @@ function bindTx(tx: PrismaTx): VoiceTx {
         where: { callId_userId: { callId, userId } },
         select: { role: true, leftAt: true },
       });
-      return row ? { role: row.role, active: row.leftAt === null } : null;
+      return row ? { role: row.role, active: row.leftAt === null, leftAt: row.leftAt } : null;
+    },
+    async giveUpKeptStageSeat(input) {
+      await tx.appVoiceCallParticipant.updateMany({
+        where: {
+          userId: input.userId,
+          role: "speaker",
+          leftAt: { not: null },
+          OR: [
+            ...(input.liveCallId ? [{ callId: input.liveCallId }] : []),
+            { leftAt: { gte: input.since }, call: { channelId: input.channelId } },
+          ],
+        },
+        data: { role: "listener" },
+      });
     },
     async updateParticipantStage(input) {
       await tx.appVoiceCallParticipant.updateMany({

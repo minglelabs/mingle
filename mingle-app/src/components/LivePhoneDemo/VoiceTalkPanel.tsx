@@ -194,6 +194,26 @@ function initial(name: string | null | undefined): string {
   return trimmed ? Array.from(trimmed)[0].toUpperCase() : '?'
 }
 
+/**
+ * Gives up this viewer's seat on the room's stage, whether the app's own
+ * leave got to the server first or not. The server keeps a speaker's seat for
+ * a reconnect; leaving by choice is not one. Without this, coming back into
+ * the room a moment later (which joins its call without a tap) put them on
+ * the stage again with the microphone open.
+ */
+export function giveUpVoiceStageSeat(conversationId: string): void {
+  try {
+    void fetch(buildClientApiPath(`/conversations/${encodeURIComponent(conversationId)}/voice/stage`), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'step_down' }),
+      keepalive: true,
+    }).catch(() => undefined)
+  } catch {
+    // The seat is kept for half a minute only.
+  }
+}
+
 /** Joins the room's call, starting it when none is live (one call per room, kept by the server). */
 export function joinVoiceTalk(input: { conversationId: string; title?: string; lang: string }) {
   // The live room bubble names the room, and "undo" after leaving from it joins again in this language.
@@ -553,6 +573,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
       setDeclinedCallId(call.id)
       const localId = viewerUserId ?? room?.members.find((member) => member.isLocal)?.userId ?? null
       if (localId) setCall({ ...call, participants: call.participants.filter((p) => p.userId !== localId) })
+      // Leaving by choice gives up a seat on the stage too.
+      if (call.stage) giveUpVoiceStageSeat(conversationId)
     }
     post({ type: 'native_voice_close' })
   }, [call, conversationId, onListenOnlyChange, room, setDeclinedCallId, viewerUserId])

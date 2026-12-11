@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryVoiceStore } from "@/server/voice/memory-voice-store";
 import { mintVoiceJoinToken, setRoomParticipantCanPublish, verifyHs256 } from "@/server/voice/livekit-auth";
-import { joinVoiceCall, leaveVoiceCall, VoiceRoomFullError } from "@/server/voice/voice-calls";
+import { joinVoiceCall, leaveVoiceCall, reconcileLiveCall, VOICE_STAGE_RECONNECT_MS, VoiceRoomFullError } from "@/server/voice/voice-calls";
 import { changeVoiceStage, isVoiceStageAction } from "@/server/voice/voice-stage";
 
 const CHANNEL = "room-1";
@@ -41,6 +41,46 @@ describe("open room call: who is on the stage when they join", () => {
     await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: "guest" });
     await leaveVoiceCall(store, { channelId: CHANNEL, userId: "guest" });
     expect(roleOf(await join(store, "guest"), "guest")).toBe("speaker");
+  });
+
+  // Entering a room joins its call without a tap. A seat kept for good opened
+  // the microphone of someone who had left and only opened the room again.
+  it("keeps the seat for a moment only: someone who left and comes back later comes in listening", async () => {
+    const store = createMemoryVoiceStore();
+    const t0 = new Date("2026-12-12T10:00:00Z");
+    const at = (ms: number) => new Date(t0.getTime() + ms);
+    const joinAt = (userId: string, ms: number) => joinVoiceCall(store, { channelId: CHANNEL, userId, lang: "ko", interpretOn: false, stage, now: at(ms) });
+    await joinAt("host", 0);
+    await joinAt("guest", 0);
+    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: "guest" });
+    await leaveVoiceCall(store, { channelId: CHANNEL, userId: "guest", now: at(60_000) });
+    expect(roleOf(await joinAt("guest", 60_000 + VOICE_STAGE_RECONNECT_MS), "guest")).toBe("speaker");
+    await leaveVoiceCall(store, { channelId: CHANNEL, userId: "guest", now: at(200_000) });
+    expect(roleOf(await joinAt("guest", 200_000 + VOICE_STAGE_RECONNECT_MS + 1), "guest")).toBe("listener");
+  });
+
+  it("keeps the seat of someone still in the call who joins again", async () => {
+    const store = createMemoryVoiceStore();
+    const t0 = new Date("2026-12-12T10:00:00Z");
+    await joinVoiceCall(store, { channelId: CHANNEL, userId: "host", lang: "ko", interpretOn: false, stage, now: t0 });
+    await joinVoiceCall(store, { channelId: CHANNEL, userId: "guest", lang: "ko", interpretOn: false, stage, now: t0 });
+    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: "guest" });
+    const again = await joinVoiceCall(store, { channelId: CHANNEL, userId: "guest", lang: "ko", interpretOn: false, stage, now: new Date(t0.getTime() + 3_600_000) });
+    expect(roleOf(again, "guest")).toBe("speaker");
+  });
+
+  it("keeps no seat for someone the media server lost a while ago", async () => {
+    const store = createMemoryVoiceStore();
+    const t0 = new Date("2026-12-12T10:00:00Z");
+    await joinVoiceCall(store, { channelId: CHANNEL, userId: "host", lang: "ko", interpretOn: false, stage, now: t0 });
+    await joinVoiceCall(store, { channelId: CHANNEL, userId: "guest", lang: "ko", interpretOn: false, stage, now: t0 });
+    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: "guest" });
+    // The guest's app was closed. Found out when they open the room again, an hour later.
+    const later = new Date(t0.getTime() + 3_600_000);
+    const reconciled = await reconcileLiveCall(store, { channelId: CHANNEL, listIdentities: async () => ["host"], now: later });
+    expect(reconciled.dropped).toEqual(["guest"]);
+    const back = await joinVoiceCall(store, { channelId: CHANNEL, userId: "guest", lang: "ko", interpretOn: false, stage, now: later });
+    expect(roleOf(back, "guest")).toBe("listener");
   });
 });
 
@@ -142,6 +182,42 @@ describe("the lounge: an open stage", () => {
     await leaveVoiceCall(store, { channelId: CHANNEL, userId: "solo", now: new Date(t0.getTime() + 3000) });
     const later = await joinVoiceCall(store, { channelId: CHANNEL, userId: "solo", lang: "ko", interpretOn: false, stage: openStage, now: new Date(t0.getTime() + 120_000) });
     expect(roleOf(later, "solo")).toBe("listener");
+  });
+
+  // Entering a room joins its call without a tap: a seat kept past a leave
+  // would open the microphone of someone who only opened the room.
+  it("gives up the seat of someone who left, when they say so from outside the call", async () => {
+    const store = createMemoryVoiceStore();
+    const joinOpen = (userId: string, now?: Date) => joinVoiceCall(store, { channelId: CHANNEL, userId, lang: "ko", interpretOn: false, stage: openStage, now });
+    const stepDown = (userId: string, now?: Date) => changeVoiceStage(store, { channelId: CHANNEL, actorUserId: userId, hostUserId: "host", action: "step_down", open: true, now });
+    await joinOpen("other");
+    await joinOpen("guest");
+    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "other", hostUserId: "host", action: "step_up", open: true });
+    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "guest", hostUserId: "host", action: "step_up", open: true });
+    await leaveVoiceCall(store, { channelId: CHANNEL, userId: "guest" });
+
+    const result = await stepDown("guest");
+    expect(result.ok && result.changed).toBeNull();
+    expect(result.ok && roleOf(result.call, "other")).toBe("speaker");
+
+    expect(roleOf(await joinOpen("guest"), "guest")).toBe("listener");
+    // Someone who never had a seat, and someone still on the stage, lose nothing.
+    expect((await stepDown("stranger")).ok).toBe(true);
+    expect(roleOf(await joinOpen("other"), "other")).toBe("speaker");
+  });
+
+  it("gives up the seat of someone alone who left, so the next call starts with them listening", async () => {
+    const store = createMemoryVoiceStore();
+    const t0 = new Date("2026-12-12T10:00:00Z");
+    await joinVoiceCall(store, { channelId: CHANNEL, userId: "solo", lang: "ko", interpretOn: false, stage: openStage, now: t0 });
+    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "solo", hostUserId: "host", action: "step_up", open: true, now: t0 });
+    // The app's own leave got to the server first and ended the call.
+    await leaveVoiceCall(store, { channelId: CHANNEL, userId: "solo", now: new Date(t0.getTime() + 1000) });
+    expect(await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "solo", hostUserId: "host", action: "step_down", open: true, now: new Date(t0.getTime() + 1500) }))
+      .toEqual({ ok: false, error: "no_call" });
+    const back = await joinVoiceCall(store, { channelId: CHANNEL, userId: "solo", lang: "ko", interpretOn: false, stage: openStage, now: new Date(t0.getTime() + 2000) });
+    expect(back.created).toBe(true);
+    expect(roleOf(back, "solo")).toBe("listener");
   });
 
   it("refuses stepping up on a room's stage with a host, and on a full stage", async () => {

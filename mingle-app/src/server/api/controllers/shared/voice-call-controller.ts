@@ -255,6 +255,17 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
     // A listener hears the call; the stage (and so the voice) is the host's to give.
     canPublish: self?.role !== "listener",
   });
+  // A listener's pass. The media server may still let this person talk on a
+  // connection it has (they were on the stage, and the seat was given up or
+  // lost since): it is told too, so no microphone stays open behind a
+  // listener's seat. Someone not connected yet: it answers "not found".
+  if (stage && self?.role === "listener") {
+    const room = call.room;
+    const identity = member.userId;
+    after(async () => {
+      await updateCanPublish(config, { room, identity, canPublish: false });
+    });
+  }
 
   return NextResponse.json({ url: config.url, token, room: call.room, identity: member.userId, call: await withStage(call, stage, conversationId) });
 }

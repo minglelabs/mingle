@@ -4,6 +4,7 @@
 // off it. Pure logic over the VoiceStore, like voice-calls.ts.
 
 import {
+  VOICE_STAGE_RECONNECT_MS,
   participantRole,
   toCallView,
   voiceStageSeats,
@@ -21,7 +22,11 @@ export type VoiceStageAction =
   | "invite"
   /** The host takes a speaker off the stage. */
   | "remove"
-  /** A speaker steps off the stage. */
+  /**
+   * A speaker steps off the stage. Also from outside the call: someone who
+   * left it, or whose app was closed, gives up the seat that is kept for a
+   * reconnect, so they come back listening.
+   */
   | "step_down"
   /** A listener goes up on an open stage (the lounge) themselves, while a seat is free. */
   | "step_up";
@@ -54,9 +59,24 @@ export async function changeVoiceStage(
   const now = input.now ?? new Date();
   return store.withChannelLock(input.channelId, async (tx): Promise<VoiceStageResult> => {
     const call = await tx.findLiveCall(input.channelId);
-    if (!call) return { ok: false, error: "no_call" };
-    const active = await tx.listActiveParticipants(call.id);
+    const active = call ? await tx.listActiveParticipants(call.id) : [];
     const actor = active.find((participant) => participant.userId === input.actorUserId);
+    if (input.action === "step_down" && !actor) {
+      // A seat is kept for whoever was on the stage and comes back (a
+      // reconnect). Entering a room joins its call without a tap, so a seat
+      // kept past a leave would open the microphone of someone who only
+      // opened the room. The app gives it up when the call is left by choice
+      // and before it joins by itself.
+      await tx.giveUpKeptStageSeat({
+        channelId: input.channelId,
+        userId: input.actorUserId,
+        liveCallId: call?.id ?? null,
+        since: new Date(now.getTime() - VOICE_STAGE_RECONNECT_MS),
+      });
+      if (!call) return { ok: false, error: "no_call" };
+      return { ok: true, call: toCallView(call, active), changed: null };
+    }
+    if (!call) return { ok: false, error: "no_call" };
     if (!actor) return { ok: false, error: "not_in_call" };
     const isHost = input.actorUserId === input.hostUserId;
     const done = async (changed: { userId: string; role: VoiceRole } | null): Promise<VoiceStageResult> => ({
