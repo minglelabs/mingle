@@ -1,6 +1,6 @@
 export const EXPECTED_RN_API_NAMESPACE_BY_OS = {
-  ios: 'ios/v2.6.4',
-  android: 'android/v2.6.4',
+  ios: 'ios/v2.6.5',
+  android: 'android/v2.6.5',
 }
 
 export function normalizeNamespace(raw) {

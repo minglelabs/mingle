@@ -88,6 +88,11 @@ const nextConfig = {
         { source: `/api/${platform}/v2.6.4`, destination: `/api/${platform}/v2.2.0` },
         { source: `/api/${platform}/v2.6.4/:path*`, destination: `/api/${platform}/v2.2.0/:path*` },
       ]),
+      // 2.6.5: voice talk gets its connection back, and tells when it is lost. Same routes.
+      ...['ios', 'android'].flatMap(platform => [
+        { source: `/api/${platform}/v2.6.5`, destination: `/api/${platform}/v2.2.0` },
+        { source: `/api/${platform}/v2.6.5/:path*`, destination: `/api/${platform}/v2.2.0/:path*` },
+      ]),
       // 2.6.3: the iOS photo picker carousel and order strip. Same routes.
       ...['ios', 'android'].flatMap(platform => [
         { source: `/api/${platform}/v2.6.3`, destination: `/api/${platform}/v2.2.0` },
