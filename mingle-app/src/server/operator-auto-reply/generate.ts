@@ -23,7 +23,7 @@ const COMMENT_MAX_CHARS = 200
 const MESSAGE_MAX_CHARS = 1000
 const CALL_TIMEOUT_MS = 30_000
 
-/** The Anthropic API, never the ChatGPT pool: Opus 5.5 through 2026-12-12 (KST), Haiku 5.5 after (operatorTextModel). */
+/** The Anthropic API, never the ChatGPT pool: Opus 5.5 through 2027-01-09 (KST), Haiku 5.5 after (operatorTextModel). */
 export function resolveAutoReplyModel(env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): string {
   return env.OPERATOR_AUTO_REPLY_MODEL?.trim() || operatorTextModel(now)
 }
