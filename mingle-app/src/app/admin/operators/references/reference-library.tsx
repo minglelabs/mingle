@@ -100,7 +100,7 @@ function Row({ title, children }: { title: string; children: ReactNode }) {
 
 export function ReferenceLibrary({ initialItems, canDraw, autoTag, openPhotoId }: { initialItems: ReferencePhotoView[]; canDraw: boolean; autoTag: boolean; openPhotoId?: string | null }) {
   const [items, setItems] = useState(initialItems)
-  // Through 2026-12-12 the AI can tag uploads ("자동"); after that staff pick for every upload.
+  // Through 2027-01-09 the AI can tag uploads ("자동"); after that staff pick for every upload.
   const [people, setPeople] = useState<People | 'auto'>(autoTag ? 'auto' : 'one')
   const [faceShown, setFaceShown] = useState(true)
   const [gender, setGender] = useState<GenderChoice>('unknown')
@@ -348,7 +348,7 @@ export function ReferenceLibrary({ initialItems, canDraw, autoTag, openPhotoId }
             </label>
           </div>
           <p className="text-center text-xs text-slate-500">
-            사진이나 폴더를 끌어다 놓거나 ⌘V로 붙여넣어도 됩니다. 몇백 장도 넣어 두면 3장씩 동시에 올라가요. {people === 'auto' ? 'AI가 사진마다 사람 수·얼굴·성별을 붙여요(12월 12일까지). ' : ''}올린 뒤 사진을 눌러 고칠 수 있어요.
+            사진이나 폴더를 끌어다 놓거나 ⌘V로 붙여넣어도 됩니다. 몇백 장도 넣어 두면 3장씩 동시에 올라가요. {people === 'auto' ? 'AI가 사진마다 사람 수·얼굴·성별을 붙여요(1월 9일까지). ' : ''}올린 뒤 사진을 눌러 고칠 수 있어요.
           </p>
           {status ? <p role="status" className="text-center text-xs font-semibold text-slate-700">{status}</p> : null}
         </div>

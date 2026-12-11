@@ -17,15 +17,15 @@ import { getAutoReplySettings } from './settings'
  *   staff-set delay is the typical wait, a popular account (followers, rooms
  *   with real people this week) answers more slowly, about one reply in five
  *   comes almost at once, and now and then one takes much longer, as
- *   people's do. A popular account also leaves some messages unanswered
- *   (`autoReplySkipChance`). A burst of messages gets one reply: only the
+ *   people's do. Every account leaves more than half of the messages
+ *   unanswered, a popular one far more (`autoReplySkipChance`). A burst of messages gets one reply: only the
  *   room's latest message is ever answered, and its wait starts when it was
  *   sent. The wait and the skip are seeded by the message id,
  *   so every run agrees on when a message is due.
- * - Someone still waiting for their first answer in the room, or who joined
- *   in the last 24 hours, is never left unanswered and hears back in 1-3
- *   minutes whatever the account's popularity (`autoReplyFastPath`): new
- *   members leave within the hour when nothing comes back.
+ * - When a message is answered at all, someone still waiting for their
+ *   first answer in the room, or who joined in the last 24 hours, hears back
+ *   in 1-3 minutes whatever the account's popularity (`autoReplyFastPath`):
+ *   new members leave within the hour when nothing comes back.
  * - Only 1:1 rooms with an active operator account, only messages that
  *   arrived after auto-reply was turned on, and never ones older than a day.
  * - A staff reply (or any operator message) makes the room's latest message
@@ -71,7 +71,7 @@ export type AutoReplyCandidate = {
   senderJoinedAt?: Date | null
 }
 
-/** Whether this message is answered quickly and never skipped: a first message in the room, or a member of under a day. */
+/** Whether this message, if answered, is answered within 1-3 minutes: a first message in the room, or a member of under a day. */
 export function autoReplyFastPath(candidate: Pick<AutoReplyCandidate, 'createdAt' | 'unanswered' | 'senderJoinedAt'>): boolean {
   if (candidate.unanswered === true) return true
   if (!candidate.senderJoinedAt) return false
@@ -86,18 +86,20 @@ export function popularityFactor(followers: number, activeRooms: number): number
 }
 
 /**
- * The share of messages an account leaves unanswered: none for an account
- * nobody follows or talks to, about 8% at 10 points, 29% at 100, 41% at 300,
- * at most 50% (a room counts 3).
+ * The share of messages an account leaves unanswered (staff, 2026-12-12: the
+ * reply rate stays under half, and a popular account answers far less):
+ * 55% for an account nobody follows or talks to, about 62% at 10 points, 79%
+ * at 100, 89% at 300, at most 90% (a room counts 3).
  */
+export const AUTO_REPLY_MIN_SKIP = 0.55
+export const AUTO_REPLY_MAX_SKIP = 0.9
 export function autoReplySkipChance(followers: number, activeRooms: number): number {
   const score = Math.max(0, followers) + 3 * Math.max(0, activeRooms)
-  return Math.min(0.5, 0.12 * Math.log(1 + score / 10))
+  return Math.min(AUTO_REPLY_MAX_SKIP, AUTO_REPLY_MIN_SKIP + 0.1 * Math.log(1 + score / 10))
 }
 
 /** Whether this message is one the account leaves unanswered (fixed per message). */
-export function autoReplySkips(candidate: Pick<AutoReplyCandidate, 'messageId' | 'followers' | 'activeRooms'> & Partial<Pick<AutoReplyCandidate, 'createdAt' | 'unanswered' | 'senderJoinedAt'>>): boolean {
-  if (candidate.createdAt && autoReplyFastPath({ createdAt: candidate.createdAt, unanswered: candidate.unanswered, senderJoinedAt: candidate.senderJoinedAt })) return false
+export function autoReplySkips(candidate: Pick<AutoReplyCandidate, 'messageId' | 'followers' | 'activeRooms'>): boolean {
   return seededRandom(`auto-reply-skip:${candidate.messageId}`)() < autoReplySkipChance(candidate.followers, candidate.activeRooms)
 }
 
@@ -125,7 +127,7 @@ export function autoReplyDelayMs(candidate: Pick<AutoReplyCandidate, 'messageId'
 export type AutoReplyRunSummary = {
   enabled: boolean
   candidates: number
-  /** Due messages a popular account leaves unanswered. */
+  /** Due messages the account leaves unanswered. */
   ignored: number
   sent: number
   declined: number

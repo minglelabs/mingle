@@ -21,7 +21,7 @@ function json(payload: object, status = 200): NextResponse {
 export async function POST(_request: Request, context: Ctx) {
   const auth = await requireAdminApi()
   if (!auth.ok) return auth.response
-  // The AI look ends with 2026-12-12 like the automatic tags on upload.
+  // The AI look ends with 2027-01-09 like the automatic tags on upload.
   if (!referenceAutoTagEnabled()) return json({ error: 'auto_tag_ended' }, 410)
   const { id } = await context.params
   const photo = (await listReferencePhotos()).find((item) => item.id === id)
