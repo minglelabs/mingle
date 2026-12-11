@@ -113,8 +113,39 @@ describe("/api/users/[userId] route", () => {
           { blockerId: "user_456", blockedId: "viewer_123" },
         ],
       },
-      select: { blockerId: true, blockedId: true },
+      select: { blockerId: true, blockedId: true, createdAt: true },
     });
+  });
+
+  it("keeps a profile closed to a member it blocked, but opens it for staff with a note that they are blocked", async () => {
+    const blockedAt = new Date("2026-12-11T16:00:12.000Z");
+    mockUserBlockFindFirst.mockResolvedValue({ blockerId: "user_456", blockedId: "viewer_123", createdAt: blockedAt });
+
+    const refused = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "user_unavailable" });
+    expect(mockIsStaffViewer).toHaveBeenCalledWith("viewer_123");
+
+    mockIsStaffViewer.mockResolvedValue(true);
+    // The same member again, then the reader (whose handle the note names).
+    const user = await mockUserFindUnique()
+    mockUserFindUnique.mockReset();
+    mockUserFindUnique
+      .mockResolvedValueOnce(user)
+      .mockResolvedValueOnce({ defaultDisplayLanguage: null, primaryLanguages: ["ko"], defaultConversationLanguages: [], handle: "royce" });
+    const staff = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect(staff.status).toBe(200);
+    const body = await staff.json();
+    expect(body).toMatchObject({ id: "user_456", isBlocked: false, staffBlockedByUser: { blockedAt: blockedAt.toISOString(), viewerHandle: "royce" } });
+  });
+
+  it("never tells an ordinary reader about a block", async () => {
+    mockUserBlockFindFirst.mockResolvedValue({ blockerId: "viewer_123", blockedId: "user_456", createdAt: new Date() });
+    const response = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.isBlocked).toBe(true);
+    expect(body.staffBlockedByUser).toBeUndefined();
   });
 
   it("marks an official account's public profile and asks the DB for the flag", async () => {

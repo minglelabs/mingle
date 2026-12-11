@@ -43,7 +43,7 @@ import ProfilePostGrid from "@/components/search/profile-post-grid";
 import StaffUserStats from "@/components/staff-user-stats";
 import StaffDormancyToggle from "@/components/staff-dormancy-toggle";
 import StaffOperatorTakedown from "@/components/staff-operator-takedown";
-import StaffAccountStatusNote, { type StaffAccountStatus } from "@/components/staff-account-status-note";
+import StaffAccountStatusNote, { StaffBlockedByNote, type StaffAccountStatus, type StaffBlockedByUser } from "@/components/staff-account-status-note";
 import AccountBadge from "@/components/posts/account-badge";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { isDuplicateReportBody } from "@/components/reports/report-response";
@@ -132,6 +132,8 @@ type PublicUserProfile = {
   memberNumber?: number;
   /** Staff readers only: the account is deactivated, leaving, deleted or dormant. */
   staffAccountStatus?: StaffAccountStatus;
+  /** Staff readers only: this member blocked the signed-in account. */
+  staffBlockedByUser?: StaffBlockedByUser;
 };
 
 type ReportReason = "spam" | "harassment" | "inappropriate" | "impersonation" | "ai_generated" | "other";
@@ -335,9 +337,10 @@ export default function PublicUserProfileScreen({
       : `/users/${encodeURIComponent(normalizedUserId)}`;
     void fetch(buildClientApiPath(profilePath), { cache: "no-store" })
       .then((response) => (
-        // No app login: staff opening the profile from the admin tool read it
-        // through the admin's own path, the only one its cookie is sent to.
-        response.status === 401 && !isOwnProfile
+        // No app login (401), or an app account this member blocked (403):
+        // staff opening the profile from the admin tool read it through the
+        // admin's own path, the only one its cookie is sent to.
+        (response.status === 401 || response.status === 403) && !isOwnProfile
           ? fetch(`/admin/api/user-profile/${encodeURIComponent(normalizedUserId)}`, { cache: "no-store" })
           : response
       ))
@@ -453,7 +456,7 @@ export default function PublicUserProfileScreen({
   }, 70), [open, reportOpen]);
 
   const handleToggleFollow = useCallback(async () => {
-    if (isOwnProfile || !profile || isActionPending || profile.isBlocked) return;
+    if (isOwnProfile || !profile || isActionPending || profile.isBlocked || profile.staffBlockedByUser) return;
     const nextIsFollowing = !profile.isFollowing;
     if (nextIsFollowing && !(await requestProfileBasics())) return;
     setIsActionPending(true);
@@ -557,7 +560,7 @@ export default function PublicUserProfileScreen({
   }, [locale, onStartDirectConversation, router, searchParams]);
 
   const handleMessage = useCallback(async () => {
-    if (isOwnProfile || !profile || isMessagePending || profile.isBlocked) return;
+    if (isOwnProfile || !profile || isMessagePending || profile.isBlocked || profile.staffBlockedByUser) return;
     if (!(await requestProfileBasics())) return;
     setIsMessagePending(true);
     setMessageError(false);
@@ -728,6 +731,7 @@ export default function PublicUserProfileScreen({
           <p className="px-4 pt-12 text-center text-[14px] text-gray-500" role="alert">{copy.profileLoadError}</p>
         ) : (
           <>
+            <StaffBlockedByNote blockedBy={profile.staffBlockedByUser} />
             <ProfileImagePreview
               open={showProfileImagePreview}
               image={profile.image}
@@ -818,7 +822,7 @@ export default function PublicUserProfileScreen({
                   <button
                     type="button"
                     onClick={() => void handleToggleFollow()}
-                    disabled={isActionPending || profile.isBlocked}
+                    disabled={isActionPending || profile.isBlocked || Boolean(profile.staffBlockedByUser)}
                     className={`flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg border px-2 text-[13px] font-semibold transition disabled:opacity-50 ${
                       profile.isFollowing ? "border-amber-200 bg-amber-50 text-amber-700" : "border-gray-200 bg-white text-slate-900 active:bg-gray-100"
                     }`}
@@ -853,7 +857,7 @@ export default function PublicUserProfileScreen({
                     type="button"
                     data-qa="profile-message"
                     onClick={() => void handleMessage()}
-                    disabled={isMessagePending || profile.isBlocked}
+                    disabled={isMessagePending || profile.isBlocked || Boolean(profile.staffBlockedByUser)}
                     className="flex h-12 min-w-0 flex-[2] items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-2 text-[15px] font-bold text-white transition active:bg-amber-600 disabled:opacity-50"
                   >
                     {isMessagePending ? "…" : (
@@ -863,7 +867,7 @@ export default function PublicUserProfileScreen({
                       </>
                     )}
                   </button>
-                  {coinBillingActive && !profile.isBlocked ? (
+                  {coinBillingActive && !profile.isBlocked && !profile.staffBlockedByUser ? (
                     <button
                       type="button"
                       onClick={() => setGiftOpen(true)}
@@ -922,7 +926,7 @@ export default function PublicUserProfileScreen({
                 <p className="mt-2 text-center text-[13px] text-red-500" role="alert">{copy.messageError}</p>
               ) : null}
             </section>
-            {!profile.isBlocked && postingFeedSupported !== false ? (
+            {!profile.isBlocked && !profile.staffBlockedByUser && postingFeedSupported !== false ? (
               <section className="border-t border-gray-100 pt-0.5">
                 <ProfilePostGrid locale={locale} authorId={profile.id} scrollContainerRef={profileScrollRef} />
               </section>
