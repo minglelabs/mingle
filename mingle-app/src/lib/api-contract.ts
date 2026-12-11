@@ -114,6 +114,8 @@ const VERSIONED_API_NAMESPACE_RULES = [
   { namespace: 'ios/v2.6.3', enablesFinalizeSourceRedetection: true },
   { namespace: 'android/v2.6.4', enablesFinalizeSourceRedetection: true },
   { namespace: 'ios/v2.6.4', enablesFinalizeSourceRedetection: true },
+  { namespace: 'android/v2.6.5', enablesFinalizeSourceRedetection: true },
+  { namespace: 'ios/v2.6.5', enablesFinalizeSourceRedetection: true },
 ] as const
 const ALLOWED_API_NAMESPACES = new Set<string>([
   DEFAULT_API_NAMESPACE,
