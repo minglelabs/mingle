@@ -1,0 +1,45 @@
+{
+  "name": "hash-seoul",
+  "private": true,
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "description": "Hash Seoul: a walkable Gwanghwamun + Gyeongbokgung world where people near each other talk and chat with live translation (HashChat backend).",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite --port 4310 --strictPort",
+    "dev:server": "tsx watch server/index.ts",
+    "dev:stack": "node scripts/dev-stack.mjs",
+    "build": "tsc --noEmit -p . && vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "start": "node dist-server/server/index.js",
+    "preview": "vite preview --port 4310 --strictPort",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.qa.json",
+    "test": "vitest run",
+    "qa": "tsx qa/run.ts",
+    "qa:voice": "tsx qa/run.ts --voice"
+  },
+  "dependencies": {
+    "livekit-client": "2.26.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0",
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "0.187.0",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "6.3.1",
+    "playwright-core": "1.65.2",
+    "tsx": "4.23.15",
+    "typescript": "~5.9.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

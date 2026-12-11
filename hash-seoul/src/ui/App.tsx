@@ -1,0 +1,74 @@
+// The page: the 3D world fills it, and one of the screens (entry, loading,
+// the walking HUD, an error) sits on top.
+
+import { useEffect, useRef, useState } from 'react';
+import { config } from '../config.ts';
+import { session, store } from '../session.ts';
+import { useStore } from '../store.ts';
+import { Engine } from '../world/engine.ts';
+import { Connecting, Entry, ErrorScreen } from './Entry.tsx';
+import { Hud } from './Hud.tsx';
+import { Sheets, Toast } from './Sheets.tsx';
+
+export function App() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const tagsRef = useRef<HTMLDivElement>(null);
+  const [noWebGL, setNoWebGL] = useState(false);
+  const phase = useStore(store, (state) => state.phase);
+  // The whole interface follows the visitor's language.
+  const lang = useStore(store, (state) => state.profile.lang);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const tags = tagsRef.current;
+    if (!canvas || !tags) return;
+    let engine: Engine;
+    try {
+      engine = new Engine({
+        canvas,
+        overlay: tags,
+        onPose: (pose) => session.onPose(pose),
+        onNearby: (nearby) => session.onNearby(nearby),
+        onSpots: (counts) => session.onSpots(counts),
+      });
+    } catch (error) {
+      console.error('[seoul] could not start the 3D view', error);
+      setNoWebGL(true);
+      return;
+    }
+    session.attach(engine);
+    engine.start();
+    if (config.auto) void session.enter(false);
+    return () => {
+      session.detach();
+      engine.dispose();
+    };
+  }, []);
+
+  // The page itself must never scroll or zoom: every drag belongs to the world.
+  useEffect(() => {
+    const block = (event: Event) => event.preventDefault();
+    document.addEventListener('gesturestart', block);
+    document.addEventListener('dblclick', block);
+    return () => {
+      document.removeEventListener('gesturestart', block);
+      document.removeEventListener('dblclick', block);
+    };
+  }, []);
+
+  return (
+    <div className="app" data-phase={phase} data-lang={lang} data-embed={config.embed ? '1' : undefined}>
+      <div className="stage">
+        <canvas ref={canvasRef} className="world" data-testid="world" />
+      </div>
+      <div ref={tagsRef} className={phase === 'world' ? 'tags' : 'tags hidden'} />
+      {noWebGL && <div className="cover">WebGL is not available in this browser.</div>}
+      {phase === 'entry' && <Entry />}
+      {phase === 'connecting' && <Connecting />}
+      {phase === 'error' && <ErrorScreen />}
+      {phase === 'world' && <Hud />}
+      <Sheets />
+      <Toast />
+    </div>
+  );
+}

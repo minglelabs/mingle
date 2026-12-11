@@ -1,0 +1,501 @@
+// The bottom sheets: map, server picker, settings, a place's guestbook, the
+// free-AI explanation, the sign-in gate and the HashChat download that follows it.
+
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { INSTANCE_CAPACITY, LANGUAGES, MAX_INSTANCES, NAME_MAX, NOTES_SHOWN, NOTE_MAX, NOTE_MIN, instanceLabel, type PlaceNote } from '../../shared/protocol.ts';
+import { PLACES, SPOTS } from '../../shared/map.ts';
+import { APP_DEEP_LINK, PARENT_APP_NAME, SERVICE_NAME, STORE_URL, config, platform } from '../config.ts';
+import { t, type CopyKey } from '../i18n/copy.ts';
+import { session, store } from '../session.ts';
+import { useStore } from '../store.ts';
+import { MAP_VIEW } from '../world/ground.ts';
+import { SPOT_COLORS } from '../world/spots.ts';
+import { LookPicker } from './LookPicker.tsx';
+import { AppleIcon, CheckIcon, CloseIcon, PeopleIcon, PlayIcon, TranslateIcon } from './icons.tsx';
+
+function Sheet({ title, children, onClose, testId, tall }: { title?: string; children: ReactNode; onClose: () => void; testId: string; tall?: boolean }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className={tall ? 'sheet tall' : 'sheet'} role="dialog" aria-modal="true" aria-label={title} data-testid={testId} onClick={(event) => event.stopPropagation()}>
+        <div className="sheet-grip" />
+        {title && (
+          <div className="sheet-head">
+            <h2>{title}</h2>
+            <button type="button" className="icon-button" aria-label={t('close')} data-testid="sheet-close" onClick={onClose}>
+              <CloseIcon />
+            </button>
+          </div>
+        )}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function clock(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+// ---------------------------------------------------------------- map
+
+function MapSheet({ onClose }: { onClose: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [dots, setDots] = useState<Array<{ id: number; x: number; z: number; mine: boolean }>>([]);
+  const spotCounts = useStore(store, (state) => state.spotCounts);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const source = session.engine?.mapCanvas;
+    if (canvas && source) {
+      canvas.width = source.width;
+      canvas.height = source.height;
+      canvas.getContext('2d')?.drawImage(source, 0, 0);
+    }
+    const update = () => setDots(session.engine?.people() ?? []);
+    update();
+    const timer = window.setInterval(update, 600);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const left = (x: number) => `${((x - MAP_VIEW.x0) / (MAP_VIEW.x1 - MAP_VIEW.x0)) * 100}%`;
+  const top = (z: number) => `${((z - MAP_VIEW.z0) / (MAP_VIEW.z1 - MAP_VIEW.z0)) * 100}%`;
+
+  return (
+    <Sheet title={t('map.title')} onClose={onClose} testId="sheet-map" tall>
+      <h3 className="spots-title">{t('spots.title')}</h3>
+      <p className="sheet-note">{t('spots.hint')}</p>
+      <div className="spots" data-testid="spot-list">
+        {SPOTS.map((spot) => {
+          const count = spotCounts[spot.id] ?? 0;
+          return (
+            <button key={spot.id} type="button" className={count > 0 ? 'spot-card live' : 'spot-card'} style={{ '--spot': SPOT_COLORS[spot.id] } as CSSProperties} data-testid={`spot-${spot.id}`} onClick={() => session.goToSpot(spot.id)}>
+              <span className="spot-name">{t(`spot.${spot.id}` as CopyKey)}</span>
+              <span className="spot-count">{count > 0 ? t('spots.people', { n: count }) : t('spots.empty')}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="sheet-note">{t('map.hint')}</p>
+      <div className="map-scroll">
+        <div className="map">
+          <canvas ref={canvasRef} />
+          {SPOTS.map((spot) => (
+            <span key={spot.id} className="map-spot" style={{ left: left(spot.x), top: top(spot.z), '--spot': SPOT_COLORS[spot.id] } as CSSProperties} />
+          ))}
+          {dots.map((dot) => (
+            <span key={dot.id} className={dot.mine ? 'map-dot mine' : 'map-dot'} style={{ left: left(dot.x), top: top(dot.z) }} />
+          ))}
+          {PLACES.map((place, index) => (
+            <button
+              key={place.id}
+              type="button"
+              className={index % 2 === 0 ? 'map-place' : 'map-place flip'}
+              style={{ left: left(place.labelX), top: top(place.labelZ) }}
+              data-testid={`place-${place.id}`}
+              onClick={() => session.goTo(place.id)}
+            >
+              {t(`place.${place.id}` as CopyKey)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- the guestbook
+
+/** "3 minutes ago", in the reader's language. */
+function ago(ts: number, lang: string, now: number): string {
+  const seconds = Math.max(0, Math.round((now - ts) / 1000));
+  if (seconds < 60) return t('notes.now');
+  try {
+    const format = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+    if (seconds < 3600) return format.format(-Math.floor(seconds / 60), 'minute');
+    if (seconds < 86_400) return format.format(-Math.floor(seconds / 3600), 'hour');
+    if (seconds < 86_400 * 30) return format.format(-Math.floor(seconds / 86_400), 'day');
+    return new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'short', day: 'numeric' }).format(ts);
+  } catch {
+    return '';
+  }
+}
+
+function NoteRow({ note, lang, now }: { note: PlaceNote; lang: string; now: number }) {
+  // The first tap asks, the second does it: a slip of the finger neither deletes nor reports.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = window.setTimeout(() => setArmed(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [armed]);
+  const act = () => {
+    if (!armed) return setArmed(true);
+    if (note.mine) session.deleteNote(note.id);
+    else session.reportNote(note.id);
+  };
+  const label = note.mine ? (armed ? t('notes.deleteConfirm') : t('notes.delete')) : armed ? t('notes.reportConfirm') : t('notes.report');
+  return (
+    <li className={note.mine ? 'note mine' : 'note'} data-testid="note" data-mine={note.mine ? '1' : '0'}>
+      <p className="note-text">{note.tr ?? note.text}</p>
+      {note.tr && <p className="note-original">{note.text}</p>}
+      <div className="note-foot">
+        <span className="note-by">{note.name}</span>
+        <span className="note-when">{ago(note.ts, lang, now)}</span>
+        {note.mine && <span className="note-mine">{t('notes.mine')}</span>}
+        <button type="button" className={armed ? 'note-act armed' : 'note-act'} data-testid={note.mine ? 'note-delete' : 'note-report'} onClick={act}>
+          {label}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function NotesSheet({ onClose }: { onClose: () => void }) {
+  const notes = useStore(store, (state) => state.notes);
+  const lang = useStore(store, (state) => state.profile.lang);
+  const total = useStore(store, (state) => (state.notes ? (state.noteCounts[state.notes.place] ?? 0) : 0));
+  // The text is kept in the input itself (see the chat box): only its length is state.
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [length, setLength] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const sent = notes?.sent ?? 0;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  // The writing box empties once the note is up, not before: a refused note stays there to be changed.
+  useEffect(() => {
+    if (inputRef.current) inputRef.current.value = '';
+    setLength(0);
+  }, [sent]);
+
+  if (!notes) return null;
+  return (
+    <Sheet title={t('notes.title')} onClose={onClose} testId="sheet-notes" tall>
+      <p className="sheet-note">{t('notes.sub', { place: t(`place.${notes.place}` as CopyKey) })}</p>
+      {notes.canAdd === 'ok' ? (
+        <form
+          className="note-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            session.leaveNote(inputRef.current?.value ?? '');
+          }}
+        >
+          <input
+            ref={inputRef}
+            className="note-input"
+            data-testid="note-input"
+            name="note"
+            maxLength={NOTE_MAX}
+            placeholder={t('notes.placeholder')}
+            autoComplete="off"
+            enterKeyHint="send"
+            onInput={(event) => setLength([...event.currentTarget.value.trim()].length)}
+          />
+          <button type="submit" className="note-submit" data-testid="note-submit" disabled={length < NOTE_MIN || notes.sending}>
+            {t('notes.submit')}
+          </button>
+        </form>
+      ) : (
+        <p className="note-limit" data-testid="note-limit">
+          {t(notes.canAdd === 'place' ? 'notes.err.place' : 'notes.err.limit')}
+        </p>
+      )}
+      <p className="note-rule">
+        <span>{t('notes.rule')}</span>
+        {notes.canAdd === 'ok' && (
+          <span className="note-count">
+            {length}/{NOTE_MAX}
+          </span>
+        )}
+      </p>
+      {notes.items.length > 0 ? (
+        <ul className="note-list" data-testid="note-list">
+          {notes.items.map((note) => (
+            <NoteRow key={note.id} note={note} lang={lang} now={now} />
+          ))}
+        </ul>
+      ) : (
+        <p className="note-empty" data-testid="notes-empty">
+          {notes.loading ? t('notes.loading') : t('notes.empty')}
+        </p>
+      )}
+      {total > notes.items.length && notes.items.length >= NOTES_SHOWN && <p className="note-rule">{t('notes.latest', { n: notes.items.length })}</p>}
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- servers
+
+function ServerSheet({ onClose }: { onClose: () => void }) {
+  const instances = useStore(store, (state) => state.instances);
+  const current = useStore(store, (state) => state.me?.instance ?? -1);
+  const rows = instances.length ? instances : [];
+  const canOpenNew = rows.length > 0 && rows.length < MAX_INSTANCES && rows.every((row) => row.people >= row.capacity * 0.6);
+  return (
+    <Sheet title={t('servers.title')} onClose={onClose} testId="sheet-servers">
+      <div className="rows">
+        {rows.map((row) => {
+          const full = row.people >= row.capacity;
+          return (
+            <button key={row.index} type="button" className={row.index === current ? 'row current' : 'row'} disabled={full && row.index !== current} data-testid={`server-${row.index}`} onClick={() => void session.switchInstance(row.index)}>
+              <span className="row-title">{t('hud.server', { n: instanceLabel(row.index) })}</span>
+              <span className="row-meter">
+                <i style={{ width: `${Math.min(100, (row.people / row.capacity) * 100)}%` }} />
+              </span>
+              <span className="row-count">
+                <PeopleIcon />
+                {row.people}/{row.capacity}
+              </span>
+              {row.index === current ? <span className="row-tag on">{t('servers.current')}</span> : full ? <span className="row-tag">{t('servers.full')}</span> : null}
+            </button>
+          );
+        })}
+        {canOpenNew && (
+          <button type="button" className="row" onClick={() => void session.switchInstance(rows.length)}>
+            <span className="row-title">{t('servers.new')}</span>
+            <span className="row-count">
+              <PeopleIcon />
+              0/{INSTANCE_CAPACITY}
+            </span>
+          </button>
+        )}
+        {rows.length === 0 && <div className="row-empty">…</div>}
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- settings
+
+function Toggle({ label, on, onChange, testId }: { label: string; on: boolean; onChange: () => void; testId: string }) {
+  return (
+    <button type="button" className="toggle-row" role="switch" aria-checked={on} data-testid={testId} onClick={onChange}>
+      <span>{label}</span>
+      <span className={on ? 'switch on' : 'switch'}>
+        <i />
+      </span>
+    </button>
+  );
+}
+
+function SettingsSheet({ onClose }: { onClose: () => void }) {
+  const profile = useStore(store, (state) => state.profile);
+  const nameLocked = useStore(store, (state) => state.nameLocked);
+  const soundOn = useStore(store, (state) => state.soundOn);
+  const micOn = useStore(store, (state) => state.micOn);
+  const voiceOffered = useStore(store, (state) => state.voiceOffered);
+  const close = () => {
+    // Whatever was changed is told to the server once, when the sheet closes.
+    session.applyProfile();
+    onClose();
+  };
+  return (
+    <Sheet title={t('settings.title')} onClose={close} testId="sheet-settings" tall>
+      <div className="sheet-body">
+        <Toggle label={t('settings.sound')} on={soundOn} onChange={() => session.toggleSound()} testId="setting-sound" />
+        {voiceOffered && <Toggle label={t('settings.mic')} on={micOn} onChange={() => session.toggleMic()} testId="setting-mic" />}
+        <h3>{t('settings.profile')}</h3>
+        <LookPicker look={profile.look} onChange={(look) => session.setProfile({ look })} />
+        <div className="entry-fields">
+          <label className="field">
+            <span>{t('entry.name')}</span>
+            <input name="nickname" value={profile.name} maxLength={NAME_MAX} disabled={nameLocked} autoComplete="nickname" onChange={(event) => session.setProfile({ name: event.target.value })} />
+          </label>
+          <label className="field">
+            <span>{t('entry.lang')}</span>
+            <select name="language" value={profile.lang} data-testid="setting-lang" onChange={(event) => session.setProfile({ lang: event.target.value })}>
+              {LANGUAGES.map((language) => (
+                <option key={language.code} value={language.code}>
+                  {language.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {!config.embed && (
+          <button type="button" className="app-card" data-testid="get-app" onClick={() => session.openSheet('download')}>
+            <img src="/hamzzi.png" alt="" width={40} height={40} />
+            <span>
+              <b>{t('settings.getApp', { app: PARENT_APP_NAME })}</b>
+              <small>{t('settings.getAppSub')}</small>
+            </span>
+          </button>
+        )}
+        <button type="button" className="button primary" data-testid="settings-save" onClick={close}>
+          {t('settings.save')}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- the free AI minutes, the gate, the download
+
+function AiSheet({ onClose }: { onClose: () => void }) {
+  const ai = useStore(store, (state) => state.ai);
+  const left = ai.limitSec === null ? 0 : ai.limitSec - ai.usedSec;
+  const share = ai.limitSec ? Math.max(0, Math.min(1, left / ai.limitSec)) : 0;
+  return (
+    <Sheet onClose={onClose} testId="sheet-ai">
+      <div className="sheet-body center">
+        <div className="sheet-emblem">
+          <TranslateIcon size={26} />
+        </div>
+        <h2>{t('ai.sheetTitle', { time: clock(left) })}</h2>
+        <div className="meter">
+          <i style={{ width: `${share * 100}%` }} />
+        </div>
+        <p>{t('ai.sheetBody')}</p>
+        <button type="button" className="button primary" data-testid="ai-login" onClick={() => session.login()}>
+          {t('gate.login')}
+        </button>
+        <button type="button" className="button ghost" data-testid="ai-close" onClick={onClose}>
+          {t('close')}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function GateSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet onClose={onClose} testId="sheet-gate">
+      <div className="sheet-body center">
+        <img className="sheet-mascot" src="/hamzzi.png" alt="" width={84} height={84} />
+        <h2>{t('gate.title')}</h2>
+        <p>{t('gate.body')}</p>
+        <button type="button" className="button primary" data-testid="gate-login" onClick={() => session.login()}>
+          {t('gate.login')}
+        </button>
+        <button type="button" className="button ghost" data-testid="gate-later" onClick={onClose}>
+          {t('gate.later')}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function DownloadSheet({ onClose }: { onClose: () => void }) {
+  const device = platform();
+  const ios = (
+    <a key="ios" className={device === 'android' ? 'button outline' : 'button primary'} href={STORE_URL.ios} target="_blank" rel="noopener noreferrer" data-testid="store-ios">
+      <AppleIcon />
+      {t('download.ios')}
+    </a>
+  );
+  const android = (
+    <a key="android" className={device === 'android' ? 'button primary' : 'button outline'} href={STORE_URL.android} target="_blank" rel="noopener noreferrer" data-testid="store-android">
+      <PlayIcon />
+      {t('download.android')}
+    </a>
+  );
+  return (
+    <Sheet onClose={onClose} testId="sheet-download">
+      <div className="sheet-body center">
+        <img className="sheet-mascot" src="/hamzzi.png" alt="" width={84} height={84} />
+        <h2>{t('download.title', { app: PARENT_APP_NAME })}</h2>
+        <p>{t('download.body', { app: PARENT_APP_NAME, service: SERVICE_NAME })}</p>
+        <ul className="perks">
+          {(['download.perk1', 'download.perk2', 'download.perk3'] as const).map((key) => (
+            <li key={key}>
+              <CheckIcon />
+              {t(key)}
+            </li>
+          ))}
+        </ul>
+        {device === 'android' ? [android] : device === 'ios' ? [ios] : [ios, android]}
+        {device !== 'desktop' && (
+          <a className="button ghost" href={APP_DEEP_LINK} data-testid="open-app">
+            {t('download.open')}
+          </a>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+function LeaveSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet onClose={onClose} testId="sheet-leave">
+      <div className="sheet-body center">
+        <h2>{t('leave.title')}</h2>
+        {!config.embed && <p>{t('leave.body', { app: PARENT_APP_NAME })}</p>}
+        <button type="button" className="button primary" data-testid="leave-stay" onClick={onClose}>
+          {t('leave.stay')}
+        </button>
+        {!config.embed && (
+          <button type="button" className="button outline" onClick={() => session.openSheet('download')}>
+            {t('settings.getApp', { app: PARENT_APP_NAME })}
+          </button>
+        )}
+        <button type="button" className="button ghost danger" data-testid="leave-go" onClick={() => session.leave()}>
+          {t('leave.go')}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function Sheets() {
+  const sheet = useStore(store, (state) => state.sheet);
+  // Re-render when the language changes, so an open sheet switches too.
+  useStore(store, (state) => state.profile.lang);
+  const close = () => session.openSheet(null);
+  switch (sheet) {
+    case 'map':
+      return <MapSheet onClose={close} />;
+    case 'servers':
+      return <ServerSheet onClose={close} />;
+    case 'settings':
+      return <SettingsSheet onClose={close} />;
+    case 'ai':
+      return <AiSheet onClose={close} />;
+    case 'gate':
+      return <GateSheet onClose={close} />;
+    case 'download':
+      return <DownloadSheet onClose={close} />;
+    case 'leave':
+      return <LeaveSheet onClose={close} />;
+    case 'notes':
+      return <NotesSheet onClose={close} />;
+    default:
+      return null;
+  }
+}
+
+/** The bottom edge of the chips and cards under the top bar, while a notice is up: it must sit below them, however many there are. */
+function useStatusBottom(active: boolean): number {
+  const [bottom, setBottom] = useState(0);
+  useLayoutEffect(() => {
+    const status = active ? document.querySelector('.status') : null;
+    if (!status) return;
+    const read = () => setBottom(status.getBoundingClientRect().bottom);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(status);
+    return () => observer.disconnect();
+  }, [active]);
+  return bottom;
+}
+
+export function Toast() {
+  const toast = useStore(store, (state) => state.toast);
+  const sheetOpen = useStore(store, (state) => state.sheet !== null);
+  const statusBottom = useStatusBottom(!!toast);
+  if (!toast) return null;
+  return (
+    <div key={toast.id} className={sheetOpen ? 'toast over-sheet' : 'toast'} role="status" data-testid="toast" style={{ '--status-bottom': `${statusBottom}px` } as CSSProperties}>
+      {toast.text}
+    </div>
+  );
+}

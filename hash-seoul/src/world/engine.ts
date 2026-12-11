@@ -1,0 +1,1031 @@
+// The 3D view: builds the square and the palace once, then every frame moves
+// the visitor (joystick, keys or a tap on the ground), eases everybody else
+// toward where the server last saw them, follows with the camera and pins the
+// name tags and speech bubbles (plain DOM) over the right heads.
+
+import * as THREE from 'three';
+import { CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
+import { HALLS, NOTE_BOARDS, PALACE, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, heightAt, isFree, resolveMove, spotAt, type Rect, type Seat } from '../../shared/map.ts';
+import { Avatar, BlobShadows } from './avatar.ts';
+import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
+import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } from './noteboards.ts';
+import { buildStaticWorld } from './palace.ts';
+import { SPOT_COLORS, SPOT_LABEL_HEIGHT } from './spots.ts';
+import { HORIZON_COLOR, SUN_DIRECTION, createCity, createClouds, createFountain, createHills, createLanternGlow, createPetals, createSky, createTraffic, createTrees, createWater, type Animated } from './scenery.ts';
+import { createMaterials, dotTexture } from './textures.ts';
+
+export type Pose = { x: number; z: number; r: number; m: MoveState };
+
+export type Nearby = {
+  /** Others close enough to chat with. */
+  chat: number;
+  /** Others close enough that a voice talk starts. */
+  talk: number;
+  /** Distance to the closest other person, Infinity when alone. */
+  nearest: number;
+  /** The place whose guestbook the visitor stands next to, if any. */
+  board: string | null;
+  /** The gathering spot the visitor is in, if any, and whether they sit there. */
+  spot: string | null;
+  seated: boolean;
+};
+
+export type EngineOptions = {
+  canvas: HTMLCanvasElement;
+  /** Name tags and speech bubbles are appended here; it must cover the canvas. */
+  overlay: HTMLElement;
+  onPose?: (pose: Pose) => void;
+  onNearby?: (nearby: Nearby) => void;
+  /** How many people (demo visitors aside) are in each gathering spot, whenever that changes. */
+  onSpots?: (counts: Record<string, number>) => void;
+};
+
+type Actor = {
+  id: number;
+  avatar: Avatar;
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  m: MoveState;
+  tx: number;
+  tz: number;
+  tr: number;
+  tm: MoveState;
+  tag: HTMLDivElement;
+  nameEl: HTMLSpanElement;
+  bubbleEl: HTMLDivElement;
+  emoteEl: HTMLDivElement;
+  bubbleTimer: number;
+  emoteTimer: number;
+  visible: boolean;
+  /** Half the tag's width in px while a bubble shows (0 = not measured yet). */
+  half: number;
+  /** A demo visitor: not in talks, so not counted among a spot's people. */
+  bot: boolean;
+};
+
+/** The floating label of a gathering spot. */
+type SpotTag = { id: string; x: number; y: number; z: number; tag: HTMLDivElement; textEl: HTMLSpanElement; countEl: HTMLElement; visible: boolean };
+
+/** The floating label of a place's guestbook. */
+type BoardTag = { place: string; x: number; y: number; z: number; tag: HTMLDivElement; textEl: HTMLSpanElement; countEl: HTMLElement; visible: boolean };
+
+type Occluder = Rect & { h: number };
+
+const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
+const TWO_PI = Math.PI * 2;
+
+function angleDelta(from: number, to: number): number {
+  let delta = (to - from) % TWO_PI;
+  if (delta > Math.PI) delta -= TWO_PI;
+  if (delta < -Math.PI) delta += TWO_PI;
+  return delta;
+}
+
+/** Everything tall enough to come between the camera and the visitor. */
+function buildOccluders(): Occluder[] {
+  const list: Occluder[] = [];
+  for (const spec of HALLS) {
+    if (spec.kind === 'open') continue;
+    const halfW = spec.w / 2 + 0.6;
+    const halfD = spec.d / 2 + 0.6;
+    list.push({ x0: spec.x - halfW, x1: spec.x + halfW, z0: spec.z - halfD, z1: spec.z + halfD, h: spec.base + spec.bodyH * spec.tiers + spec.roofH + 1.5 });
+  }
+  for (const wall of WALLS) {
+    const half = WALL_THICKNESS[wall.kind] / 2 + 0.3;
+    const h = wall.kind === 'outer' ? 6.6 : 6.8;
+    if (wall.x0 === wall.x1) list.push({ x0: wall.x0 - half, x1: wall.x0 + half, z0: Math.min(wall.z0, wall.z1), z1: Math.max(wall.z0, wall.z1), h });
+    else list.push({ x0: Math.min(wall.x0, wall.x1), x1: Math.max(wall.x0, wall.x1), z0: wall.z0 - half, z1: wall.z0 + half, h });
+  }
+  return list;
+}
+
+export class Engine {
+  readonly mapCanvas: HTMLCanvasElement;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly overlay: HTMLElement;
+  private readonly options: EngineOptions;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(58, 1, 0.3, 2600);
+  private readonly animated: Animated[] = [];
+  private readonly shadows: BlobShadows;
+  private readonly noteSlips: NoteBoardSlips;
+  private readonly boardTags: BoardTag[] = [];
+  private readonly spotTags: SpotTag[] = [];
+  /** The seat the visitor is on, or on the way to. */
+  private seat: Seat | null = null;
+  private mySpot: string | null = null;
+  private lastSpotsKey = '';
+  private boardInReach: string | null = null;
+  private readonly occluders = buildOccluders();
+  private readonly actors = new Map<number, Actor>();
+  private me: Actor | null = null;
+  private readonly marker: THREE.Mesh;
+  private readonly talkRing: THREE.Mesh;
+  private markerLife = 0;
+
+  // Camera: orbiting the visitor.
+  private yaw = 0;
+  private pitch = 0.3;
+  private distance = 9.5;
+  private shownDistance = 9.5;
+  private readonly lookAt = new THREE.Vector3();
+
+  // Input.
+  private stickX = 0;
+  private stickY = 0;
+  private readonly keys = new Set<string>();
+  private walkTarget: { x: number; z: number; run: boolean } | null = null;
+  private stuckFor = 0;
+  private readonly pointers = new Map<number, { x: number; y: number; startX: number; startY: number; startAt: number; moved: number }>();
+  private pinchDistance = 0;
+
+  private running = false;
+  private frame = 0;
+  private last = 0;
+  private time = 0;
+  private lastPoseAt = 0;
+  private lastPose: Pose = { x: 0, z: 0, r: 0, m: 0 };
+  private lastNearbyAt = 0;
+  private lastNearbyKey = '';
+  private talkMembers = new Set<number>();
+  private speaking = new Set<number>();
+  private pixelRatio: number;
+  private slowFrames = 0;
+  private fastFrames = 0;
+  private readonly resizeObserver: ResizeObserver;
+  private readonly coarse: boolean;
+  private readonly projected = new THREE.Vector3();
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly disposers: Array<() => void> = [];
+  /** Frames drawn, for the QA harness. */
+  frames = 0;
+
+  constructor(options: EngineOptions) {
+    this.options = options;
+    this.canvas = options.canvas;
+    this.overlay = options.overlay;
+    this.coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !this.coarse || (window.devicePixelRatio || 1) < 2.5, powerPreference: 'high-performance', alpha: false });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.coarse ? 1.75 : 2);
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.scene.background = HORIZON_COLOR.clone();
+    this.scene.fog = new THREE.Fog(HORIZON_COLOR.clone(), 150, 1150);
+
+    // Dusk light: warm low sun from the south-west, a cool sky fill.
+    this.scene.add(new THREE.HemisphereLight('#dfe6ff', '#d8b08a', 1.35));
+    const sun = new THREE.DirectionalLight('#ffd9a8', 1.9);
+    sun.position.copy(SUN_DIRECTION).multiplyScalar(100);
+    this.scene.add(sun);
+    this.scene.add(new THREE.AmbientLight('#fff1e0', 0.35));
+
+    const materials = createMaterials(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+
+    // Ground: one painted sheet for the whole map, a plain apron beyond it.
+    const maxTexture = this.renderer.capabilities.maxTextureSize;
+    const groundWidth = Math.min(this.coarse ? 1536 : 2000, Math.floor((maxTexture * GROUND_WIDTH) / GROUND_DEPTH));
+    const painting = paintGround(groundWidth);
+    this.mapCanvas = painting.map;
+    const groundTexture = new THREE.CanvasTexture(painting.ground);
+    groundTexture.colorSpace = THREE.SRGBColorSpace;
+    groundTexture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_WIDTH, GROUND_DEPTH), new THREE.MeshLambertMaterial({ map: groundTexture }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set((WORLD_BOUNDS.x0 + WORLD_BOUNDS.x1) / 2, 0, (WORLD_BOUNDS.z0 + WORLD_BOUNDS.z1) / 2);
+    ground.name = 'ground';
+    this.scene.add(ground);
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: '#a39f95' }));
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.y = -0.25;
+    this.scene.add(apron);
+
+    for (const mesh of buildStaticWorld().build(materials)) this.scene.add(mesh);
+    this.scene.add(createSky(), createHills(), createCity(), createTrees(), createLanternGlow(heightAt));
+    for (const item of [createWater(materials), createFountain(), createPetals(this.coarse ? 220 : 420), createTraffic(), createClouds()]) {
+      this.animated.push(item);
+      this.scene.add(item.object);
+    }
+
+    // The guestbooks: paper slips on the ropes, and a label floating over each.
+    this.noteSlips = createNoteBoardSlips();
+    this.animated.push(this.noteSlips);
+    this.scene.add(this.noteSlips.object);
+    for (const board of NOTE_BOARDS) {
+      const tag = document.createElement('div');
+      tag.className = 'board-tag';
+      tag.dataset.board = board.place;
+      const textEl = document.createElement('span');
+      const countEl = document.createElement('b');
+      countEl.hidden = true;
+      tag.append(textEl, countEl);
+      tag.style.visibility = 'hidden';
+      this.overlay.append(tag);
+      this.boardTags.push({ place: board.place, x: board.x, y: heightAt(board.x, board.z) + NOTE_BOARD_LABEL_HEIGHT, z: board.z, tag, textEl, countEl, visible: false });
+    }
+
+    // The gathering spots: a label over each, with how many are there.
+    for (const spot of SPOTS) {
+      const tag = document.createElement('div');
+      tag.className = 'spot-tag';
+      tag.dataset.spot = spot.id;
+      tag.style.setProperty('--spot', SPOT_COLORS[spot.id] ?? '#c9485b');
+      const textEl = document.createElement('span');
+      const countEl = document.createElement('b');
+      countEl.hidden = true;
+      tag.append(textEl, countEl);
+      tag.style.visibility = 'hidden';
+      this.overlay.append(tag);
+      this.spotTags.push({ id: spot.id, x: spot.x, y: SPOT_LABEL_HEIGHT, z: spot.z, tag, textEl, countEl, visible: false });
+    }
+
+    this.shadows = new BlobShadows(80, dotTexture('rgba(40,26,20,0.75)', 'rgba(40,26,20,0)', 64));
+    this.scene.add(this.shadows.mesh);
+
+    // Where a tap sends the visitor, and the reach of their voice.
+    this.marker = new THREE.Mesh(
+      new THREE.RingGeometry(0.34, 0.5, 32),
+      new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    );
+    this.marker.rotation.x = -Math.PI / 2;
+    this.marker.visible = false;
+    this.scene.add(this.marker);
+    this.talkRing = new THREE.Mesh(
+      new THREE.RingGeometry(TALK_JOIN_RADIUS - 0.09, TALK_JOIN_RADIUS, 72),
+      new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    );
+    this.talkRing.rotation.x = -Math.PI / 2;
+    this.talkRing.visible = false;
+    this.scene.add(this.talkRing);
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(this.canvas.parentElement ?? this.canvas);
+    this.resize();
+    this.bindInput();
+  }
+
+  // ------------------------------------------------------------ people
+
+  /** Places the visitor's own avatar. */
+  setSelf(id: number, name: string, look: AvatarLook, pose: { x: number; z: number; r: number }): void {
+    if (this.me) this.dropActor(this.me);
+    this.me = this.makeActor(id, name, look, pose.x, pose.z, pose.r, 0, true);
+    this.yaw = pose.r;
+    this.lastPose = { x: pose.x, z: pose.z, r: pose.r, m: 0 };
+    this.walkTarget = null;
+  }
+
+  /** Back to the entry screen: nobody to follow, the camera drifts around the square. */
+  clearSelf(): void {
+    if (this.me) this.dropActor(this.me);
+    this.me = null;
+    this.walkTarget = null;
+  }
+
+  addPlayer(info: PlayerInfo): void {
+    if (this.me && info.id === this.me.id) return;
+    const existing = this.actors.get(info.id);
+    if (existing) this.dropActor(existing);
+    const actor = this.makeActor(info.id, info.name, info.look, info.x, info.z, info.r, info.m, false);
+    actor.bot = info.kind === 'bot';
+    this.actors.set(info.id, actor);
+  }
+
+  removePlayer(id: number): void {
+    const actor = this.actors.get(id);
+    if (!actor) return;
+    this.dropActor(actor);
+    this.actors.delete(id);
+  }
+
+  clearPlayers(): void {
+    for (const actor of this.actors.values()) this.dropActor(actor);
+    this.actors.clear();
+  }
+
+  updateProfile(id: number, name: string, look: AvatarLook): void {
+    const actor = this.me && this.me.id === id ? this.me : this.actors.get(id);
+    if (!actor) return;
+    actor.nameEl.textContent = name;
+    actor.avatar.setLook(look);
+  }
+
+  /** A server snapshot: [id, x, z, r, m] for everybody else. */
+  applyState(list: Array<[number, number, number, number, MoveState]>): void {
+    for (const [id, x, z, r, m] of list) {
+      const actor = this.actors.get(id);
+      if (!actor) continue;
+      actor.tx = x;
+      actor.tz = z;
+      actor.tr = r;
+      actor.tm = m;
+    }
+  }
+
+  say(id: number, text: string): void {
+    const actor = this.me && this.me.id === id ? this.me : this.actors.get(id);
+    if (!actor) return;
+    actor.bubbleEl.textContent = text.length > 72 ? `${text.slice(0, 70)}…` : text;
+    actor.bubbleEl.hidden = false;
+    actor.bubbleTimer = 5.5;
+    actor.half = 0;
+  }
+
+  emote(id: number, kind: Emote): void {
+    const actor = this.me && this.me.id === id ? this.me : this.actors.get(id);
+    if (!actor) return;
+    actor.avatar.play(kind);
+    actor.emoteEl.textContent = EMOTE_GLYPH[kind];
+    actor.emoteEl.hidden = false;
+    // Restart the float-up animation.
+    actor.emoteEl.style.animation = 'none';
+    void actor.emoteEl.offsetWidth;
+    actor.emoteEl.style.animation = '';
+    actor.emoteTimer = 1.6;
+  }
+
+  /** Who is in the visitor's voice talk right now, and who of them is speaking. */
+  setTalk(members: Iterable<number>, speaking: Iterable<number>): void {
+    this.talkMembers = new Set(members);
+    this.speaking = new Set(speaking);
+    const apply = (actor: Actor) => {
+      actor.tag.classList.toggle('in-talk', this.talkMembers.has(actor.id));
+      actor.tag.classList.toggle('speaking', this.speaking.has(actor.id));
+    };
+    if (this.me) apply(this.me);
+    for (const actor of this.actors.values()) apply(actor);
+  }
+
+  private makeActor(id: number, name: string, look: AvatarLook, x: number, z: number, r: number, m: MoveState, mine: boolean): Actor {
+    const avatar = new Avatar(look);
+    const y = heightAt(x, z);
+    avatar.root.position.set(x, y, z);
+    avatar.root.rotation.y = r;
+    this.scene.add(avatar.root);
+    const tag = document.createElement('div');
+    tag.className = mine ? 'tag me' : 'tag';
+    tag.dataset.player = String(id);
+    const bubbleEl = document.createElement('div');
+    bubbleEl.className = 'tag-bubble';
+    bubbleEl.hidden = true;
+    const emoteEl = document.createElement('div');
+    emoteEl.className = 'tag-emote';
+    emoteEl.hidden = true;
+    const row = document.createElement('div');
+    row.className = 'tag-name';
+    const wave = document.createElement('i');
+    wave.className = 'tag-wave';
+    const nameEl = document.createElement('span');
+    nameEl.textContent = name;
+    row.append(wave, nameEl);
+    tag.append(emoteEl, bubbleEl, row);
+    tag.style.visibility = 'hidden';
+    this.overlay.append(tag);
+    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false };
+    if (this.talkMembers.has(id)) tag.classList.add('in-talk');
+    return actor;
+  }
+
+  /** How many notes each place's guestbook holds, and what the labels over the boards say. */
+  setNoteBoards(counts: Record<string, number>, label: string): void {
+    this.noteSlips.setCounts(counts);
+    for (const board of this.boardTags) {
+      const count = counts[board.place] ?? 0;
+      board.textEl.textContent = label;
+      board.countEl.textContent = String(count);
+      board.countEl.hidden = count === 0;
+    }
+  }
+
+  /** What the labels over the gathering spots say. */
+  setSpotLabels(label: (id: string) => string): void {
+    for (const spot of this.spotTags) spot.textEl.textContent = label(spot.id);
+  }
+
+  /**
+   * Sits the visitor down on the nearest free seat of the spot they are in.
+   * False when they are in no spot or every seat is taken.
+   */
+  sit(): boolean {
+    const me = this.me;
+    const spot = me ? SPOT_BY_ID[spotAt(me.x, me.z, this.mySpot) ?? ''] : undefined;
+    if (!me || !spot) return false;
+    let best: Seat | null = null;
+    let bestDistance = Infinity;
+    for (const seat of spot.seats) {
+      let taken = false;
+      for (const actor of this.actors.values()) {
+        if (Math.hypot(actor.tx - seat.x, actor.tz - seat.z) < 0.7) {
+          taken = true;
+          break;
+        }
+      }
+      const distance = Math.hypot(seat.x - me.x, seat.z - me.z);
+      if (!taken && distance < bestDistance) {
+        best = seat;
+        bestDistance = distance;
+      }
+    }
+    if (!best) return false;
+    this.seat = best;
+    this.walkTarget = null;
+    this.marker.visible = false;
+    return true;
+  }
+
+  stand(): void {
+    this.seat = null;
+  }
+
+  private dropActor(actor: Actor): void {
+    actor.avatar.dispose();
+    actor.tag.remove();
+  }
+
+  // ------------------------------------------------------------ control
+
+  /** The on-screen stick: x right, y up, each -1..1. */
+  setStick(x: number, y: number): void {
+    this.stickX = x;
+    this.stickY = y;
+  }
+
+  teleport(x: number, z: number, r: number): void {
+    if (!this.me) return;
+    this.me.x = x;
+    this.me.z = z;
+    this.me.y = heightAt(x, z);
+    this.me.r = r;
+    this.yaw = r;
+    this.walkTarget = null;
+    this.seat = null;
+    this.lastPoseAt = 0;
+  }
+
+  walkTo(x: number, z: number): void {
+    if (!this.me) return;
+    const distance = Math.hypot(x - this.me.x, z - this.me.z);
+    this.walkTarget = { x, z, run: distance > 11 };
+    this.stuckFor = 0;
+    this.marker.position.set(x, heightAt(x, z) + 0.06, z);
+    this.marker.visible = true;
+    this.markerLife = 1;
+  }
+
+  /** Where the visitor is and everybody the client knows about (map dots, QA). */
+  self(): Pose | null {
+    return this.me ? { x: this.me.x, z: this.me.z, r: this.me.r, m: this.me.m } : null;
+  }
+
+  people(): Array<{ id: number; x: number; z: number; mine: boolean }> {
+    const list: Array<{ id: number; x: number; z: number; mine: boolean }> = [];
+    if (this.me) list.push({ id: this.me.id, x: this.me.x, z: this.me.z, mine: true });
+    for (const actor of this.actors.values()) list.push({ id: actor.id, x: actor.x, z: actor.z, mine: false });
+    return list;
+  }
+
+  cameraYaw(): number {
+    return this.yaw;
+  }
+
+  private bindInput(): void {
+    const canvas = this.canvas;
+    const listen = <K extends keyof HTMLElementEventMap>(target: HTMLElement | Window, type: K | string, handler: (event: never) => void, options?: AddEventListenerOptions) => {
+      target.addEventListener(type, handler as EventListener, options);
+      this.disposers.push(() => target.removeEventListener(type, handler as EventListener, options));
+    };
+
+    listen(canvas, 'pointerdown', (event: PointerEvent) => {
+      canvas.setPointerCapture?.(event.pointerId);
+      this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, startAt: performance.now(), moved: 0 });
+      if (this.pointers.size === 2) this.pinchDistance = this.pinchSpan();
+    });
+    listen(canvas, 'pointermove', (event: PointerEvent) => {
+      const pointer = this.pointers.get(event.pointerId);
+      if (!pointer) return;
+      const dx = event.clientX - pointer.x;
+      const dy = event.clientY - pointer.y;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      pointer.moved += Math.abs(dx) + Math.abs(dy);
+      if (this.pointers.size >= 2) {
+        const span = this.pinchSpan();
+        if (this.pinchDistance > 0 && span > 0) this.zoomBy(this.pinchDistance / span);
+        this.pinchDistance = span;
+        return;
+      }
+      if (pointer.moved < 6) return;
+      this.yaw -= dx * 0.0052;
+      this.pitch = Math.max(0.06, Math.min(1.3, this.pitch + dy * 0.004));
+    });
+    const release = (event: PointerEvent) => {
+      const pointer = this.pointers.get(event.pointerId);
+      this.pointers.delete(event.pointerId);
+      this.pinchDistance = 0;
+      if (!pointer || event.type === 'pointercancel') return;
+      // A short touch that did not travel is a tap: walk there.
+      if (this.pointers.size === 0 && pointer.moved < 10 && performance.now() - pointer.startAt < 400) this.tap(event.clientX, event.clientY);
+    };
+    listen(canvas, 'pointerup', release);
+    listen(canvas, 'pointercancel', release);
+    listen(
+      canvas,
+      'wheel',
+      (event: WheelEvent) => {
+        event.preventDefault();
+        this.zoomBy(Math.exp(event.deltaY * 0.0012));
+      },
+      { passive: false },
+    );
+    listen(canvas, 'contextmenu', (event: Event) => event.preventDefault());
+
+    const typing = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      return !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+    };
+    listen(window, 'keydown', (event: KeyboardEvent) => {
+      if (typing(event) || event.metaKey || event.ctrlKey || event.altKey) return;
+      this.keys.add(event.key.toLowerCase());
+    });
+    listen(window, 'keyup', (event: KeyboardEvent) => {
+      this.keys.delete(event.key.toLowerCase());
+    });
+    listen(window, 'blur', () => {
+      this.keys.clear();
+      this.pointers.clear();
+    });
+  }
+
+  private pinchSpan(): number {
+    const [a, b] = [...this.pointers.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  }
+
+  private zoomBy(factor: number): void {
+    this.distance = Math.max(4.6, Math.min(34, this.distance * factor));
+  }
+
+  private tap(clientX: number, clientY: number): void {
+    if (!this.me) return;
+    const bounds = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - bounds.left) / bounds.width) * 2 - 1, -((clientY - bounds.top) / bounds.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const { origin, direction } = this.raycaster.ray;
+    if (direction.y > -0.02) return; // the sky
+    // The ground is flat except for terraces: meet the plane at the visitor's height, then settle on the real one.
+    let height = this.me.y;
+    let x = 0;
+    let z = 0;
+    for (let pass = 0; pass < 3; pass++) {
+      const t = (height - origin.y) / direction.y;
+      if (t <= 0 || t > 400) return;
+      x = origin.x + direction.x * t;
+      z = origin.z + direction.z * t;
+      height = heightAt(x, z);
+    }
+    x = Math.max(WORLD_BOUNDS.x0 + 1, Math.min(WORLD_BOUNDS.x1 - 1, x));
+    z = Math.max(WORLD_BOUNDS.z0 + 1, Math.min(WORLD_BOUNDS.z1 - 1, z));
+    this.walkTo(x, z);
+  }
+
+  // ------------------------------------------------------------ loop
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.last = performance.now();
+    const loop = (now: number) => {
+      if (!this.running) return;
+      this.frame = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
+      this.adaptQuality(now - this.last);
+      this.last = now;
+      this.step(dt, now);
+    };
+    this.frame = requestAnimationFrame(loop);
+  }
+
+  stop(): void {
+    this.running = false;
+    cancelAnimationFrame(this.frame);
+  }
+
+  /** One frame. Public so the QA harness can drive time itself when the tab is hidden. */
+  step(dt: number, now: number): void {
+    this.time += dt;
+    this.moveSelf(dt);
+    this.moveOthers(dt);
+    this.placeCamera(dt);
+    for (const item of this.animated) item.update(this.time, dt, this.camera);
+    this.drawHelpers(dt);
+    this.renderer.render(this.scene, this.camera);
+    this.frames++;
+    this.placeTags(dt);
+    this.report(now);
+  }
+
+  private moveSelf(dt: number): void {
+    const me = this.me;
+    if (!me) return;
+    let inputX = this.stickX;
+    let inputY = this.stickY;
+    if (this.keys.has('w') || this.keys.has('arrowup')) inputY += 1;
+    if (this.keys.has('s') || this.keys.has('arrowdown')) inputY -= 1;
+    if (this.keys.has('d') || this.keys.has('arrowright')) inputX += 1;
+    if (this.keys.has('a') || this.keys.has('arrowleft')) inputX -= 1;
+    const push = Math.min(1, Math.hypot(inputX, inputY));
+    let dirX = 0;
+    let dirZ = 0;
+    let speed = 0;
+    if (push > 0.14) {
+      // Stick up = away from the camera.
+      this.walkTarget = null;
+      const forwardX = -Math.sin(this.yaw);
+      const forwardZ = -Math.cos(this.yaw);
+      const rightX = Math.cos(this.yaw);
+      const rightZ = -Math.sin(this.yaw);
+      dirX = rightX * inputX + forwardX * inputY;
+      dirZ = rightZ * inputX + forwardZ * inputY;
+      const length = Math.hypot(dirX, dirZ) || 1;
+      dirX /= length;
+      dirZ /= length;
+      const run = push > 0.82 || this.keys.has('shift');
+      speed = run ? RUN_SPEED : WALK_SPEED * Math.max(0.55, push / 0.82);
+    } else if (this.walkTarget) {
+      const dx = this.walkTarget.x - me.x;
+      const dz = this.walkTarget.z - me.z;
+      const left = Math.hypot(dx, dz);
+      if (left < 0.3) {
+        this.walkTarget = null;
+      } else {
+        dirX = dx / left;
+        dirZ = dz / left;
+        speed = Math.min(this.walkTarget.run && left > 4 ? RUN_SPEED : WALK_SPEED, left / dt);
+      }
+    }
+
+    if (this.seat && (speed > 0 || this.walkTarget)) this.seat = null;
+    if (this.seat) {
+      // To the seat, then down, turned the way the seat looks. No walls on a few steps across a deck.
+      const seat = this.seat;
+      const dx = seat.x - me.x;
+      const dz = seat.z - me.z;
+      const left = Math.hypot(dx, dz);
+      if (left > 0.05) {
+        const stepLength = Math.min(left, WALK_SPEED * dt);
+        me.x += (dx / left) * stepLength;
+        me.z += (dz / left) * stepLength;
+        me.r += angleDelta(me.r, Math.atan2(-dx, -dz)) * Math.min(1, dt * 13);
+        me.m = 1;
+      } else {
+        me.x = seat.x;
+        me.z = seat.z;
+        me.r += angleDelta(me.r, seat.r) * Math.min(1, dt * 10);
+        me.m = 3;
+      }
+      me.y += (heightAt(me.x, me.z) - me.y) * Math.min(1, dt * 14);
+      me.avatar.root.position.set(me.x, me.y, me.z);
+      me.avatar.root.rotation.y = me.r;
+      me.avatar.update(dt, me.m);
+      return;
+    }
+
+    let moved = 0;
+    if (speed > 0) {
+      const stepLength = speed * dt;
+      const next = resolveMove(me.x, me.z, me.x + dirX * stepLength, me.z + dirZ * stepLength);
+      moved = Math.hypot(next.x - me.x, next.z - me.z);
+      me.x = next.x;
+      me.z = next.z;
+      if (this.walkTarget) {
+        // Walking into a wall: give up instead of jogging on the spot.
+        this.stuckFor = moved < stepLength * 0.25 ? this.stuckFor + dt : 0;
+        if (this.stuckFor > 0.45) this.walkTarget = null;
+      }
+      me.r += angleDelta(me.r, Math.atan2(-dirX, -dirZ)) * Math.min(1, dt * 13);
+    }
+    me.m = moved > 0.0005 ? (speed > WALK_SPEED + 0.6 ? 2 : 1) : 0;
+    const ground = heightAt(me.x, me.z);
+    me.y += (ground - me.y) * Math.min(1, dt * 14);
+    me.avatar.root.position.set(me.x, me.y, me.z);
+    me.avatar.root.rotation.y = me.r;
+    me.avatar.update(dt, me.m);
+  }
+
+  private moveOthers(dt: number): void {
+    const ease = 1 - Math.exp(-dt * 11);
+    for (const actor of this.actors.values()) {
+      const dx = actor.tx - actor.x;
+      const dz = actor.tz - actor.z;
+      if (dx * dx + dz * dz > 14 * 14) {
+        // Too far to have walked: they jumped (map teleport).
+        actor.x = actor.tx;
+        actor.z = actor.tz;
+        actor.r = actor.tr;
+      } else {
+        actor.x += dx * ease;
+        actor.z += dz * ease;
+        actor.r += angleDelta(actor.r, actor.tr) * ease;
+      }
+      // Keep the legs going until they have really arrived.
+      const arriving = dx * dx + dz * dz > 0.02;
+      actor.m = actor.tm === 3 ? (arriving ? 1 : 3) : actor.tm !== 0 ? actor.tm : arriving ? 1 : 0;
+      actor.y += (heightAt(actor.x, actor.z) - actor.y) * Math.min(1, dt * 14);
+      actor.avatar.root.position.set(actor.x, actor.y, actor.z);
+      actor.avatar.root.rotation.y = actor.r;
+      actor.avatar.update(dt, actor.m);
+    }
+  }
+
+  private placeCamera(dt: number): void {
+    const me = this.me;
+    // Before anybody has entered: a slow turn around the statue, as a backdrop for the entry screen.
+    if (!me && this.pointers.size === 0) this.yaw += dt * 0.045;
+    const focusX = me ? me.x : 0;
+    const focusY = me ? me.y : 0;
+    const focusZ = me ? me.z : 236;
+    const cosPitch = Math.cos(this.pitch);
+    const dirX = Math.sin(this.yaw) * cosPitch;
+    const dirY = Math.sin(this.pitch);
+    const dirZ = Math.cos(this.yaw) * cosPitch;
+    const headY = focusY + 1.35;
+
+    // Pull the camera in when a hall or a wall would hide the visitor.
+    let allowed = this.distance;
+    for (let along = 0.8; along < this.distance; along += 0.45) {
+      const x = focusX + dirX * along;
+      const y = headY + dirY * along;
+      const z = focusZ + dirZ * along;
+      let hit = false;
+      for (const block of this.occluders) {
+        if (y < block.h && x > block.x0 && x < block.x1 && z > block.z0 && z < block.z1) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        allowed = Math.max(2.8, along - 0.6);
+        break;
+      }
+    }
+    // In fast, out slowly: no popping when passing a doorway.
+    this.shownDistance += (allowed - this.shownDistance) * Math.min(1, dt * (allowed < this.shownDistance ? 18 : 3.5));
+    const d = this.shownDistance;
+    // Squeezed against a wall: rise a little, so the visitor's back does not fill the screen.
+    const squeeze = Math.max(0, Math.min(1, (this.distance - d) / Math.max(1, this.distance))) * 1.6;
+    const cameraY = Math.max(headY + dirY * d + squeeze, heightAt(focusX + dirX * d, focusZ + dirZ * d) + 0.5);
+    this.camera.position.set(focusX + dirX * d, cameraY, focusZ + dirZ * d);
+    // Look a little over the head, so the visitor sits in the lower half and the view opens ahead.
+    this.lookAt.set(focusX, headY + 0.55 + d * 0.035, focusZ);
+    this.camera.lookAt(this.lookAt);
+  }
+
+  private drawHelpers(dt: number): void {
+    const spots: Array<{ x: number; y: number; z: number; size: number }> = [];
+    if (this.me) spots.push({ x: this.me.x, y: this.me.y, z: this.me.z, size: 1.25 });
+    for (const actor of this.actors.values()) spots.push({ x: actor.x, y: actor.y, z: actor.z, size: 1.25 });
+    this.shadows.set(spots);
+
+    if (this.markerLife > 0) {
+      this.markerLife -= dt * (this.walkTarget ? 0.35 : 2.4);
+      const material = this.marker.material as THREE.MeshBasicMaterial;
+      material.opacity = Math.max(0, Math.min(0.9, this.markerLife * 1.4));
+      const pulse = 1 + Math.sin(this.time * 7) * 0.12;
+      this.marker.scale.set(pulse, pulse, 1);
+      if (this.markerLife <= 0) this.marker.visible = false;
+    }
+
+    // The voice ring shows once somebody is near enough to walk up to.
+    const material = this.talkRing.material as THREE.MeshBasicMaterial;
+    let wanted = 0;
+    if (this.me) {
+      let nearest = Infinity;
+      for (const actor of this.actors.values()) nearest = Math.min(nearest, Math.hypot(actor.x - this.me.x, actor.z - this.me.z));
+      if (this.talkMembers.size > 1) wanted = 0.5;
+      else if (nearest < 26) wanted = 0.16 + 0.3 * Math.max(0, 1 - (nearest - TALK_JOIN_RADIUS) / 20);
+      this.talkRing.position.set(this.me.x, this.me.y + 0.05, this.me.z);
+    }
+    material.opacity += (wanted - material.opacity) * Math.min(1, dt * 5);
+    this.talkRing.visible = material.opacity > 0.01;
+  }
+
+  private placeTags(dt: number): void {
+    const width = this.canvas.clientWidth;
+    const height = this.canvas.clientHeight;
+    const place = (actor: Actor) => {
+      if (actor.bubbleTimer > 0) {
+        actor.bubbleTimer -= dt;
+        if (actor.bubbleTimer <= 0) {
+          actor.bubbleEl.hidden = true;
+          actor.half = 0;
+        }
+      }
+      if (actor.emoteTimer > 0) {
+        actor.emoteTimer -= dt;
+        if (actor.emoteTimer <= 0) actor.emoteEl.hidden = true;
+      }
+      this.projected.set(actor.x, actor.y + 1.98, actor.z).project(this.camera);
+      const distance = this.camera.position.distanceTo(actor.avatar.root.position);
+      const visible = this.projected.z < 1 && this.projected.z > -1 && distance < 85 && Math.abs(this.projected.x) < 1.25 && Math.abs(this.projected.y) < 1.3;
+      if (!visible) {
+        if (actor.visible) {
+          actor.tag.style.visibility = 'hidden';
+          actor.visible = false;
+        }
+        return;
+      }
+      let x = (this.projected.x * 0.5 + 0.5) * width;
+      const y = (-this.projected.y * 0.5 + 0.5) * height;
+      const scale = Math.max(0.62, Math.min(1, 13 / distance));
+      if (actor.bubbleTimer > 0) {
+        // A speech bubble near the edge of the screen slides inward, so its words stay readable.
+        // Its width is read once per bubble, not every frame.
+        if (actor.half === 0) actor.half = actor.tag.offsetWidth / 2;
+        const reach = actor.half * scale + 6;
+        if (width > reach * 2) x = Math.max(reach, Math.min(width - reach, x));
+      }
+      actor.tag.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+      actor.tag.style.opacity = distance > 60 ? String(Math.max(0, 1 - (distance - 60) / 25)) : '1';
+      actor.tag.style.zIndex = String(Math.max(1, 1000 - Math.round(distance * 10)));
+      if (!actor.visible) {
+        actor.tag.style.visibility = 'visible';
+        actor.visible = true;
+      }
+    };
+    if (this.me) place(this.me);
+    for (const actor of this.actors.values()) place(actor);
+    // The gathering spots' labels: seen from far, so one can tell where people sit.
+    for (const spot of this.spotTags) {
+      const distance = Math.hypot(this.camera.position.x - spot.x, this.camera.position.z - spot.z);
+      // Not the one the visitor is in: there the chip on top says it.
+      let visible = distance < 130 && spot.id !== this.mySpot;
+      if (visible) {
+        this.projected.set(spot.x, spot.y, spot.z).project(this.camera);
+        visible = this.projected.z < 1 && this.projected.z > -1 && Math.abs(this.projected.x) < 1.2 && Math.abs(this.projected.y) < 1.2;
+      }
+      if (!visible) {
+        if (spot.visible) {
+          spot.tag.style.visibility = 'hidden';
+          spot.visible = false;
+        }
+        continue;
+      }
+      const x = (this.projected.x * 0.5 + 0.5) * width;
+      const y = (-this.projected.y * 0.5 + 0.5) * height;
+      const scale = Math.max(0.66, Math.min(1, 18 / distance));
+      spot.tag.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+      spot.tag.style.opacity = distance > 100 ? String(Math.max(0, 1 - (distance - 100) / 30)) : '1';
+      spot.tag.style.zIndex = '0';
+      if (!spot.visible) {
+        spot.tag.style.visibility = 'visible';
+        spot.visible = true;
+      }
+    }
+    // The guestbook labels: only the ones close enough to walk up to.
+    for (const board of this.boardTags) {
+      const distance = Math.hypot(this.camera.position.x - board.x, this.camera.position.z - board.z);
+      let visible = distance < 46;
+      if (visible) {
+        this.projected.set(board.x, board.y, board.z).project(this.camera);
+        visible = this.projected.z < 1 && this.projected.z > -1 && Math.abs(this.projected.x) < 1.2 && Math.abs(this.projected.y) < 1.2;
+      }
+      if (!visible) {
+        if (board.visible) {
+          board.tag.style.visibility = 'hidden';
+          board.visible = false;
+        }
+        continue;
+      }
+      const x = (this.projected.x * 0.5 + 0.5) * width;
+      const y = (-this.projected.y * 0.5 + 0.5) * height;
+      const scale = Math.max(0.6, Math.min(1, 12 / distance));
+      board.tag.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+      board.tag.style.opacity = distance > 34 ? String(Math.max(0, 1 - (distance - 34) / 12)) : '1';
+      // Under the people's name tags and speech bubbles.
+      board.tag.style.zIndex = '0';
+      if (!board.visible) {
+        board.tag.style.visibility = 'visible';
+        board.visible = true;
+      }
+    }
+  }
+
+  private report(now: number): void {
+    const me = this.me;
+    if (!me) return;
+    if (now - this.lastPoseAt >= 100) {
+      const last = this.lastPose;
+      if (Math.abs(me.x - last.x) > 0.01 || Math.abs(me.z - last.z) > 0.01 || Math.abs(angleDelta(me.r, last.r)) > 0.03 || me.m !== last.m) {
+        this.lastPose = { x: me.x, z: me.z, r: me.r, m: me.m };
+        this.lastPoseAt = now;
+        this.options.onPose?.(this.lastPose);
+      }
+    }
+    if (now - this.lastNearbyAt >= 250) {
+      this.lastNearbyAt = now;
+      let chat = 0;
+      let talk = 0;
+      let nearest = Infinity;
+      const spot = spotAt(me.x, me.z, this.mySpot);
+      const counts: Record<string, number> = {};
+      if (spot) counts[spot] = 1;
+      for (const actor of this.actors.values()) {
+        const distance = Math.hypot(actor.x - me.x, actor.z - me.z);
+        const theirs = spotAt(actor.x, actor.z);
+        if (theirs && !actor.bot) counts[theirs] = (counts[theirs] ?? 0) + 1;
+        // A gathering spot is one talk and one chat, from end to end.
+        if (distance <= CHAT_RADIUS || (spot !== null && theirs === spot && !actor.bot)) chat++;
+        if (distance <= TALK_JOIN_RADIUS) talk++;
+        if (distance < nearest) nearest = distance;
+      }
+      let board: string | null = null;
+      for (const entry of NOTE_BOARDS) {
+        if (Math.hypot(entry.x - me.x, entry.z - me.z) <= NOTE_REACH) {
+          board = entry.place;
+          break;
+        }
+      }
+      if (board !== this.boardInReach) {
+        this.boardInReach = board;
+        for (const entry of this.boardTags) entry.tag.classList.toggle('near', entry.place === board);
+      }
+      const spotsKey = `${spot ?? ''}|${SPOTS.map((entry) => counts[entry.id] ?? 0).join(',')}`;
+      if (spotsKey !== this.lastSpotsKey) {
+        this.lastSpotsKey = spotsKey;
+        this.mySpot = spot;
+        for (const entry of this.spotTags) {
+          const count = counts[entry.id] ?? 0;
+          entry.countEl.textContent = String(count);
+          entry.countEl.hidden = count === 0;
+        }
+        this.options.onSpots?.(counts);
+      }
+      const seated = this.seat !== null;
+      const key = `${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}:${spot ?? ''}:${seated ? 1 : 0}`;
+      if (key !== this.lastNearbyKey) {
+        this.lastNearbyKey = key;
+        this.options.onNearby?.({ chat, talk, nearest, board, spot, seated });
+      }
+    }
+  }
+
+  /** How far each other person is from the visitor (voice loudness). */
+  distanceTo(id: number): number {
+    const actor = this.actors.get(id);
+    if (!actor || !this.me) return Infinity;
+    const distance = Math.hypot(actor.x - this.me.x, actor.z - this.me.z);
+    // Across a gathering spot everybody is heard as if sitting close.
+    const spot = spotAt(this.me.x, this.me.z, this.mySpot);
+    return spot && spotAt(actor.x, actor.z, spot) === spot ? Math.min(distance, 2.4) : distance;
+  }
+
+  /** Keeps the frame rate up on weak phones by drawing fewer pixels. */
+  private adaptQuality(frameMs: number): void {
+    if (frameMs > 34) {
+      this.slowFrames++;
+      this.fastFrames = 0;
+    } else if (frameMs < 19) {
+      this.fastFrames++;
+      this.slowFrames = Math.max(0, this.slowFrames - 1);
+    }
+    if (this.slowFrames > 45 && this.pixelRatio > 1) {
+      this.pixelRatio = Math.max(1, this.pixelRatio - 0.25);
+      this.renderer.setPixelRatio(this.pixelRatio);
+      this.resize();
+      this.slowFrames = 0;
+    }
+  }
+
+  private resize(): void {
+    const parent = this.canvas.parentElement;
+    const width = Math.max(1, Math.round(parent?.clientWidth ?? window.innerWidth));
+    const height = Math.max(1, Math.round(parent?.clientHeight ?? window.innerHeight));
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    // A tall phone screen needs a wider vertical angle to show the same width of square.
+    this.camera.fov = width < height ? 66 : 54;
+    // On a phone held upright the conversation and the controls cover the lower part of the
+    // screen: the picture is shifted up (like a lens shift), so the visitor stands above them.
+    if (height > width * 1.25) this.camera.setViewOffset(width, height, 0, Math.round(height * 0.1), width, height);
+    else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Is this spot open ground? (The map sheet asks before sending the visitor there.) */
+  canStand(x: number, z: number): boolean {
+    return isFree(x, z) && x > PALACE.x0 - 80;
+  }
+
+  dispose(): void {
+    this.stop();
+    this.resizeObserver.disconnect();
+    for (const dispose of this.disposers) dispose();
+    if (this.me) this.dropActor(this.me);
+    this.clearPlayers();
+    for (const board of this.boardTags) board.tag.remove();
+    for (const spot of this.spotTags) spot.tag.remove();
+    this.renderer.dispose();
+  }
+}

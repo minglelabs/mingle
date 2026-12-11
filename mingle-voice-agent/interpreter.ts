@@ -258,6 +258,16 @@ export class Interpreter {
         speaker.stt.stop();
     }
 
+    /**
+     * A Hash Seoul talk ("voice-seoul-...") is not a call of a chat room, so
+     * the app cannot look its languages up: the readers' languages go along
+     * with each translate request. Empty for every other room.
+     */
+    private readerHint(speaker: Speaker, sourceLang: string): { readerLanguages?: string[] } {
+        if (!this.roomName.startsWith('voice-seoul-')) return {};
+        return { readerLanguages: this.targetsFor(speaker.identity, sourceLang) };
+    }
+
     private targetsFor(speakerIdentity: string, sourceLang: string): string[] {
         const targets = new Set<string>();
         for (const participant of this.humans()) {
@@ -348,7 +358,7 @@ export class Interpreter {
         if (this.findEcho(speaker, text, sourceLang)) return;
         const previousState = this.previousStateOf(line, sourceLang);
         line.lastRequestedText = text;
-        line.inflight = requestTranslate({ room: this.roomName, ...this.contextFor(speaker, line), text, sourceLanguage: sourceLang, isFinal: false, ...(previousState ? { currentTurnPreviousState: previousState } : {}) })
+        line.inflight = requestTranslate({ room: this.roomName, ...this.contextFor(speaker, line), ...this.readerHint(speaker, sourceLang), text, sourceLanguage: sourceLang, isFinal: false, ...(previousState ? { currentTurnPreviousState: previousState } : {}) })
             .then((reply) => {
                 if (!reply?.tailFill) return;
                 line.tail = reply.tailFill;
@@ -444,6 +454,7 @@ export class Interpreter {
                 ...(previousState ? { currentTurnPreviousState: previousState } : {}),
                 ...(segment.languages.length ? { sttLanguages: segment.languages } : {}),
                 ...(context.translationModel ? { translationModel: context.translationModel } : {}),
+                ...this.readerHint(speaker, sourceLang),
             });
             const translations = reply ? reply.translations : await this.translateDirect(segment, sourceLang, recentTurns);
             this.showTranslations(line, translations, reply?.provider);

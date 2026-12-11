@@ -92,6 +92,8 @@ export async function requestTranslate(input: {
     recentTurns?: unknown[];
     sttLanguages?: string[];
     translationModel?: string;
+    /** For a room the app has no call for (a Hash Seoul talk): the languages its readers read in. */
+    readerLanguages?: string[];
 }): Promise<TranslateReply | null> {
     if (!appReportsEnabled()) return null;
     try {

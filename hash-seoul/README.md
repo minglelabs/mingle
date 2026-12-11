@@ -1,0 +1,196 @@
+# Hash Seoul
+
+A walkable 3D Seoul in the browser: Gwanghwamun Square and Gyeongbokgung Palace as one wide map. Walk up to
+somebody and a voice talk starts by itself; people nearby also see your chat. Speech and chat are translated live
+by HashChat's backend. It is a service of its own, like Hash Rush: it runs inside HashChat (embedded) and on the
+open web, where it leads visitors to the HashChat app.
+
+"Hash Seoul" is a working name. It is one constant (`SERVICE_NAME` in `src/config.ts`) plus the titles in
+`index.html`.
+
+## Try it
+
+```bash
+pnpm install
+pnpm dev          # http://localhost:4310 (a phone on the same Wi-Fi: http://<this computer>:4310)
+```
+
+`pnpm dev` runs the page and the world server with six wandering demo visitors. You can walk, meet them and chat.
+Voice and translation need HashChat's backend:
+
+```bash
+pnpm dev:stack    # + local LiveKit, HashChat (mingle-app) on the local database, the interpreter
+```
+
+`dev:stack` needs `livekit-server` (Homebrew), `mingle-app` and `mingle-voice-agent` installed, the worktree's
+local database (`mingle-app/.env`, set up by devbox) and the provider keys in the main checkout's `.env.local`.
+It refuses to start HashChat against a database that is not on this computer. Ports: page 4310, world 4311,
+HashChat 4320, interpreter 4321, LiveKit 7980–7982 (`WEB_PORT`, `SEOUL_PORT`, `APP_PORT`, `AGENT_PORT`,
+`LIVEKIT_PORT` move them). A phone's browser gives a microphone only to an `https` page, so voice on a phone
+needs a tunnel; on this computer `localhost` is enough.
+
+Two browser windows (one of them private, so it is another visitor) are enough to try a talk.
+
+## How it works
+
+```
+browser (src/)  ──ws──▶  world server (server/)  ──http──▶  HashChat (mingle-app)
+   │   three.js world, HUD        positions, who is near whom,      tickets, LiveKit tokens,
+   │                              chat, the free-AI clock            translation
+   └──── LiveKit (voice) ◀──────────────────────────────────────── interpreter (mingle-voice-agent)
+```
+
+- **Map** (`shared/map.ts`): 480 m × 980 m, used by both sides. The server moves everybody (10 Hz) and stops them
+  at walls, water and terraces; the page draws the same shapes.
+- **Talk** (`server/proximity.ts`): within 6 m two people join one talk, up to 8; it ends for someone 9.5 m away.
+  Each talk is a LiveKit room `voice-seoul-<instance>-<group>`. The world server asks HashChat for each person's
+  join token; the page never chooses a room.
+- **Interpretation**: on only while a talk has people of different languages. The interpreter joins a
+  `voice-seoul-*` room while somebody in it has `interpret: on`, and sends captions and translations on the
+  `interpreter` data topic. The page shows them as captions (no spoken translation).
+- **Gathering spots** (`shared/map.ts` `SPOTS`, `src/world/spots.ts`): six places on the square to sit down
+  together: two low wooden decks with a tea table (one under a zelkova, one by the fountain), straw cushions
+  around a brazier, mats on a lawn, a deck under silk lanterns, stone steps that look at the gate. Each has a
+  7 m ring on the ground, a banner on a pole and a label that counts who is there.
+  - Everybody inside a ring is one talk and one chat, however far apart they sit, up to 12 people
+    (`SPOT_TALK_MAX`; a walk-up talk elsewhere still holds 8). Alone in a ring nobody is connected. In the
+    grouping a spot is a zone: people of one zone count as standing next to each other, so two who walk in
+    while talking keep their room, and somebody a step outside the ring still joins by walking up.
+  - A chip offers "sit": the nearest free seat (8 to 12 a spot), and a sitting pose the others see
+    (`m: 3` in the position messages). Moving, or the same chip, gets one up. Decks and steps are walked onto.
+  - Finding them: the map sheet lists the spots with how many are in each, and a tap lands a few steps
+    outside the ring, looking in. While people sit somewhere, a chip names the fullest spot ("2 at Picnic
+    Lawn", "Go") in place of the nearest person. Somebody alone on the map is pointed at the list once.
+- **Chat**: reaches people within 14 m and everybody of the spot one is in, translated into each reader's
+  language.
+- **Finding people** (`session.goToPerson`, `shared/map.ts` `pointAround`): the entry screen says how many
+  people are inside (`/instances`, shown only when somebody is). Inside, a chip announces whoever arrives, with
+  a "go" button; far from everybody (60 m or more) a chip gives the distance to the nearest person instead.
+  Within 60 m "go" walks over and stops 3 m short, which starts the talk. Farther, it jumps to a spot 11 m from
+  them, facing them: in chat reach but outside the talk radius, so the last steps stay the visitor's own.
+- **The day's question** (`src/daily.ts`): one of seven icebreakers, the same for everybody on a Seoul calendar
+  day. It shows as a card while somebody is in chat reach; one tap sends it as an ordinary chat message
+  (translated, and charged, like any other). Asked or closed, it stays away for the day (`localStorage`); when
+  somebody else asks it, the card goes for that visit only.
+- **Guestbook** (`server/notes.ts`, `shared/map.ts` `NOTE_BOARDS`, `src/world/noteboards.ts`): at each of the
+  ten places stands a board (two posts, two ropes, a paper slip per note), some steps ahead of where the map
+  drops a visitor. Within 14 m a chip opens the place's guestbook: the newest 30 notes, each in the reader's
+  language with the original under it, and a box to leave one line (2 to 80 characters).
+  - Rules, enforced by the world server: no links, addresses, handles or phone numbers; per person three notes a
+    Seoul day and one per place (deleting one does not give the turn back); per network address 12 a day; only
+    from beside the board. Guests may write.
+  - Moderation: the writer can delete their own note. Anybody else can report one: it leaves the reporter's list
+    at once, and everybody's once three people reported it (it stays in the file). The operator lists, hides,
+    shows and deletes notes over HTTP (below).
+  - Translation costs the reader nothing and is not counted against the free AI: a note is translated once per
+    language and kept (Korean, English, Japanese and both Chinese when it is written, any other language when
+    its first reader comes). Without the HashChat backend notes show as written.
+  - Storage: `place-notes.json` in `SEOUL_DATA_DIR`, one guestbook for all copies of the map, the newest 300 notes
+    per place, written every 15 seconds and at shutdown.
+- **Free AI** (`server/ai-budget.ts`): a guest has 10 minutes. An interpreted talk costs one second per second,
+  a translated chat message 3 seconds. When it is used up: interpretation and translation stop (voice and chat
+  go on), and a sheet asks to sign in, which opens the HashChat app download. A signed-in HashChat member has no
+  limit here. Used seconds are kept per guest (and per network address, as a ceiling) in `SEOUL_DATA_DIR`.
+- **Tickets** (`server/ticket.ts`): HashChat signs who is entering (`POST /api/seoul/ticket`: a member when
+  signed in, else a guest tied to the browser). The world server checks it with the same secret.
+- **Servers**: one process holds up to 20 copies of the map ("Seoul 01", ...), 50 people each. Newcomers go to
+  the fullest copy with room; `?i=<n>` names one. It must run as one replica.
+
+## Inside HashChat
+
+Open the page with `?embed=1` and, for a signed-in user, the ticket in the fragment:
+
+```
+https://<hash-seoul>/?embed=1#ticket=<ticket from POST /api/seoul/ticket>
+```
+
+In embed mode nothing offers the app download: signing in and leaving are the host's job. The page tells its
+host (`window.parent`):
+
+| `postMessage` | When |
+| --- | --- |
+| `{ source: 'hash-seoul', type: 'ready' }` | The visitor is in the world. |
+| `{ source: 'hash-seoul', type: 'need_login' }` | A guest's free AI is used up, or they tapped sign in. |
+| `{ source: 'hash-seoul', type: 'close' }` | The visitor left the world (the leave button). |
+
+Outside HashChat the same moments show the download sheet (App Store on an iPhone, Google Play on Android, both
+on a computer) and an "open the app" link (`mingle://seoul`).
+
+## Settings
+
+World server (`server/config.ts`):
+
+| Variable | Meaning |
+| --- | --- |
+| `PORT` (4311), `HOST` | Where it listens. |
+| `SEOUL_TICKET_SECRET` | Shared with HashChat. Required in production; empty means everybody is a guest without a ticket (local only). |
+| `HASHCHAT_API_URL`, `SEOUL_INTERNAL_SECRET` | HashChat's address and the secret for `/api/internal/seoul/*`. Empty: no voice, no translation. |
+| `ALLOWED_ORIGINS` | Comma-separated page origins allowed to connect. Empty: any. |
+| `SEOUL_STATIC_DIR` | The built page (`dist`). Set, the world server serves it too: one process is the whole service. |
+| `SEOUL_DATA_DIR` | Where guests' used AI seconds and the guestbook are kept across restarts. Empty: memory only. |
+| `SEOUL_GUEST_AI_LIMIT_SEC` (600), `SEOUL_GUEST_AI_IP_FACTOR` (6) | The free allowance, and how many allowances one network address may use in a day (0: no ceiling). |
+| `SEOUL_INSTANCE_CAPACITY` (50), `SEOUL_MAX_INSTANCES` (20) | People per map copy, and how many copies. |
+| `SEOUL_BOTS` (0) | Demo visitors per copy. `SEOUL_DEBUG=1` adds `GET /debug`. |
+
+HashChat (`mingle-app`): `SEOUL_TICKET_SECRET`, `SEOUL_INTERNAL_SECRET`, and `SEOUL_WEB_ORIGINS` (comma-separated
+page origins allowed to ask for a ticket; empty allows only `localhost`). Without `SEOUL_TICKET_SECRET` the
+ticket route answers 503 and nothing else in the app changes.
+
+The operator's guestbook requests go to the world server with header `x-seoul-internal-secret` (the value of
+`SEOUL_INTERNAL_SECRET`; without it they answer 401):
+
+```bash
+curl -H "x-seoul-internal-secret: $SEOUL_INTERNAL_SECRET" https://<world server>/internal/notes   # every note, with reports and hidden ones
+curl -X POST -H "x-seoul-internal-secret: $SEOUL_INTERNAL_SECRET" https://<world server>/internal/notes/<id>/hide   # or /show, /delete
+```
+
+`show` also clears the note's reports. Each of the three is written to the file at once.
+
+Page (build time): `VITE_HASHCHAT_API` (HashChat's address, for tickets) and `VITE_SEOUL_SERVER` (the world
+server; default: the page's own address, or port 4311 on a developer's machine).
+
+## Production
+
+```bash
+pnpm build && pnpm build:server
+NODE_ENV=production SEOUL_STATIC_DIR=dist SEOUL_TICKET_SECRET=... SEOUL_INTERNAL_SECRET=... \
+  HASHCHAT_API_URL=https://... ALLOWED_ORIGINS=https://... SEOUL_DATA_DIR=/data pnpm start
+```
+
+One replica, with a volume for `SEOUL_DATA_DIR`. Not deployed yet.
+
+## Checks
+
+```bash
+pnpm typecheck
+pnpm test         # unit: map and gathering spots, proximity, AI clock, guestbook, tickets, the instance, static files, copy tables
+pnpm qa           # a phone-sized Chrome walks the whole thing against a stand-in backend
+pnpm qa:voice     # the same with the real local stack: two visitors talk, captions are translated
+```
+
+`pnpm qa` builds the page, starts its own servers (ports 4410–4421) and drives a headless Chrome at 375×812
+with touch input: entry (and its count of people inside), walking, walls, the arrival and nearest-person chips,
+talk radius, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
+store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
+operator's requests, deleting), the gathering spots (arriving at each, the ring, sitting down and getting up,
+one talk and one chat across a spot, the counts, the chips that lead there, the map's list), map, servers, settings, reconnecting, embed mode, tickets, bots,
+other screen sizes and eight languages. It writes `qa/out/report.md`, screenshots in `qa/out/shots/` and logs in
+`qa/out/logs/`. `--only=<word>` runs matching checks, `--headed` shows the browser.
+
+`pnpm qa:voice` starts `dev:stack` on its own ports (4410–4421, LiveKit 7990) and gives each visitor a
+microphone made from a recorded sentence (macOS `say`), so no real microphone or speaker is used. It calls the
+real speech and translation providers for about two minutes.
+
+## Not done yet
+
+- A HashChat member's interpreted minutes here are free; charging Hash for them is not wired.
+- Guests' used seconds live in a file on the world server, not in HashChat's database.
+- The HashChat app has no entry to this page yet (lounge tab, `mingle://seoul`, handing the ticket over).
+- Once a guest's free AI is used up the page stops showing captions and their interpretation is switched off, but
+  the interpreter still sends captions to the room while another reader has it on.
+- The guestbook lives in a file on the world server, like the used seconds; nobody is told when a note is
+  reported, and the operator has HTTP requests only, no screen. Notes are not checked for abusive words: links
+  and contacts are refused, the rest is left to reports and the operator.
+- Seats are first come and picked by each page: two people tapping "sit" in the same instant can land on one
+  cushion. The demo visitors do not use the gathering spots.
+- No deployment files; `SEOUL_WEB_ORIGINS` and the secrets are not set anywhere.
