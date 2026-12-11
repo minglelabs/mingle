@@ -89,7 +89,16 @@ export function createMemoryVoiceStore(): MemoryVoiceStore {
     },
     async findParticipant(callId, userId) {
       const row = memory.participants.find((entry) => entry.callId === callId && entry.userId === userId);
-      return row ? { role: row.role ?? "speaker", active: row.leftAt === null } : null;
+      return row ? { role: row.role ?? "speaker", active: row.leftAt === null, leftAt: row.leftAt } : null;
+    },
+    async giveUpKeptStageSeat(input) {
+      const callIds = new Set(memory.calls.filter((call) => call.channelId === input.channelId).map((call) => call.id));
+      for (const row of memory.participants) {
+        if (row.userId !== input.userId || row.leftAt === null || (row.role ?? "speaker") !== "speaker") continue;
+        const inLiveCall = input.liveCallId !== null && row.callId === input.liveCallId;
+        const leftJustNow = callIds.has(row.callId) && row.leftAt >= input.since;
+        if (inLiveCall || leftJustNow) row.role = "listener";
+      }
     },
     async updateParticipantStage(input) {
       const row = memory.participants.find((entry) => entry.callId === input.callId && entry.userId === input.userId && entry.leftAt === null);

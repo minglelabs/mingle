@@ -47,9 +47,15 @@ export interface VoiceTx {
     role?: VoiceRole;
   }): Promise<void>;
   /** This person's row in the call, in it now or not. */
-  findParticipant(callId: string, userId: string): Promise<{ role: string; active: boolean } | null>;
+  findParticipant(callId: string, userId: string): Promise<{ role: string; active: boolean; leftAt: Date | null } | null>;
   /** Did this person leave a call of this room as a speaker at or after `since` (any call, ended or not). */
   leftStageSince(channelId: string, userId: string, since: Date): Promise<boolean>;
+  /**
+   * This person, not in the call now, loses a stage seat that was kept for
+   * their return: in the live call (`liveCallId`), and in any call of the room
+   * they left at or after `since`.
+   */
+  giveUpKeptStageSeat(input: { channelId: string; userId: string; liveCallId: string | null; since: Date }): Promise<void>;
   /** Changes the role and/or the raised hand of someone in the call. */
   updateParticipantStage(input: { callId: string; userId: string; role?: VoiceRole; handRaisedAt?: Date | null }): Promise<void>;
   markParticipantLeft(input: { callId: string; userId: string; at: Date }): Promise<void>;
@@ -104,7 +110,7 @@ export function voiceStageSeats(call: { maxParticipants: number }): number {
   return Math.min(call.maxParticipants, VOICE_MAX_PARTICIPANTS);
 }
 
-/** How long a speaker's seat on an open stage outlives their reconnect (the lounge). */
+/** How long a speaker's seat on a stage is kept after they left the call: a reconnect, not a return. */
 export const VOICE_STAGE_RECONNECT_MS = 30_000;
 
 export class VoiceRoomFullError extends Error {
@@ -168,9 +174,10 @@ export async function joinVoiceCall(
     /**
      * An open room's call has a stage: the host and whoever starts the call
      * speak, everyone else comes in as a listener (and is not counted against
-     * the stage's seats). Someone the host put on the stage keeps the seat
-     * across a reconnect while one is free. Left out: a chat room's call,
-     * where everyone speaks.
+     * the stage's seats). Someone on the stage keeps the seat across a
+     * reconnect while one is free: still in the call, or back within
+     * VOICE_STAGE_RECONNECT_MS of leaving it. Later than that they come in
+     * listening. Left out: a chat room's call, where everyone speaks.
      *
      * `open` (the lounge, owner 2026-12-08): the call is always on, and taking
      * the mic is going up on the stage. Everyone comes in listening, the one
@@ -199,9 +206,17 @@ export async function joinVoiceCall(
       // On an open stage, stepping up makes the app reconnect for the right to
       // talk. Alone in the room, that reconnect ends the call and starts a new
       // one: the seat taken a moment ago is kept across it.
+      const reconnectSince = new Date(now.getTime() - VOICE_STAGE_RECONNECT_MS);
       const justOnStage = created && input.stage.open === true
-        && await tx.leftStageSince(input.channelId, input.userId, new Date(now.getTime() - VOICE_STAGE_RECONNECT_MS));
-      const wantsStage = justOnStage || (created && !input.stage.open) || input.userId === input.stage.hostUserId || (previous !== null && participantRole(previous) === "speaker");
+        && await tx.leftStageSince(input.channelId, input.userId, reconnectSince);
+      // The seat of someone still in the call (a second join, a connection
+      // lost without the server hearing of it) or gone for a moment only.
+      // Not of someone who left and comes back later: entering a room joins
+      // its call without a tap, and a seat kept for good opened the
+      // microphone of a person who only opened the room (seen 2026-12-12).
+      const keptSeat = previous !== null && participantRole(previous) === "speaker"
+        && (previous.active || (previous.leftAt !== null && previous.leftAt.getTime() >= reconnectSince.getTime()));
+      const wantsStage = justOnStage || (created && !input.stage.open) || input.userId === input.stage.hostUserId || keptSeat;
       role = wantsStage && speakersElsewhere < voiceStageSeats(call) ? "speaker" : "listener";
     } else if (!alreadyIn && active.length >= voiceStageSeats(call)) {
       throw new VoiceRoomFullError();
@@ -274,6 +289,9 @@ export async function reconcileLiveCall(
       if (here.has(participant.userId)) continue;
       if (now.getTime() - participant.joinedAt.getTime() < RECONCILE_GRACE_MS) continue;
       await tx.markParticipantLeft({ callId: call.id, userId: participant.userId, at: now });
+      // Gone from the media server for a while, found out only now: the time
+      // of leaving is not known, so no stage seat is kept for their return.
+      await tx.giveUpKeptStageSeat({ channelId: input.channelId, userId: participant.userId, liveCallId: call.id, since: now });
       dropped.push(participant.userId);
     }
     if (dropped.length && (await tx.listActiveParticipants(call.id)).length === 0) {
