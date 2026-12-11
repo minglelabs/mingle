@@ -174,6 +174,16 @@ jest.mock('@react-native-community/image-editor', () => ({
   default: { cropImage: jest.fn(async () => ({ uri: '', base64: '' })) },
 }));
 
+// The store's own rating sheet (native_store_review_request in App.tsx). The
+// package ships untranspiled ES modules, so Jest cannot load it as it is.
+jest.mock('react-native-in-app-review', () => ({
+  __esModule: true,
+  default: {
+    isAvailable: jest.fn(() => true),
+    RequestInAppReview: jest.fn(async () => true),
+  },
+}));
+
 jest.mock('react-native-google-mobile-ads', () => {
   const React = require('react');
   const BannerAd = ({ children, ...props }) => React.createElement('BannerAd', props, children);

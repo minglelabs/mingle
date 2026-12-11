@@ -105,10 +105,15 @@ function createHarness(options: {
 }
 
 describe('capabilities message (contract A.1)', () => {
+  // Every shell that sends this message opens settings, opens TikTok, X and
+  // Threads links outside the WebView, and shows the store's rating sheet
+  // (the last two since 2.6.4): those three are always true.
   it('adds audioRoute next to openAppSettings', () => {
     expect(buildNativeShellCapabilities({ audioRoute: true })).toEqual({
       type: 'capabilities',
       openAppSettings: true,
+      externalSocialLinks: true,
+      storeReview: true,
       audioRoute: true,
       deviceAudioCapture: false,
       nativeTts: false,
@@ -122,6 +127,8 @@ describe('capabilities message (contract A.1)', () => {
     expect(buildNativeShellCapabilities({ audioRoute: false })).toEqual({
       type: 'capabilities',
       openAppSettings: true,
+      externalSocialLinks: true,
+      storeReview: true,
       audioRoute: false,
       deviceAudioCapture: false,
       nativeTts: false,
@@ -138,6 +145,8 @@ describe('capabilities message (contract A.1)', () => {
     expect(buildNativeShellCapabilities({ audioRoute: false, deviceAudioCapture: true })).toEqual({
       type: 'capabilities',
       openAppSettings: true,
+      externalSocialLinks: true,
+      storeReview: true,
       audioRoute: false,
       deviceAudioCapture: true,
       nativeTts: false,
@@ -154,6 +163,8 @@ describe('capabilities message (contract A.1)', () => {
     expect(buildNativeShellCapabilities({ audioRoute: true, nativeTts: true })).toEqual({
       type: 'capabilities',
       openAppSettings: true,
+      externalSocialLinks: true,
+      storeReview: true,
       audioRoute: true,
       deviceAudioCapture: false,
       nativeTts: true,
