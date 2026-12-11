@@ -1004,15 +1004,46 @@ describe("handleLogClientEventV1", () => {
     }));
 
     expect(response.status).toBe(200);
+    // The sender's columns the write reads back: name and photo, the two badge
+    // flags, and (since the nationality flag on the live bubble, 2026-12-11)
+    // what the sender's country is worked out from.
     expect(mockAppMessageUpsert).toHaveBeenCalledWith(expect.objectContaining({
       select: expect.objectContaining({
-        user: { select: { name: true, image: true, isOfficial: true, isOperator: true } },
+        user: { select: { name: true, image: true, isOfficial: true, isOperator: true, nationalityCountry: true, primaryLanguages: true } },
       }),
     }));
     expect(mockNotifyConversationMessage).toHaveBeenCalledWith("sess_123", ["user_123", "user_456"], expect.objectContaining({
       id: "client_badge_1", speakerName: "Mina",
     }));
     expect(mockNotifyConversationMessage.mock.calls[0]?.[2]).not.toHaveProperty("speakerBadge");
+  });
+
+  it("puts the sender's country on the live committed utterance: the stored nationality, else the first language's", async () => {
+    const send = async (clientMessageId: string, user: Record<string, unknown>) => {
+      mockNotifyConversationMessage.mockClear();
+      mockListChannelMemberUserIdsBySessionKey.mockResolvedValue(["user_123", "user_456"]);
+      mockAppMessageUpsert.mockResolvedValue({
+        id: `message_${clientMessageId}`,
+        createdAt: new Date("2026-04-12T09:00:00.000Z"),
+        user: { name: "Mina", image: null, isOfficial: false, isOperator: false, ...user },
+      });
+      const response = await handleLogClientEventV1(new NextRequest("https://example.com/api/ios/v2.2.0/log/client-event", {
+        method: "POST",
+        body: JSON.stringify({
+          eventType: "stt_turn_finalized", sessionKey: "sess_123", clientMessageId,
+          sourceLanguage: "pt", sourceText: "Olá", translations: {},
+        }),
+      }));
+      expect(response.status).toBe(200);
+      return mockNotifyConversationMessage.mock.calls[0]?.[2] as Record<string, unknown> | undefined;
+    };
+
+    // A Brazilian who writes Korean first: the flag is Brazil's, not Korea's.
+    expect(await send("client_country_1", { nationalityCountry: "BR", primaryLanguages: ["ko"] })).toMatchObject({ speakerCountry: "BR" });
+    // No nationality chosen yet: the country onboarding assumes for the first language.
+    expect(await send("client_country_2", { nationalityCountry: null, primaryLanguages: ["ja", "en"] })).toMatchObject({ speakerCountry: "JP" });
+    // Neither: no flag rather than a guess.
+    expect(await send("client_country_3", { nationalityCountry: null, primaryLanguages: [] })).not.toHaveProperty("speakerCountry");
   });
 
   it("adds no speakerBadge for a sender without a badge", async () => {
