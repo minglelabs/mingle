@@ -14,6 +14,16 @@
 //   on DataReceived(topic=interpreter) -> parse caption, update store
 //   on ActiveSpeakersChanged -> update speaking set
 //   interpret toggle -> setAttributes({interpret}) + re-sync + re-mix
+//
+// The microphone follows two things: what this phone wants (its mic button)
+// and what the media server allows (a listener of an open room may not send
+// its voice until it is put on the stage). A listener's microphone is never
+// opened, and the right to talk arrives on the connection the phone already
+// has: going up on the stage does not join the call again.
+//
+// A call the media server gives up on (signal lost for long, or this account
+// joined on another phone) is over here too: `onDropped` tells the host,
+// which lets go of it so the room can be joined again.
 
 import {
   INTERPRETER_TOPIC,
@@ -57,6 +67,8 @@ export type LkParticipant = {
   identity: string;
   name?: string;
   attributes?: Record<string, string>;
+  /** What the media server lets this participant do: from the token, changed by the stage. */
+  permissions?: { canPublish?: boolean } | null;
   trackPublications: Map<string, LkPublication>;
   setMicrophoneEnabled?: (enabled: boolean) => Promise<void>;
   setAttributes?: (attrs: Record<string, string>) => Promise<void>;
@@ -79,12 +91,18 @@ export const ROOM_EVENTS = {
   ParticipantConnected: 'participantConnected',
   ParticipantDisconnected: 'participantDisconnected',
   ParticipantAttributesChanged: 'participantAttributesChanged',
+  ParticipantPermissionsChanged: 'participantPermissionsChanged',
   ActiveSpeakersChanged: 'activeSpeakersChanged',
   TrackSubscribed: 'trackSubscribed',
   TrackUnsubscribed: 'trackUnsubscribed',
   DataReceived: 'dataReceived',
+  Reconnecting: 'reconnecting',
+  Reconnected: 'reconnected',
   Disconnected: 'disconnected',
 } as const;
+
+/** LiveKit's DisconnectReason.DUPLICATE_IDENTITY: this account joined the call on another phone. */
+export const DISCONNECT_REASON_DUPLICATE_IDENTITY = 2;
 
 // --- Public snapshot the UI renders ----------------------------------------
 
@@ -120,6 +138,12 @@ export type VoiceSnapshot = {
   maxParticipants: number;
   micOn: boolean;
   micAvailable: boolean;
+  /**
+   * The media server lets this phone send its voice. False for a listener of
+   * an open room, until they are put on the stage. The web also reads this
+   * field's presence: an app that sends it stays connected when it goes up.
+   */
+  canPublish: boolean;
   interpretOn: boolean;
   /** Translations read aloud while interpreting. */
   listenOn: boolean;
@@ -142,6 +166,12 @@ export type VoiceControllerDeps = {
   /** Local user id, used to match the local grid tile to its API participant. */
   localUserId: string;
   maxCaptions?: number;
+  /**
+   * The media server ended this phone's connection and it was not asked to
+   * (it could not get back after losing signal, or `takenOver`: this account
+   * joined the call on another phone). The call is over on this phone.
+   */
+  onDropped?: (info: { conversationId: string | null; takenOver: boolean }) => void;
 };
 
 const DEFAULT_MAX = 8;
@@ -150,6 +180,14 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   const captionStore = createCaptionStore();
   let room: LkRoom | null = null;
   const listeners = new Set<() => void>();
+  // Goes up on every connect and every leave: a connect that finds it changed
+  // was left while it was still on its way, and stops.
+  let session = 0;
+  // The room whose microphone may be switched (connected), and whether its
+  // microphone is sending now. Switches run one after another.
+  let micRoom: LkRoom | null = null;
+  let micLive = false;
+  let micWork: Promise<void> = Promise.resolve();
 
   const state = {
     status: 'idle' as VoiceConnectionStatus,
@@ -158,6 +196,10 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     roomName: null as string | null,
     micOn: true,
     micAvailable: true,
+    /** What this phone's mic button asks for. */
+    micWanted: true,
+    /** What the media server allows. */
+    canPublish: true,
     interpretOn: false,
     listenOn: true,
     readingAloud: false,
@@ -247,6 +289,72 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     emit();
   }
 
+  /** The media server lets this phone send its voice. No word from it: as the token says by default, yes. */
+  function readCanPublish(r: LkRoom): boolean {
+    return r.localParticipant.permissions?.canPublish !== false;
+  }
+
+  /**
+   * Makes the microphone what this phone wants and the media server allows.
+   * A listener's microphone is never opened: opening it asks for the
+   * microphone permission and switches the phone's audio for nothing.
+   * `announce`: tell the others (their panel shows this seat's mic).
+   */
+  function applyMic(r: LkRoom, announce = true): Promise<void> {
+    micWork = micWork.then(async () => {
+      let changed = false;
+      // Again while the wish changed during a switch; a failed switch is not
+      // tried again by itself.
+      for (let round = 0; round < 3; round += 1) {
+        if (room !== r || micRoom !== r) return;
+        const want = state.micWanted && state.canPublish;
+        if (want === micLive) break;
+        if (want) {
+          let ok = true;
+          try {
+            await r.localParticipant.setMicrophoneEnabled?.(true);
+          } catch {
+            ok = false;
+          }
+          if (room !== r) return;
+          state.micAvailable = ok;
+          if (!ok) {
+            // Denied, or the microphone could not be opened: shown as off.
+            state.micOn = false;
+            emit();
+            break;
+          }
+          micLive = true;
+        } else {
+          await r.localParticipant.setMicrophoneEnabled?.(false).catch(() => undefined);
+          if (room !== r) return;
+          micLive = false;
+        }
+        changed = true;
+      }
+      if (room !== r) return;
+      if (state.micAvailable) state.micOn = micLive;
+      emit();
+      // A microphone that would not open is told too: the seat is silent.
+      if ((changed && announce) || !state.micAvailable) {
+        await r.localParticipant.setAttributes?.({ mic: micLive ? 'on' : 'off' }).catch(() => undefined);
+      }
+    });
+    return micWork;
+  }
+
+  /** The stage put this phone on (it may talk now) or took it off. */
+  function syncPublishRight(r: LkRoom) {
+    if (room !== r) return;
+    const can = readCanPublish(r);
+    if (can === state.canPublish) return;
+    state.canPublish = can;
+    // Taken off the stage: the media server dropped the voice already.
+    state.micOn = can && state.micWanted;
+    emit();
+    void applyMic(r);
+  }
+
   function wireEvents(r: LkRoom) {
     r.on(ROOM_EVENTS.TrackPublished, () => syncSubscriptions())
       .on(ROOM_EVENTS.ParticipantConnected, () => {
@@ -258,6 +366,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
         applyVolumes();
         emit();
       })
+      .on(ROOM_EVENTS.ParticipantPermissionsChanged, () => syncPublishRight(r))
       .on(ROOM_EVENTS.ActiveSpeakersChanged, () => updateSpeaking())
       .on(ROOM_EVENTS.TrackSubscribed, (track: unknown) => {
         if ((track as LkTrack)?.kind === 'audio') applyVolumes();
@@ -266,29 +375,79 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       .on(ROOM_EVENTS.DataReceived, (payload: unknown, p: unknown, kind: unknown, topic: unknown) =>
         handleData(payload as Uint8Array, p, kind, topic as string | undefined),
       )
-      .on(ROOM_EVENTS.Disconnected, () => {
+      // The signal is gone and LiveKit is getting the call back: no sound
+      // for now, and the panel says so instead of looking fine.
+      .on(ROOM_EVENTS.Reconnecting, () => {
+        if (room !== r || state.status !== 'connected') return;
+        state.status = 'reconnecting';
+        emit();
+      })
+      .on(ROOM_EVENTS.Reconnected, () => {
+        if (room !== r || state.status !== 'reconnecting') return;
+        state.status = 'connected';
+        // A call that had to be joined again comes back with new tracks.
+        syncSubscriptions();
+        applyVolumes();
+        updateSpeaking();
+      })
+      .on(ROOM_EVENTS.Disconnected, (reason: unknown) => {
+        // Left on purpose (leave, or a connect that failed): already handled.
+        if (room !== r) return;
+        room = null;
+        const wasIn = state.status === 'connected' || state.status === 'reconnecting';
+        // Still connecting: connect() sees the room is gone and fails.
+        if (!wasIn) return;
+        session += 1;
+        micRoom = null;
+        micLive = false;
         state.status = 'disconnected';
+        state.micOn = false;
+        const conversationId = state.conversationId;
+        const takenOver = reason === DISCONNECT_REASON_DUPLICATE_IDENTITY;
+        // The seat on the server goes too. Not when this account's other
+        // phone took the call over: the seat is that phone's now.
+        if (!takenOver && conversationId) void deps.api.leave(conversationId).catch(() => undefined);
+        // The host lets go before the listeners hear of it, so no "in the
+        // call, disconnected" picture is ever drawn.
+        deps.onDropped?.({ conversationId, takenOver });
         emit();
       });
   }
 
-  async function connect(conversationId: string): Promise<void> {
-    if (state.status === 'connecting' || state.status === 'connected') return;
+  /**
+   * Joins the call. True once this phone is in it; false when it was left
+   * (`leave`) while still on its way, with nothing kept on the server or the
+   * media server. Throws when the call could not be joined.
+   */
+  async function connect(conversationId: string): Promise<boolean> {
+    if (state.status === 'connecting' || state.status === 'connected' || state.status === 'reconnecting') {
+      return state.status !== 'connecting';
+    }
+    session += 1;
+    const mine = session;
+    const leftMeanwhile = () => mine !== session;
     state.status = 'connecting';
     state.errorKind = undefined;
     state.conversationId = conversationId;
     emit();
     let gotToken = false;
+    let r: LkRoom | null = null;
     try {
       const tokenRes = await deps.api.requestToken(conversationId, {
         lang: deps.myLang,
         interpret: state.interpretOn,
       });
       gotToken = true;
+      if (leftMeanwhile()) {
+        // Left before the seat was given: hand it back and stay out. Without
+        // this the phone went on to join a call nothing on screen could end.
+        await deps.api.leave(conversationId).catch(() => undefined);
+        return false;
+      }
       state.roomName = tokenRes.room;
       applyCall(tokenRes.call);
 
-      const r = deps.createRoom({
+      r = deps.createRoom({
         adaptiveStream: false,
         dynacast: false,
         audioCaptureDefaults: {
@@ -300,35 +459,40 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       room = r;
       wireEvents(r);
       await r.connect(tokenRes.url, tokenRes.token, { autoSubscribe: false });
+      if (leftMeanwhile()) return false;
+      if (room !== r) throw new Error('voice_call_dropped_while_joining');
 
-      try {
-        await r.localParticipant.setMicrophoneEnabled?.(true);
-        state.micOn = true;
-        state.micAvailable = true;
-      } catch {
-        state.micOn = false;
-        state.micAvailable = false;
-      }
+      state.canPublish = readCanPublish(r);
+      micRoom = r;
+      micLive = false;
+      // Not announced: a seat that says nothing has its mic on.
+      await applyMic(r, false);
+      if (leftMeanwhile()) return false;
       await r.startAudio?.().catch(() => undefined);
       // A listen language picked before the call connected (the token carries the speech language only).
       if (state.listenLang !== deps.myLang) {
         await r.localParticipant.setAttributes?.({ listenLang: state.listenLang }).catch(() => undefined);
       }
+      if (leftMeanwhile()) return false;
+      if (room !== r) throw new Error('voice_call_dropped_while_joining');
 
       state.status = 'connected';
       syncSubscriptions();
       applyVolumes();
       updateSpeaking();
       emit();
+      return true;
     } catch (error) {
+      // Left while joining: leave() has let go of the room and the seat.
+      if (leftMeanwhile()) return false;
       // The token already took a seat on the server. Give it back, or the
       // room and the conversation list show this phone in the call.
-      const failedRoom = room;
-      room = null;
+      if (room === r) room = null;
       if (gotToken) {
-        await failedRoom?.disconnect().catch(() => undefined);
+        await r?.disconnect().catch(() => undefined);
         await deps.api.leave(conversationId).catch(() => undefined);
       }
+      if (leftMeanwhile()) return false;
       state.status = 'error';
       state.errorKind = (error as { kind?: string })?.kind ?? 'error';
       emit();
@@ -376,13 +540,18 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     await room?.localParticipant.setAttributes?.({ listen: on ? 'on' : 'off' }).catch(() => undefined);
   }
 
+  /**
+   * The mic button. Shown at once; the microphone follows, and so do the
+   * others' panels. A listener's wish is kept for when they are put on the
+   * stage. After a microphone that would not open, pressing again tries again
+   * (it may have been allowed in the phone's settings since).
+   */
   async function setMicOn(on: boolean): Promise<void> {
-    if (!state.micAvailable) return;
-    state.micOn = on;
+    state.micWanted = on;
+    state.micOn = on && state.canPublish;
     emit();
-    await room?.localParticipant.setMicrophoneEnabled?.(on).catch(() => undefined);
-    // Tell the others, so their panel shows this seat as muted.
-    await room?.localParticipant.setAttributes?.({ mic: on ? 'on' : 'off' }).catch(() => undefined);
+    // Not connected yet: connect() switches the microphone when it is.
+    if (room && micRoom === room) await applyMic(room);
   }
 
   function setMode(mode: InterpretVolumeMode): void {
@@ -418,13 +587,19 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   }
 
   async function leave(): Promise<void> {
+    // A connect still on its way stops when it sees this.
+    session += 1;
     const convId = state.conversationId;
+    const r = room;
+    // Let go first: the room's own "disconnected" is then not taken for a drop.
+    room = null;
+    micRoom = null;
+    micLive = false;
     try {
-      await room?.disconnect();
+      await r?.disconnect();
     } catch {
       /* ignore */
     }
-    room = null;
     if (convId) {
       await deps.api.leave(convId).catch(() => undefined);
     }
@@ -485,6 +660,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       maxParticipants: state.maxParticipants,
       micOn: state.micOn,
       micAvailable: state.micAvailable,
+      canPublish: state.canPublish,
       interpretOn: state.interpretOn,
       listenOn: state.listenOn,
       mode: state.mode,

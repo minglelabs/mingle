@@ -11,6 +11,8 @@ import {
   resolveVoiceTalkBystanders,
   resolveVoiceTalkButtonPress,
   resolveVoiceTalkMic,
+  isDeadVoiceTalkSnapshot,
+  voiceTalkErrorLine,
 } from './VoiceTalkPanel'
 const copySource = readFileSync(new URL('../../i18n/voice-talk-copy.ts', import.meta.url), 'utf8')
 
@@ -87,9 +89,10 @@ describe('voice talk panel', () => {
     expect(panelSource).toContain('if (leaveSignal && joined) setConfirmLeave(true)')
     expect(copySource).toContain("leaveTitle: '보이스톡에서 나가시겠습니까?'")
     expect(panelSource).toContain('data-qa="voice-talk-leave-confirm-button"')
-    // Three times: the leave button, the reconnect when the host puts a listener on the
-    // stage, and leaving the call screen of a 1:1 voice talk (which hangs up).
-    expect(panelSource.split("post({ type: 'native_voice_close' })").length - 1).toBe(3)
+    // Four times: the leave button, an older app joining again when it is put on the
+    // stage, leaving the call screen of a 1:1 voice talk (which hangs up), and letting
+    // go of a call an older app lost.
+    expect(panelSource.split("post({ type: 'native_voice_close' })").length - 1).toBe(4)
   })
 
   it('has a mic switch for listening only, in both languages', () => {
@@ -270,6 +273,42 @@ describe('a call left behind by an app restart', () => {
   it('remembers a call once connected and forgets it on leaving', () => {
     expect(panelSource).toContain('if (connected && liveCallId) writeJoinedCallMarker(conversationId, liveCallId)')
     expect(panelSource).toContain("if (detail.phase === 'left') writeJoinedCallMarker(conversationId, null)")
+  })
+})
+
+describe('a call the media server ended (no signal for long, or joined on another phone)', () => {
+  it('is the one an older app still reports as its room, disconnected', () => {
+    expect(isDeadVoiceTalkSnapshot({ status: 'disconnected' })).toBe(true)
+    expect(isDeadVoiceTalkSnapshot({ status: 'connected' })).toBe(false)
+    expect(isDeadVoiceTalkSnapshot({ status: 'reconnecting' })).toBe(false)
+    expect(isDeadVoiceTalkSnapshot(null)).toBe(false)
+  })
+
+  it('is let go of, so the room can be joined again, and the panel says the call was lost', () => {
+    const dead = panelSource.slice(panelSource.indexOf('if (isDeadVoiceTalkSnapshot(detail.snapshot)) {'))
+    const handled = dead.slice(0, dead.indexOf('roomRef.current = detail.snapshot'))
+    // Only a call this phone thinks it is in; an old report after leaving is dropped.
+    expect(handled).toContain("if (phaseRef.current === 'connecting' || phaseRef.current === 'connected') {")
+    expect(handled).toContain("setPhase('left')")
+    expect(handled).toContain('setError(copy.dropped)')
+    expect(handled).toContain("post({ type: 'native_voice_close' })")
+    // The dead room is never drawn.
+    expect(handled.trimEnd().endsWith('return\n        }')).toBe(true)
+  })
+
+  it('says "lost" for a call that dropped, "full" for a full room, else "could not connect"', () => {
+    const copy = { full: 'full', error: 'error', dropped: 'dropped' }
+    expect(voiceTalkErrorLine('disconnected', copy)).toBe('dropped')
+    expect(voiceTalkErrorLine('voice_room_full', copy)).toBe('full')
+    expect(voiceTalkErrorLine('network', copy)).toBe('error')
+    expect(voiceTalkErrorLine(undefined, copy)).toBe('error')
+    expect(copySource).toContain("dropped: '연결이 끊겼어요'")
+  })
+
+  it('reads as connecting while the app is getting the call back', () => {
+    expect(panelSource).toContain("const connectingNow = phase === 'connecting' || (joined && room?.status === 'reconnecting')")
+    expect(panelSource).toContain('connecting={connectingNow}')
+    expect(panelSource).not.toContain("phase === 'connecting' ? copy.connecting")
   })
 })
 

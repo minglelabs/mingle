@@ -108,8 +108,9 @@ export const VoiceRoomHost = React.forwardRef<VoiceRoomHostHandle, VoiceRoomHost
         emitPhase('left', convId);
         void controller.leave().finally(() => {
           // After the call let go of the audio session, so STT (if it is
-          // still on) takes the session back instead of losing it.
-          setNativeSttVoiceCallActive(false);
+          // still on) takes the session back instead of losing it. Not when
+          // another call was joined meanwhile: the session is that call's.
+          if (!controllerRef.current) setNativeSttVoiceCallActive(false);
           // The server now lists this phone as gone: show that at once.
           void pollRef.current?.refresh();
         });
@@ -119,16 +120,35 @@ export const VoiceRoomHost = React.forwardRef<VoiceRoomHostHandle, VoiceRoomHost
     const open = useCallback(
       (args: { conversationId: string; title?: string; interpret?: boolean }) => {
         if (controllerRef.current && conversationRef.current === args.conversationId) {
-          sendRoom();
-          return;
+          const status = controllerRef.current.getSnapshot().status;
+          // A call that is over (dropped, or failed) is not "already in it":
+          // let go of it and join again.
+          if (status !== 'disconnected' && status !== 'error') {
+            sendRoom();
+            return;
+          }
         }
         if (controllerRef.current) close();
         const make = props.createController ?? createVoiceController;
-        const controller = make({
+        const controller: VoiceController = make({
           api,
           createRoom: createLiveKitRoom,
           myLang: props.config.myLang,
           localUserId: props.localUserId,
+          // The media server ended the call for this phone. Before this, the
+          // phone stayed "in the call" with no sound and could not join again.
+          onDropped: ({ takenOver }) => {
+            if (controllerRef.current !== controller) return;
+            const convId = conversationRef.current;
+            detach();
+            conversationRef.current = null;
+            setNativeSttVoiceCallActive(false);
+            // This account's other phone took the call: out of it here, and
+            // nothing went wrong. Otherwise the panel says the call was lost.
+            if (takenOver) emitPhase('left', convId);
+            else emitPhase('error', convId, 'disconnected');
+            void pollRef.current?.refresh();
+          },
         });
         // Android plays the call much louder than iOS, even at the lowest
         // system volume, so its voices start turned down.
@@ -142,7 +162,10 @@ export const VoiceRoomHost = React.forwardRef<VoiceRoomHostHandle, VoiceRoomHost
         if (args.interpret === false) void controller.setInterpret(false);
         void controller
           .connect(args.conversationId)
-          .then(() => {
+          .then((joined) => {
+            // Left while it was joining (or replaced by another call): the
+            // web was told "left" already, and nothing is connected.
+            if (joined === false || controllerRef.current !== controller) return;
             // Again once connected: the microphone may only have been allowed
             // during the connect (Android starts the background service then).
             setNativeSttVoiceCallActive(true);
@@ -152,12 +175,12 @@ export const VoiceRoomHost = React.forwardRef<VoiceRoomHostHandle, VoiceRoomHost
             void pollRef.current?.refresh();
           })
           .catch((error: unknown) => {
+            // A call this phone already left or replaced has nothing to say.
+            if (controllerRef.current !== controller) return;
             emitPhase('error', args.conversationId, (error as { kind?: string })?.kind);
-            if (controllerRef.current === controller) {
-              setNativeSttVoiceCallActive(false);
-              detach();
-              conversationRef.current = null;
-            }
+            setNativeSttVoiceCallActive(false);
+            detach();
+            conversationRef.current = null;
           });
       },
       [api, close, detach, emitPhase, props.config.myLang, props.createController, props.localUserId, scheduleRoom, sendRoom],
@@ -189,7 +212,9 @@ export const VoiceRoomHost = React.forwardRef<VoiceRoomHostHandle, VoiceRoomHost
         // remounted and knows nothing, so tell it at once.
         if (controllerRef.current && conversationRef.current === convId) {
           const status = controllerRef.current.getSnapshot().status;
-          emitPhase(status === 'connected' ? 'connected' : 'connecting', convId);
+          // Getting the call back after a lost signal is still "in the call":
+          // the snapshot's own status says it is reconnecting.
+          emitPhase(status === 'connected' || status === 'reconnecting' ? 'connected' : 'connecting', convId);
           sendRoom();
         }
       },
