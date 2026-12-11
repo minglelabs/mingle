@@ -19,8 +19,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from 'playwright-core';
 import WebSocket from 'ws';
-import { PLACES } from '../shared/map.ts';
-import { CHAT_RADIUS, CHAT_TRANSLATION_COST_SEC, TALK_JOIN_RADIUS } from '../shared/protocol.ts';
+import { NOTE_BOARD_BY_PLACE, PLACES } from '../shared/map.ts';
+import { CHAT_RADIUS, CHAT_TRANSLATION_COST_SEC, NOTE_MAX, TALK_JOIN_RADIUS } from '../shared/protocol.ts';
 import { signSeoulTicket } from '../server/ticket.ts';
 import { COPY_TABLES } from '../src/i18n/copy.ts';
 import { STORE_URL } from '../src/config.ts';
@@ -226,6 +226,9 @@ type Seen = {
   nearest: number;
   arrival: { id: number; name: string; near: boolean } | null;
   dailyDone: boolean;
+  board: string | null;
+  noteCounts: Record<string, number>;
+  notes: { place: string; loading: boolean; sending: boolean; canAdd: string; items: Array<{ id: string; name: string; lang: string; text: string; tr?: string; mine: boolean }> } | null;
   sheet: string | null;
   reconnecting: boolean;
   profile: { name: string; lang: string };
@@ -348,6 +351,15 @@ class Visitor {
         nearest: state.nearest,
         arrival: state.arrival && { id: state.arrival.id, name: state.arrival.name, near: state.arrival.near },
         dailyDone: state.dailyDone,
+        board: state.board,
+        noteCounts: state.noteCounts,
+        notes: state.notes && {
+          place: state.notes.place,
+          loading: state.notes.loading,
+          sending: state.notes.sending,
+          canAdd: state.notes.canAdd,
+          items: state.notes.items.map((note: any) => ({ id: note.id, name: note.name, lang: note.lang, text: note.text, tr: note.tr, mine: note.mine })),
+        },
         sheet: state.sheet,
         reconnecting: state.reconnecting,
         profile: { name: state.profile.name, lang: state.profile.lang },
@@ -780,6 +792,8 @@ async function coreChecks(): Promise<void> {
     const chip = (await a.page.getByTestId('talk-chip').innerText()).trim();
     assert.ok(chip.includes('Emma'), `the talk chip says "${chip}"`);
     assert.equal((await debug()).instances[0].talks.length, 1);
+    // The other person is drawn walking up from where they were: the page counts them as near a moment after the server does.
+    await a.until((seen) => seen.nearbyChat >= 1, 'somebody in chat reach');
     assert.ok(await a.page.getByTestId('chat-input').isEnabled(), 'the message box should open once somebody is near');
     assert.equal(await a.page.locator('.tag.in-talk').count() >= 1, true, 'no talk ring on the name tags');
     await a.shot('03-talk');
@@ -1030,6 +1044,241 @@ async function coreChecks(): Promise<void> {
     assert.equal((await b.page.getByTestId('ai-chip').innerText()).trim(), en['ai.done']);
   }, [b]);
 
+  console.log('\nThe guestbook');
+  const BOARD = NOTE_BOARD_BY_PLACE.sejong;
+  /** In front of the board, to one side or the other. */
+  const atBoard = (side: number) => ({ x: BOARD.x + side * 2.5, z: BOARD.z + 5 });
+  const KOREAN_NOTE = '광화문 야경 최고예요!';
+  const ENGLISH_NOTE = 'First time in Seoul. Loved it!';
+  const toastOf = async (visitor: Visitor, text: string) => {
+    await visitor.page.waitForFunction((wanted) => document.querySelector('[data-testid="toast"]')?.textContent?.includes(wanted), text, { timeout: 4000 }).catch(async () => {
+      throw new Error(`${visitor.label}: no notice saying "${text}" (it says "${await visitor.page.getByTestId('toast').innerText().catch(() => '')}")`);
+    });
+  };
+  const twoTaps = async (row: ReturnType<Page['locator']>, testId: string, confirm: string) => {
+    const button = row.getByTestId(testId);
+    await button.tap();
+    assert.equal((await button.innerText()).trim(), confirm, 'the first tap should only ask');
+    await button.tap();
+  };
+
+  await check('a board stands at every place; walking up to one offers its guestbook', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    const away = await a.until((seen) => seen.board === null, 'no board in reach on the open square');
+    assert.deepEqual(away.noteCounts, {}, 'the guestbooks should start empty');
+    assert.equal(await a.page.getByTestId('notes-chip').count(), 0);
+    assert.equal(await a.page.locator('.board-tag').count(), PLACES.length);
+    const spot = atBoard(-1);
+    await a.place(spot.x, spot.z, 0);
+    await a.until((seen) => seen.board === 'sejong', 'the board to be in reach');
+    const chip = a.page.getByTestId('notes-chip');
+    await chip.waitFor({ timeout: 3000 });
+    const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(text.includes(ko['notes.chipEmpty']) && text.includes(ko['notes.write']), `the chip says "${text}"`);
+    const box = await a.box('notes-chip');
+    assert.ok(box.height >= 39.5, `the chip is ${Math.round(box.height)} px tall, too low to tap`);
+    assert.ok(box.x >= 0 && box.x + box.width <= 375, `the chip sticks out: ${JSON.stringify(box)}`);
+    // Its label floats over it in the world, marked as the one in reach.
+    await a.lookAt(BOARD);
+    const label = a.page.locator('.board-tag[data-board="sejong"]');
+    assert.equal((await label.innerText()).trim(), ko['notes.title']);
+    assert.equal(await label.evaluate((element) => getComputedStyle(element).visibility), 'visible');
+    assert.ok(await label.evaluate((element) => element.classList.contains('near')), 'the board in reach should be marked');
+    await a.shot('13-board-empty');
+  }, [a, b]);
+
+  await check('a line left at a place hangs on its board for everybody', async () => {
+    await a.page.getByTestId('notes-chip').tap();
+    await a.page.getByTestId('sheet-notes').waitFor();
+    const opened = await a.until((seen) => seen.sheet === 'notes' && seen.notes?.loading === false, 'the guestbook to open');
+    assert.deepEqual(opened.notes?.items, []);
+    assert.equal((await a.page.getByTestId('notes-empty').innerText()).trim(), ko['notes.empty']);
+    assert.ok((await a.page.locator('[data-testid="sheet-notes"] .sheet-note').innerText()).includes(ko['place.sejong']));
+    assert.ok(await a.page.getByTestId('note-submit').isDisabled(), 'nothing to post yet');
+    const input = a.page.getByTestId('note-input');
+    assert.equal(await input.getAttribute('maxlength'), String(NOTE_MAX));
+    await input.fill('가');
+    assert.ok(await a.page.getByTestId('note-submit').isDisabled(), 'one character is not a note');
+    await input.fill(KOREAN_NOTE);
+    assert.equal((await a.page.locator('.note-count').innerText()).trim(), `${[...KOREAN_NOTE].length}/${NOTE_MAX}`);
+    await a.still();
+    const [field, button] = [await a.box('note-input'), await a.box('note-submit')];
+    assert.ok(field.height >= 44 && button.height >= 44 && button.x + button.width <= 375, `the writing box does not fit: ${JSON.stringify({ field, button })}`);
+    await a.shot('13-notes-write');
+    await a.page.getByTestId('note-submit').tap();
+    const left = await a.until((seen) => seen.notes?.items.length === 1 && !seen.notes.sending, 'the note to go up');
+    assert.deepEqual({ ...left.notes!.items[0], id: '' }, { id: '', name: '하늘', lang: 'ko', text: KOREAN_NOTE, tr: undefined, mine: true });
+    await toastOf(a, ko['notes.left']);
+    // One line per place a day: the writing box makes way for saying so.
+    assert.equal(left.notes?.canAdd, 'place');
+    assert.equal(await a.page.getByTestId('note-input').count(), 0);
+    assert.equal((await a.page.getByTestId('note-limit').innerText()).trim(), ko['notes.err.place']);
+    const row = a.page.getByTestId('note').first();
+    assert.equal((await row.locator('.note-text').innerText()).trim(), KOREAN_NOTE);
+    assert.equal(await row.locator('.note-original').count(), 0, 'your own words need no translation');
+    assert.ok((await row.locator('.note-foot').innerText()).includes(ko['notes.mine']));
+    await a.shot('13-notes-left');
+    await a.page.getByTestId('sheet-close').tap();
+    await a.until((seen) => seen.sheet === null, 'the sheet to close');
+    // The board now carries a slip and a count, for A and for B across the square.
+    assert.equal(left.noteCounts.sejong, 1);
+    const chip = (await a.page.getByTestId('notes-chip').innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(chip.includes(ko['notes.chip'].replace('{n}', '1')) && chip.includes(ko['notes.view']), `the chip says "${chip}"`);
+    assert.equal((await a.page.locator('.board-tag[data-board="sejong"] b').innerText()).trim(), '1');
+    await b.until((seen) => seen.noteCounts.sejong === 1, "B's board to show the note");
+    await a.page.getByTestId('toast').waitFor({ state: 'detached', timeout: 5000 });
+    await a.shot('13-board-one');
+  }, [a, b]);
+
+  await check('a later visitor reads it in their language, at no cost, with the original under it', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    const spot = atBoard(1);
+    await b.place(spot.x, spot.z, 0);
+    const before = await b.until((seen) => seen.board === 'sejong', 'the board to be in reach');
+    assert.equal(before.ai.exhausted, true, 'B has no free interpretation left');
+    const chip = (await b.page.getByTestId('notes-chip').innerText()).replace(/\s+/g, ' ').trim();
+    assert.ok(chip.includes(en['notes.chip'].replace('{n}', '1')) && chip.includes(en['notes.view']), `the chip says "${chip}"`);
+    await b.page.getByTestId('notes-chip').tap();
+    const read = await b.until((seen) => seen.notes?.items[0]?.tr === `[en] ${KOREAN_NOTE}`, 'the note in English');
+    assert.deepEqual({ ...read.notes!.items[0], id: '' }, { id: '', name: '하늘', lang: 'ko', text: KOREAN_NOTE, tr: `[en] ${KOREAN_NOTE}`, mine: false });
+    assert.equal(read.notes?.canAdd, 'ok');
+    const row = b.page.getByTestId('note').first();
+    assert.equal((await row.locator('.note-text').innerText()).trim(), `[en] ${KOREAN_NOTE}`);
+    assert.equal((await row.locator('.note-original').innerText()).trim(), KOREAN_NOTE);
+    assert.equal((await row.getByTestId('note-report').innerText()).trim(), en['notes.report']);
+    assert.equal(await row.getByTestId('note-delete').count(), 0, "somebody else's note cannot be deleted");
+    assert.deepEqual(read.ai, before.ai, 'reading the guestbook must not touch the allowance');
+    // It was put into the common languages once, when it was written: no request per reader.
+    const calls = (await (await fetch(`http://127.0.0.1:${PORTS.backend}/calls`)).json()) as { calls: Array<{ path: string; body: { text?: string; sourceLanguage?: string; targetLanguages?: string[] } }> };
+    const made = calls.calls.filter((call) => call.path.endsWith('/translate') && call.body.text === KOREAN_NOTE);
+    assert.deepEqual(made.map((call) => [call.body.sourceLanguage, call.body.targetLanguages]), [['ko', ['en', 'ja', 'zh-CN', 'zh-TW']]]);
+  }, [a, b]);
+
+  await check('the guestbook takes no links or contacts, one line per place a day, and only from beside the board', async () => {
+    await b.page.getByTestId('notes-chip').tap();
+    await b.until((seen) => seen.sheet === 'notes' && seen.notes?.loading === false, 'the guestbook to open');
+    const input = b.page.getByTestId('note-input');
+    await input.fill('more at www.example.com');
+    await b.page.getByTestId('note-submit').tap();
+    await toastOf(b, en['notes.err.link']);
+    assert.equal(await input.inputValue(), 'more at www.example.com', 'a refused note should stay in the box to be changed');
+    assert.equal((await b.seen()).notes?.items.length, 1);
+    await sleep(900);
+    await input.fill(ENGLISH_NOTE);
+    await b.page.getByTestId('note-submit').tap();
+    const left = await b.until((seen) => seen.notes?.items.length === 2, "B's note to go up");
+    assert.deepEqual(left.notes!.items.map((note) => [note.text, note.mine]), [[ENGLISH_NOTE, true], [KOREAN_NOTE, false]]);
+    assert.equal((await b.page.getByTestId('note-limit').innerText()).trim(), en['notes.err.place']);
+    await a.until((seen) => seen.noteCounts.sejong === 2, 'A to see the count go up');
+    // The sheet on a phone, and on a small one: everything inside the screen, buttons big enough for a thumb.
+    for (const viewport of [{ width: 375, height: 812 }, { width: 320, height: 568 }]) {
+      await b.page.setViewportSize(viewport);
+      await sleep(350);
+      await b.still();
+      const boxes = await b.page.evaluate(() => {
+        const read = (element: Element) => {
+          const box = element.getBoundingClientRect();
+          return { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+        };
+        const sheet = document.querySelector('[data-testid="sheet-notes"]')!;
+        return {
+          sheet: read(sheet),
+          wide: sheet.scrollWidth > sheet.clientWidth + 1,
+          close: read(sheet.querySelector('[data-testid="sheet-close"]')!),
+          notes: [...sheet.querySelectorAll('[data-testid="note"]')].map(read),
+          acts: [...sheet.querySelectorAll('.note-act')].map(read),
+          cut: [...sheet.querySelectorAll<HTMLElement>('.note-text, .note-original, .note-limit, .sheet-note')].filter((element) => element.scrollWidth > element.clientWidth + 1).map((element) => element.textContent),
+        };
+      });
+      const at = `at ${viewport.width}x${viewport.height}`;
+      assert.ok(boxes.sheet.left >= -1 && boxes.sheet.right <= viewport.width + 1 && boxes.sheet.top >= 0 && boxes.sheet.bottom <= viewport.height + 1, `the sheet does not fit ${at}: ${JSON.stringify(boxes.sheet)}`);
+      assert.equal(boxes.wide, false, `the sheet scrolls sideways ${at}`);
+      assert.deepEqual(boxes.cut, [], `text is cut off ${at}`);
+      assert.equal(boxes.notes.length, 2);
+      for (const note of boxes.notes) assert.ok(note.left >= 0 && note.right <= viewport.width, `a note sticks out ${at}: ${JSON.stringify(note)}`);
+      for (const act of boxes.acts) assert.ok(act.bottom - act.top >= 39.5 && act.right - act.left >= 43.5, `a note's button is too small ${at}: ${JSON.stringify(act)}`);
+      assert.ok(boxes.close.bottom - boxes.close.top >= 39.5, `the close button is too small ${at}`);
+      // A notice must not lie on what is being read.
+      const notice = await b.page.evaluate(() => {
+        const toast = document.querySelector('[data-testid="toast"]');
+        const sheet = document.querySelector('[data-testid="sheet-notes"]');
+        return toast && sheet ? { bottom: toast.getBoundingClientRect().bottom, sheetTop: sheet.getBoundingClientRect().top } : null;
+      });
+      if (notice) assert.ok(notice.bottom <= notice.sheetTop + 1, `the notice covers the sheet ${at}: ${JSON.stringify(notice)}`);
+      await b.shot(viewport.width === 375 ? '13-notes-read' : '13-notes-small');
+    }
+    await b.page.setViewportSize({ width: 375, height: 812 });
+    await sleep(400);
+    // The page hides the box; the server refuses all the same.
+    await b.page.evaluate(() => window.__seoul.session.client.send({ t: 'note_add', place: 'sejong', text: 'One more line' }));
+    await toastOf(b, en['notes.err.place']);
+    await b.page.getByTestId('sheet-close').tap();
+    await b.place(MEET.x + 30, MEET.z, 0);
+    await b.page.evaluate(() => window.__seoul.session.client.send({ t: 'note_add', place: 'gwanghwamun', text: 'Written from far away' }));
+    await toastOf(b, en['notes.err.far']);
+    assert.deepEqual((await b.seen()).noteCounts, { sejong: 2 });
+  }, [a, b]);
+
+  await check('a report takes a note off the reporter\'s list; the operator can hide it for everybody and bring it back', async () => {
+    const spot = atBoard(-1);
+    await a.place(spot.x, spot.z, 0);
+    await a.until((seen) => seen.board === 'sejong', 'the board to be in reach');
+    await a.page.getByTestId('notes-chip').tap();
+    const both = await a.until((seen) => seen.notes?.items.length === 2 && seen.notes.items[0].tr === `[ko] ${ENGLISH_NOTE}`, "both notes, B's in Korean");
+    const reported = both.notes!.items[0].id;
+    const theirs = a.page.getByTestId('note').first();
+    await a.still();
+    await theirs.getByTestId('note-report').tap();
+    assert.equal((await theirs.getByTestId('note-report').innerText()).trim(), ko['notes.reportConfirm'], 'the first tap should only ask');
+    await a.shot('13-notes-report');
+    await theirs.getByTestId('note-report').tap();
+    const after = await a.until((seen) => seen.notes?.items.length === 1, 'the reported note to go');
+    assert.equal(after.notes?.items[0].text, KOREAN_NOTE);
+    await toastOf(a, ko['notes.reported']);
+    // One report hides it for the reporter only.
+    assert.equal(after.noteCounts.sejong, 2);
+    // The operator sees every note with its reports, and decides.
+    assert.equal((await fetch(`${WORLD}/internal/notes`)).status, 401);
+    assert.equal((await fetch(`${WORLD}/internal/notes`, { headers: { 'x-seoul-internal-secret': 'wrong' } })).status, 401);
+    const operator = (path: string, method = 'GET') => fetch(`${WORLD}${path}`, { method, headers: { 'x-seoul-internal-secret': INTERNAL_SECRET } });
+    const listed = (await (await operator('/internal/notes')).json()) as { notes: Array<{ id: string; text: string; reports: string[]; hidden?: string; tr: Record<string, string> }> };
+    assert.deepEqual(listed.notes.map((note) => [note.text, note.reports.length, note.hidden ?? null]), [[KOREAN_NOTE, 0, null], [ENGLISH_NOTE, 1, null]]);
+    assert.equal(listed.notes[1].id, reported);
+    assert.equal(listed.notes[1].tr.ko, `[ko] ${ENGLISH_NOTE}`);
+    assert.equal((await operator(`/internal/notes/${reported}/hide`, 'POST')).status, 200);
+    await b.until((seen) => seen.noteCounts.sejong === 1, 'the hidden note to leave the count');
+    // What the operator decides is written down at once.
+    const saved = JSON.parse(readFileSync(join(out, 'data', 'place-notes.json'), 'utf8')) as { notes: Array<{ text: string; hidden?: string }> };
+    assert.deepEqual(saved.notes.map((note) => [note.text, note.hidden ?? null]), [[KOREAN_NOTE, null], [ENGLISH_NOTE, 'operator']]);
+    assert.equal((await operator(`/internal/notes/${reported}/show`, 'POST')).status, 200);
+    assert.equal((await operator('/internal/notes/no-such-note/hide', 'POST')).status, 404);
+    await b.until((seen) => seen.noteCounts.sejong === 2, 'the note to be back');
+    // Shown again by a person's decision: the reporter sees it again too.
+    await a.page.getByTestId('sheet-close').tap();
+    await a.page.getByTestId('notes-chip').tap();
+    await a.until((seen) => seen.notes?.loading === false && seen.notes.items.length === 2, 'both notes again');
+  }, [a, b]);
+
+  await check('the writer can take their own note back', async () => {
+    await a.page.getByTestId('notes-chip').tap();
+    await a.until((seen) => seen.sheet === 'notes' && seen.notes?.loading === false && seen.notes.items.length === 2, 'the guestbook to open');
+    const mine = a.page.getByTestId('note').filter({ has: a.page.getByTestId('note-delete') });
+    assert.equal(await mine.count(), 1);
+    assert.equal((await mine.locator('.note-text').innerText()).trim(), KOREAN_NOTE);
+    await a.still();
+    await twoTaps(mine, 'note-delete', ko['notes.deleteConfirm']);
+    const after = await a.until((seen) => seen.notes?.items.length === 1, 'the note to go');
+    assert.equal(after.notes?.items[0].text, ENGLISH_NOTE);
+    await toastOf(a, ko['notes.deleted']);
+    await a.until((seen) => seen.noteCounts.sejong === 1, 'the count to go down');
+    await b.until((seen) => seen.noteCounts.sejong === 1, "B's count to go down");
+    // Deleting does not give the day's turn at this place back.
+    assert.equal(after.notes?.canAdd, 'place');
+    assert.equal(await a.page.getByTestId('note-input').count(), 0);
+    await a.page.getByTestId('sheet-close').tap();
+    await a.until((seen) => seen.sheet === null, 'the sheet to close');
+  }, [a, b]);
+
   console.log('\nMap, servers, settings, leaving');
   await check('the map jumps to a landmark', async () => {
     await a.page.getByTestId('open-map').tap();
@@ -1052,6 +1301,30 @@ async function coreChecks(): Promise<void> {
       await sleep(1100);
       await a.shot(`08-${place}`);
     }
+    // Wherever the map drops a visitor, the place's guestbook is in reach.
+    for (const place of PLACES) {
+      await a.page.evaluate((id) => window.__seoul.session.goTo(id), place.id);
+      await a.until((seen) => seen.board === place.id, `the guestbook of ${place.id} to be in reach`);
+    }
+    // And from the landing point itself, facing the landmark, it is in sight on a phone held upright, without turning
+    // (with the camera where it starts: an earlier check pinched it closer).
+    await a.page.evaluate(() => {
+      const engine = window.__seoul.session.engine;
+      engine.distance = 9.5;
+      engine.pitch = 0.3;
+    });
+    for (const place of PLACES) {
+      await a.place(place.x, place.z, place.r);
+      await sleep(700);
+      const label = await a.page.evaluate((id) => {
+        const tag = document.querySelector<HTMLElement>(`.board-tag[data-board="${id}"]`)!;
+        const box = tag.getBoundingClientRect();
+        return { shown: getComputedStyle(tag).visibility === 'visible', center: (box.left + box.right) / 2, top: box.top, bottom: box.bottom };
+      }, place.id);
+      assert.ok(label.shown && label.center > 30 && label.center < 345 && label.top > 60 && label.bottom < 760, `arriving at ${place.id}, its board is out of sight: ${JSON.stringify(label)}`);
+    }
+    await a.page.evaluate(() => window.__seoul.session.goTo('sejong'));
+    await sleep(600);
   }, [a]);
 
   await check('the server list shows this copy of the map and lets you move to another', async () => {

@@ -31,6 +31,7 @@ import {
   type Rect,
 } from '../../shared/map.ts';
 import { Batch, trs } from './batch.ts';
+import { addNoteBoardFrames } from './noteboards.ts';
 import { EAVE_GREEN, RIDGE_WHITE, ROOF_EDGE, ROOF_TILE, addGableRoof, addRoof, beam } from './roof.ts';
 
 const STONE = '#e9e4d8';
@@ -545,6 +546,7 @@ export function buildStaticWorld(): Batch {
   addHaetae(batch);
   addPavements(batch);
   addLanterns(batch);
+  addNoteBoardFrames(batch);
   return batch;
 }
 

@@ -4,10 +4,11 @@
 // name tags and speech bubbles (plain DOM) over the right heads.
 
 import * as THREE from 'three';
-import { CHAT_RADIUS, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
-import { HALLS, PALACE, WALLS, WALL_THICKNESS, WORLD_BOUNDS, heightAt, isFree, resolveMove, type Rect } from '../../shared/map.ts';
+import { CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
+import { HALLS, NOTE_BOARDS, PALACE, WALLS, WALL_THICKNESS, WORLD_BOUNDS, heightAt, isFree, resolveMove, type Rect } from '../../shared/map.ts';
 import { Avatar, BlobShadows } from './avatar.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
+import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } from './noteboards.ts';
 import { buildStaticWorld } from './palace.ts';
 import { HORIZON_COLOR, SUN_DIRECTION, createCity, createClouds, createFountain, createHills, createLanternGlow, createPetals, createSky, createTraffic, createTrees, createWater, type Animated } from './scenery.ts';
 import { createMaterials, dotTexture } from './textures.ts';
@@ -21,6 +22,8 @@ export type Nearby = {
   talk: number;
   /** Distance to the closest other person, Infinity when alone. */
   nearest: number;
+  /** The place whose guestbook the visitor stands next to, if any. */
+  board: string | null;
 };
 
 export type EngineOptions = {
@@ -53,6 +56,9 @@ type Actor = {
   /** Half the tag's width in px while a bubble shows (0 = not measured yet). */
   half: number;
 };
+
+/** The floating label of a place's guestbook. */
+type BoardTag = { place: string; x: number; y: number; z: number; tag: HTMLDivElement; textEl: HTMLSpanElement; countEl: HTMLElement; visible: boolean };
 
 type Occluder = Rect & { h: number };
 
@@ -94,6 +100,9 @@ export class Engine {
   private readonly camera = new THREE.PerspectiveCamera(58, 1, 0.3, 2600);
   private readonly animated: Animated[] = [];
   private readonly shadows: BlobShadows;
+  private readonly noteSlips: NoteBoardSlips;
+  private readonly boardTags: BoardTag[] = [];
+  private boardInReach: string | null = null;
   private readonly occluders = buildOccluders();
   private readonly actors = new Map<number, Actor>();
   private me: Actor | null = null;
@@ -182,6 +191,23 @@ export class Engine {
     for (const item of [createWater(materials), createFountain(), createPetals(this.coarse ? 220 : 420), createTraffic(), createClouds()]) {
       this.animated.push(item);
       this.scene.add(item.object);
+    }
+
+    // The guestbooks: paper slips on the ropes, and a label floating over each.
+    this.noteSlips = createNoteBoardSlips();
+    this.animated.push(this.noteSlips);
+    this.scene.add(this.noteSlips.object);
+    for (const board of NOTE_BOARDS) {
+      const tag = document.createElement('div');
+      tag.className = 'board-tag';
+      tag.dataset.board = board.place;
+      const textEl = document.createElement('span');
+      const countEl = document.createElement('b');
+      countEl.hidden = true;
+      tag.append(textEl, countEl);
+      tag.style.visibility = 'hidden';
+      this.overlay.append(tag);
+      this.boardTags.push({ place: board.place, x: board.x, y: heightAt(board.x, board.z) + NOTE_BOARD_LABEL_HEIGHT, z: board.z, tag, textEl, countEl, visible: false });
     }
 
     this.shadows = new BlobShadows(80, dotTexture('rgba(40,26,20,0.75)', 'rgba(40,26,20,0)', 64));
@@ -327,6 +353,17 @@ export class Engine {
     const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0 };
     if (this.talkMembers.has(id)) tag.classList.add('in-talk');
     return actor;
+  }
+
+  /** How many notes each place's guestbook holds, and what the labels over the boards say. */
+  setNoteBoards(counts: Record<string, number>, label: string): void {
+    this.noteSlips.setCounts(counts);
+    for (const board of this.boardTags) {
+      const count = counts[board.place] ?? 0;
+      board.textEl.textContent = label;
+      board.countEl.textContent = String(count);
+      board.countEl.hidden = count === 0;
+    }
   }
 
   private dropActor(actor: Actor): void {
@@ -718,6 +755,33 @@ export class Engine {
     };
     if (this.me) place(this.me);
     for (const actor of this.actors.values()) place(actor);
+    // The guestbook labels: only the ones close enough to walk up to.
+    for (const board of this.boardTags) {
+      const distance = Math.hypot(this.camera.position.x - board.x, this.camera.position.z - board.z);
+      let visible = distance < 46;
+      if (visible) {
+        this.projected.set(board.x, board.y, board.z).project(this.camera);
+        visible = this.projected.z < 1 && this.projected.z > -1 && Math.abs(this.projected.x) < 1.2 && Math.abs(this.projected.y) < 1.2;
+      }
+      if (!visible) {
+        if (board.visible) {
+          board.tag.style.visibility = 'hidden';
+          board.visible = false;
+        }
+        continue;
+      }
+      const x = (this.projected.x * 0.5 + 0.5) * width;
+      const y = (-this.projected.y * 0.5 + 0.5) * height;
+      const scale = Math.max(0.6, Math.min(1, 12 / distance));
+      board.tag.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+      board.tag.style.opacity = distance > 34 ? String(Math.max(0, 1 - (distance - 34) / 12)) : '1';
+      // Under the people's name tags and speech bubbles.
+      board.tag.style.zIndex = '0';
+      if (!board.visible) {
+        board.tag.style.visibility = 'visible';
+        board.visible = true;
+      }
+    }
   }
 
   private report(now: number): void {
@@ -742,10 +806,21 @@ export class Engine {
         if (distance <= TALK_JOIN_RADIUS) talk++;
         if (distance < nearest) nearest = distance;
       }
-      const key = `${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}`;
+      let board: string | null = null;
+      for (const entry of NOTE_BOARDS) {
+        if (Math.hypot(entry.x - me.x, entry.z - me.z) <= NOTE_REACH) {
+          board = entry.place;
+          break;
+        }
+      }
+      if (board !== this.boardInReach) {
+        this.boardInReach = board;
+        for (const entry of this.boardTags) entry.tag.classList.toggle('near', entry.place === board);
+      }
+      const key = `${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}`;
       if (key !== this.lastNearbyKey) {
         this.lastNearbyKey = key;
-        this.options.onNearby?.({ chat, talk, nearest });
+        this.options.onNearby?.({ chat, talk, nearest, board });
       }
     }
   }
@@ -800,6 +875,7 @@ export class Engine {
     for (const dispose of this.disposers) dispose();
     if (this.me) this.dropActor(this.me);
     this.clearPlayers();
+    for (const board of this.boardTags) board.tag.remove();
     this.renderer.dispose();
   }
 }

@@ -1,11 +1,13 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import type { WebSocket } from 'ws';
+import { NOTE_BOARD_BY_PLACE } from '../shared/map.ts';
 import { CHAT_TRANSLATION_COST_SEC, PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '../shared/protocol.ts';
 import { AiBudget } from './ai-budget.ts';
 import type { Backend, BackendStatus } from './backend.ts';
 import type { ServerConfig } from './config.ts';
 import { Instance } from './instance.ts';
+import { Notes } from './notes.ts';
 import type { SeoulTicket } from './ticket.ts';
 
 class FakeSocket extends EventEmitter {
@@ -61,7 +63,9 @@ const flush = () => new Promise((done) => setTimeout(done, 0));
 function world(limitSec = 600) {
   const backend = new FakeBackend();
   const budget = new AiBudget(limitSec);
-  const instance = new Instance(0, { config, backend: backend as unknown as Backend, budget });
+  const notes = new Notes();
+  const instance = new Instance(0, { config, backend: backend as unknown as Backend, budget, notes });
+  notes.onCount = (place, count) => instance.noteCount(place, count);
   let guests = 0;
   const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string } = {}) => {
     const socket = new FakeSocket();
@@ -79,7 +83,7 @@ function world(limitSec = 600) {
     await flush();
     await flush();
   };
-  return { instance, backend, budget, enter, settle };
+  return { instance, backend, budget, notes, enter, settle };
 }
 
 describe('a copy of the map', () => {
@@ -366,5 +370,167 @@ describe("a guest's free AI minutes", () => {
     for (let second = 0; second < 10; second++) instance.second();
     expect(a.socket.last('gate')).toBeUndefined();
     expect(b.socket.last('gate')).toBeDefined();
+  });
+});
+
+describe('the guestbook', () => {
+  const board = NOTE_BOARD_BY_PLACE.sejong;
+
+  it('takes a note from somebody at the board and shows it to a later reader in their language', async () => {
+    const { enter, backend } = world();
+    const writer = enter('ko', { name: '하늘' });
+    const reader = enter('en', { name: 'Emma' });
+    expect(writer.welcome.notes).toEqual({});
+    writer.at(board.x + 3, board.z + 3);
+    writer.socket.say({ t: 'note_add', place: 'sejong', text: '  광화문 야경\n최고예요  ' });
+    const added = writer.socket.last('note_added')!;
+    expect(added.note).toMatchObject({ place: 'sejong', name: '하늘', lang: 'ko', text: '광화문 야경 최고예요', mine: true });
+    expect(added.note.tr).toBeUndefined();
+    // One a day per place.
+    expect(added.canAdd).toBe('place');
+    // Everybody's board shows the new count, wherever they stand.
+    expect(reader.socket.last('note_count')).toEqual({ t: 'note_count', place: 'sejong', n: 1 });
+    await flush();
+    await flush();
+    // One request puts it into what most readers use.
+    expect(backend.translations).toEqual([{ text: '광화문 야경 최고예요', sourceLanguage: 'ko', targetLanguages: ['en', 'ja', 'zh-CN', 'zh-TW'] }]);
+    reader.socket.say({ t: 'notes', place: 'sejong' });
+    const list = reader.socket.last('notes')!;
+    expect(list).toMatchObject({ place: 'sejong', total: 1, canAdd: 'ok' });
+    expect(list.notes).toEqual([{ id: added.note.id, place: 'sejong', name: '하늘', lang: 'ko', text: '광화문 야경 최고예요', tr: '[en] 광화문 야경 최고예요', ts: added.note.ts, mine: false }]);
+    // Somebody who reads Korean gets it as written.
+    const korean = enter('ko');
+    expect(korean.welcome.notes).toEqual({ sejong: 1 });
+    korean.socket.say({ t: 'notes', place: 'sejong' });
+    expect(korean.socket.last('notes')!.notes[0].tr).toBeUndefined();
+    expect(backend.translations.length).toBe(1);
+  });
+
+  it('puts a note into a less common language when its first reader comes, once, and at no cost to them', async () => {
+    const { enter, backend, budget } = world();
+    const writer = enter('en');
+    writer.at(board.x, board.z + 4);
+    writer.socket.say({ t: 'note_add', place: 'sejong', text: 'Worth the long flight' });
+    await flush();
+    await flush();
+    const german = enter('de', { sub: 'guest-german01' });
+    german.socket.say({ t: 'notes', place: 'sejong' });
+    // The list comes at once, as written; the translation follows.
+    expect(german.socket.last('notes')!.notes[0].tr).toBeUndefined();
+    await flush();
+    await flush();
+    const id = german.socket.last('notes')!.notes[0].id;
+    expect(german.socket.last('note_tr')).toEqual({ t: 'note_tr', id, text: '[de] Worth the long flight' });
+    expect(backend.translations.at(-1)).toEqual({ text: 'Worth the long flight', sourceLanguage: 'en', targetLanguages: ['de'] });
+    const asked = backend.translations.length;
+    const another = enter('de');
+    another.socket.say({ t: 'notes', place: 'sejong' });
+    expect(another.socket.last('notes')!.notes[0].tr).toBe('[de] Worth the long flight');
+    await flush();
+    expect(backend.translations.length).toBe(asked);
+    expect(budget.usedSec('guest-german01')).toBe(0);
+    expect(german.socket.last('ai')).toBeUndefined();
+  });
+
+  it('shows notes as written when HashChat cannot translate', async () => {
+    const { enter, backend } = world();
+    backend.status = { voice: false, ai: false };
+    const writer = enter('ko');
+    writer.at(board.x, board.z + 4);
+    writer.socket.say({ t: 'note_add', place: 'sejong', text: '다녀갑니다' });
+    const reader = enter('en');
+    reader.socket.say({ t: 'notes', place: 'sejong' });
+    await flush();
+    expect(reader.socket.last('notes')!.notes.map((note) => [note.text, note.tr])).toEqual([['다녀갑니다', undefined]]);
+    expect(backend.translations).toEqual([]);
+  });
+
+  it('refuses a note from across the map, a link, and a second one at the same place', () => {
+    const { enter, notes } = world();
+    const visitor = enter('en');
+    visitor.at(board.x + 60, board.z);
+    visitor.socket.say({ t: 'note_add', place: 'sejong', text: 'Hello from far away' });
+    expect(visitor.socket.last('note_no')).toEqual({ t: 'note_no', code: 'far' });
+    visitor.at(board.x + 2, board.z + 2);
+    visitor.socket.say({ t: 'note_add', place: 'sejong', text: 'visit www.example.com' });
+    expect(visitor.socket.last('note_no')).toEqual({ t: 'note_no', code: 'link' });
+    visitor.socket.say({ t: 'note_add', place: 'nowhere', text: 'Hello there' });
+    expect(visitor.socket.last('note_no')).toEqual({ t: 'note_no', code: 'far' });
+    visitor.socket.say({ t: 'note_add', place: 'sejong', text: 'Hello there' });
+    expect(visitor.socket.of('note_added').length).toBe(1);
+    visitor.socket.say({ t: 'note_add', place: 'sejong', text: 'Hello again' });
+    expect(visitor.socket.last('note_no')).toEqual({ t: 'note_no', code: 'place' });
+    expect(notes.count('sejong')).toBe(1);
+  });
+
+  it('lets the writer take a note back and somebody else report it', () => {
+    const { enter, notes } = world();
+    const writer = enter('en');
+    const other = enter('en');
+    writer.at(board.x + 2, board.z + 2);
+    writer.socket.say({ t: 'note_add', place: 'sejong', text: 'First one here' });
+    const id = writer.socket.last('note_added')!.note.id;
+    // Somebody else cannot delete it, and the writer cannot report it.
+    other.socket.say({ t: 'note_del', id });
+    writer.socket.say({ t: 'note_report', id });
+    expect(other.socket.last('note_gone')).toBeUndefined();
+    expect(writer.socket.last('note_gone')).toBeUndefined();
+    // A report takes it off the reporter's list, and only theirs.
+    other.socket.say({ t: 'note_report', id });
+    expect(other.socket.last('note_gone')).toEqual({ t: 'note_gone', id, place: 'sejong', canAdd: 'ok' });
+    other.socket.say({ t: 'notes', place: 'sejong' });
+    expect(other.socket.last('notes')!.notes).toEqual([]);
+    writer.socket.say({ t: 'notes', place: 'sejong' });
+    expect(writer.socket.last('notes')!.notes.map((note) => note.id)).toEqual([id]);
+    writer.socket.say({ t: 'note_del', id });
+    expect(writer.socket.last('note_gone')).toEqual({ t: 'note_gone', id, place: 'sejong', canAdd: 'place' });
+    expect(notes.count('sejong')).toBe(0);
+    expect(other.socket.last('note_count')).toEqual({ t: 'note_count', place: 'sejong', n: 0 });
+  });
+});
+
+describe('the guestbook under load', () => {
+  it('asks for a language of a note once, however many readers arrive while it is on its way', async () => {
+    const { enter, backend } = world();
+    const board = NOTE_BOARD_BY_PLACE.sejong;
+    const writer = enter('ko');
+    writer.at(board.x, board.z + 4);
+    writer.socket.say({ t: 'note_add', place: 'sejong', text: '다녀갑니다' });
+    // Readers come before the first translation is back: English is already on its way, German is not.
+    const english = enter('en');
+    const germans = [enter('de'), enter('de')];
+    for (const reader of [english, ...germans]) reader.socket.say({ t: 'notes', place: 'sejong' });
+    await flush();
+    await flush();
+    await flush();
+    expect(backend.translations.map((call) => call.targetLanguages)).toEqual([['en', 'ja', 'zh-CN', 'zh-TW'], ['de']]);
+    expect(english.socket.last('note_tr')?.text).toBe('[en] 다녀갑니다');
+    for (const reader of germans) expect(reader.socket.last('note_tr')?.text).toBe('[de] 다녀갑니다');
+  });
+
+  it('shows a note as written when the translation fails, and asks again for the next reader', async () => {
+    const { enter, backend } = world();
+    const board = NOTE_BOARD_BY_PLACE.sejong;
+    const translate = backend.translate.bind(backend);
+    let broken = true;
+    backend.translate = async (request) => {
+      if (broken) throw new Error('backend down');
+      return translate(request);
+    };
+    const writer = enter('ko');
+    writer.at(board.x, board.z + 4);
+    writer.socket.say({ t: 'note_add', place: 'sejong', text: '다녀갑니다' });
+    const first = enter('en');
+    first.socket.say({ t: 'notes', place: 'sejong' });
+    await flush();
+    await flush();
+    expect(first.socket.last('notes')!.notes[0].text).toBe('다녀갑니다');
+    expect(first.socket.last('note_tr')).toBeUndefined();
+    broken = false;
+    const second = enter('en');
+    second.socket.say({ t: 'notes', place: 'sejong' });
+    await flush();
+    await flush();
+    expect(second.socket.last('note_tr')?.text).toBe('[en] 다녀갑니다');
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AVATAR_RADIUS, TALK_JOIN_RADIUS } from './protocol.ts';
-import { HALL_BY_ID, PLACES, SPAWN, STEP_LIMIT, TERRACE, TREES, WORLD_BOUNDS, freePointNear, heightAt, isFree, pointAround, resolveMove, spawnPoint } from './map.ts';
+import { AVATAR_RADIUS, NOTE_REACH, TALK_JOIN_RADIUS } from './protocol.ts';
+import { HALL_BY_ID, NOTE_BOARDS, NOTE_BOARD_RADIUS, PLACES, SPAWN, STEP_LIMIT, TERRACE, TREES, WORLD_BOUNDS, freePointNear, heightAt, isFree, pointAround, resolveMove, spawnPoint } from './map.ts';
 
 /** Everywhere somebody can walk to from the spawn point, on a 1 m grid. */
 function reachable(): Set<string> {
@@ -124,5 +124,48 @@ describe('the map', () => {
   it('gives up rather than drop somebody into a wall', () => {
     const hall = HALL_BY_ID.geunjeongjeon;
     expect(pointAround(hall.x, hall.z, 2, 0, 0, 2)).toBeNull();
+  });
+});
+
+describe('the note boards', () => {
+  it('stand at every place on the map, a few steps from where a visitor lands (ahead of them, in sight), on the same level', () => {
+    expect(NOTE_BOARDS.map((board) => board.place)).toEqual(PLACES.map((place) => place.id));
+    for (const board of NOTE_BOARDS) {
+      const place = PLACES.find((entry) => entry.id === board.place)!;
+      const away = Math.hypot(board.x - place.x, board.z - place.z);
+      // On the narrow bank of the north pond it stands right beside the visitor.
+      expect(away, board.place).toBeGreaterThan(2);
+      // Not behind the visitor: a phone shows only what is ahead.
+      expect(-Math.sin(place.r) * (board.x - place.x) - Math.cos(place.r) * (board.z - place.z), board.place).toBeGreaterThan(1.5);
+      expect(away, board.place).toBeLessThan(NOTE_REACH);
+      expect(Math.abs(heightAt(board.x, board.z) - heightAt(place.x, place.z)), board.place).toBeLessThan(0.3);
+      // It faces the people arriving.
+      const facingX = -Math.sin(board.r);
+      const facingZ = -Math.cos(board.r);
+      expect(facingX * (place.x - board.x) + facingZ * (place.z - board.z), board.place).toBeGreaterThan(0);
+    }
+  });
+
+  it('are solid, with open ground in front to stand on and read, and room to walk past', () => {
+    for (const board of NOTE_BOARDS) {
+      expect(isFree(board.x, board.z, AVATAR_RADIUS), board.place).toBe(false);
+      const reach = NOTE_BOARD_RADIUS + 1;
+      expect(isFree(board.x - Math.sin(board.r) * reach, board.z - Math.cos(board.r) * reach, AVATAR_RADIUS), board.place).toBe(true);
+      let open = 0;
+      for (let step = 0; step < 8; step++) {
+        const angle = (step / 8) * Math.PI * 2;
+        if (isFree(board.x + Math.cos(angle) * reach, board.z + Math.sin(angle) * reach, AVATAR_RADIUS)) open++;
+      }
+      // At a pond's edge the water takes one side.
+      expect(open, board.place).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('leave the arrival spot and the landing points open', () => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const spot = spawnPoint();
+      expect(isFree(spot.x, spot.z, AVATAR_RADIUS)).toBe(true);
+    }
+    for (const place of PLACES) expect(isFree(place.x, place.z, AVATAR_RADIUS), place.id).toBe(true);
   });
 });

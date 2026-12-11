@@ -92,6 +92,15 @@ export const DiceIcon = () => (
   </Icon>
 );
 
+/** A paper slip hanging from a rope: the guestbook. */
+export const NoteIcon = ({ size = 16 }: { size?: number }) => (
+  <Icon size={size}>
+    <path d="M3 4.500h18M12 4.500V8" />
+    <rect x="7" y="8" width="10" height="12.500" rx="1.500" />
+    <path d="M10 12.500h4M10 16h4" />
+  </Icon>
+);
+
 export const PeopleIcon = () => (
   <Icon size={15}>
     <circle cx="9" cy="8.5" r="3" />

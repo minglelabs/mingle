@@ -2,10 +2,22 @@
 // writes it; React components read slices of it.
 
 import { useSyncExternalStore } from 'react';
-import type { AiState, AvatarLook, InstanceInfo, PlayerKind } from '../shared/protocol.ts';
+import type { AiState, AvatarLook, InstanceInfo, NoteAllowance, PlaceNote, PlayerKind } from '../shared/protocol.ts';
 
 export type Phase = 'entry' | 'connecting' | 'world' | 'error';
-export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | null;
+export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | null;
+
+/** The guestbook that is open: a place's notes, newest first. */
+export type OpenNotes = {
+  place: string;
+  items: PlaceNote[];
+  loading: boolean;
+  /** A note of the visitor's is on its way to the server. */
+  sending: boolean;
+  /** Goes up with every note of theirs that was taken (the writing box empties on it). */
+  sent: number;
+  canAdd: NoteAllowance;
+};
 
 export type Line = {
   id: string;
@@ -60,6 +72,13 @@ export type AppState = {
   arrival: { id: number; name: string; near: boolean; key: number } | null;
   /** The day's question was asked or closed today (remembered for the day), or somebody has just asked it (for this visit). */
   dailyDone: boolean;
+  /** How many notes each place's guestbook holds. */
+  noteCounts: Record<string, number>;
+  /** The place whose guestbook the visitor stands next to. */
+  board: string | null;
+  /** The visitor has left the spot they arrived at (walked, or jumped with the map). */
+  moved: boolean;
+  notes: OpenNotes | null;
 };
 
 type Listener = () => void;

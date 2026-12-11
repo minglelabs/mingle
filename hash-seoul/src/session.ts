@@ -6,19 +6,23 @@ import {
   CHAT_RADIUS,
   EMOTES,
   GUEST_AI_LIMIT_SEC,
+  NOTE_MIN,
   TALK_LEAVE_RADIUS,
+  cleanNoteText,
   languageBase,
+  noteHasContact,
   normalizeLanguage,
   sanitizeLook,
   sanitizeName,
   type AvatarLook,
   type Emote,
+  type NoteRefusal,
   type PlayerInfo,
   type ServerMessage,
   type TalkState,
   type VoiceGrant,
 } from '../shared/protocol.ts';
-import { PLACES, freePointNear, pointAround } from '../shared/map.ts';
+import { NOTE_BOARD_BY_PLACE, PLACES, freePointNear, pointAround } from '../shared/map.ts';
 import { config } from './config.ts';
 import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
 import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
@@ -39,6 +43,8 @@ const ARRIVE_DISTANCE = 11;
 /** Where a walk to somebody stops: a few steps short of them. */
 const WALK_GAP = 3;
 const ARRIVAL_SHOWN_MS = 9000;
+
+const NOTE_REFUSAL: Record<NoteRefusal, CopyKey> = { text: 'notes.err.text', link: 'notes.err.link', limit: 'notes.err.limit', place: 'notes.err.place', far: 'notes.err.far' };
 
 const NAME_PREFIX: Record<string, string> = { ko: '여행자', ja: '旅人', 'zh-CN': '旅人', 'zh-TW': '旅人' };
 
@@ -107,6 +113,10 @@ export const store = createStore<AppState>({
   hintSeen: readFlag(HINT_KEY),
   arrival: null,
   dailyDone: readDailyDone(),
+  noteCounts: {},
+  board: null,
+  moved: false,
+  notes: null,
 });
 
 function joinNames(names: string[]): string {
@@ -127,6 +137,8 @@ class Session {
   private arrivalTimer = 0;
   private secondTimer = 0;
   private wasInside = false;
+  /** Where this visit began, until the visitor has left that spot. */
+  private arrivedAt: { x: number; z: number } | null = null;
   private pendingTranslation = new Map<string, number>();
 
   constructor() {
@@ -178,6 +190,7 @@ class Session {
 
   attach(engine: Engine): void {
     this.engine = engine;
+    this.showNoteBoards();
     window.clearInterval(this.secondTimer);
     this.secondTimer = window.setInterval(() => this.everySecond(), 1000);
   }
@@ -190,6 +203,7 @@ class Session {
   onPose(pose: { x: number; z: number; r: number; m: 0 | 1 | 2 }): void {
     const round = (value: number) => Math.round(value * 100) / 100;
     this.client.send({ t: 'pos', x: round(pose.x), z: round(pose.z), r: round(pose.r), m: pose.m });
+    if (!store.get().moved && this.arrivedAt && Math.hypot(pose.x - this.arrivedAt.x, pose.z - this.arrivedAt.z) > 1) store.set({ moved: true });
     if (!store.get().hintSeen && pose.m !== 0) {
       store.set({ hintSeen: true });
       try {
@@ -200,8 +214,8 @@ class Session {
     }
   }
 
-  onNearby(nearby: { chat: number; nearest: number }): void {
-    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest });
+  onNearby(nearby: { chat: number; nearest: number; board: string | null }): void {
+    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board });
   }
 
   // ------------------------------------------------------------ entering and leaving
@@ -262,7 +276,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.clearSelf();
     this.engine?.setTalk([], []);
-    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, arrival: null });
+    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, arrival: null, board: null, notes: null });
     if (config.embed) this.tellHost('close');
   }
 
@@ -279,7 +293,7 @@ class Session {
     this.byVid.clear();
     this.engine?.clearPlayers();
     this.engine?.setTalk([], []);
-    store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, arrival: null });
+    store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, arrival: null, notes: null });
     this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look }, index);
   }
 
@@ -312,6 +326,10 @@ class Session {
         const current = store.get().profile;
         // After a dropped connection: stay where we stood instead of jumping back to the statue.
         const pose = this.wasInside ? (engine?.self() ?? message.spawn) : message.spawn;
+        if (!this.wasInside) {
+          this.arrivedAt = { x: pose.x, z: pose.z };
+          store.set({ moved: false });
+        }
         engine?.setSelf(message.id, message.name, current.look, pose);
         if (this.wasInside) this.client.send({ t: 'pos', x: pose.x, z: pose.z, r: pose.r, m: 0 });
         for (const player of message.players) this.addPlayer(player);
@@ -325,7 +343,11 @@ class Session {
           ai: message.ai,
           voiceOffered: message.voice,
           reconnecting: false,
+          noteCounts: message.notes ?? {},
         });
+        this.showNoteBoards();
+        // An open guestbook is read again: the connection it was asked over is gone.
+        if (store.get().sheet === 'notes' && store.get().notes) this.client.send({ t: 'notes', place: store.get().notes!.place });
         if (config.embed) this.tellHost('ready');
         return;
       }
@@ -399,12 +421,60 @@ class Session {
         store.set({ sheet: 'gate', interpreting: false });
         if (config.embed) this.tellHost('need_login');
         return;
+      case 'notes': {
+        const open = store.get().notes;
+        this.setNoteCount(message.place, message.total);
+        if (open && open.place === message.place) store.set({ notes: { ...open, items: message.notes, loading: false, canAdd: message.canAdd } });
+        return;
+      }
+      case 'note_added': {
+        const open = store.get().notes;
+        if (open && open.place === message.note.place) store.set({ notes: { ...open, items: [message.note, ...open.items], sending: false, sent: open.sent + 1, canAdd: message.canAdd } });
+        this.toast('notes.left');
+        return;
+      }
+      case 'note_no': {
+        const open = store.get().notes;
+        if (open) store.set({ notes: { ...open, sending: false, ...(message.code === 'limit' || message.code === 'place' ? { canAdd: message.code } : {}) } });
+        this.toast(NOTE_REFUSAL[message.code]);
+        return;
+      }
+      case 'note_gone': {
+        const open = store.get().notes;
+        if (!open || open.place !== message.place) return;
+        const gone = open.items.find((note) => note.id === message.id);
+        store.set({ notes: { ...open, items: open.items.filter((note) => note.id !== message.id), canAdd: message.canAdd } });
+        if (gone) this.toast(gone.mine ? 'notes.deleted' : 'notes.reported');
+        return;
+      }
+      case 'note_tr': {
+        const open = store.get().notes;
+        if (open && open.items.some((note) => note.id === message.id)) {
+          store.set({ notes: { ...open, items: open.items.map((note) => (note.id === message.id ? { ...note, tr: message.text } : note)) } });
+        }
+        return;
+      }
+      case 'note_count':
+        this.setNoteCount(message.place, message.n);
+        return;
       case 'nope':
         if (message.code === 'rate') this.toast('toast.rate');
         return;
       default:
         return;
     }
+  }
+
+  private setNoteCount(place: string, count: number): void {
+    const counts = store.get().noteCounts;
+    if ((counts[place] ?? 0) === count) return;
+    store.set({ noteCounts: { ...counts, [place]: count } });
+    this.showNoteBoards();
+  }
+
+  /** The boards in the world: a slip per note, and a label in the visitor's language. */
+  private showNoteBoards(): void {
+    this.engine?.setNoteBoards(store.get().noteCounts, t('notes.title'));
   }
 
   private addPlayer(player: PlayerInfo): void {
@@ -602,9 +672,45 @@ class Session {
     }
   }
 
+  // ------------------------------------------------------------ the guestbook
+
+  /** Opens the guestbook of a place: the one the visitor stands next to, unless another is named. */
+  openNotes(place: string | null = store.get().board): void {
+    if (!place || !NOTE_BOARD_BY_PLACE[place]) return;
+    const previous = store.get().notes;
+    const kept = previous && previous.place === place ? previous : null;
+    store.set({ sheet: 'notes', notes: { place, items: kept?.items ?? [], loading: true, sending: false, sent: kept?.sent ?? 0, canAdd: kept?.canAdd ?? 'ok' } });
+    this.client.send({ t: 'notes', place });
+  }
+
+  /** Leaves a line at the open guestbook. The server has the last word; what it would refuse anyway is said at once. */
+  leaveNote(text: string): void {
+    const open = store.get().notes;
+    if (!open || open.sending || !this.client.connected) return;
+    const cleaned = cleanNoteText(text);
+    if ([...cleaned].length < NOTE_MIN) return this.toast('notes.err.text');
+    if (noteHasContact(cleaned)) return this.toast('notes.err.link');
+    store.set({ notes: { ...open, sending: true } });
+    this.client.send({ t: 'note_add', place: open.place, text: cleaned });
+    // No answer (the connection dropped on the way): let them try again.
+    window.setTimeout(() => {
+      const now = store.get().notes;
+      if (now && now.sending && now.sent === open.sent) store.set({ notes: { ...now, sending: false } });
+    }, 6000);
+  }
+
+  deleteNote(id: string): void {
+    this.client.send({ t: 'note_del', id });
+  }
+
+  reportNote(id: string): void {
+    this.client.send({ t: 'note_report', id });
+  }
+
   /** Saves a changed nickname, language or look while inside. */
   applyProfile(): void {
     const saved = this.saveProfile();
+    this.showNoteBoards();
     this.client.send({ t: 'profile', name: saved.name, lang: saved.lang, look: saved.look });
     const me = store.get().me;
     if (me) this.engine?.updateProfile(me.id, saved.name, saved.look);

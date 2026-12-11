@@ -5,11 +5,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CHAT_MAX, EMOTES, instanceLabel, type Emote } from '../../shared/protocol.ts';
 import { dailyQuestionKey } from '../daily.ts';
-import { t } from '../i18n/copy.ts';
+import { t, type CopyKey } from '../i18n/copy.ts';
 import { session, store } from '../session.ts';
 import { useStore, type Line } from '../store.ts';
 import { Joystick } from './Joystick.tsx';
-import { ChevronDown, CloseIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { ChevronDown, CloseIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
 
@@ -72,6 +72,9 @@ function Status() {
   const nearbyChat = useStore(store, (state) => state.nearbyChat);
   const dailyDone = useStore(store, (state) => state.dailyDone);
   const typing = useStore(store, (state) => state.typing);
+  const board = useStore(store, (state) => state.board);
+  const moved = useStore(store, (state) => state.moved);
+  const boardNotes = useStore(store, (state) => (state.board ? (state.noteCounts[state.board] ?? 0) : 0));
 
   const names = talk ? (talk.names.length <= 2 ? talk.names.join(', ') : `${talk.names.slice(0, 2).join(', ')} ${t('talk.more', { n: talk.names.length - 2 })}`) : '';
   const guest = kind === 'guest';
@@ -124,6 +127,14 @@ function Status() {
           <PeopleIcon />
           <span className="find-text">{t('find.nearest', { m: Math.round(nearest / 10) * 10 })}</span>
           <span className="find-go">{t('find.go')}</span>
+        </button>
+      )}
+      {/* Not on the arrival screen, where the board by the statue may already be in reach: first the visitor looks around. */}
+      {board && moved && (
+        <button type="button" className="chip find notes" data-testid="notes-chip" aria-label={`${t(`place.${board}` as CopyKey)} · ${t('notes.title')}`} onClick={() => session.openNotes()}>
+          <NoteIcon />
+          <span className="find-text">{boardNotes > 0 ? t('notes.chip', { n: boardNotes }) : t('notes.chipEmpty')}</span>
+          <span className="find-go">{boardNotes > 0 ? t('notes.view') : t('notes.write')}</span>
         </button>
       )}
       {nearbyChat > 0 && !dailyDone && !typing && <DailyQuestion />}

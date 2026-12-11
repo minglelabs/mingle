@@ -2,17 +2,12 @@
 // two strangers who walk up to each other have something to say. Asking it
 // sends it as an ordinary chat message, translated like any other.
 
+import { seoulDay } from '../shared/protocol.ts';
 import { COPY_TABLES, type CopyKey } from './i18n/copy.ts';
 
+export { seoulDay };
+
 export const DAILY_QUESTIONS = 7;
-
-const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** The Seoul calendar day as a number that goes up by one at Seoul midnight. */
-export function seoulDay(now: number = Date.now()): number {
-  return Math.floor((now + SEOUL_OFFSET_MS) / DAY_MS);
-}
 
 export function dailyQuestionKey(now: number = Date.now()): CopyKey {
   return `daily.q${seoulDay(now) % DAILY_QUESTIONS}` as CopyKey;

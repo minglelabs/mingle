@@ -572,6 +572,65 @@ export function pointAround(x: number, z: number, distance: number, fromX: numbe
   return null;
 }
 
+// ---------------------------------------------------------------- note boards
+
+/**
+ * Where each place's guestbook stands: paper slips on a rope between two
+ * posts, some steps ahead of where a visitor lands and a little to the right,
+ * turned to face them. A phone held upright sees only a narrow slice ahead
+ * (about 17 degrees to each side), so the board stays close to the line of
+ * sight: whoever arrives from the map sees it without turning.
+ */
+export type NoteBoard = { place: string; x: number; z: number; r: number };
+
+export const NOTE_BOARD_RADIUS = 1.1;
+
+/**
+ * The two pond banks are narrow, with a wall close behind the visitor that
+ * keeps the camera near: there the board stands almost straight ahead, a few
+ * steps away (by the cherry tree; at the water's edge).
+ */
+const BOARD_SPOTS: Record<string, { x: number; z: number }> = {
+  gyeonghoeru: { x: -75.5, z: -197.4 },
+  hyangwonjeong: { x: 10.9, z: -382.85 },
+};
+
+function boardSpot(place: Place): NoteBoard {
+  const facing = (x: number, z: number): NoteBoard => ({ place: place.id, x, z, r: Math.atan2(-(place.x - x), -(place.z - z)) });
+  const chosen = BOARD_SPOTS[place.id];
+  if (chosen) {
+    if (!isFree(chosen.x, chosen.z, NOTE_BOARD_RADIUS)) throw new Error(`the note board of ${place.id} is not on open ground`);
+    return facing(chosen.x, chosen.z);
+  }
+  const aheadX = -Math.sin(place.r);
+  const aheadZ = -Math.cos(place.r);
+  const rightX = -aheadZ;
+  const rightZ = aheadX;
+  const ground = heightAt(place.x, place.z);
+  for (const [ahead, right] of [[9, 2.5], [9, -2.5], [8, 2.5], [8, -2.5], [7, 2.5], [7, -2.5], [6, 2.5], [6, -2.5], [5, 2.5], [5, -2.5]]) {
+    const x = Math.round((place.x + aheadX * ahead + rightX * right) * 10) / 10;
+    const z = Math.round((place.z + aheadZ * ahead + rightZ * right) * 10) / 10;
+    if (isFree(x, z, NOTE_BOARD_RADIUS + 1.2) && Math.abs(heightAt(x, z) - ground) <= 0.3) return facing(x, z);
+  }
+  // No room there: round the landing point to either side, then behind it.
+  for (const distance of [7, 6, 8, 5, 9]) {
+    for (const turn of [0.7, -0.7, 1.2, -1.2, 0.3, -0.3, 1.7, -1.7, 2.2, -2.2, 2.7, -2.7]) {
+      const ahead = Math.cos(turn) * distance;
+      const right = Math.sin(turn) * distance;
+      const x = Math.round((place.x + aheadX * ahead + rightX * right) * 10) / 10;
+      const z = Math.round((place.z + aheadZ * ahead + rightZ * right) * 10) / 10;
+      if (!isFree(x, z, NOTE_BOARD_RADIUS + 1.2) || Math.abs(heightAt(x, z) - ground) > 0.3) continue;
+      return facing(x, z);
+    }
+  }
+  throw new Error(`no open ground for the note board of ${place.id}`);
+}
+
+export const NOTE_BOARDS: NoteBoard[] = PLACES.map(boardSpot);
+export const NOTE_BOARD_BY_PLACE: Record<string, NoteBoard> = Object.fromEntries(NOTE_BOARDS.map((board) => [board.place, board]));
+// Solid, like the statues: people walk around a board, not through it.
+for (const board of NOTE_BOARDS) blockCircles.push({ x: board.x, z: board.z, r: NOTE_BOARD_RADIUS });
+
 export const BLOCK_RECTS: ReadonlyArray<Rect> = blockRects;
 export const BLOCK_CIRCLES: ReadonlyArray<Circle> = blockCircles;
 export const HYANGWON_ISLAND_RECT = HYANGWON_ISLAND;

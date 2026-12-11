@@ -1,8 +1,8 @@
-// The bottom sheets: map, server picker, settings, the free-AI explanation,
-// the sign-in gate and the HashChat download that follows it.
+// The bottom sheets: map, server picker, settings, a place's guestbook, the
+// free-AI explanation, the sign-in gate and the HashChat download that follows it.
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { INSTANCE_CAPACITY, LANGUAGES, MAX_INSTANCES, NAME_MAX, instanceLabel } from '../../shared/protocol.ts';
+import { INSTANCE_CAPACITY, LANGUAGES, MAX_INSTANCES, NAME_MAX, NOTES_SHOWN, NOTE_MAX, NOTE_MIN, instanceLabel, type PlaceNote } from '../../shared/protocol.ts';
 import { PLACES } from '../../shared/map.ts';
 import { APP_DEEP_LINK, PARENT_APP_NAME, SERVICE_NAME, STORE_URL, config, platform } from '../config.ts';
 import { t, type CopyKey } from '../i18n/copy.ts';
@@ -89,6 +89,129 @@ function MapSheet({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- the guestbook
+
+/** "3 minutes ago", in the reader's language. */
+function ago(ts: number, lang: string, now: number): string {
+  const seconds = Math.max(0, Math.round((now - ts) / 1000));
+  if (seconds < 60) return t('notes.now');
+  try {
+    const format = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+    if (seconds < 3600) return format.format(-Math.floor(seconds / 60), 'minute');
+    if (seconds < 86_400) return format.format(-Math.floor(seconds / 3600), 'hour');
+    if (seconds < 86_400 * 30) return format.format(-Math.floor(seconds / 86_400), 'day');
+    return new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'short', day: 'numeric' }).format(ts);
+  } catch {
+    return '';
+  }
+}
+
+function NoteRow({ note, lang, now }: { note: PlaceNote; lang: string; now: number }) {
+  // The first tap asks, the second does it: a slip of the finger neither deletes nor reports.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = window.setTimeout(() => setArmed(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [armed]);
+  const act = () => {
+    if (!armed) return setArmed(true);
+    if (note.mine) session.deleteNote(note.id);
+    else session.reportNote(note.id);
+  };
+  const label = note.mine ? (armed ? t('notes.deleteConfirm') : t('notes.delete')) : armed ? t('notes.reportConfirm') : t('notes.report');
+  return (
+    <li className={note.mine ? 'note mine' : 'note'} data-testid="note" data-mine={note.mine ? '1' : '0'}>
+      <p className="note-text">{note.tr ?? note.text}</p>
+      {note.tr && <p className="note-original">{note.text}</p>}
+      <div className="note-foot">
+        <span className="note-by">{note.name}</span>
+        <span className="note-when">{ago(note.ts, lang, now)}</span>
+        {note.mine && <span className="note-mine">{t('notes.mine')}</span>}
+        <button type="button" className={armed ? 'note-act armed' : 'note-act'} data-testid={note.mine ? 'note-delete' : 'note-report'} onClick={act}>
+          {label}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function NotesSheet({ onClose }: { onClose: () => void }) {
+  const notes = useStore(store, (state) => state.notes);
+  const lang = useStore(store, (state) => state.profile.lang);
+  const total = useStore(store, (state) => (state.notes ? (state.noteCounts[state.notes.place] ?? 0) : 0));
+  // The text is kept in the input itself (see the chat box): only its length is state.
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [length, setLength] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const sent = notes?.sent ?? 0;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  // The writing box empties once the note is up, not before: a refused note stays there to be changed.
+  useEffect(() => {
+    if (inputRef.current) inputRef.current.value = '';
+    setLength(0);
+  }, [sent]);
+
+  if (!notes) return null;
+  return (
+    <Sheet title={t('notes.title')} onClose={onClose} testId="sheet-notes" tall>
+      <p className="sheet-note">{t('notes.sub', { place: t(`place.${notes.place}` as CopyKey) })}</p>
+      {notes.canAdd === 'ok' ? (
+        <form
+          className="note-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            session.leaveNote(inputRef.current?.value ?? '');
+          }}
+        >
+          <input
+            ref={inputRef}
+            className="note-input"
+            data-testid="note-input"
+            name="note"
+            maxLength={NOTE_MAX}
+            placeholder={t('notes.placeholder')}
+            autoComplete="off"
+            enterKeyHint="send"
+            onInput={(event) => setLength([...event.currentTarget.value.trim()].length)}
+          />
+          <button type="submit" className="note-submit" data-testid="note-submit" disabled={length < NOTE_MIN || notes.sending}>
+            {t('notes.submit')}
+          </button>
+        </form>
+      ) : (
+        <p className="note-limit" data-testid="note-limit">
+          {t(notes.canAdd === 'place' ? 'notes.err.place' : 'notes.err.limit')}
+        </p>
+      )}
+      <p className="note-rule">
+        <span>{t('notes.rule')}</span>
+        {notes.canAdd === 'ok' && (
+          <span className="note-count">
+            {length}/{NOTE_MAX}
+          </span>
+        )}
+      </p>
+      {notes.items.length > 0 ? (
+        <ul className="note-list" data-testid="note-list">
+          {notes.items.map((note) => (
+            <NoteRow key={note.id} note={note} lang={lang} now={now} />
+          ))}
+        </ul>
+      ) : (
+        <p className="note-empty" data-testid="notes-empty">
+          {notes.loading ? t('notes.loading') : t('notes.empty')}
+        </p>
+      )}
+      {total > notes.items.length && notes.items.length >= NOTES_SHOWN && <p className="note-rule">{t('notes.latest', { n: notes.items.length })}</p>}
     </Sheet>
   );
 }
@@ -325,6 +448,8 @@ export function Sheets() {
       return <DownloadSheet onClose={close} />;
     case 'leave':
       return <LeaveSheet onClose={close} />;
+    case 'notes':
+      return <NotesSheet onClose={close} />;
     default:
       return null;
   }
@@ -347,10 +472,11 @@ function useStatusBottom(active: boolean): number {
 
 export function Toast() {
   const toast = useStore(store, (state) => state.toast);
+  const sheetOpen = useStore(store, (state) => state.sheet !== null);
   const statusBottom = useStatusBottom(!!toast);
   if (!toast) return null;
   return (
-    <div key={toast.id} className="toast" role="status" data-testid="toast" style={{ '--status-bottom': `${statusBottom}px` } as CSSProperties}>
+    <div key={toast.id} className={sheetOpen ? 'toast over-sheet' : 'toast'} role="status" data-testid="toast" style={{ '--status-bottom': `${statusBottom}px` } as CSSProperties}>
       {toast.text}
     </div>
   );

@@ -58,6 +58,21 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   day. It shows as a card while somebody is in chat reach; one tap sends it as an ordinary chat message
   (translated, and charged, like any other). Asked or closed, it stays away for the day (`localStorage`); when
   somebody else asks it, the card goes for that visit only.
+- **Guestbook** (`server/notes.ts`, `shared/map.ts` `NOTE_BOARDS`, `src/world/noteboards.ts`): at each of the
+  ten places stands a board (two posts, two ropes, a paper slip per note), some steps ahead of where the map
+  drops a visitor. Within 14 m a chip opens the place's guestbook: the newest 30 notes, each in the reader's
+  language with the original under it, and a box to leave one line (2 to 80 characters).
+  - Rules, enforced by the world server: no links, addresses, handles or phone numbers; per person three notes a
+    Seoul day and one per place (deleting one does not give the turn back); per network address 12 a day; only
+    from beside the board. Guests may write.
+  - Moderation: the writer can delete their own note. Anybody else can report one: it leaves the reporter's list
+    at once, and everybody's once three people reported it (it stays in the file). The operator lists, hides,
+    shows and deletes notes over HTTP (below).
+  - Translation costs the reader nothing and is not counted against the free AI: a note is translated once per
+    language and kept (Korean, English, Japanese and both Chinese when it is written, any other language when
+    its first reader comes). Without the HashChat backend notes show as written.
+  - Storage: `place-notes.json` in `SEOUL_DATA_DIR`, one guestbook for all copies of the map, the newest 300 notes
+    per place, written every 15 seconds and at shutdown.
 - **Free AI** (`server/ai-budget.ts`): a guest has 10 minutes. An interpreted talk costs one second per second,
   a translated chat message 3 seconds. When it is used up: interpretation and translation stop (voice and chat
   go on), and a sheet asks to sign in, which opens the HashChat app download. A signed-in HashChat member has no
@@ -98,7 +113,7 @@ World server (`server/config.ts`):
 | `HASHCHAT_API_URL`, `SEOUL_INTERNAL_SECRET` | HashChat's address and the secret for `/api/internal/seoul/*`. Empty: no voice, no translation. |
 | `ALLOWED_ORIGINS` | Comma-separated page origins allowed to connect. Empty: any. |
 | `SEOUL_STATIC_DIR` | The built page (`dist`). Set, the world server serves it too: one process is the whole service. |
-| `SEOUL_DATA_DIR` | Where guests' used AI seconds are kept across restarts. Empty: memory only. |
+| `SEOUL_DATA_DIR` | Where guests' used AI seconds and the guestbook are kept across restarts. Empty: memory only. |
 | `SEOUL_GUEST_AI_LIMIT_SEC` (600), `SEOUL_GUEST_AI_IP_FACTOR` (6) | The free allowance, and how many allowances one network address may use in a day (0: no ceiling). |
 | `SEOUL_INSTANCE_CAPACITY` (50), `SEOUL_MAX_INSTANCES` (20) | People per map copy, and how many copies. |
 | `SEOUL_BOTS` (0) | Demo visitors per copy. `SEOUL_DEBUG=1` adds `GET /debug`. |
@@ -106,6 +121,16 @@ World server (`server/config.ts`):
 HashChat (`mingle-app`): `SEOUL_TICKET_SECRET`, `SEOUL_INTERNAL_SECRET`, and `SEOUL_WEB_ORIGINS` (comma-separated
 page origins allowed to ask for a ticket; empty allows only `localhost`). Without `SEOUL_TICKET_SECRET` the
 ticket route answers 503 and nothing else in the app changes.
+
+The operator's guestbook requests go to the world server with header `x-seoul-internal-secret` (the value of
+`SEOUL_INTERNAL_SECRET`; without it they answer 401):
+
+```bash
+curl -H "x-seoul-internal-secret: $SEOUL_INTERNAL_SECRET" https://<world server>/internal/notes   # every note, with reports and hidden ones
+curl -X POST -H "x-seoul-internal-secret: $SEOUL_INTERNAL_SECRET" https://<world server>/internal/notes/<id>/hide   # or /show, /delete
+```
+
+`show` also clears the note's reports. Each of the three is written to the file at once.
 
 Page (build time): `VITE_HASHCHAT_API` (HashChat's address, for tickets) and `VITE_SEOUL_SERVER` (the world
 server; default: the page's own address, or port 4311 on a developer's machine).
@@ -124,14 +149,16 @@ One replica, with a volume for `SEOUL_DATA_DIR`. Not deployed yet.
 
 ```bash
 pnpm typecheck
-pnpm test         # unit: map, proximity, AI clock, tickets, the instance, static files, copy tables
+pnpm test         # unit: map, proximity, AI clock, guestbook, tickets, the instance, static files, copy tables
 pnpm qa           # a phone-sized Chrome walks the whole thing against a stand-in backend
 pnpm qa:voice     # the same with the real local stack: two visitors talk, captions are translated
 ```
 
 `pnpm qa` builds the page, starts its own servers (ports 4410–4421) and drives a headless Chrome at 375×812
 with touch input: entry (and its count of people inside), walking, walls, the arrival and nearest-person chips,
-talk radius, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the store links per phone, map, servers, settings, reconnecting, embed mode, tickets, bots,
+talk radius, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
+store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
+operator's requests, deleting), map, servers, settings, reconnecting, embed mode, tickets, bots,
 other screen sizes and eight languages. It writes `qa/out/report.md`, screenshots in `qa/out/shots/` and logs in
 `qa/out/logs/`. `--only=<word>` runs matching checks, `--headed` shows the browser.
 
@@ -146,4 +173,7 @@ real speech and translation providers for about two minutes.
 - The HashChat app has no entry to this page yet (lounge tab, `mingle://seoul`, handing the ticket over).
 - Once a guest's free AI is used up the page stops showing captions and their interpretation is switched off, but
   the interpreter still sends captions to the room while another reader has it on.
+- The guestbook lives in a file on the world server, like the used seconds; nobody is told when a note is
+  reported, and the operator has HTTP requests only, no screen. Notes are not checked for abusive words: links
+  and contacts are refused, the rest is left to reports and the operator.
 - No deployment files; `SEOUL_WEB_ORIGINS` and the secrets are not set anywhere.

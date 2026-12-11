@@ -8,6 +8,7 @@ import {
   CHAT_TRANSLATION_COST_SEC,
   EMOTES,
   MAX_TALK_GROUP,
+  NOTE_REACH,
   PROTOCOL_VERSION,
   TALK_JOIN_RADIUS,
   TALK_LEAVE_RADIUS,
@@ -19,17 +20,19 @@ import {
   type ChatMessage,
   type ClientMessage,
   type MoveState,
+  type PlaceNote,
   type PlayerInfo,
   type PlayerKind,
   type ServerMessage,
   type TalkState,
 } from '../shared/protocol.ts';
-import { WORLD_BOUNDS, spawnPoint } from '../shared/map.ts';
+import { NOTE_BOARD_BY_PLACE, WORLD_BOUNDS, spawnPoint } from '../shared/map.ts';
 import type { SeoulTicket } from './ticket.ts';
 import type { AiBudget } from './ai-budget.ts';
 import type { Backend } from './backend.ts';
 import { BotBrain, makeBots } from './bots.ts';
 import type { ServerConfig } from './config.ts';
+import type { Notes, StoredNote } from './notes.ts';
 import { TalkGroups } from './proximity.ts';
 
 export type Player = {
@@ -60,7 +63,12 @@ export type Player = {
   bot: BotBrain | null;
 };
 
-export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget };
+export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes };
+
+/** A new note is put into these at once, in one request: what most readers use. Any other language is made when its first reader comes. */
+const NOTE_FIRST_LANGUAGES = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW'];
+/** Note translations asked of HashChat at the same time. */
+const NOTE_TRANSLATIONS_AT_ONCE = 4;
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -74,6 +82,10 @@ export class Instance {
   private chatSeq = 0;
   private tickCount = 0;
   private secondCount = 0;
+  /** Note translations on their way, so the same one is not asked for twice. */
+  private readonly noteJobs = new Map<string, Promise<void>>();
+  private noteJobsRunning = 0;
+  private readonly noteJobsWaiting: Array<() => void> = [];
   /** Fresh per process, so a talk's room name is never reused after a restart. */
   private readonly roomTag = Math.random().toString(36).slice(2, 7);
 
@@ -251,6 +263,7 @@ export class Instance {
       players: [...this.players.values()].map((other) => this.info(other)),
       ai: this.deps.budget.state(player.sub, player.kind, status.ai, player.ip),
       voice: status.voice,
+      notes: this.deps.notes.counts(),
     });
     this.players.set(id, player);
     this.broadcast({ t: 'join', p: this.info(player) }, player);
@@ -300,12 +313,118 @@ export class Instance {
       case 'voice':
         player.voiceState = message.state === 'joined' ? 'joined' : message.state === 'failed' ? 'failed' : 'none';
         return;
+      case 'notes':
+        this.onNotes(player, typeof message.place === 'string' ? message.place : '');
+        return;
+      case 'note_add':
+        this.onNoteAdd(player, typeof message.place === 'string' ? message.place : '', typeof message.text === 'string' ? message.text : '');
+        return;
+      case 'note_del':
+      case 'note_report': {
+        const { notes } = this.deps;
+        const id = typeof message.id === 'string' ? message.id : '';
+        const note = message.t === 'note_del' ? notes.remove(id, player.sub) : notes.report(id, player.sub);
+        if (note) this.send(player, { t: 'note_gone', id: note.id, place: note.place, canAdd: notes.allowance(player.sub, note.place, player.ip) });
+        return;
+      }
       case 'ping':
         this.send(player, { t: 'pong', ts: Number(message.ts) || 0 });
         return;
       default:
         return;
     }
+  }
+
+  // ---- the guestbook ----
+
+  /** A note as one reader gets it: in their language when it has been translated, marked when it is their own. */
+  private noteFor(note: StoredNote, reader: Player): PlaceNote {
+    const foreign = languageBase(note.lang) !== languageBase(reader.lang);
+    const translated = foreign ? note.tr[reader.lang] : undefined;
+    return {
+      id: note.id,
+      place: note.place,
+      name: note.name,
+      lang: note.lang,
+      text: note.text,
+      ...(translated && translated !== note.text ? { tr: translated } : {}),
+      ts: note.ts,
+      mine: note.sub === reader.sub,
+    };
+  }
+
+  private onNotes(player: Player, place: string): void {
+    if (!NOTE_BOARD_BY_PLACE[place]) return;
+    const { notes, backend } = this.deps;
+    const shown = notes.list(place, player.sub);
+    this.send(player, { t: 'notes', place, notes: shown.map((note) => this.noteFor(note, player)), total: notes.count(place), canAdd: notes.allowance(player.sub, place, player.ip) });
+    if (!backend.current.ai) return;
+    // Reading costs a guest nothing: a note is translated once per language and kept, whoever reads it first.
+    const lang = player.lang;
+    for (const note of shown) {
+      if (languageBase(note.lang) === languageBase(lang) || note.tr[lang]) continue;
+      void this.translateNote(note, [lang]).then(() => {
+        const translated = note.tr[lang];
+        if (translated && translated !== note.text && this.players.has(player.id) && player.lang === lang) this.send(player, { t: 'note_tr', id: note.id, text: translated });
+      });
+    }
+  }
+
+  private onNoteAdd(player: Player, place: string, text: string): void {
+    const board = NOTE_BOARD_BY_PLACE[place];
+    const { notes, backend } = this.deps;
+    // Leaving a note means having walked up to the board (with some slack: the last position may still be on its way here).
+    if (!board || Math.hypot(player.x - board.x, player.z - board.z) > NOTE_REACH + 4) {
+      this.send(player, { t: 'note_no', code: 'far' });
+      return;
+    }
+    const result = notes.add({ place, sub: player.sub, ip: player.ip, name: player.name, lang: player.lang, text });
+    if ('refused' in result) {
+      this.send(player, { t: 'note_no', code: result.refused });
+      return;
+    }
+    this.send(player, { t: 'note_added', note: this.noteFor(result.note, player), canAdd: notes.allowance(player.sub, place, player.ip) });
+    console.log(`[seoul ${this.index}] note at ${place} by ${player.name} (${player.kind})`);
+    if (backend.current.ai) void this.translateNote(result.note, NOTE_FIRST_LANGUAGES);
+  }
+
+  /**
+   * Fills in a note's translations into the languages it does not have yet:
+   * a few requests at a time, and never the same language of a note twice at once.
+   */
+  private translateNote(note: StoredNote, languages: string[]): Promise<void> {
+    const pending: Array<Promise<void>> = [];
+    const fresh: string[] = [];
+    for (const lang of languages) {
+      if (languageBase(lang) === languageBase(note.lang) || note.tr[lang]) continue;
+      const running = this.noteJobs.get(`${note.id}:${lang}`);
+      if (running) pending.push(running);
+      else fresh.push(lang);
+    }
+    if (fresh.length > 0) {
+      const job = (async () => {
+        if (this.noteJobsRunning >= NOTE_TRANSLATIONS_AT_ONCE) await new Promise<void>((go) => this.noteJobsWaiting.push(go));
+        this.noteJobsRunning++;
+        try {
+          const translations = await this.deps.backend.translate({ text: note.text, sourceLanguage: note.lang, targetLanguages: fresh });
+          if (translations) this.deps.notes.setTranslations(note.id, translations);
+        } catch {
+          // No translation this time: the note shows as written, and the next reader asks again.
+        } finally {
+          this.noteJobsRunning--;
+          for (const lang of fresh) this.noteJobs.delete(`${note.id}:${lang}`);
+          this.noteJobsWaiting.shift()?.();
+        }
+      })();
+      for (const lang of fresh) this.noteJobs.set(`${note.id}:${lang}`, job);
+      pending.push(job);
+    }
+    return Promise.all(pending).then(() => undefined);
+  }
+
+  /** A place's guestbook grew or shrank, in whichever copy of the map: every board shows the new count. */
+  noteCount(place: string, count: number): void {
+    this.broadcast({ t: 'note_count', place, n: count });
   }
 
   // ---- chat ----

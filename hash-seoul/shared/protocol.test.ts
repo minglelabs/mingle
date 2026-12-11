@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NAME_MAX, instanceLabel, languageBase, normalizeLanguage, sanitizeLook, sanitizeName } from './protocol.ts';
+import { NAME_MAX, NOTE_MAX, cleanNoteText, instanceLabel, languageBase, normalizeLanguage, noteHasContact, sanitizeLook, sanitizeName, seoulDay } from './protocol.ts';
 
 describe('protocol helpers', () => {
   it('maps what a browser reports to one of the offered languages', () => {
@@ -37,5 +37,32 @@ describe('protocol helpers', () => {
   it('numbers the copies of the map from 01', () => {
     expect(instanceLabel(0)).toBe('01');
     expect(instanceLabel(11)).toBe('12');
+  });
+});
+
+describe('guestbook notes', () => {
+  it('are one line of at most NOTE_MAX characters', () => {
+    expect(cleanNoteText('  first \n second\t\u0007 third  ')).toBe('first second third');
+    expect([...cleanNoteText('가'.repeat(200))].length).toBe(NOTE_MAX);
+    // Counted by character, so an emoji is not cut in half.
+    expect(cleanNoteText('😀'.repeat(200))).toBe('😀'.repeat(NOTE_MAX));
+    expect(cleanNoteText(undefined)).toBe('');
+    expect(cleanNoteText(42)).toBe('');
+  });
+
+  it('carry no link, address, handle or phone number', () => {
+    for (const text of ['http://a.co', 'see WWW.site.kr', 'my shop is seoul-tour.com', 'mail me at a@b.io', 'insta @seoul.walker', '010 1234 5678', '+82-10-1234-5678', 'ｗｗｗ．ｅｘａｍｐｌｅ．ｃｏｍ']) {
+      expect(noteHasContact(text), text).toBe(true);
+    }
+    for (const text of ['광화문 야경 최고예요!', 'First time in Seoul. Loved it', '2026.12.11 다녀갑니다', '3 days, 2 palaces, 10000 steps', 'e.g. the gate at dusk', '@ the palace', 'Emma & Minji were here']) {
+      expect(noteHasContact(text), text).toBe(false);
+    }
+  });
+
+  it('count days by the Seoul calendar', () => {
+    const day = seoulDay(new Date('2026-12-11T12:00:00+09:00').getTime());
+    expect(seoulDay(new Date('2026-12-11T00:00:00+09:00').getTime())).toBe(day);
+    expect(seoulDay(new Date('2026-12-11T23:59:59+09:00').getTime())).toBe(day);
+    expect(seoulDay(new Date('2026-12-12T00:00:00+09:00').getTime())).toBe(day + 1);
   });
 });

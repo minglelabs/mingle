@@ -90,6 +90,34 @@ export type ChatMessage = {
   ts: number;
 };
 
+// ---- the guestbook: a line left at a place, for whoever comes by later ----
+
+export const NOTE_MIN = 2;
+export const NOTE_MAX = 80;
+/** How close to a place's board a visitor stands to read it or leave a note (meters). */
+export const NOTE_REACH = 14;
+/** Notes one person may leave in a Seoul day; at most one of them per place. */
+export const NOTES_PER_DAY = 3;
+/** The newest this many of a place are shown. */
+export const NOTES_SHOWN = 30;
+
+export type PlaceNote = {
+  id: string;
+  place: string;
+  name: string;
+  lang: string;
+  text: string;
+  /** The same in the reader's language, once it has been translated. */
+  tr?: string;
+  ts: number;
+  mine: boolean;
+};
+
+/** Why a note was not taken: too short, a link or contact, today's limit, one already left here today, too far from the board. */
+export type NoteRefusal = 'text' | 'link' | 'limit' | 'place' | 'far';
+/** Whether the reader may leave a note at this place now, and if not, which limit is in the way. */
+export type NoteAllowance = 'ok' | 'limit' | 'place';
+
 // ---- client -> server ----
 
 export type ClientMessage =
@@ -99,6 +127,11 @@ export type ClientMessage =
   | { t: 'emote'; e: Emote }
   | { t: 'profile'; name?: string; lang?: string; look?: AvatarLook }
   | { t: 'voice'; state: 'joined' | 'left' | 'failed'; room: string }
+  /** The guestbook of a place: read it, leave a line, take one's own back, report somebody else's. */
+  | { t: 'notes'; place: string }
+  | { t: 'note_add'; place: string; text: string }
+  | { t: 'note_del'; id: string }
+  | { t: 'note_report'; id: string }
   | { t: 'ping'; ts: number };
 
 // ---- server -> client ----
@@ -117,6 +150,8 @@ export type ServerMessage =
       ai: AiState;
       /** false when voice cannot be offered at all (no HashChat backend / LiveKit). */
       voice: boolean;
+      /** How many notes each place's guestbook holds. */
+      notes?: Record<string, number>;
     }
   | { t: 'join'; p: PlayerInfo }
   | { t: 'leave'; id: number }
@@ -137,6 +172,17 @@ export type ServerMessage =
   | { t: 'ai'; ai: AiState }
   /** The free AI minutes ran out: show the sign-in sheet. */
   | { t: 'gate'; reason: 'ai_limit' }
+  /** A place's guestbook, newest first. */
+  | { t: 'notes'; place: string; notes: PlaceNote[]; total: number; canAdd: NoteAllowance }
+  /** The receiver's note was taken. */
+  | { t: 'note_added'; note: PlaceNote; canAdd: NoteAllowance }
+  | { t: 'note_no'; code: NoteRefusal }
+  /** The receiver deleted this note of theirs, or reported it: it is off their list. */
+  | { t: 'note_gone'; id: string; place: string; canAdd: NoteAllowance }
+  /** A note's translation into the receiver's language (arrives after the list). */
+  | { t: 'note_tr'; id: string; text: string }
+  /** A place's guestbook grew or shrank (to everybody). */
+  | { t: 'note_count'; place: string; n: number }
   | { t: 'nope'; code: 'full' | 'ticket' | 'version' | 'kicked' | 'rate' }
   | { t: 'pong'; ts: number };
 
@@ -183,6 +229,32 @@ export function languageBase(value: string): string {
 export function sanitizeName(value: unknown, fallback: string): string {
   const text = typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim() : '';
   return [...text].slice(0, NAME_MAX).join('') || fallback;
+}
+
+/** A note as it is kept: one line, no control characters, at most NOTE_MAX characters. */
+export function cleanNoteText(value: unknown): string {
+  const text = typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+  return [...text].slice(0, NOTE_MAX).join('');
+}
+
+/**
+ * Links, addresses, handles and phone numbers. A note is words about having
+ * been here, not a way to reach somebody: it stays up for strangers to read.
+ */
+export function noteHasContact(text: string): boolean {
+  const plain = text.normalize('NFKC').toLowerCase();
+  if (/https?:\/\/|www\./.test(plain)) return true;
+  if (/[a-z0-9-]+\.(com|net|org|io|kr|co|me|app|xyz|ly|gg|tv|cn|jp|ru|info|biz|link|shop|site|top|vip|cc|to)(?![a-z])/.test(plain)) return true;
+  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain)) return true;
+  if (/(^|[\s:(])@[a-z0-9_.]{3,}/.test(plain)) return true;
+  // A date ("2026.12.11") is not a phone number; nine digits in a row, however spaced, is.
+  const withoutDates = plain.replace(/\d{4}[./-]\d{1,2}[./-]\d{1,2}/g, ' ');
+  return /(?:\d[\s\-.()]*){9,}/.test(withoutDates);
+}
+
+/** The Seoul calendar day as a number that goes up by one at Seoul midnight. */
+export function seoulDay(now: number = Date.now()): number {
+  return Math.floor((now + 9 * 60 * 60 * 1000) / (24 * 60 * 60 * 1000));
 }
 
 export function sanitizeLook(value: unknown): AvatarLook {

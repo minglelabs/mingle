@@ -4,12 +4,15 @@
 //   GET  /health      for the host's health check
 //   GET  /instances   who is where, for the server picker
 //   GET  /debug       talks and positions (only when SEOUL_DEBUG=1; used by qa/)
+//   GET  /internal/notes              every guestbook note, hidden and reported ones too
+//   POST /internal/notes/<id>/<hide|show|delete>
+//                     both for the operator, with header x-seoul-internal-secret
 //   WS   /world?instance=auto|<n>&ticket=<HashChat ticket>
 //   GET  /*           the built page, when SEOUL_STATIC_DIR names it
 //
 // It must stay one replica: instances live in memory.
 
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { PROTOCOL_VERSION, TICK_HZ, type InstanceInfo, type ServerMessage } from '../shared/protocol.ts';
@@ -18,12 +21,18 @@ import { AiBudget } from './ai-budget.ts';
 import { Backend } from './backend.ts';
 import { readConfig } from './config.ts';
 import { Instance } from './instance.ts';
+import { Notes } from './notes.ts';
 import { serveStatic } from './static.ts';
 
 const config = readConfig();
 const backend = new Backend(config);
 const budget = new AiBudget(config.guestAiLimitSec, config.dataDir, config.guestAiIpFactor);
-const instances: Instance[] = [new Instance(0, { config, backend, budget })];
+const notes = new Notes(config.dataDir);
+const instances: Instance[] = [new Instance(0, { config, backend, budget, notes })];
+// The guestbook is one for every copy of the map.
+notes.onCount = (place, count) => {
+  for (const instance of instances) instance.noteCount(place, count);
+};
 const debugEnabled = (process.env.SEOUL_DEBUG || '').trim() === '1';
 
 if (process.env.NODE_ENV === 'production' && !config.ticketSecret) {
@@ -40,13 +49,13 @@ function pickInstance(wanted: string | null): Instance | null {
   if (wanted && wanted !== 'auto') {
     const index = Number(wanted);
     if (!Number.isInteger(index) || index < 0 || index >= config.maxInstances) return null;
-    while (instances.length <= index) instances.push(new Instance(instances.length, { config, backend, budget }));
+    while (instances.length <= index) instances.push(new Instance(instances.length, { config, backend, budget, notes }));
     return instances[index].people < config.capacity ? instances[index] : null;
   }
   const open = instances.filter((instance) => instance.people < config.capacity).sort((a, b) => b.people - a.people || a.index - b.index);
   if (open.length) return open[0];
   if (instances.length >= config.maxInstances) return null;
-  const created = new Instance(instances.length, { config, backend, budget });
+  const created = new Instance(instances.length, { config, backend, budget, notes });
   instances.push(created);
   return created;
 }
@@ -72,6 +81,13 @@ function devTicket(guest: string | null): SeoulTicket {
   };
 }
 
+/** The operator's requests carry the secret this server shares with HashChat. */
+function isOperator(request: http.IncomingMessage): boolean {
+  const given = Buffer.from(String(request.headers['x-seoul-internal-secret'] || ''));
+  const wanted = Buffer.from(config.backendSecret);
+  return wanted.length > 0 && given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+
 const server = http.createServer((request, response) => {
   const url = new URL(request.url || '/', 'http://localhost');
   const origin = request.headers.origin;
@@ -87,6 +103,17 @@ const server = http.createServer((request, response) => {
   if (url.pathname === '/health') return json(200, { ok: true, v: PROTOCOL_VERSION, instances: instances.length, people: instances.reduce((sum, instance) => sum + instance.people, 0) });
   if (url.pathname === '/instances') return json(200, { instances: instanceList(), backend: backend.current });
   if (url.pathname === '/debug' && debugEnabled) return json(200, { backend: backend.current, instances: instances.map((instance) => instance.debug()) });
+  if (url.pathname.startsWith('/internal/notes')) {
+    if (!isOperator(request)) return json(401, { error: 'unauthorized' });
+    if (request.method === 'GET' && url.pathname === '/internal/notes') return json(200, { notes: notes.all() });
+    const action = /^\/internal\/notes\/([^/]+)\/(hide|show|delete)$/.exec(url.pathname);
+    if (request.method === 'POST' && action) {
+      const done = notes.moderate(decodeURIComponent(action[1]), action[2] as 'hide' | 'show' | 'delete');
+      if (done) notes.flush();
+      return json(done ? 200 : 404, done ? { ok: true } : { error: 'not_found' });
+    }
+    return json(404, { error: 'not_found' });
+  }
   if (config.staticDir && serveStatic(config.staticDir, url.pathname, request.method, response)) return;
   return json(404, { error: 'not_found' });
 });
@@ -137,7 +164,10 @@ const timers = [
   setInterval(() => {
     for (const instance of instances) instance.second();
   }, 1000),
-  setInterval(() => budget.flush(), 15_000),
+  setInterval(() => {
+    budget.flush();
+    notes.flush();
+  }, 15_000),
 ];
 
 function shutdown(signal: string): void {
@@ -145,6 +175,7 @@ function shutdown(signal: string): void {
   for (const timer of timers) clearInterval(timer);
   backend.stop();
   budget.flush();
+  notes.flush();
   for (const client of wss.clients) client.close(1001, 'server closing');
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
