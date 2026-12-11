@@ -1,4 +1,4 @@
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Ban } from "lucide-react";
 
 /** Sent by `/api/users/[userId]` to staff readers only. */
 export type StaffAccountStatus = {
@@ -74,6 +74,30 @@ export default function StaffAccountStatusNote({ status }: { status?: StaffAccou
         </div>
       ) : null}
       <p className="mt-1 text-[12px] text-amber-700">운영진만 볼 수 있어요 · 한국 시간</p>
+    </div>
+  );
+}
+
+/** Sent by `/api/users/[userId]` to staff only, when the member blocked the signed-in account. */
+export type StaffBlockedByUser = { blockedAt: string | null; viewerHandle: string | null };
+
+/**
+ * Staff-only banner on a profile whose member blocked the signed-in account
+ * (owner, 2026-12-12): staff still see the profile, and must not miss that
+ * they are blocked. Following, messages and posts stay closed.
+ */
+export function StaffBlockedByNote({ blockedBy }: { blockedBy?: StaffBlockedByUser }) {
+  if (!blockedBy) return null;
+  const who = blockedBy.viewerHandle ? `지금 로그인한 계정(@${blockedBy.viewerHandle})` : "지금 로그인한 계정";
+  const at = formatKst(blockedBy.blockedAt);
+  return (
+    <div data-testid="staff-blocked-by" role="alert" className="mx-4 mt-3 rounded-xl border-2 border-red-300 bg-red-50 px-3.5 py-3 text-red-900">
+      <p className="flex items-center gap-1.5 text-[15px] font-bold">
+        <Ban size={17} strokeWidth={2.2} aria-hidden="true" />
+        이 사용자가 나를 차단했어요
+      </p>
+      <p className="mt-1 text-[13px]">{who}을 차단했어요{at ? ` (${at})` : ""}.</p>
+      <p className="mt-0.5 text-[12px] text-red-700">운영진이라 프로필만 볼 수 있어요. 팔로우·메시지·게시글은 막혀 있어요.</p>
     </div>
   );
 }

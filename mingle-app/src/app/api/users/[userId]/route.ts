@@ -157,10 +157,13 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
         { blockerId: user.id, blockedId: viewerId },
       ],
     },
-    select: { blockerId: true, blockedId: true },
+    select: { blockerId: true, blockedId: true, createdAt: true },
   });
 
-  if (block?.blockerId === user.id) {
+  // The member blocked the reader: nobody sees the profile, except staff
+  // (owner, 2026-12-12), who see it with a note that they are blocked.
+  const blockedByUser = block?.blockerId === user.id;
+  if (blockedByUser && !(staffViewer || await isStaffViewer(viewerId))) {
     return responseJson({ error: "user_unavailable" }, { status: 403 });
   }
 
@@ -171,7 +174,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
   // The name written for the reader (owner, 2026-11-25): 李伟 → 리웨이 for a Korean reader.
   const reader = !viewerId ? null : await prisma.user.findUnique({
     where: { id: viewerId },
-    select: { defaultDisplayLanguage: true, primaryLanguages: true, defaultConversationLanguages: true },
+    select: { defaultDisplayLanguage: true, primaryLanguages: true, defaultConversationLanguages: true, handle: true },
   });
   const nameLanguage = nameLanguageOf(resolveBioDisplayLanguage(
     reader?.defaultDisplayLanguage,
@@ -233,5 +236,9 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     ...(memberNumber ? { memberNumber } : {}),
     // Only for staff, and only on an account that is not active or is dormant.
     ...(staffAccountStatus ? { staffAccountStatus } : {}),
+    // Only for staff, when this member blocked the signed-in account.
+    ...(blockedByUser
+      ? { staffBlockedByUser: { blockedAt: block?.createdAt ? new Date(block.createdAt).toISOString() : null, viewerHandle: reader?.handle ?? null } }
+      : {}),
   });
 }
