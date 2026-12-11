@@ -22,6 +22,10 @@ import { getAutoReplySettings } from './settings'
  *   room's latest message is ever answered, and its wait starts when it was
  *   sent. The wait and the skip are seeded by the message id,
  *   so every run agrees on when a message is due.
+ * - Someone still waiting for their first answer in the room, or who joined
+ *   in the last 24 hours, is never left unanswered and hears back in 1-3
+ *   minutes whatever the account's popularity (`autoReplyFastPath`): new
+ *   members leave within the hour when nothing comes back.
  * - Only 1:1 rooms with an active operator account, only messages that
  *   arrived after auto-reply was turned on, and never ones older than a day.
  * - A staff reply (or any operator message) makes the room's latest message
@@ -41,6 +45,11 @@ const POPULARITY_WINDOW_MS = 7 * 24 * 60 * 60_000
 /** The shortest any message waits: an instant answer still looks typed. */
 export const AUTO_REPLY_MIN_WAIT_MS = 20_000
 export const AUTO_REPLY_MAX_ATTEMPTS = 3
+/** The fast path: a reply between these two, drawn per message. */
+export const AUTO_REPLY_FAST_MIN_MS = 60_000
+export const AUTO_REPLY_FAST_MAX_MS = 3 * 60_000
+/** How long after joining every message of a member takes the fast path. */
+export const AUTO_REPLY_NEW_MEMBER_MS = 24 * 60 * 60_000
 const MAX_TRACKED_MESSAGES = 2_000
 
 /** Audit context of the worker: no admin session is involved. */
@@ -56,6 +65,18 @@ export type AutoReplyCandidate = {
   followers: number
   /** The account's rooms where a real person wrote in the last 7 days. */
   activeRooms: number
+  /** The operator account has not written since this person's first message in the room. */
+  unanswered?: boolean
+  /** When the person who wrote joined. */
+  senderJoinedAt?: Date | null
+}
+
+/** Whether this message is answered quickly and never skipped: a first message in the room, or a member of under a day. */
+export function autoReplyFastPath(candidate: Pick<AutoReplyCandidate, 'createdAt' | 'unanswered' | 'senderJoinedAt'>): boolean {
+  if (candidate.unanswered === true) return true
+  if (!candidate.senderJoinedAt) return false
+  const joinedAt = new Date(candidate.senderJoinedAt).getTime()
+  return Number.isFinite(joinedAt) && new Date(candidate.createdAt).getTime() - joinedAt < AUTO_REPLY_NEW_MEMBER_MS
 }
 
 /** 1 for an account nobody follows or talks to, about 2.6 at 20 points, 4 at 100, 5.6 at 500 (a room counts 3). */
@@ -75,7 +96,8 @@ export function autoReplySkipChance(followers: number, activeRooms: number): num
 }
 
 /** Whether this message is one the account leaves unanswered (fixed per message). */
-export function autoReplySkips(candidate: Pick<AutoReplyCandidate, 'messageId' | 'followers' | 'activeRooms'>): boolean {
+export function autoReplySkips(candidate: Pick<AutoReplyCandidate, 'messageId' | 'followers' | 'activeRooms'> & Partial<Pick<AutoReplyCandidate, 'createdAt' | 'unanswered' | 'senderJoinedAt'>>): boolean {
+  if (candidate.createdAt && autoReplyFastPath({ createdAt: candidate.createdAt, unanswered: candidate.unanswered, senderJoinedAt: candidate.senderJoinedAt })) return false
   return seededRandom(`auto-reply-skip:${candidate.messageId}`)() < autoReplySkipChance(candidate.followers, candidate.activeRooms)
 }
 
@@ -91,8 +113,11 @@ export function replyDelayFactor(random: () => number): number {
 }
 
 /** How long this message waits for staff before the account answers it. */
-export function autoReplyDelayMs(candidate: Pick<AutoReplyCandidate, 'messageId' | 'followers' | 'activeRooms'>, delayMinutes: number): number {
+export function autoReplyDelayMs(candidate: Pick<AutoReplyCandidate, 'messageId' | 'followers' | 'activeRooms'> & Partial<Pick<AutoReplyCandidate, 'createdAt' | 'unanswered' | 'senderJoinedAt'>>, delayMinutes: number): number {
   const random = seededRandom(`auto-reply-delay:${candidate.messageId}`)
+  if (candidate.createdAt && autoReplyFastPath({ createdAt: candidate.createdAt, unanswered: candidate.unanswered, senderJoinedAt: candidate.senderJoinedAt })) {
+    return Math.round(AUTO_REPLY_FAST_MIN_MS + random() * (AUTO_REPLY_FAST_MAX_MS - AUTO_REPLY_FAST_MIN_MS))
+  }
   const delay = delayMinutes * 60_000 * popularityFactor(candidate.followers, candidate.activeRooms) * replyDelayFactor(random)
   return Math.min(AUTO_REPLY_MAX_DELAY_MS, Math.max(AUTO_REPLY_MIN_WAIT_MS, Math.round(delay)))
 }
@@ -166,7 +191,17 @@ export async function findAutoReplyCandidates(args: {
             WHERE recent.session_key = room.session_key
               AND recent.created_at > ${sqlUtcTimestamp(new Date(args.now.getTime() - POPULARITY_WINDOW_MS))}
           )
-      ) AS "activeRooms"
+      ) AS "activeRooms",
+      sender.created_at AS "senderJoinedAt",
+      NOT EXISTS (
+        SELECT 1 FROM app.app_messages AS reply
+        WHERE reply.session_key = channel.session_key
+          AND reply.user_id = member.user_id
+          AND reply.created_at > (
+            SELECT MIN(first.created_at) FROM app.app_messages AS first
+            WHERE first.session_key = channel.session_key AND first.user_id = latest.user_id
+          )
+      ) AS "unanswered"
     FROM app.app_conversation_channel_members AS member
     JOIN app.app_users AS operator_user
       ON operator_user.id = member.user_id
@@ -259,6 +294,7 @@ export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: D
         conversationId: candidate.conversationId,
         answeredMessageId: candidate.messageId,
         waitedMs: now.getTime() - new Date(candidate.createdAt).getTime(),
+        fast: autoReplyFastPath(candidate),
         model,
       },
     })

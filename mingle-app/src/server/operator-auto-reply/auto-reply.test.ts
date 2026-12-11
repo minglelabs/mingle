@@ -33,6 +33,7 @@ import { normalizeAutoReplySettings, parseAutoReplyDelayMinutes, updateAutoReply
 import {
   __resetAutoReplyAttemptsForTests,
   autoReplyDelayMs,
+  autoReplyFastPath,
   autoReplySkipChance,
   autoReplySkips,
   popularityFactor,
@@ -105,11 +106,17 @@ describe('auto-reply prompt', () => {
   })
 
   it('gives the model the profile, the posts and the last 30 messages, oldest first', async () => {
-    mocks.userFindFirst.mockResolvedValue({
+    mocks.userFindFirst.mockResolvedValueOnce({
       name: 'Mina', handle: 'mina', bio: 'Café e praia', birthDate: new Date('2000-01-01'), nationality: 'BR',
       locationCity: 'Rio', locationCountry: 'Brazil', primaryLanguages: ['pt'], createdAt: NOW,
+    }).mockResolvedValueOnce({
+      name: 'João', bio: 'Aprendendo coreano', birthDate: new Date('1998-05-05'), gender: 'male', nationalityCountry: 'BR',
+      locationCity: null, locationCountry: null, primaryLanguages: ['pt'], interestLanguages: ['ko'], interestLanguageLevels: [1],
+      usagePurpose: null, createdAt: NOW,
     })
-    mocks.postFindMany.mockResolvedValue([{ sourceText: 'Dia de praia!', publishedAt: NOW }, { sourceText: '  ', publishedAt: NOW }])
+    mocks.postFindMany
+      .mockResolvedValueOnce([{ sourceText: 'Dia de praia!', publishedAt: NOW }, { sourceText: '  ', publishedAt: NOW }])
+      .mockResolvedValueOnce([{ sourceText: 'Meu primeiro kimchi', publishedAt: NOW }])
     mocks.commentFindMany.mockResolvedValue([{ sourceText: 'Que lindo!', createdAt: NOW, post: { sourceText: 'Pôr do sol em Lisboa' } }])
     mocks.messageFindMany.mockResolvedValue([
       message('m3', 'user_1', '📷 Photo', 3, { image: { key: 'k' } }),
@@ -123,7 +130,14 @@ describe('auto-reply prompt', () => {
       posts: [{ text: 'Dia de praia!' }],
       comments: [{ text: 'Que lindo!', onPost: 'Pôr do sol em Lisboa' }],
       counterpartName: 'João',
+      counterpart: {
+        name: 'João', bio: 'Aprendendo coreano', age: 28, nationalityCountry: 'BR',
+        learningLanguages: [{ language: 'ko', level: 1 }], posts: [{ text: 'Meu primeiro kimchi' }],
+      },
     })
+    expect(mocks.userFindFirst.mock.calls[1][0]).toMatchObject({ where: { id: 'user_1', isDeleted: false } })
+    expect(mocks.postFindMany.mock.calls[1][0]).toMatchObject({ where: { authorId: 'user_1', visibility: 'public' }, take: 10 })
+    expect(buildAutoReplyInstructions(context!)).toContain('at most one or two things')
     expect(context?.transcript.map((turn) => [turn.from, turn.text])).toEqual([
       ['them', 'Olá'], ['me', 'Oi! Tudo bem?'], ['them', '[photo]'],
     ])
@@ -199,6 +213,28 @@ describe('auto-reply worker', () => {
     mocks.queryRaw.mockResolvedValue([{ ...candidate, messageId: skipped, followers: 100_000 }])
     expect(await runOperatorAutoReplies({ now: () => NOW })).toMatchObject({ candidates: 0, ignored: 1 })
     expect(mocks.generateJson).not.toHaveBeenCalled()
+  })
+
+  it('answers a first message in a room, or a member of under a day, in 1-3 minutes and never skips it', async () => {
+    const at = new Date('2026-10-02T11:00:00.000Z')
+    expect(autoReplyFastPath({ createdAt: at, unanswered: true, senderJoinedAt: new Date('2026-01-01') })).toBe(true)
+    expect(autoReplyFastPath({ createdAt: at, unanswered: false, senderJoinedAt: new Date(at.getTime() - 23 * 3_600_000) })).toBe(true)
+    expect(autoReplyFastPath({ createdAt: at, unanswered: false, senderJoinedAt: new Date(at.getTime() - 25 * 3_600_000) })).toBe(false)
+    expect(autoReplyFastPath({ createdAt: at })).toBe(false)
+    for (let i = 0; i < 300; i += 1) {
+      const fast = { messageId: `f${i}`, followers: 100_000, activeRooms: 50, createdAt: at, unanswered: true }
+      const delay = autoReplyDelayMs(fast, 60)
+      expect(delay).toBeGreaterThanOrEqual(60_000)
+      expect(delay).toBeLessThanOrEqual(180_000)
+      expect(autoReplySkips(fast)).toBe(false)
+    }
+
+    mocks.settingFindUnique.mockResolvedValue({ value: { enabled: true, delayMinutes: 5, enabledAt: '2026-10-02T09:00:00.000Z' } })
+    // 4 minutes old on a very popular account: due only because it is a first message.
+    mocks.queryRaw.mockResolvedValue([{ ...candidate, messageId: 'first-one', createdAt: new Date(NOW.getTime() - 4 * 60_000), followers: 100_000, activeRooms: 50, unanswered: true, senderJoinedAt: new Date('2026-01-01') }])
+    mocks.messageFindFirst.mockResolvedValue({ id: 'first-one' })
+    expect(await runOperatorAutoReplies({ now: () => NOW })).toMatchObject({ candidates: 1, sent: 1, ignored: 0 })
+    expect(mocks.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ metadata: expect.objectContaining({ fast: true }) }))
   })
 
   it('asks for one reply to a burst of messages, not one per message', () => {
