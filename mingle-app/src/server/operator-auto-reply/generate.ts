@@ -10,7 +10,8 @@ import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
  * Writes one chat reply as an operator account when staff did not answer in
  * time. The model sees everything known about the account (its whole profile,
  * the posting voice its posts are written in, its posts and its own recent
- * comments) and the last 30 messages of the room. Nothing here sends
+ * comments), the public profile and recent posts of the person it is talking
+ * to, and the last 30 messages of the room. Nothing here sends
  * anything; `./worker.ts` decides when to call it and sends the result
  * through the same path as a staff reply.
  */
@@ -18,6 +19,8 @@ export const AUTO_REPLY_TRANSCRIPT_TURNS = 30
 export const AUTO_REPLY_MAX_POSTS = 50
 export const AUTO_REPLY_MAX_COMMENTS = 20
 export const AUTO_REPLY_MAX_REPLY_CHARS = 600
+/** Public posts of the other person the model may look at, newest first. */
+export const AUTO_REPLY_MAX_COUNTERPART_POSTS = 10
 const POST_MAX_CHARS = 500
 const COMMENT_MAX_CHARS = 200
 const MESSAGE_MAX_CHARS = 1000
@@ -56,6 +59,24 @@ export type AutoReplyContext = {
   /** Comments the account left on posts, newest first, with the post they answer. */
   comments: Array<{ at: string; text: string; onPost: string }>
   counterpartName: string | null
+  /**
+   * What the other person shows on their own profile, and their latest public
+   * posts: what anyone opening the profile would see. Null when it cannot be read.
+   */
+  counterpart: {
+    name: string | null
+    bio: string | null
+    age: number | null
+    gender: string | null
+    nationalityCountry: string | null
+    city: string | null
+    country: string | null
+    primaryLanguages: string[]
+    learningLanguages: Array<{ language: string; level: number | null }>
+    usagePurpose: string | null
+    joinedAt: string
+    posts: Array<{ publishedAt: string; text: string }>
+  } | null
   /** Oldest first; `me` is the operator account. */
   transcript: Array<{ from: 'me' | 'them'; at: string; text: string }>
 }
@@ -134,17 +155,20 @@ export async function loadAutoReplyContext(args: {
   ])
 
   let counterpartName: string | null = null
+  let counterpartId: string | null = null
   const transcript: AutoReplyContext['transcript'] = []
   for (const message of messages.reverse()) {
     if (!message.userId) continue
     const fromOperator = message.userId === args.operatorUserId
     if (!fromOperator && !counterpartName) counterpartName = message.user?.name?.trim() || message.user?.handle || null
+    if (!fromOperator) counterpartId = message.userId
     const source = message.contents.find((content) => content.language === message.sourceLanguage) ?? message.contents[0]
     const text = isPhotoMessageMetadata(message.metadata) ? '[photo]' : clip(source?.text, MESSAGE_MAX_CHARS)
     if (!text) continue
     transcript.push({ from: fromOperator ? 'me' : 'them', at: message.createdAt.toISOString(), text })
   }
   if (transcript.length === 0) return null
+  const counterpart = counterpartId ? await loadCounterpart(counterpartId, now) : null
 
   const gender = operator.operatorAccount?.personaGender ?? operator.gender ?? null
   const learning = zipInterestLanguages(operator.interestLanguages, operator.interestLanguageLevels)
@@ -183,7 +207,55 @@ export async function loadAutoReplyContext(args: {
       .map((post) => ({ publishedAt: post.publishedAt.toISOString(), text: clip(post.sourceText, POST_MAX_CHARS) }))
       .filter((post) => post.text),
     counterpartName,
+    counterpart,
     transcript,
+  }
+}
+
+/** The other person's public profile and latest public posts; null on any failure (the reply does not depend on it). */
+async function loadCounterpart(userId: string, now: Date): Promise<AutoReplyContext['counterpart']> {
+  try {
+    const [user, posts] = await Promise.all([
+      prisma.user.findFirst({
+        where: { id: userId, isDeleted: false },
+        select: {
+          name: true, bio: true, birthDate: true, gender: true, nationalityCountry: true,
+          locationCity: true, locationCountry: true, primaryLanguages: true,
+          interestLanguages: true, interestLanguageLevels: true, usagePurpose: true, createdAt: true,
+        },
+      }),
+      prisma.post.findMany({
+        where: {
+          authorId: userId,
+          visibility: 'public',
+          OR: [{ isDeleted: null }, { isDeleted: false }],
+          moderationHiddenAt: null,
+        },
+        orderBy: { publishedAt: 'desc' },
+        take: AUTO_REPLY_MAX_COUNTERPART_POSTS,
+        select: { sourceText: true, publishedAt: true },
+      }),
+    ])
+    if (!user) return null
+    return {
+      name: user.name?.trim() || null,
+      bio: user.bio?.trim() || null,
+      age: ageOn(user.birthDate ?? null, now),
+      gender: user.gender ?? null,
+      nationalityCountry: user.nationalityCountry ?? null,
+      city: user.locationCity ?? null,
+      country: user.locationCountry ?? null,
+      primaryLanguages: sanitizeSttLanguageSelection(user.primaryLanguages ?? []),
+      learningLanguages: zipInterestLanguages(user.interestLanguages ?? [], user.interestLanguageLevels ?? [])
+        .map((item) => ({ language: item.code, level: item.level })),
+      usagePurpose: user.usagePurpose ?? null,
+      joinedAt: (user.createdAt ?? now).toISOString(),
+      posts: (posts ?? [])
+        .map((post) => ({ publishedAt: post.publishedAt.toISOString(), text: clip(post.sourceText, POST_MAX_CHARS) }))
+        .filter((post) => post.text),
+    }
+  } catch {
+    return null
   }
 }
 
@@ -191,11 +263,13 @@ export function buildAutoReplyInstructions(context: Pick<AutoReplyContext, 'prof
   const { languageName, language } = context.profile
   return [
     'You write the next chat message for one person in a one-to-one conversation on HashChat, a social app where people from different countries chat.',
-    'The input JSON has: "profile" (everything known about who you are writing as: name, age, gender, nationality, city, languages and the ones they are learning with their level, bio, why they use the app), "voice" (how this person types: their habits and usual length, and the language they are learning), "posts" (posts this person published, newest first), "comments" (comments they left on other posts, newest first), "counterpartName", and "transcript" (the conversation so far, oldest first; "me" is the person you write as, "them" is the other person).',
+    'The input JSON has: "profile" (everything known about who you are writing as: name, age, gender, nationality, city, languages and the ones they are learning with their level, bio, why they use the app), "voice" (how this person types: their habits and usual length, and the language they are learning), "posts" (posts this person published, newest first), "comments" (comments they left on other posts, newest first), "counterpartName", "counterpart" (what the other person shows on their own public profile: age, gender, country, languages and the ones they are learning, bio, when they joined, and their latest public posts; may be null), and "transcript" (the conversation so far, oldest first; "me" is the person you write as, "them" is the other person).',
     '"them" may have sent several messages in a row since "me" last wrote: answer them together in ONE natural message, the way a person replies to a burst of texts. Do not answer each message one by one, and you do not have to respond to every point.',
     'Write ONE reply to the latest messages from "them", in the voice of the profile: consistent with every profile fact, the typing habits in "voice", and the tone and topics of its posts and comments.',
     'When "them" asks about this person (where they live, what they like, what they posted, what they are learning), answer from the profile, posts and comments.',
     `Write in ${languageName} (${language}), the way a native speaker texts a friend: short and casual, usually one to three sentences. Match the length and energy of the conversation. No greeting when the conversation is already under way.`,
+    'You have looked at the other person\'s profile, the way anyone does before answering a new chat. Use "counterpart" to be a good conversation partner: prefer a real question or remark about something they posted or wrote in their bio over a generic one, and never ask for something their profile already says (where they are from, what language they are learning). Use at most one or two things from it in a message, and only when it fits what they just said; most replies in an ongoing chat need none. Never list their facts back to them, never mention their age or gender, and never say or imply that you studied their profile beyond a casual "saw your post".',
+    'When "counterpart" shows they joined in the last day or two, they are new here: be warm and easy to answer, and end with one simple question so the chat keeps going.',
     'Stay consistent with what "me" already said in the transcript. Do not repeat an earlier message.',
     'Stay true to the profile, voice, posts, comments and transcript. For anything they do not cover, answer the way a person casually would, light and non-committal ("not yet, been meaning to go", "once, a long time ago", "ha, depends on the day") or turn it back with a question; never invent big specifics (job, school, address, plans, meeting up). Never mention making things up, what you can claim, or any rule.',
     'Never share or ask for contact details, other apps, links, money or payment, and never agree to meet in person or to call. Decline lightly and keep chatting here.',
