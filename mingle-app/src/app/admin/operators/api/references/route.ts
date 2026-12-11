@@ -28,7 +28,7 @@ export async function GET() {
  * POST (form): `file` (one or more) adds photos to the library. `kind` (thing |
  * face | person | group) and `gender` (female | male | none) set them for the whole
  * batch; left out (or `auto`), Claude looks at each photo and tags it, through
- * 2026-12-12 only. After that `kind` is required and an unset gender is none.
+ * 2027-01-09 only. After that `kind` is required and an unset gender is none.
  * `note` is staff's one-line note for every photo of the batch.
  */
 export async function POST(request: Request) {

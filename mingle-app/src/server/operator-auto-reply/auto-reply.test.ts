@@ -199,13 +199,15 @@ describe('auto-reply worker', () => {
     expect(autoReplyDelayMs({ messageId: 'same', followers: 3, activeRooms: 1 }, 5)).toBe(autoReplyDelayMs({ messageId: 'same', followers: 3, activeRooms: 1 }, 5))
   })
 
-  it('leaves some messages unanswered on popular accounts only, the same way on every run', async () => {
-    expect(autoReplySkipChance(0, 0)).toBe(0)
-    expect(autoReplySkipChance(100, 0)).toBeCloseTo(0.12 * Math.log(11), 5)
-    expect(autoReplySkipChance(100_000, 0)).toBe(0.5)
+  it('leaves more than half of the messages unanswered, far more on popular accounts, the same way on every run', async () => {
+    expect(autoReplySkipChance(0, 0)).toBe(0.55)
+    expect(autoReplySkipChance(100, 0)).toBeCloseTo(0.55 + 0.1 * Math.log(11), 5)
+    expect(autoReplySkipChance(100_000, 0)).toBe(0.9)
+    expect(autoReplySkipChance(0, 30)).toBeGreaterThan(autoReplySkipChance(30, 0))
     const share = (followers: number) => Array.from({ length: 2000 }, (_, i) => autoReplySkips({ messageId: `s${i}`, followers, activeRooms: 0 })).filter(Boolean).length / 2000
-    expect(share(0)).toBe(0)
-    expect(share(100)).toBeCloseTo(0.29, 1)
+    expect(share(0)).toBeCloseTo(0.55, 1)
+    expect(share(0)).toBeGreaterThan(0.5)
+    expect(share(100)).toBeCloseTo(0.79, 1)
     expect(autoReplySkips({ messageId: 'x1', followers: 300, activeRooms: 5 })).toBe(autoReplySkips({ messageId: 'x1', followers: 300, activeRooms: 5 }))
 
     mocks.settingFindUnique.mockResolvedValue({ value: { enabled: true, delayMinutes: 5, enabledAt: '2026-10-02T09:00:00.000Z' } })
@@ -215,7 +217,7 @@ describe('auto-reply worker', () => {
     expect(mocks.generateJson).not.toHaveBeenCalled()
   })
 
-  it('answers a first message in a room, or a member of under a day, in 1-3 minutes and never skips it', async () => {
+  it('answers a first message in a room, or a member of under a day, in 1-3 minutes when it answers', async () => {
     const at = new Date('2026-10-02T11:00:00.000Z')
     expect(autoReplyFastPath({ createdAt: at, unanswered: true, senderJoinedAt: new Date('2026-01-01') })).toBe(true)
     expect(autoReplyFastPath({ createdAt: at, unanswered: false, senderJoinedAt: new Date(at.getTime() - 23 * 3_600_000) })).toBe(true)
@@ -226,13 +228,16 @@ describe('auto-reply worker', () => {
       const delay = autoReplyDelayMs(fast, 60)
       expect(delay).toBeGreaterThanOrEqual(60_000)
       expect(delay).toBeLessThanOrEqual(180_000)
-      expect(autoReplySkips(fast)).toBe(false)
     }
+    // The fast path is not exempt from leaving messages unanswered.
+    const fastShare = Array.from({ length: 2000 }, (_, i) => autoReplySkips({ messageId: `fs${i}`, followers: 0, activeRooms: 0 })).filter(Boolean).length / 2000
+    expect(fastShare).toBeGreaterThan(0.5)
 
     mocks.settingFindUnique.mockResolvedValue({ value: { enabled: true, delayMinutes: 5, enabledAt: '2026-10-02T09:00:00.000Z' } })
-    // 4 minutes old on a very popular account: due only because it is a first message.
-    mocks.queryRaw.mockResolvedValue([{ ...candidate, messageId: 'first-one', createdAt: new Date(NOW.getTime() - 4 * 60_000), followers: 100_000, activeRooms: 50, unanswered: true, senderJoinedAt: new Date('2026-01-01') }])
-    mocks.messageFindFirst.mockResolvedValue({ id: 'first-one' })
+    // 4 minutes old: due only because it is a first message (an id the account does answer).
+    const firstOne = Array.from({ length: 50 }, (_, i) => `first${i}`).find((id) => !autoReplySkips({ messageId: id, followers: 0, activeRooms: 0 }))!
+    mocks.queryRaw.mockResolvedValue([{ ...candidate, messageId: firstOne, createdAt: new Date(NOW.getTime() - 4 * 60_000), unanswered: true, senderJoinedAt: new Date('2026-01-01') }])
+    mocks.messageFindFirst.mockResolvedValue({ id: firstOne })
     expect(await runOperatorAutoReplies({ now: () => NOW })).toMatchObject({ candidates: 1, sent: 1, ignored: 0 })
     expect(mocks.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ metadata: expect.objectContaining({ fast: true }) }))
   })

@@ -27,9 +27,9 @@ describe('reference note', () => {
 })
 
 describe('automatic tagging window', () => {
-  it('runs through 2026-12-12 KST only', () => {
-    expect(referenceAutoTagEnabled(new Date('2026-12-12T23:59:59+09:00'))).toBe(true)
-    expect(referenceAutoTagEnabled(new Date('2026-12-13T00:00:00+09:00'))).toBe(false)
+  it('runs through 2027-01-09 KST only', () => {
+    expect(referenceAutoTagEnabled(new Date('2027-01-09T23:59:59+09:00'))).toBe(true)
+    expect(referenceAutoTagEnabled(new Date('2027-01-10T00:00:00+09:00'))).toBe(false)
   })
 })
 
