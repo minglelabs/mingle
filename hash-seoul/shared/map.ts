@@ -301,8 +301,16 @@ export const YUKJO_LAWN = rect(-17, 3, 128, 186);
 /** The excavated gate of the old Office of the Inspector-General, under a glass roof. */
 export const SAHEONBU_PIT = rect(-31, -20, 227, 240);
 export const SAHEONBU_ROOF = rect(-34, -17, 224, 243);
-/** "Lights of Gratitude": 23 stone pillars in a north-south row, one for each country that fought in the Korean War. */
-export const GRATITUDE_PILLARS: Array<{ x: number; z: number }> = Array.from({ length: 23 }, (_, index) => ({ x: -25, z: 296 + index }));
+/**
+ * "Lights of Gratitude 23" (감사의 빛 23): 23 granite stones in a north-south row, the 22 countries that
+ * fought or sent medical units in the Korean War and Korea itself, in the order they came: the United States
+ * at the south end, Korea at the north end. Each is a long low bench whose west end sweeps up into a
+ * 6.25 m blade; `x` is that west end, the bench runs east from it.
+ */
+export const GRATITUDE_STONE = { length: 3.8, thick: 0.46, height: 6.25, spacing: 1.4 };
+export const GRATITUDE_PILLARS: Array<{ x: number; z: number }> = Array.from({ length: 23 }, (_, index) => ({ x: -26.4, z: 322.4 - index * GRATITUDE_STONE.spacing }));
+/** The low stone in front of them (east), "Thank You for Your Service" cut in its slanted top. */
+export const GRATITUDE_PLAQUE = rect(-20.6, -19.8, 301, 313);
 /** The history stream: a narrow channel along the square's west edge, the years of Seoul cut in its stones. */
 export const HISTORY_STREAM = rect(-33.4, -32.4, 194, 336);
 /** King Sejong's six columns behind the statue, and the way down to the museum under the square. */
@@ -359,7 +367,11 @@ blockCircles.push({ x: YI_STATUE.x, z: YI_STATUE.z, r: 4.2 });
 blockRects.push(around(CLOCK_TOWER.x, CLOCK_TOWER.z, CLOCK_TOWER.half * 2, CLOCK_TOWER.half * 2));
 blockRects.push(around(YI_STATUE.x, YI_STATUE.z + 4.4, 3.6, 5.6));
 blockRects.push(...VICTORY_TABLETS, HAECHI_RAMP, SAHEONBU_PIT, SEJONG_STAIR);
-blockRects.push(rect(-25.45, -24.55, GRATITUDE_PILLARS[0].z - 0.45, GRATITUDE_PILLARS[GRATITUDE_PILLARS.length - 1].z + 0.45));
+// Each stone on its own: the gaps between them are wide enough to walk into.
+for (const stone of GRATITUDE_PILLARS) {
+  blockRects.push(rect(stone.x - 0.05, stone.x + GRATITUDE_STONE.length + 0.05, stone.z - GRATITUDE_STONE.thick / 2 - 0.05, stone.z + GRATITUDE_STONE.thick / 2 + 0.05));
+}
+blockRects.push(GRATITUDE_PLAQUE);
 blockCircles.push(...HAETAE);
 blockCircles.push({ x: HYANGWONJEONG.x, z: HYANGWONJEONG.z, r: HYANGWONJEONG.r });
 blockRects.push(around(PAGODA.x, PAGODA.z, PAGODA.base, PAGODA.base));

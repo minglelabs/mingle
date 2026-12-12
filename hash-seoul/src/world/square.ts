@@ -12,7 +12,6 @@ import * as THREE from 'three';
 import {
   AVENUE,
   CROSSING,
-  GRATITUDE_PILLARS,
   HAECHI_RAMP,
   HANGEUL_FOUNTAIN,
   HISTORY_STREAM,
@@ -31,6 +30,7 @@ import {
 import { trs, type Batch } from './batch.ts';
 import { addRoof } from './roof.ts';
 import type { Animated } from './scenery.ts';
+import { addGratitudeStones } from './gratitude.ts';
 import { dotTexture } from './textures.ts';
 
 const GRANITE = '#e7e3da';
@@ -122,14 +122,8 @@ export function addSquare(batch: Batch): void {
   batch.ground('flat', ramp.x0 + 0.4, ramp.x1 - 0.4, ramp.z1 - 10, ramp.z1 - 0.4, 0.027, '#4d4a46');
   railing(batch, { x0: ramp.x0, x1: ramp.x1 - 0.4, z0: ramp.z0, z1: ramp.z1 });
 
-  // The Lights of Gratitude: tall granite posts, each with its country's band of colour near the top.
-  const bands = ['#2e5aac', '#c8102e', '#ffffff', '#1f7a3d', '#f2c200', '#e05a1f'];
-  GRATITUDE_PILLARS.forEach((pillar, index) => {
-    batch.box('stone', pillar.x, 3.125, pillar.z, 0.62, 6.25, 0.62, '#d9d4ca', { tile: 2 });
-    batch.box('flat', pillar.x, 5.2, pillar.z, 0.64, 0.5, 0.64, bands[index % bands.length]);
-    batch.box('flat', pillar.x, 4.95, pillar.z, 0.64, 0.12, 0.64, bands[(index + 2) % bands.length]);
-  });
-  batch.ground('stone', -26.2, -23.8, GRATITUDE_PILLARS[0].z - 1.2, GRATITUDE_PILLARS[GRATITUDE_PILLARS.length - 1].z + 1.2, 0.02, '#c9c3b6', 2);
+  // The Lights of Gratitude (their flags and beams are in gratitude.ts).
+  addGratitudeStones(batch);
 
   // The excavated gate of the Office of the Inspector-General: old stones in dark earth, a glass roof on slim posts.
   const pit = SAHEONBU_PIT;
@@ -188,7 +182,7 @@ export function addSquare(batch: Batch): void {
 
 // ---------------------------------------------------------------- what moves
 
-export type SquareMotion = Animated & { setNight: (night: number, seoulHour: number) => void };
+export type SquareMotion = Animated & { setNight: (night: number) => void };
 
 function jets(area: Rect, columns: number, rows: number, tall: number, pattern: (column: number, row: number, time: number) => number): { mesh: THREE.InstancedMesh; update: (time: number) => void } {
   const geometry = new THREE.CylinderGeometry(0.03, 0.075, 1, 5, 1, true);
@@ -265,18 +259,6 @@ export function createSquareMotion(): SquareMotion {
   frame.position.set(HAECHI_RAMP.x1 + 0.02, 1.6, (HAECHI_RAMP.z0 + HAECHI_RAMP.z1) / 2);
   group.add(frame, screen);
 
-  // The Lights of Gratitude light up at night (20:00 to midnight): a beam from each post.
-  const beamMaterial = new THREE.MeshBasicMaterial({ color: '#cfe8ff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
-  const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 5, 1, true), beamMaterial, GRATITUDE_PILLARS.length);
-  const matrix = new THREE.Matrix4();
-  GRATITUDE_PILLARS.forEach((pillar, index) => {
-    matrix.compose(new THREE.Vector3(pillar.x, 6.25 + 45, pillar.z), new THREE.Quaternion(), new THREE.Vector3(1, 90, 1));
-    beams.setMatrixAt(index, matrix);
-  });
-  beams.frustumCulled = false;
-  beams.visible = false;
-  group.add(beams);
-
   // The lamps' warm halos.
   const positions = new Float32Array(SQUARE_LAMPS.length * 3);
   SQUARE_LAMPS.forEach((lamp, index) => {
@@ -304,12 +286,10 @@ export function createSquareMotion(): SquareMotion {
       myeongnyang.update(time);
       archMaterial.opacity = 0.32 + 0.1 * Math.sin(time * 2.2);
       screenMaterial.uniforms.time.value = time;
-      if (beams.visible) beamMaterial.opacity = 0.16 + 0.04 * Math.sin(time * 1.3);
     },
-    setNight: (night, seoulHour) => {
+    setNight: (night) => {
       haloMaterial.opacity = 0.08 + night * 0.85;
       screenMaterial.uniforms.bright.value = 0.4 + night * 0.6;
-      beams.visible = night > 0.5 && seoulHour >= 20;
     },
   };
 }

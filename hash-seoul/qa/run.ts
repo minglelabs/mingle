@@ -2067,6 +2067,40 @@ async function coreChecks(): Promise<void> {
     await a.shot('16-xmas-market-day');
   }, [a]);
 
+  await check('the Lights of Gratitude: 23 flags in order, thanks in English and Korean in front, beams meeting in one point from 19:00 to 07:00', async () => {
+    const lights = () =>
+      a.page.evaluate(() => {
+        const engine = window.__seoul.session.engine as unknown as { scene: { getObjectByName: (name: string) => { visible: boolean } | undefined } };
+        return { lit: engine.scene.getObjectByName('gratitude-lights')?.visible ?? false, flags: !!engine.scene.getObjectByName('gratitude-flags'), plaque: !!engine.scene.getObjectByName('gratitude-plaque') };
+      });
+    await a.goto('/?time=21:30&weather=clear&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering at 21:30', 20_000);
+    assert.deepEqual(await lights(), { lit: true, flags: true, plaque: true });
+    // From the square: the plaque in front, the stones and their beams behind it.
+    await a.place(-13, 312, 0);
+    await a.lookAt({ x: -24, z: 306 });
+    await sleep(600);
+    await a.shot('17-gratitude-night');
+    // Further off, looking up: the 23 beams meet in one point.
+    await a.place(-10, 352, 0);
+    await a.lookAt({ x: -26, z: 307 });
+    await a.drag([{ x: 200, y: 520 }, { x: 200, y: 440 }, { x: 200, y: 370 }]);
+    await sleep(500);
+    await a.shot('17-gratitude-beams');
+    await a.goto('/?time=12:30&weather=clear&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering at noon', 20_000);
+    assert.equal((await lights()).lit, false, 'no beams by day');
+    // The plaque read from in front, then the flags down the row from its south end.
+    await a.place(-16.8, 307, 0);
+    await a.lookAt({ x: -20.2, z: 307 });
+    await sleep(400);
+    await a.shot('17-gratitude-plaque');
+    await a.place(-21, 326.5, 0);
+    await a.lookAt({ x: -25.5, z: 316 });
+    await sleep(400);
+    await a.shot('17-gratitude-flags');
+  }, [a]);
+
   await check('the royal guard changes at the gate at 10:00 and keeps the watch till 16:30 (not on Tuesdays)', async () => {
     type Guards = { watch: boolean; ceremony: number | null; shown: number };
     const guards = () => a.page.evaluate(() => window.__seoul.session.engine.skyNow().guards as Guards);
