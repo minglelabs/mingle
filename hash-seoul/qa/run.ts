@@ -1150,11 +1150,14 @@ async function coreChecks(): Promise<void> {
     const box = await a.box('chat-log');
     assert.ok(box.y >= 0 && box.x >= 0 && box.x + box.width <= 375, `the open log is off the screen: ${JSON.stringify(box)}`);
     await a.shot('04-chat-log-open');
-    // A tap on the view (not the log) shuts it.
-    await a.page.touchscreen.tap(300, 330);
+    // A tap outside the log shuts it: on the view above it. (A tap on the ground walks there, so A is put back after.)
+    const at = (await a.page.evaluate(() => window.__seoul.session.engine.self()))!;
+    const open = await a.box('chat-log');
+    await a.page.touchscreen.tap(187, Math.max(140, open.y - 30));
     await sleep(300);
     assert.equal(await a.page.locator('.log.expanded').count(), 0, 'a tap elsewhere should shut the log');
     await a.shot('04-chat-log-shut');
+    await a.place(at.x, at.z, 0);
   }, [a]);
 
   await check('a message in the reader\'s own language gets a second one: English for Korean, Korean for the rest', async () => {
@@ -1266,6 +1269,8 @@ async function coreChecks(): Promise<void> {
   }, [a, b]);
 
   await check('"sign in" leads to the HashChat app in the store of the phone in hand', async () => {
+    // B has just typed: the chips step aside while the keyboard is up, so put it away first.
+    await b.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await b.page.getByTestId('ai-chip').tap();
     await b.page.getByTestId('sheet-gate').waitFor();
     await b.page.getByTestId('gate-login').tap();

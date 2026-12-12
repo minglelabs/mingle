@@ -96,9 +96,25 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
 - **Talk** (`server/proximity.ts`): within 6 m two people join one talk, up to 8; it ends for someone 9.5 m away.
   Each talk is a LiveKit room `voice-seoul-<instance>-<group>`. The world server asks HashChat for each person's
   join token; the page never chooses a room.
-- **Interpretation**: on only while a talk has people of different languages. The interpreter joins a
-  `voice-seoul-*` room while somebody in it has `interpret: on`, and sends captions and translations on the
-  `interpreter` data topic. The page shows them as captions (no spoken translation).
+- **Interpretation**: on in every talk of two or more while the free AI lasts (the same language too: see
+  "Two languages" below). The interpreter joins a `voice-seoul-*` room while somebody in it has `interpret: on`,
+  and sends captions and translations on the `interpreter` data topic. The page shows them as captions (no spoken
+  translation). Each person's token carries a `listenLang` (English for Korean, Korean for the rest), so the
+  interpreter writes their own words in a second language too.
+- **Two languages** (`companionLanguage` in `shared/protocol.ts`, `lineLanguages` in `src/store.ts`): every line
+  shows twice. In the reader's language, big; under it, small, the other one: the words as said when they were
+  in another language, else English for Korean and Korean for any other language. Your own lines get their
+  second language too. A chat message is translated once for every reader plus Korean and English; each reader
+  pays 3 s of the free AI, the sender nothing for their own. Speech bubbles over heads show the same two rows.
+- **Sound**: browsers hold voices back until the page is touched; any touch, tap or key starts them. The speaker
+  button mutes everyone you hear (on phones by muting the audio elements, since iOS ignores their volume). The
+  mic button ripples while you are heard. The world server logs when each person's voice joined, in seconds after
+  their token, or that it failed.
+- **Chat log**: small by default (the speech bubbles over heads carry the talk). Shut, it shows the last three
+  lines, the older ones faint. A tap on it, or on the message box, opens it; a tap anywhere else shuts it and puts
+  the keyboard away. While typing, only the controls rise with the keyboard; the 3D view stays where it is.
+- **After a jump**: arriving somewhere (entering, the map, a spot), the camera turns to a side where nothing
+  stands between it and the visitor.
 - **Gathering spots** (`shared/map.ts` `SPOTS`, `src/world/spots.ts`): fifteen places on the square to sit down
   together, each where the real square has somewhere to sit: wooden decks under its pines, zelkovas and cherries,
   straw cushions around a brazier, mats on the Yukjo lawn and in Sejongno Park, decks under silk lanterns, the
@@ -141,7 +157,7 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   - Storage: `place-notes.json` in `SEOUL_DATA_DIR`, one guestbook for all copies of the map, the newest 300 notes
     per place, written every 15 seconds and at shutdown.
 - **Free AI** (`server/ai-budget.ts`): a guest has 10 minutes. An interpreted talk costs one second per second,
-  a translated chat message 3 seconds. When it is used up: interpretation and translation stop (voice and chat
+  a translated chat message 3 seconds for each reader (not for the sender). When it is used up: interpretation and translation stop (voice and chat
   go on), and a sheet asks to sign in, which opens the HashChat app download. A signed-in HashChat member has no
   limit here. Used seconds are kept per guest (and per network address, as a ceiling) in `SEOUL_DATA_DIR`.
 - **Tickets** (`server/ticket.ts`): HashChat signs who is entering (`POST /api/seoul/ticket`: a member when

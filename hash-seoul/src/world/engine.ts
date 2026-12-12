@@ -628,6 +628,11 @@ export class Engine {
       }
       return true;
     };
+    // Only solid meshes are tested: sprites and points cannot be (a sprite's test needs a camera) and do not block a view.
+    const meshes: THREE.Object3D[] = [];
+    this.scene.traverse((object) => {
+      if (solid(object)) meshes.push(object);
+    });
     const head = new THREE.Vector3(me.x, me.y + 1.35, me.z);
     const direction = new THREE.Vector3();
     /** How far the camera can be from the head this way before something is in between. */
@@ -637,8 +642,8 @@ export class Engine {
       this.raycaster.set(head, direction);
       this.raycaster.near = 0.5;
       this.raycaster.far = this.distance + 0.5;
-      for (const hit of this.raycaster.intersectObjects(this.scene.children, true)) if (solid(hit.object)) return hit.distance;
-      return Infinity;
+      const hit = this.raycaster.intersectObjects(meshes, false)[0];
+      return hit ? hit.distance : Infinity;
     };
     const turns = [0];
     for (let step = 1; step <= 6; step++) turns.push(step * (Math.PI / 6), -step * (Math.PI / 6));

@@ -758,6 +758,15 @@ html.kb .hud {
 }
 
 /* Shut log: the lines before the last one, faint. */
+/* Shut, the log keeps to the lower part of the screen: the newest lines stay, older ones fade out at its top edge. */
+.log:not(.expanded) {
+  max-height: 26dvh;
+  overflow: hidden;
+  justify-content: flex-end;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 22px);
+}
+
 .log:not(.expanded) .line.faint {
   opacity: 0.32;
   transition: opacity 0.4s ease;
