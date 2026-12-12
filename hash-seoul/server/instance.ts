@@ -13,8 +13,8 @@ import {
   SPOT_TALK_MAX,
   TALK_JOIN_RADIUS,
   TALK_LEAVE_RADIUS,
+  companionLanguage,
   languageBase,
-  scriptFits,
   normalizeLanguage,
   sanitizeLook,
   sanitizeName,
@@ -27,6 +27,7 @@ import {
   type PlayerKind,
   type ServerMessage,
   type TalkState,
+  voiceListenLanguage,
 } from '../shared/protocol.ts';
 import { NOTE_BOARD_BY_PLACE, WORLD_BOUNDS, spawnPoint, spotAt } from '../shared/map.ts';
 import type { Weather } from '../shared/seoul.ts';
@@ -66,6 +67,8 @@ export type Player = {
   /** Counts join-token requests, so an answer that was overtaken is dropped. */
   grantSeq: number;
   voiceState: 'none' | 'joined' | 'failed';
+  /** When the last join token was sent (0: none since): how long joining took goes in the log. */
+  grantAt: number;
   bot: BotBrain | null;
 };
 
@@ -130,6 +133,7 @@ export class Instance {
         interpretRoom: null,
         grantSeq: 0,
         voiceState: 'none',
+        grantAt: 0,
         bot,
       });
     }
@@ -257,6 +261,7 @@ export class Instance {
       interpretRoom: null,
       grantSeq: 0,
       voiceState: 'none',
+      grantAt: 0,
       bot: null,
     };
     const status = this.deps.backend.current;
@@ -321,9 +326,16 @@ export class Instance {
         }
         return;
       }
-      case 'voice':
-        player.voiceState = message.state === 'joined' ? 'joined' : message.state === 'failed' ? 'failed' : 'none';
+      case 'voice': {
+        const state = message.state === 'joined' ? 'joined' : message.state === 'failed' ? 'failed' : 'none';
+        // Joined or failed, and how long after the token: what to look at when somebody says the voice took long.
+        if (state !== 'none' && state !== player.voiceState && player.grantAt) {
+          console.log(`[seoul ${this.index}] ${player.name} voice ${state} ${((Date.now() - player.grantAt) / 1000).toFixed(1)}s after the token`);
+          player.grantAt = 0;
+        }
+        player.voiceState = state;
         return;
+      }
       case 'notes':
         this.onNotes(player, typeof message.place === 'string' ? message.place : '');
         return;
@@ -495,7 +507,8 @@ export class Instance {
     for (const other of this.players.values()) {
       if (!other.ws || !this.inChatReach(sender, other)) continue;
       this.send(other, { t: 'chat', m: message, ...(other === sender && cid ? { cid } : {}) });
-      if (other !== sender) readers.push(other);
+      // The sender too: they read their own words in a second language as well.
+      readers.push(other);
     }
     const { backend, budget } = this.deps;
     if (!backend.current.ai) return;
@@ -505,43 +518,41 @@ export class Instance {
   }
 
   /**
-   * A message's translations, by the language it is written in rather than
-   * the sender's setting: somebody with English set may type Korean, and then
-   * an English reader gets it in English and a Korean reader gets it as it is.
-   * Nobody gets a "translation" into the language it is already in.
+   * A message in a second language for everyone who reads it, the sender too
+   * (companionLanguage): the reader's own when it is written in another, and
+   * Korean (English for Korean) when it is written in theirs. What it is
+   * written in is found from the text, not the sender's setting: somebody with
+   * English set may type Korean. One request covers every language needed.
    */
   private async translateChat(sender: Player, message: ChatMessage, readers: Player[]): Promise<void> {
+    if (readers.length === 0) return;
     const { backend } = this.deps;
     const text = message.text;
     const senderBase = languageBase(sender.lang);
-    const languagesOf = (players: Player[]) => [...new Set(players.map((reader) => reader.lang))];
-    const foreign = readers.filter((reader) => languageBase(reader.lang) !== senderBase);
-    // Written in the sender's letters: those who read the sender's language need nothing.
-    // In other letters (Hangul from English), everybody may: the language is found first.
-    const fits = scriptFits(text, sender.lang);
-    const asked = fits ? foreign : readers;
-    if (asked.length === 0) return;
-    let reply = await backend.translate({ text, sourceLanguage: 'auto', targetLanguages: languagesOf(asked) });
+    const targets = [...new Set([...readers.map((reader) => reader.lang), 'ko', 'en'])];
+    let reply = await backend.translate({ text, sourceLanguage: 'auto', targetLanguages: targets });
     let source = reply?.sourceLanguage;
-    if (!reply && foreign.length > 0) {
-      // An older HashChat refuses 'auto' (or the call failed): as before, from the sender's language.
-      reply = await backend.translate({ text, sourceLanguage: sender.lang, targetLanguages: languagesOf(foreign) });
+    if (!reply) {
+      // An older HashChat refuses 'auto' (or the call failed): from the sender's language.
+      const others = targets.filter((lang) => languageBase(lang) !== senderBase);
+      if (others.length > 0) reply = await backend.translate({ text, sourceLanguage: sender.lang, targetLanguages: others });
       source = sender.lang;
     }
     if (!reply) return;
-    const sourceBase = languageBase(source ?? sender.lang);
-    for (const reader of asked) {
+    const src = source ?? sender.lang;
+    const translations = reply.translations;
+    for (const reader of readers) {
       if (!this.players.has(reader.id)) continue;
-      if (languageBase(reader.lang) === sourceBase) continue;
-      const translated = reply.translations[reader.lang] ?? reply.translations[languageBase(reader.lang)];
-      if (!translated || translated.trim() === text) continue;
-      this.send(reader, { t: 'chat_tr', id: message.id, lang: reader.lang, text: translated });
-      // What a demo bot says is free: it is there to show the feature.
-      if (sender.kind !== 'bot') this.spend(reader, CHAT_TRANSLATION_COST_SEC, true);
-    }
-    if (source && sourceBase !== senderBase) {
-      // After the translations: pages that took it for the sender's language correct the line, and stop waiting.
-      for (const reader of readers) if (this.players.has(reader.id)) this.send(reader, { t: 'chat_src', id: message.id, lang: source });
+      const lang = companionLanguage(src, reader.lang);
+      const translated = translations[lang] ?? translations[languageBase(lang)];
+      if (translated && translated.trim() !== text) {
+        this.send(reader, { t: 'chat_tr', id: message.id, lang, text: translated, src });
+        // What a demo bot says is free: it is there to show the feature.
+        if (sender.kind !== 'bot') this.spend(reader, CHAT_TRANSLATION_COST_SEC, true);
+      } else if (languageBase(src) !== senderBase) {
+        // No second language for them: pages that took it for the sender's language correct the line, and stop waiting.
+        this.send(reader, { t: 'chat_src', id: message.id, lang: src });
+      }
     }
   }
 
@@ -622,11 +633,8 @@ export class Instance {
   private wantsInterpret(player: Player, talk: TalkState): boolean {
     const { backend, budget } = this.deps;
     if (!backend.current.ai || budget.exhausted(player.sub, player.kind, player.ip)) return false;
-    const base = languageBase(player.lang);
-    return talk.members.some((id) => {
-      const other = this.players.get(id);
-      return !!other && other !== player && languageBase(other.lang) !== base;
-    });
+    // Every line gets a second language, even in a talk of one language (Korean gets English, the rest Korean).
+    return talk.members.some((id) => id !== player.id && this.players.has(id));
   }
 
   /** Tells a person who their talk is with now; `needGrant` also gets them a join token for its room. */
@@ -651,11 +659,12 @@ export class Instance {
     const seq = ++player.grantSeq;
     player.voiceRoom = talk.room;
     player.interpretRoom = interpret ? talk.room : null;
-    void backend.voiceToken({ room: talk.room, identity: player.vid, name: player.name, lang: player.lang, interpret }).then((grant) => {
+    void backend.voiceToken({ room: talk.room, identity: player.vid, name: player.name, lang: player.lang, listenLang: voiceListenLanguage(player.lang), interpret }).then((grant) => {
       if (seq !== player.grantSeq || !this.players.has(player.id)) return;
       const current = this.talkState(player);
       if (!current || current.room !== talk.room) return;
       if (!grant) {
+        console.warn(`[seoul ${this.index}] no voice token for ${player.name}`);
         player.voiceRoom = null;
         player.interpretRoom = null;
         return;
@@ -665,6 +674,7 @@ export class Instance {
         this.sendTalk(player, true);
         return;
       }
+      player.grantAt = Date.now();
       this.send(player, { t: 'talk', talk: current, grant: { ...grant, room: talk.room, interpret } });
     });
   }

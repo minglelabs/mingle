@@ -35,7 +35,7 @@ class FakeSocket extends EventEmitter {
 
 class FakeBackend {
   status: BackendStatus = { voice: true, ai: true };
-  tokens: Array<{ room: string; identity: string; lang: string; interpret: boolean }> = [];
+  tokens: Array<{ room: string; identity: string; lang: string; listenLang?: string; interpret: boolean }> = [];
   switches: Array<{ room: string; identity: string; on: boolean }> = [];
   translations: Array<{ text: string; sourceLanguage: string; targetLanguages: string[] }> = [];
   /** What the next setInterpret answers (false = "not in the room yet"). */
@@ -43,7 +43,7 @@ class FakeBackend {
   get current(): BackendStatus {
     return this.status;
   }
-  async voiceToken(request: { room: string; identity: string; name: string; lang: string; interpret: boolean }) {
+  async voiceToken(request: { room: string; identity: string; name: string; lang: string; listenLang?: string; interpret: boolean }) {
     this.tokens.push(request);
     return { url: 'ws://livekit.test', token: `token-${this.tokens.length}` };
   }
@@ -170,46 +170,45 @@ describe('talking to people nearby', () => {
     expect(b.socket.last('talk')?.talk).toBeNull();
   });
 
-  it('does not interpret a talk between people with the same language, and starts when another language walks up', async () => {
+  it('interprets a talk between people with the same language too: every line gets a second language', async () => {
     const { instance, enter, settle, backend, budget } = world();
     const a = enter('ko');
     const b = enter('ko-KR');
     a.at(0, 300);
     b.at(3, 300);
     await settle();
-    expect(a.socket.last('talk')?.grant?.interpret).toBe(false);
-    expect(backend.tokens.every((token) => !token.interpret)).toBe(true);
+    expect(a.socket.last('talk')?.grant?.interpret).toBe(true);
+    // Korean speakers' words also go into English; everybody else's into Korean.
+    expect(backend.tokens.map((token) => [token.lang, token.listenLang, token.interpret])).toEqual([
+      ['ko', 'en', true],
+      ['ko', 'en', true],
+    ]);
     a.joined();
     b.joined();
     for (let second = 0; second < 5; second++) instance.second();
-    expect(budget.state('guest-00000001', 'guest', true).usedSec).toBe(0);
+    expect(budget.state('guest-00000001', 'guest', true).usedSec).toBe(5);
 
     const c = enter('en');
     c.at(1, 303);
     await settle();
-    // The newcomer joins with interpretation on; the two already inside are switched on in place.
+    // The newcomer joins with interpretation on; nothing to switch for the two already inside.
     expect(c.socket.last('talk')?.grant?.interpret).toBe(true);
-    expect(backend.switches.map((entry) => entry.on)).toEqual([true, true]);
-    expect(a.socket.last('talk')?.interpret).toBe(true);
+    expect(backend.tokens.at(-1)).toMatchObject({ lang: 'en', listenLang: 'ko' });
+    expect(backend.switches).toEqual([]);
     expect(a.socket.of('talk').filter((message) => message.grant).length).toBe(1);
-    c.joined();
-    for (let second = 0; second < 5; second++) instance.second();
-    expect(budget.state('guest-00000001', 'guest', true).usedSec).toBe(5);
-
-    // The English speaker leaves: interpretation goes off again for the two who stay.
-    c.socket.close();
-    await settle();
-    expect(backend.switches.slice(2).map((entry) => entry.on)).toEqual([false, false]);
-    expect(a.socket.last('talk')?.interpret).toBe(false);
   });
 
   it('sends a new token when interpretation could not be switched on in place', async () => {
     const { enter, settle, backend } = world();
+    // No AI at first: the talk starts without interpretation.
+    backend.status = { voice: true, ai: false };
     const a = enter('ko');
     const b = enter('ko');
     a.at(0, 300);
     b.at(3, 300);
     await settle();
+    expect(a.socket.last('talk')?.grant?.interpret).toBe(false);
+    backend.status = { voice: true, ai: true };
     backend.switchOk = false;
     const c = enter('ja');
     c.at(1, 303);
@@ -227,14 +226,13 @@ describe('talking to people nearby', () => {
     a.at(0, 300);
     b.at(3, 300);
     await settle();
-    expect(a.socket.last('talk')?.grant?.interpret).toBe(false);
+    expect(a.socket.last('talk')?.grant?.interpret).toBe(true);
     b.socket.say({ t: 'profile', lang: 'en' });
     await flush();
     await flush();
     expect(b.socket.last('talk')?.grant?.interpret).toBe(true);
-    expect(backend.tokens.at(-1)).toMatchObject({ lang: 'en', interpret: true });
-    expect(backend.switches).toEqual([expect.objectContaining({ on: true })]);
-    expect(a.socket.last('talk')?.interpret).toBe(true);
+    expect(backend.tokens.at(-1)).toMatchObject({ lang: 'en', listenLang: 'ko', interpret: true });
+    expect(backend.switches).toEqual([]);
   });
 
   it('offers a talk without voice when HashChat has no voice server', async () => {
@@ -271,13 +269,14 @@ describe('chat', () => {
     expect(b.socket.last('chat')?.m).toMatchObject({ from: a.id, name: '하늘', lang: 'ko', text: '안녕하세요' });
     expect(b.socket.last('chat')?.cid).toBeUndefined();
     expect(far.socket.last('chat')).toBeUndefined();
-    // Only the English reader needs a translation; one request covers every reader of a language.
-    expect(backend.translations).toEqual([{ text: '안녕하세요', sourceLanguage: 'auto', targetLanguages: ['en'] }]);
-    expect(b.socket.last('chat_tr')).toMatchObject({ id: own.m.id, lang: 'en', text: '[en] 안녕하세요' });
-    expect(c.socket.last('chat_tr')).toBeUndefined();
-    expect(a.socket.last('chat_tr')).toBeUndefined();
-    // The reader is told what it cost of their free allowance.
+    // One request covers every reader's language, and Korean and English.
+    expect(backend.translations).toEqual([{ text: '안녕하세요', sourceLanguage: 'auto', targetLanguages: ['ko', 'en'] }]);
+    // Korean: the English reader gets English, and so do the Korean readers (the sender too) as its second language.
+    for (const reader of [a, b, c]) expect(reader.socket.last('chat_tr')).toMatchObject({ id: own.m.id, lang: 'en', text: '[en] 안녕하세요', src: 'ko' });
+    expect(far.socket.last('chat_tr')).toBeUndefined();
+    // Each reader is told what it cost of their free allowance.
     expect(b.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
+    expect(a.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
   });
 
   it('translates a message from the language it is written in, not the sender\'s setting', async () => {
@@ -293,19 +292,15 @@ describe('chat', () => {
     await flush();
     await flush();
     const id = a.socket.last('chat')!.m.id;
-    expect(backend.translations).toEqual([{ text: '안녕하세요 반가워요', sourceLanguage: 'auto', targetLanguages: ['ko', 'en'] }]);
-    // Everybody's page learns it is Korean: the Korean reader reads it as it is, the English one gets English.
-    expect(b.socket.last('chat_src')).toEqual({ t: 'chat_src', id, lang: 'ko' });
-    expect(c.socket.last('chat_src')).toEqual({ t: 'chat_src', id, lang: 'ko' });
-    expect(b.socket.last('chat_tr')).toBeUndefined();
-    expect(c.socket.last('chat_tr')).toMatchObject({ id, lang: 'en', text: '[en] 안녕하세요 반가워요' });
-    // The translation first, then the language: a page stops waiting at the language.
-    expect(c.socket.sent.map((message) => message.t).filter((t) => t === 'chat_tr' || t === 'chat_src')).toEqual(['chat_tr', 'chat_src']);
-    expect(b.socket.last('ai')).toBeUndefined();
-    expect(c.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
+    expect(backend.translations).toEqual([{ text: '안녕하세요 반가워요', sourceLanguage: 'auto', targetLanguages: ['en', 'ko'] }]);
+    // It is Korean: the English readers (the sender too) get English, and the Korean reader English as its second language.
+    expect(a.socket.last('chat_tr')).toMatchObject({ id, lang: 'en', text: '[en] 안녕하세요 반가워요', src: 'ko' });
+    expect(b.socket.last('chat_tr')).toMatchObject({ id, lang: 'en', src: 'ko' });
+    expect(c.socket.last('chat_tr')).toMatchObject({ id, lang: 'en', src: 'ko' });
+    expect(c.socket.last('chat_src')).toBeUndefined();
   });
 
-  it('asks nothing when everybody reads the language a message is plainly written in', async () => {
+  it('gives a message in the reader\'s own language a second one: Korean, or English for Korean', async () => {
     const { enter, backend } = world();
     const a = enter('en');
     const b = enter('en');
@@ -313,8 +308,10 @@ describe('chat', () => {
     b.at(5, 300);
     a.socket.say({ t: 'chat', text: 'Nice to meet you', cid: 'c1' });
     await flush();
-    expect(backend.translations).toEqual([]);
-    // A Korean reader of English from a Korean: translated, and no "translation" into English for the English reader.
+    expect(backend.translations).toEqual([{ text: 'Nice to meet you', sourceLanguage: 'auto', targetLanguages: ['en', 'ko'] }]);
+    expect(a.socket.last('chat_tr')).toMatchObject({ lang: 'ko', text: '[ko] Nice to meet you' });
+    expect(b.socket.last('chat_tr')).toMatchObject({ lang: 'ko', text: '[ko] Nice to meet you' });
+    // English from somebody with Korean set: everybody, the English reader too, gets Korean.
     const k = enter('ko');
     const e = enter('en');
     const r = enter('ko');
@@ -324,10 +321,7 @@ describe('chat', () => {
     k.socket.say({ t: 'chat', text: 'Is this your first time here?', cid: 'c2' });
     await flush();
     await flush();
-    expect(backend.translations.at(-1)).toEqual({ text: 'Is this your first time here?', sourceLanguage: 'auto', targetLanguages: ['en', 'ko'] });
-    expect(r.socket.last('chat_src')?.lang).toBe('en');
-    expect(r.socket.last('chat_tr')?.text).toBe('[ko] Is this your first time here?');
-    expect(e.socket.last('chat_tr')).toBeUndefined();
+    for (const reader of [k, e, r]) expect(reader.socket.last('chat_tr')).toMatchObject({ lang: 'ko', text: '[ko] Is this your first time here?', src: 'en' });
   });
 
   it('translates from the sender\'s language as before when HashChat cannot find the language', async () => {
@@ -340,8 +334,12 @@ describe('chat', () => {
     a.socket.say({ t: 'chat', text: '안녕하세요', cid: 'c1' });
     await flush();
     await flush();
-    expect(backend.translations.map((call) => [call.sourceLanguage, call.targetLanguages])).toEqual([['auto', ['en']], ['ko', ['en']]]);
+    expect(backend.translations.map((call) => [call.sourceLanguage, call.targetLanguages])).toEqual([
+      ['auto', ['ko', 'en']],
+      ['ko', ['en']],
+    ]);
     expect(b.socket.last('chat_tr')?.text).toBe('[en] 안녕하세요');
+    expect(a.socket.last('chat_tr')?.text).toBe('[en] 안녕하세요');
     expect(b.socket.last('chat_src')).toBeUndefined();
   });
 

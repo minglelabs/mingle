@@ -2,14 +2,14 @@
 // top, who you are talking with, the conversation, the message box, the
 // gestures and the walking stick.
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CHAT_MAX, EMOTES, instanceLabel, type Emote } from '../../shared/protocol.ts';
 import { SPOTS } from '../../shared/map.ts';
 import { dailyQuestionKey } from '../daily.ts';
 import { copyLanguage, t, type CopyKey } from '../i18n/copy.ts';
 import { givingName } from '../../shared/giving.ts';
 import { session, store } from '../session.ts';
-import { useStore, type Line } from '../store.ts';
+import { lineLanguages, useStore, type Line } from '../store.ts';
 import { Joystick } from './Joystick.tsx';
 import { ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
@@ -199,26 +199,39 @@ function DailyQuestion() {
 }
 
 /**
- * The words as said on top, and under them their translation: the line the
- * reader reads is the big one, and nothing moves when the translation comes
- * (a "translating…" row holds its place meanwhile).
+ * Every line in two languages: the reader's own big on top, the other small
+ * under it. Words in the reader's language come first with their second
+ * language (Korean, or English for Korean) under them; words in another come
+ * as their translation, with the words as said under it. Nothing moves when
+ * the translation comes ("translating…" holds its place meanwhile).
  */
-function LineView({ line }: { line: Line }) {
-  const translation = line.translated ?? (line.waitingTranslation ? t('chat.translating') : null);
-  const textClass = ['line-text', translation !== null ? 'source' : '', line.pending ? 'pending' : ''].filter(Boolean).join(' ');
+function LineView({ line, faint }: { line: Line; faint?: boolean }) {
+  const readerLang = useStore(store, (state) => state.profile.lang);
+  const { main, sub, subWaiting } = lineLanguages(line, readerLang);
+  // The words as said are the live, still changing part of a spoken line.
+  const saidIsMain = main === line.text;
+  const mainClass = ['line-main', main === null ? 'waiting' : '', line.pending && saidIsMain ? 'pending' : ''].filter(Boolean).join(' ');
+  const subText = sub ?? (subWaiting ? t('chat.translating') : null);
+  const subClass = ['line-sub', sub === null ? 'waiting' : '', line.pending && !saidIsMain ? 'pending' : ''].filter(Boolean).join(' ');
   return (
-    <div className={line.mine ? 'line mine' : 'line'} data-testid="chat-line" data-via={line.via}>
+    <div className={['line', line.mine ? 'mine' : '', faint ? 'faint' : ''].filter(Boolean).join(' ')} data-testid="chat-line" data-via={line.via}>
       <span className="line-name">
         {line.via === 'voice' && <MicIcon size={12} />}
         {line.name}
       </span>
-      <span className={textClass}>{line.text}</span>
-      {translation !== null && <span className={line.translated ? 'line-translated' : 'line-translated waiting'}>{translation}</span>}
+      <span className={mainClass}>{main ?? t('chat.translating')}</span>
+      {subText !== null && <span className={subClass}>{subText}</span>}
     </div>
   );
 }
 
-function ChatLog({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+/**
+ * The talk so far, on the left. Shut, it keeps only the last line (and the two
+ * before it, faint) for a while: the bubbles over the heads carry the talk.
+ * A touch on it, or on the chat field, opens the whole log; a touch anywhere
+ * else shuts it again.
+ */
+function ChatLog({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const lines = useStore(store, (state) => state.lines);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -231,14 +244,14 @@ function ChatLog({ expanded, onToggle }: { expanded: boolean; onToggle: () => vo
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (element) element.scrollTop = element.scrollHeight;
-  }, [lines, expanded]);
+  }, [lines, open]);
 
-  const visible = expanded ? lines : lines.filter((line) => now - line.ts < 22_000 || line.pending).slice(-4);
+  const visible = open ? lines : lines.filter((line) => now - line.ts < 22_000 || line.pending).slice(-3);
   if (visible.length === 0) return null;
   return (
-    <div ref={scrollRef} className={expanded ? 'log expanded' : 'log'} data-testid="chat-log" onClick={onToggle}>
-      {visible.map((line) => (
-        <LineView key={line.id} line={line} />
+    <div ref={scrollRef} className={open ? 'log expanded' : 'log'} data-testid="chat-log" data-open={open ? '1' : undefined} onClick={open ? undefined : onOpen}>
+      {visible.map((line, index) => (
+        <LineView key={line.id} line={line} faint={!open && index < visible.length - 1} />
       ))}
     </div>
   );
@@ -247,6 +260,7 @@ function ChatLog({ expanded, onToggle }: { expanded: boolean; onToggle: () => vo
 function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void }) {
   const nearbyChat = useStore(store, (state) => state.nearbyChat);
   const micOn = useStore(store, (state) => state.micOn);
+  const speaking = useStore(store, (state) => state.selfSpeaking && state.micOn && state.voice === 'on');
   const voiceOffered = useStore(store, (state) => state.voiceOffered);
   const inputRef = useRef<HTMLInputElement>(null);
   // The text is kept in the input itself, not in React state: re-rendering a field mid-composition breaks Korean and Japanese typing.
@@ -272,7 +286,15 @@ function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void 
       }}
     >
       {voiceOffered && (
-        <button type="button" className={micOn ? 'round mic on' : 'round mic'} aria-label={t('hud.mic')} aria-pressed={micOn} data-testid="toggle-mic" onClick={() => session.toggleMic()}>
+        <button
+          type="button"
+          className={['round mic', micOn ? 'on' : '', speaking ? 'speaking' : ''].filter(Boolean).join(' ')}
+          aria-label={t('hud.mic')}
+          aria-pressed={micOn}
+          data-testid="toggle-mic"
+          data-speaking={speaking ? '1' : undefined}
+          onClick={() => session.toggleMic()}
+        >
           {micOn ? <MicIcon /> : <MicOffIcon />}
         </button>
       )}
@@ -325,13 +347,22 @@ function Emotes() {
   );
 }
 
-/** How far the on-screen keyboard pushes the bottom of the page up (iOS does not resize the layout for it). */
-function useKeyboardInset(): number {
-  const [inset, setInset] = useState(0);
+/**
+ * The part of the screen the on-screen keyboard leaves: its top (a phone
+ * scrolls the page up to show the field) and height. null when no keyboard is up.
+ */
+function useKeyboardView(typing: boolean): { top: number; height: number } | null {
+  const [view, setView] = useState<{ top: number; height: number } | null>(null);
   useEffect(() => {
     const viewport = window.visualViewport;
-    if (!viewport) return;
-    const update = () => setInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)));
+    if (!viewport || !typing) {
+      setView(null);
+      return;
+    }
+    const update = () => {
+      const covered = window.innerHeight - viewport.height;
+      setView(covered > 80 ? { top: Math.max(0, Math.round(viewport.offsetTop)), height: Math.round(viewport.height) } : null);
+    };
     update();
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);
@@ -339,22 +370,54 @@ function useKeyboardInset(): number {
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
     };
-  }, []);
-  return inset;
+  }, [typing]);
+  // The 3D view and the name tags move down by as much as the page was scrolled up: they stay where they were, behind.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('kb', !!view);
+    root.style.setProperty('--vv-top', `${view?.top ?? 0}px`);
+    root.style.setProperty('--vv-height', view ? `${view.height}px` : '100%');
+  }, [view]);
+  useEffect(
+    () => () => {
+      document.documentElement.classList.remove('kb');
+    },
+    [],
+  );
+  return view;
 }
 
 export function Hud() {
   const [typing, setTyping] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const inset = useKeyboardInset();
-  const keyboard = typing && inset > 80;
+  const [logOpen, setLogOpen] = useState(false);
+  const view = useKeyboardView(typing);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
+  // A touch outside the log and the chat bar shuts the log (and puts the keyboard away).
+  useEffect(() => {
+    if (!logOpen) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      const bottom = bottomRef.current;
+      if (!bottom || !target) return;
+      const log = bottom.querySelector('.log');
+      const bar = bottom.querySelector('.chatbar');
+      if (log?.contains(target) || bar?.contains(target)) return;
+      setLogOpen(false);
+      const field = document.activeElement;
+      if (field instanceof HTMLInputElement && bar?.contains(field)) field.blur();
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [logOpen]);
+
+  const className = ['hud', typing ? 'typing' : '', view ? 'keyboard' : '', view && view.height < 380 ? 'cramped' : ''].filter(Boolean).join(' ');
   return (
-    <div className={keyboard ? 'hud typing' : 'hud'} style={{ '--keyboard': `${inset}px` } as CSSProperties}>
+    <div className={className}>
       <TopBar />
       <Status />
-      <div className="bottom">
-        <ChatLog expanded={expanded} onToggle={() => setExpanded(!expanded)} />
+      <div ref={bottomRef} className="bottom">
+        <ChatLog open={logOpen} onOpen={() => setLogOpen(true)} />
         <div className="controls">
           <Joystick />
           <Emotes />
@@ -362,6 +425,7 @@ export function Hud() {
         <ChatBar
           onFocusChange={(focused) => {
             setTyping(focused);
+            if (focused) setLogOpen(true);
             session.setTyping(focused);
           }}
         />
