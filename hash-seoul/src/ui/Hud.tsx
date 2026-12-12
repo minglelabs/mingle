@@ -382,3 +382,15 @@ export function Hud() {
     </div>
   );
 }
+
+/** A car hit the visitor: the screen fades to dark with a line, and back once they stand on the sidewalk. */
+export function HitCover() {
+  const hit = useStore(store, (state) => state.hit);
+  return (
+    <div className={hit ? 'hit-cover on' : 'hit-cover'} data-testid="hit-cover" aria-hidden={!hit}>
+      <span className="hit-text" role={hit ? 'status' : undefined}>
+        {t('road.hit')}
+      </span>
+    </div>
+  );
+}

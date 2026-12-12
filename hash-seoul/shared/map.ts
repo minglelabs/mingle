@@ -28,6 +28,21 @@ export const WOLDAE: Rect = { x0: -15, x1: 15, z0: 7.5, z1: 54 };
 export const CROSSING: Rect = { x0: -8, x1: 2, z0: 64, z1: 104 };
 /** Sejong-daero, seven lanes, along the east side of the square (straightened: the real one drifts a few meters). */
 export const AVENUE: Rect = { x0: 20, x1: 46, z0: 84, z1: 730 };
+/** Where Sejong-daero's crosswalks run across it (their centers along the avenue), and how wide they are. */
+export const AVENUE_CROSSWALKS = [112, 373, 490, 614];
+export const CROSSWALK_WIDTH = 5;
+/**
+ * The avenue's carriageway is open to walk on, from the gate's corner to the
+ * crossing at the square's south end. The cars do not stop for anybody (only
+ * for the walk light at the crosswalks), and whoever they hit wakes up on the
+ * sidewalk (see the page's engine).
+ */
+export const ROADWAY: Rect = { x0: 19.5, x1: 46, z0: 84, z1: 617 };
+/** The sidewalk across the avenue, in front of the museum, the embassy, KT and Kyobo (the State Council site's footings stay off it). */
+export const EAST_WALK: Rect[] = [
+  { x0: 46, x1: 59, z0: 96, z1: 140 },
+  { x0: 46, x1: 72, z0: 140, z1: 617 },
+];
 /** The crossing of Sejong-daero with Saemunan-ro (west) and Jong-ro (east), at the square's south end. */
 export const INTERSECTION: Rect = { x0: -240, x1: 240, z0: 618, z1: 650 };
 
@@ -650,6 +665,10 @@ export const TREES: TreeSpec[] = [
 ];
 // After the trees are sown, so the wood elsewhere stands exactly where it did.
 for (const spot of SPOTS) blockCircles.push(...spot.solid);
+// The road and the far sidewalk open after the trees are sown too (none of them grow on the road).
+WALKABLE.push(ROADWAY, ...EAST_WALK);
+// The little stone pavilion at the Sejongno corner stands on its own platform.
+blockRects.push({ x0: 55.8, x1: 68.2, z0: 599.8, z1: 612.2 });
 
 const TREE_TRUNK_RADIUS = 0.45;
 // Trees bucketed by 16 m cells, so a step looks at a handful instead of all of them.
@@ -826,17 +845,17 @@ export function spawnPoint(random: () => number = Math.random): { x: number; z: 
   for (let attempt = 0; attempt < 40; attempt++) {
     const x = SPAWN.x + (random() - 0.5) * 20;
     const z = SPAWN.z + (random() - 0.5) * 14;
-    if (isFree(x, z, 0.8)) return { x, z, r: SPAWN.r };
+    if (isFree(x, z, 0.8) && !inRect(ROADWAY, x, z, -0.8)) return { x, z, r: SPAWN.r };
   }
   return { ...SPAWN };
 }
 
-/** A free point near (x, z), for teleports and bots. */
+/** A free point near (x, z), for teleports and bots: never on the road, where the cars are. */
 export function freePointNear(x: number, z: number, spread: number, random: () => number = Math.random): { x: number; z: number } {
   for (let attempt = 0; attempt < 60; attempt++) {
     const nx = x + (random() - 0.5) * 2 * spread;
     const nz = z + (random() - 0.5) * 2 * spread;
-    if (isFree(nx, nz, 0.7) && heightAt(nx, nz) < 0.5) return { x: nx, z: nz };
+    if (isFree(nx, nz, 0.7) && heightAt(nx, nz) < 0.5 && !inRect(ROADWAY, nx, nz, -0.7)) return { x: nx, z: nz };
   }
   return { x, z };
 }
@@ -866,7 +885,7 @@ export function pointAround(x: number, z: number, distance: number, fromX: numbe
         const angle = toward + (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 8);
         const px = x + Math.cos(angle) * ring;
         const pz = z + Math.sin(angle) * ring;
-        if (!isFree(px, pz, 0.7)) continue;
+        if (!isFree(px, pz, 0.7) || inRect(ROADWAY, px, pz, -0.7)) continue;
         if (needClearWalk && !clearWalk(px, pz, x, z)) continue;
         return { x: px, z: pz };
       }

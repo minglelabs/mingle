@@ -124,6 +124,7 @@ export const store = createStore<AppState>({
   typing: false,
   hintSeen: readFlag(HINT_KEY),
   arrival: null,
+  hit: false,
   dailyDone: readDailyDone(),
   noteCounts: {},
   board: null,
@@ -340,7 +341,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.clearSelf();
     this.engine?.setTalk([], []);
-    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, arrival: null, board: null, notes: null, spot: null, seated: false, spotCounts: {}, berry: null });
+    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, arrival: null, board: null, notes: null, spot: null, seated: false, spotCounts: {}, berry: null, hit: false });
     if (config.embed) this.tellHost('close');
   }
 

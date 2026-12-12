@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from 'playwright-core';
 import WebSocket from 'ws';
-import { DECK, NOTE_BOARD_BY_PLACE, PLACES, SPOTS, SPOT_ARRIVALS, SPOT_BY_ID, SPOT_RADIUS } from '../shared/map.ts';
+import { DECK, NOTE_BOARD_BY_PLACE, PLACES, ROADWAY, SPOTS, SPOT_ARRIVALS, SPOT_BY_ID, SPOT_RADIUS } from '../shared/map.ts';
 import { CHAT_RADIUS, CHAT_TRANSLATION_COST_SEC, NOTE_MAX, TALK_JOIN_RADIUS } from '../shared/protocol.ts';
 import { signSeoulTicket } from '../server/ticket.ts';
 import { COPY_TABLES } from '../src/i18n/copy.ts';
@@ -216,6 +216,7 @@ function speechFile(name: string, voice: string, text: string): string | null {
 
 type Seen = {
   phase: string;
+  hit: boolean;
   me: { id: number; kind: string; instance: number } | null;
   people: number;
   ai: { available: boolean; limitSec: number | null; usedSec: number; exhausted: boolean };
@@ -373,6 +374,7 @@ class Visitor {
         nearest: state.nearest,
         arrival: state.arrival && { id: state.arrival.id, name: state.arrival.name, near: state.arrival.near },
         dailyDone: state.dailyDone,
+        hit: state.hit,
         board: state.board,
         spot: state.spot,
         seated: state.seated,
@@ -1769,6 +1771,54 @@ async function coreChecks(): Promise<void> {
     await a.place(MEET.x, 120, Math.PI);
     await a.lookAt({ x: 0, z: 10 });
     await a.shot('15-sky-snow-gate');
+  }, [a]);
+
+  console.log('\nThe avenue');
+  await check('the avenue is open to walk on; a car knocks the visitor over, the screen goes dark and they are back on the sidewalk', async () => {
+    await a.goto('/?time=14:00&weather=clear&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering', 20_000);
+    assert.equal(await a.page.evaluate(() => window.__seoul.session.engine.canStand(30, 250)), true, 'the road is open ground');
+    await a.place(14, 300, -Math.PI / 2);
+    await a.lookAt({ x: 33, z: 300 });
+    await sleep(800);
+    await a.shot('17-avenue');
+    // Step right in front of a moving car (waiting out the walk light if it is on).
+    const deadline = Date.now() + 25_000;
+    let stepped = false;
+    while (!stepped && Date.now() < deadline) {
+      stepped = await a.page.evaluate(() => {
+        const engine = window.__seoul.session.engine;
+        const traffic = engine.traffic as { hits(x: number, z: number, r: number): boolean };
+        for (const x of [25.3, 28.9, 32.8, 36.6, 40.5]) {
+          for (let z = 160; z < 600; z += 0.5) {
+            if (traffic.hits(x, z, 0.42) && engine.canStand(x, z)) {
+              engine.teleport(x, z, 0);
+              return true;
+            }
+          }
+        }
+        return false;
+      });
+      if (!stepped) await sleep(500);
+    }
+    assert.ok(stepped, 'no car was moving on the avenue');
+    await a.until((seen) => seen.hit === true, 'the car to knock the visitor over', 3000);
+    await sleep(700);
+    const cover = await a.page.evaluate(() => {
+      const element = document.querySelector('[data-testid="hit-cover"]') as HTMLElement;
+      return { on: element.classList.contains('on'), opacity: Number(getComputedStyle(element).opacity), text: element.textContent };
+    });
+    assert.equal(cover.on, true);
+    assert.ok(cover.opacity > 0.9, `the screen should be dark, opacity ${cover.opacity}`);
+    assert.ok(cover.text && cover.text.length > 4, 'a line says what happened');
+    await a.shot('17-hit-dark');
+    await a.until((seen) => seen.hit === false, 'to be back on the sidewalk', 4000);
+    const pose = await a.pose();
+    assert.ok(pose.x < ROADWAY.x0 || pose.x > ROADWAY.x1, `back on the sidewalk, not on the road: (${pose.x.toFixed(1)}, ${pose.z.toFixed(1)})`);
+    assert.equal(await a.page.evaluate(() => window.__seoul.session.engine.roadNow().hits), 1);
+    assert.equal(await a.page.evaluate(() => window.__seoul.session.engine.me.avatar.root.rotation.z), 0, 'standing again, not lying on the sidewalk');
+    await sleep(900);
+    await a.shot('17-back-on-sidewalk');
   }, [a]);
 
   console.log('\nChristmas, fireworks and the royal guard');

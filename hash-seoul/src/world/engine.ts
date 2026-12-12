@@ -4,8 +4,8 @@
 // name tags and speech bubbles (plain DOM) over the right heads.
 
 import * as THREE from 'three';
-import { CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
-import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, heightAt, isFree, openMarket, resolveMove, spotAt, type Rect, type Seat } from '../../shared/map.ts';
+import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
+import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, type Rect, type Seat } from '../../shared/map.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows } from './avatar.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
@@ -13,7 +13,8 @@ import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } fr
 import { buildStaticWorld } from './palace.ts';
 import { SPOT_COLORS, SPOT_LABEL_HEIGHT } from './spots.ts';
 import { createCity, type City } from './city.ts';
-import { createHills, createLanternGlow, createPetals, createTraffic, createTrees, createWater, type Animated } from './scenery.ts';
+import { createHills, createLanternGlow, createPetals, createTrees, createWater, type Animated } from './scenery.ts';
+import { createTraffic, type Traffic } from './traffic.ts';
 import { Atmosphere } from './sky.ts';
 import { createSquareMotion, type SquareMotion } from './square.ts';
 import { createChristmas, type Christmas } from './xmas.ts';
@@ -50,12 +51,26 @@ export type EngineOptions = {
   onSpots?: (counts: Record<string, number>) => void;
   /** Previews: a fixed moment for the sky (else now), fixed weather (else what the server reports), the season. */
   sky?: { at?: number; weather?: Weather; christmas?: boolean };
+  /** A car hit the visitor (true: the screen goes dark), and they are back on the sidewalk (false). */
+  onHit?: (down: boolean) => void;
   /** A firework burst, this far from the camera (for its sound). */
   onFirework?: (distance: number, kind: ShellKind) => void;
 };
 
 /** How often the sun is looked up again (it moves a quarter of a degree a minute). */
 const SKY_EVERY_SEC = 20;
+
+/** How long the screen stays dark after a car hits the visitor, before they are back on the sidewalk. */
+export const HIT_DARK_SEC = 1.7;
+
+/** The sidewalk next to where a car hit somebody: the square's edge on the west half of the road, the far sidewalk on the east half. */
+function roadside(x: number, z: number): { x: number; z: number; r: number } {
+  const west = x < (ROADWAY.x0 + ROADWAY.x1) / 2;
+  const along = Math.max(ROADWAY.z0 + 14, Math.min(ROADWAY.z1 - 6, z));
+  const spot = freePointNear(west ? ROADWAY.x0 - 3 : ROADWAY.x1 + 3.5, along, 2);
+  // Facing the road they were hit on.
+  return { x: spot.x, z: spot.z, r: west ? -Math.PI / 2 : Math.PI / 2 };
+}
 
 type Actor = {
   id: number;
@@ -132,6 +147,10 @@ export class Engine {
   private readonly squareMotion: SquareMotion;
   private readonly christmas: Christmas;
   private readonly fireworks: Fireworks;
+  private readonly traffic: Traffic;
+  private knock: { t: number; moved: boolean; side: number } | null = null;
+  private immuneUntil = 0;
+  private hitCount = 0;
   private readonly guards: Guards;
   private readonly berries: Berries;
   private readonly lanternGlow: THREE.Points;
@@ -241,7 +260,8 @@ export class Engine {
     this.fireworks = createFireworks(this.coarse, (at, kind) => this.options.onFirework?.(at.distanceTo(this.camera.position), kind));
     this.guards = createGuards(() => this.seoulNow());
     this.berries = createBerries();
-    for (const item of [createWater(materials), this.petals, createTraffic(), this.squareMotion, this.christmas, this.fireworks, this.guards, this.berries]) {
+    this.traffic = createTraffic();
+    for (const item of [createWater(materials), this.petals, this.traffic, this.squareMotion, this.christmas, this.fireworks, this.guards, this.berries]) {
       this.animated.push(item);
       this.scene.add(item.object);
     }
@@ -708,6 +728,7 @@ export class Engine {
   step(dt: number, now: number): void {
     this.time += dt;
     this.moveSelf(dt);
+    this.watchTraffic(dt);
     this.moveOthers(dt);
     this.placeCamera(dt);
     for (const item of this.animated) item.update(this.time, dt, this.camera);
@@ -723,15 +744,62 @@ export class Engine {
     this.report(now);
   }
 
+  /** Whether the visitor is in a car's way; once hit, down, dark, and up again on the sidewalk. */
+  private watchTraffic(dt: number): void {
+    const me = this.me;
+    if (!me) return;
+    const knock = this.knock;
+    if (knock) {
+      knock.t += dt;
+      // Knocked over sideways and tossed a little, then (in the dark) carried to the sidewalk.
+      if (!knock.moved) {
+        const k = Math.min(1, knock.t / 0.45);
+        me.avatar.root.rotation.z = knock.side * k * (Math.PI / 2);
+        me.avatar.root.position.y = me.y + Math.sin(k * Math.PI) * 0.9;
+      }
+      if (!knock.moved && knock.t > HIT_DARK_SEC) {
+        knock.moved = true;
+        const spot = roadside(me.x, me.z);
+        this.teleport(spot.x, spot.z, spot.r);
+        me.avatar.root.rotation.z = 0;
+        me.avatar.root.position.y = me.y;
+      }
+      if (knock.t > HIT_DARK_SEC + 0.25) {
+        this.knock = null;
+        this.immuneUntil = this.time + 3;
+        this.options.onHit?.(false);
+      }
+      return;
+    }
+    if (this.time < this.immuneUntil || !inRect(ROADWAY, me.x, me.z)) return;
+    if (!this.traffic.hits(me.x, me.z, AVATAR_RADIUS)) return;
+    this.knock = { t: 0, moved: false, side: me.x < 33 ? 1 : -1 };
+    this.walkTarget = null;
+    this.seat = null;
+    this.hitCount++;
+    this.options.onHit?.(true);
+  }
+
+  /** For the map sheet and QA: the walk light now, and how many times a car has hit the visitor. */
+  roadNow(): { walk: boolean; left: number; hits: number; down: boolean } {
+    const signal = this.traffic.signal;
+    return { walk: signal.walk, left: signal.left, hits: this.hitCount, down: this.knock !== null };
+  }
+
   private moveSelf(dt: number): void {
     const me = this.me;
     if (!me) return;
-    let inputX = this.stickX;
-    let inputY = this.stickY;
-    if (this.keys.has('w') || this.keys.has('arrowup')) inputY += 1;
-    if (this.keys.has('s') || this.keys.has('arrowdown')) inputY -= 1;
-    if (this.keys.has('d') || this.keys.has('arrowright')) inputX += 1;
-    if (this.keys.has('a') || this.keys.has('arrowleft')) inputX -= 1;
+    // While knocked over nobody walks.
+    const frozen = this.knock !== null;
+    if (frozen) this.walkTarget = null;
+    let inputX = frozen ? 0 : this.stickX;
+    let inputY = frozen ? 0 : this.stickY;
+    if (!frozen) {
+      if (this.keys.has('w') || this.keys.has('arrowup')) inputY += 1;
+      if (this.keys.has('s') || this.keys.has('arrowdown')) inputY -= 1;
+      if (this.keys.has('d') || this.keys.has('arrowright')) inputX += 1;
+      if (this.keys.has('a') || this.keys.has('arrowleft')) inputX -= 1;
+    }
     const push = Math.min(1, Math.hypot(inputX, inputY));
     let dirX = 0;
     let dirZ = 0;

@@ -7,6 +7,7 @@ import {
   PLACES,
   PARK,
   PLAZA,
+  ROADWAY,
   SPAWN,
   SPOTS,
   SPOT_ARRIVALS,
@@ -80,7 +81,11 @@ describe('the map', () => {
     const hall = HALL_BY_ID.geunjeongjeon;
     expect(isFree(hall.x, hall.z)).toBe(false);
     expect(isFree(-120, -160)).toBe(false); // the banquet pond
-    expect(isFree(100, 200)).toBe(false); // the avenue east of the square
+    expect(isFree(100, 200)).toBe(false); // the museum across the avenue
+    expect(isFree(30, 250)).toBe(true); // the avenue itself (cars hit whoever is on it)
+    expect(isFree(60, 300)).toBe(true); // the sidewalk across it
+    expect(isFree(62, 606)).toBe(false); // the little pavilion at the corner
+    expect(TREES.some((tree) => inRect(ROADWAY, tree.x, tree.z))).toBe(false);
     expect(isFree(WORLD_BOUNDS.x1 + 5, 0)).toBe(false);
     expect(isFree(-80, -20)).toBe(true); // a lawn inside the first court
   });
