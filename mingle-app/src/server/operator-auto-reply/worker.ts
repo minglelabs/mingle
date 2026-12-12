@@ -26,6 +26,11 @@ import { getAutoReplySettings } from './settings'
  *   first answer in the room, or who joined in the last 24 hours, hears back
  *   in 1-3 minutes whatever the account's popularity (`autoReplyFastPath`):
  *   new members leave within the hour when nothing comes back.
+ * - Someone who wrote to two or more accounts is never left with no answer at
+ *   all (`autoReplyRescues`, staff 2026-12-12): when every one of their
+ *   waiting messages has come due and drawn a skip, and no operator account
+ *   has written to them since, the oldest one is answered. One reply, not
+ *   one per room: after it, the person has heard back.
  * - Only 1:1 rooms with an active operator account, only messages that
  *   arrived after auto-reply was turned on, and never ones older than a day.
  * - A staff reply (or any operator message) makes the room's latest message
@@ -69,6 +74,12 @@ export type AutoReplyCandidate = {
   unanswered?: boolean
   /** When the person who wrote joined. */
   senderJoinedAt?: Date | null
+  /** The person who wrote. */
+  senderId?: string
+  /** The latest message any operator account wrote in this person's rooms, within the scan window. */
+  lastOperatorReplyAt?: Date | null
+  /** Answered although it drew a skip: the person would otherwise hear from no account. */
+  rescue?: boolean
 }
 
 /** Whether this message, if answered, is answered within 1-3 minutes: a first message in the room, or a member of under a day. */
@@ -103,6 +114,39 @@ export function autoReplySkips(candidate: Pick<AutoReplyCandidate, 'messageId' |
   return seededRandom(`auto-reply-skip:${candidate.messageId}`)() < autoReplySkipChance(candidate.followers, candidate.activeRooms)
 }
 
+/** How many accounts someone must be waiting on before they are sure of one answer. */
+export const AUTO_REPLY_RESCUE_MIN_ROOMS = 2
+
+function isAutoReplyDue(candidate: AutoReplyCandidate, now: Date, delayMinutes: number): boolean {
+  return new Date(candidate.createdAt).getTime() + autoReplyDelayMs(candidate, delayMinutes) <= now.getTime()
+}
+
+/**
+ * The messages answered although they drew a skip, one per person: someone
+ * waiting on two or more accounts, every one of those messages due and
+ * skipped, and no operator account has written to them since the first of
+ * them. The oldest waiting message is the one answered.
+ */
+export function autoReplyRescues(waiting: AutoReplyCandidate[], now: Date, delayMinutes: number): AutoReplyCandidate[] {
+  const bySender = new Map<string, AutoReplyCandidate[]>()
+  for (const candidate of waiting) {
+    if (!candidate.senderId) continue
+    const rooms = bySender.get(candidate.senderId) ?? []
+    rooms.push(candidate)
+    bySender.set(candidate.senderId, rooms)
+  }
+  const rescued: AutoReplyCandidate[] = []
+  for (const rooms of bySender.values()) {
+    if (rooms.length < AUTO_REPLY_RESCUE_MIN_ROOMS) continue
+    if (rooms.some((room) => !isAutoReplyDue(room, now, delayMinutes) || !autoReplySkips(room))) continue
+    const oldest = rooms.reduce((a, b) => (new Date(b.createdAt).getTime() < new Date(a.createdAt).getTime() ? b : a))
+    const lastReply = Math.max(...rooms.map((room) => (room.lastOperatorReplyAt ? new Date(room.lastOperatorReplyAt).getTime() : 0)))
+    if (lastReply > new Date(oldest.createdAt).getTime()) continue
+    rescued.push(oldest)
+  }
+  return rescued
+}
+
 /**
  * One draw in five is an almost instant answer (0-0.2x). The rest have a long
  * tail: half stay under 1.6x, one in ten passes 5x (capped at 12x).
@@ -129,6 +173,8 @@ export type AutoReplyRunSummary = {
   candidates: number
   /** Due messages the account leaves unanswered. */
   ignored: number
+  /** Skipped messages answered anyway, so a person waiting on several accounts hears from one. */
+  rescued: number
   sent: number
   declined: number
   skipped: number
@@ -195,6 +241,18 @@ export async function findAutoReplyCandidates(args: {
           )
       ) AS "activeRooms",
       sender.created_at AS "senderJoinedAt",
+      latest.user_id AS "senderId",
+      (
+        SELECT MAX(reply.created_at)
+        FROM app.app_conversation_channel_members AS mine
+        JOIN app.app_conversation_channels AS room ON room.id = mine.channel_id
+        JOIN app.app_messages AS reply
+          ON reply.session_key = room.session_key
+          AND reply.created_at > ${sqlUtcTimestamp(since)}
+          AND (reply.is_deleted = false OR reply.is_deleted IS NULL)
+        JOIN app.app_users AS replier ON replier.id = reply.user_id AND replier.is_operator = true
+        WHERE mine.user_id = latest.user_id
+      ) AS "lastOperatorReplyAt",
       NOT EXISTS (
         SELECT 1 FROM app.app_messages AS reply
         WHERE reply.session_key = channel.session_key
@@ -297,6 +355,7 @@ export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: D
         answeredMessageId: candidate.messageId,
         waitedMs: now.getTime() - new Date(candidate.createdAt).getTime(),
         fast: autoReplyFastPath(candidate),
+        rescue: candidate.rescue === true,
         model,
       },
     })
@@ -316,7 +375,7 @@ export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: D
 export async function runOperatorAutoReplies(options: { now?: () => Date } = {}): Promise<AutoReplyRunSummary> {
   const now = options.now ?? (() => new Date())
   const settings = await getAutoReplySettings()
-  const summary: AutoReplyRunSummary = { enabled: settings.enabled, candidates: 0, ignored: 0, sent: 0, declined: 0, skipped: 0, failed: 0 }
+  const summary: AutoReplyRunSummary = { enabled: settings.enabled, candidates: 0, ignored: 0, rescued: 0, sent: 0, declined: 0, skipped: 0, failed: 0 }
   if (!settings.enabled || !settings.enabledAt) return summary
 
   const checkedAt = now()
@@ -325,9 +384,14 @@ export async function runOperatorAutoReplies(options: { now?: () => Date } = {})
     enabledAt: new Date(settings.enabledAt),
     limit: AUTO_REPLY_SCAN_LIMIT,
   })
-  const due = waiting.filter((candidate) => new Date(candidate.createdAt).getTime() + autoReplyDelayMs(candidate, settings.delayMinutes) <= checkedAt.getTime())
-  const candidates = due.filter((candidate) => !autoReplySkips(candidate)).slice(0, AUTO_REPLY_MAX_ROOMS_PER_RUN)
-  summary.ignored = due.length - due.filter((candidate) => !autoReplySkips(candidate)).length
+  const due = waiting.filter((candidate) => isAutoReplyDue(candidate, checkedAt, settings.delayMinutes))
+  const answered = due.filter((candidate) => !autoReplySkips(candidate))
+  const rescued = autoReplyRescues(waiting, checkedAt, settings.delayMinutes).map((candidate) => ({ ...candidate, rescue: true }))
+  const candidates = [...answered, ...rescued]
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+    .slice(0, AUTO_REPLY_MAX_ROOMS_PER_RUN)
+  summary.ignored = due.length - answered.length - rescued.length
+  summary.rescued = rescued.length
   summary.candidates = candidates.length
   // One at a time: an operator in several rooms keeps a steady pace, and the model is not flooded.
   for (const candidate of candidates) {
