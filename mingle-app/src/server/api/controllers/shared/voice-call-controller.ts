@@ -11,7 +11,7 @@ import { sendPushNotificationForVoiceCallStarted } from "@/server/push-notificat
 import { resolveOrCreateUserIdForRequest } from "@/lib/request-user-identity";
 import { prisma } from "@/lib/prisma";
 import { listRoomIdentities, mintVoiceJoinToken, readLiveKitConfig, setRoomParticipantCanPublish, verifyLiveKitWebhook } from "@/server/voice/livekit-auth";
-import { changeVoiceStage, isVoiceStageAction } from "@/server/voice/voice-stage";
+import { changeVoiceStage, isVoiceStageAction, isVoiceStageOpen } from "@/server/voice/voice-stage";
 import { prismaVoiceStore } from "@/server/voice/prisma-voice-store";
 import { VOICE_CALL_MESSAGE_TEXT, buildVoiceCallMessageClientId } from "@/lib/voice-call-message";
 import {
@@ -59,11 +59,16 @@ export function setVoiceStageForTests(next: { findStage?: typeof findStage; upda
   if (next?.updateCanPublish) updateCanPublish = next.updateCanPublish;
 }
 
-/** The call as the app reads it: with `stage` (who the host is) when the room's call has one. */
+/**
+ * The call as the app reads it: with `stage` (who the host is) when the room's
+ * call has one. `open` there is whether anyone may step up now: the lounge, or
+ * a room whose host is not in the call (isVoiceStageOpen).
+ */
 async function withStage<T extends VoiceCallView>(call: T, stage: VoiceStageInfo | null, conversationId: string): Promise<T & { stage: VoiceStageInfo | null }> {
   // The lounge (open stage) shows the accounts that are always in it as listeners.
   const shown = stage?.open ? await withLoungeResidents(call, conversationId).catch(() => call) : call;
-  return { ...shown, stage };
+  const view = stage ? { ...stage, open: isVoiceStageOpen(stage, call.participants.map((participant) => participant.userId)) } : null;
+  return { ...shown, stage: view };
 }
 
 type MemberCheck = { userId: string; sessionKey: string } | { response: NextResponse };

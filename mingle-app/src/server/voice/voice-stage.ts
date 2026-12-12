@@ -37,6 +37,18 @@ export function isVoiceStageAction(value: unknown): value is VoiceStageAction {
   return typeof value === "string" && (VOICE_STAGE_ACTIONS as readonly string[]).includes(value);
 }
 
+/**
+ * Anyone may step up on the stage, without a raised hand: in the lounge, and
+ * in a room whose host is not in the call, where no one would see a hand
+ * (owner, 2026-12-12). With the host in the call, a listener raises a hand
+ * and the host puts them up.
+ */
+export function isVoiceStageOpen(stage: { hostUserId: string; open?: boolean }, activeUserIds: Iterable<string>): boolean {
+  if (stage.open === true) return true;
+  for (const userId of activeUserIds) if (userId === stage.hostUserId) return false;
+  return true;
+}
+
 export type VoiceStageResult =
   | { ok: true; call: VoiceCallView; /** Whose right to talk changed, for the media server. */ changed: { userId: string; role: VoiceRole } | null }
   | { ok: false; error: "no_call" | "not_in_call" | "forbidden" | "stage_full" | "invalid_target" };
@@ -51,7 +63,10 @@ export async function changeVoiceStage(
     action: VoiceStageAction;
     /** For invite and remove. */
     targetUserId?: string | null;
-    /** Anyone may step up (the lounge); otherwise a listener raises a hand and the host invites. */
+    /**
+     * The lounge: anyone may step up. Otherwise a listener raises a hand and
+     * the host invites, while the host is in the call (isVoiceStageOpen).
+     */
     open?: boolean;
     now?: Date;
   },
@@ -93,7 +108,8 @@ export async function changeVoiceStage(
 
     if (input.action === "step_up") {
       if (participantRole(actor) !== "listener") return done(null);
-      if (!input.open && !isHost) return { ok: false, error: "forbidden" };
+      const open = isVoiceStageOpen({ hostUserId: input.hostUserId, open: input.open }, active.map((participant) => participant.userId));
+      if (!open && !isHost) return { ok: false, error: "forbidden" };
       const speakers = active.filter((participant) => participantRole(participant) === "speaker").length;
       if (speakers >= voiceStageSeats(call)) return { ok: false, error: "stage_full" };
       await tx.updateParticipantStage({ callId: call.id, userId: actor.userId, role: "speaker", handRaisedAt: null });
