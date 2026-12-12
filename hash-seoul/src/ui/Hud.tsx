@@ -2,7 +2,7 @@
 // top, who you are talking with, the conversation, the message box, the
 // gestures and the walking stick.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CHAT_MAX, EMOTES, instanceLabel, type Emote } from '../../shared/protocol.ts';
 import { SPOTS } from '../../shared/map.ts';
 import { dailyQuestionKey } from '../daily.ts';
@@ -10,8 +10,10 @@ import { copyLanguage, t, type CopyKey } from '../i18n/copy.ts';
 import { givingName } from '../../shared/giving.ts';
 import { session, store } from '../session.ts';
 import { lineLanguages, useStore, type Line } from '../store.ts';
+import { nextSpeakers, type SpeakerEntry } from '../speakers.ts';
+import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
-import { ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PinIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
 
@@ -117,18 +119,17 @@ function Status() {
               {interpreting ? t('talk.interpretOn') : t('talk.interpretOff')}
             </span>
           )}
-          {/* Pinned: the talk stays on however far apart its people walk (a party, up to 8). */}
+          {/* A party: the talk stays on however far apart its people walk (up to 8). */}
           <button
             type="button"
             className={talk.party ? 'talk-pin on' : 'talk-pin'}
             aria-pressed={!!talk.party}
-            aria-label={talk.party ? t('talk.unpin') : t('talk.pin')}
-            title={talk.party ? t('talk.pinned') : undefined}
+            aria-label={talk.party ? t('party.leave') : t('party.form')}
             data-testid="pin-button"
             onClick={() => session.togglePin()}
           >
-            <PinIcon />
-            {talk.party ? t('talk.unpin') : t('talk.pin')}
+            <PartyIcon />
+            {talk.party ? t('party.leave') : t('party.join')}
           </button>
         </div>
       )}
@@ -228,6 +229,8 @@ function DailyQuestion() {
  */
 function LineView({ line, faint }: { line: Line; faint?: boolean }) {
   const readerLang = useStore(store, (state) => state.profile.lang);
+  // Somebody of the visitor's party: their lines in the party colour.
+  const party = useStore(store, (state) => !line.mine && !!state.talk?.party?.includes(line.from));
   const { main, sub, subWaiting } = lineLanguages(line, readerLang);
   // The words as said are the live, still changing part of a spoken line.
   const saidIsMain = main === line.text;
@@ -235,13 +238,52 @@ function LineView({ line, faint }: { line: Line; faint?: boolean }) {
   const subText = sub ?? (subWaiting ? t('chat.translating') : null);
   const subClass = ['line-sub', sub === null ? 'waiting' : '', line.pending && !saidIsMain ? 'pending' : ''].filter(Boolean).join(' ');
   return (
-    <div className={['line', line.mine ? 'mine' : '', faint ? 'faint' : ''].filter(Boolean).join(' ')} data-testid="chat-line" data-via={line.via}>
+    <div className={['line', line.mine ? 'mine' : '', party ? 'party' : '', faint ? 'faint' : ''].filter(Boolean).join(' ')} data-testid="chat-line" data-via={line.via}>
       <span className="line-name">
         {line.via === 'voice' && <MicIcon size={12} />}
         {line.name}
       </span>
       <span className={mainClass}>{main ?? t('chat.translating')}</span>
       {subText !== null && <span className={subClass}>{subText}</span>}
+    </div>
+  );
+}
+
+/**
+ * Who is heard right now, on the right side (as in a game's voice chat), the
+ * visitor too: a mic that ripples and the name, the party in its colour.
+ * Somebody who stops fades out after a moment. Hidden while the chat log is
+ * open or the keyboard is up.
+ */
+function SpeakerList({ hidden }: { hidden: boolean }) {
+  const speakers = useStore(store, (state) => state.speakers);
+  const party = useStore(store, (state) => state.talk?.party);
+  const meId = useStore(store, (state) => state.me?.id);
+  const [entries, setEntries] = useState<SpeakerEntry[]>([]);
+  const statusBottom = useStatusBottom(entries.length > 0);
+  useEffect(() => setEntries((previous) => nextSpeakers(previous, speakers, Date.now())), [speakers]);
+  // The ones fading out leave by themselves.
+  useEffect(() => {
+    if (!entries.some((entry) => !entry.speaking)) return;
+    const timer = window.setTimeout(() => setEntries((previous) => nextSpeakers(previous, store.get().speakers, Date.now())), 300);
+    return () => window.clearTimeout(timer);
+  }, [entries]);
+  if (!entries.length) return null;
+  return (
+    <div className={hidden ? 'speakers hidden' : 'speakers'} role="status" aria-label={t('speakers.title')} data-testid="speakers" style={{ '--status-bottom': `${statusBottom}px` } as CSSProperties}>
+      {entries.map((entry) => (
+        <div
+          key={entry.id}
+          className={['speaker', entry.speaking ? 'on' : 'gone', entry.id === meId ? 'me' : party?.includes(entry.id) ? 'party' : ''].filter(Boolean).join(' ')}
+          data-testid="speaker"
+          data-player={entry.id}
+        >
+          <span className="speaker-mic">
+            <MicIcon size={13} />
+          </span>
+          <span className="speaker-name">{entry.name}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -441,6 +483,7 @@ export function Hud() {
     <div className={className}>
       <TopBar />
       <Status />
+      <SpeakerList hidden={logOpen || typing} />
       <div ref={bottomRef} className="bottom">
         <ChatLog open={logOpen} onOpen={() => setLogOpen(true)} />
         <div className="controls">

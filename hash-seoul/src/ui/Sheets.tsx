@@ -599,7 +599,7 @@ export function Sheets() {
 }
 
 /** The bottom edge of the chips and cards under the top bar, while a notice is up: it must sit below them, however many there are. */
-function useStatusBottom(active: boolean): number {
+export function useStatusBottom(active: boolean): number {
   const [bottom, setBottom] = useState(0);
   useLayoutEffect(() => {
     const status = active ? document.querySelector('.status') : null;

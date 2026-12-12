@@ -133,6 +133,7 @@ export const store = createStore<AppState>({
   voiceOffered: false,
   talk: null,
   autoVoice: readAutoVoice(),
+  speakers: [],
   voice: 'off',
   micOn: false,
   micDenied: false,
@@ -226,6 +227,7 @@ class Session {
         this.engine?.setTalk(store.get().talk?.members ?? [], this.speaking);
         const selfSpeaking = !!own && identities.includes(own);
         if (selfSpeaking !== store.get().selfSpeaking) store.set({ selfSpeaking });
+        store.set({ speakers: this.speaking.map((id) => ({ id, name: me && id === me.id ? store.get().profile.name : (this.players.get(id)?.name ?? '…') })) });
       },
       onCaption: (caption) => this.onCaption(caption),
       onMicDenied: () => {
@@ -653,11 +655,12 @@ class Session {
     if (!talk) {
       this.voice.leave();
       // Turning auto voice off ends the talk on purpose: nothing to say.
-      if (previous?.party && store.get().autoVoice) this.toast('toast.unpinned');
+      if (previous?.party && store.get().autoVoice) this.toast('toast.partyEnded');
       else if (previous && store.get().voiceOffered && store.get().autoVoice) this.toast('toast.talkLeft');
-      store.set({ talk: null, interpreting: false, voice: 'off', selfSpeaking: false });
+      store.set({ talk: null, interpreting: false, voice: 'off', selfSpeaking: false, speakers: [] });
       this.speaking = [];
       this.engine?.setTalk([], []);
+      this.engine?.setParty([]);
       return;
     }
     const names = this.talkNames(talk.members);
@@ -667,10 +670,10 @@ class Session {
     const me = store.get().me;
     if (party && !previous?.party) {
       const pinner = party[0] === me?.id ? null : this.players.get(party[0]);
-      if (pinner) this.toast('toast.pinnedBy', { name: pinner.name });
-      else this.toast('toast.pinned');
+      if (pinner) this.toast('toast.partyFormedBy', { name: pinner.name });
+      else this.toast('toast.partyFormed');
     } else if (!party && previous?.party) {
-      this.toast('toast.unpinned');
+      this.toast('toast.partyEnded');
     }
     if (changedRoom && !grant) {
       // Walked from one group into another: the old room goes now, the new one comes with its grant.
@@ -683,6 +686,7 @@ class Session {
       if (changedRoom || store.get().voice === 'off') this.toast('toast.talkJoined', { names: joinNames(names) });
     }
     this.engine?.setTalk(talk.members, this.speaking);
+    this.engine?.setParty(party ?? []);
   }
 
   // ------------------------------------------------------------ captions (speech to text + translation)
