@@ -14,6 +14,7 @@ import {
   TALK_JOIN_RADIUS,
   TALK_LEAVE_RADIUS,
   languageBase,
+  scriptFits,
   normalizeLanguage,
   sanitizeLook,
   sanitizeName,
@@ -424,8 +425,8 @@ export class Instance {
         if (this.noteJobsRunning >= NOTE_TRANSLATIONS_AT_ONCE) await new Promise<void>((go) => this.noteJobsWaiting.push(go));
         this.noteJobsRunning++;
         try {
-          const translations = await this.deps.backend.translate({ text: note.text, sourceLanguage: note.lang, targetLanguages: fresh });
-          if (translations) this.deps.notes.setTranslations(note.id, translations);
+          const reply = await this.deps.backend.translate({ text: note.text, sourceLanguage: note.lang, targetLanguages: fresh });
+          if (reply) this.deps.notes.setTranslations(note.id, reply.translations);
         } catch {
           // No translation this time: the note shows as written, and the next reader asks again.
         } finally {
@@ -498,21 +499,50 @@ export class Instance {
     }
     const { backend, budget } = this.deps;
     if (!backend.current.ai) return;
-    const sourceBase = languageBase(sender.lang);
-    const wanting = readers.filter((reader) => languageBase(reader.lang) !== sourceBase && !budget.exhausted(reader.sub, reader.kind, reader.ip));
-    const targetLanguages = [...new Set(wanting.map((reader) => reader.lang))];
-    if (targetLanguages.length === 0) return;
-    void backend.translate({ text, sourceLanguage: sender.lang, targetLanguages }).then((translations) => {
-      if (!translations) return;
-      for (const reader of wanting) {
-        if (!this.players.has(reader.id)) continue;
-        const translated = translations[reader.lang] ?? translations[languageBase(reader.lang)];
-        if (!translated || translated.trim() === text) continue;
-        this.send(reader, { t: 'chat_tr', id: message.id, lang: reader.lang, text: translated });
-        // What a demo bot says is free: it is there to show the feature.
-        if (sender.kind !== 'bot') this.spend(reader, CHAT_TRANSLATION_COST_SEC, true);
-      }
+    void this.translateChat(sender, message, readers.filter((reader) => !budget.exhausted(reader.sub, reader.kind, reader.ip))).catch((error) => {
+      console.warn(`[chat] translation failed: ${error instanceof Error ? error.message : String(error)}`);
     });
+  }
+
+  /**
+   * A message's translations, by the language it is written in rather than
+   * the sender's setting: somebody with English set may type Korean, and then
+   * an English reader gets it in English and a Korean reader gets it as it is.
+   * Nobody gets a "translation" into the language it is already in.
+   */
+  private async translateChat(sender: Player, message: ChatMessage, readers: Player[]): Promise<void> {
+    const { backend } = this.deps;
+    const text = message.text;
+    const senderBase = languageBase(sender.lang);
+    const languagesOf = (players: Player[]) => [...new Set(players.map((reader) => reader.lang))];
+    const foreign = readers.filter((reader) => languageBase(reader.lang) !== senderBase);
+    // Written in the sender's letters: those who read the sender's language need nothing.
+    // In other letters (Hangul from English), everybody may: the language is found first.
+    const fits = scriptFits(text, sender.lang);
+    const asked = fits ? foreign : readers;
+    if (asked.length === 0) return;
+    let reply = await backend.translate({ text, sourceLanguage: 'auto', targetLanguages: languagesOf(asked) });
+    let source = reply?.sourceLanguage;
+    if (!reply && foreign.length > 0) {
+      // An older HashChat refuses 'auto' (or the call failed): as before, from the sender's language.
+      reply = await backend.translate({ text, sourceLanguage: sender.lang, targetLanguages: languagesOf(foreign) });
+      source = sender.lang;
+    }
+    if (!reply) return;
+    const sourceBase = languageBase(source ?? sender.lang);
+    for (const reader of asked) {
+      if (!this.players.has(reader.id)) continue;
+      if (languageBase(reader.lang) === sourceBase) continue;
+      const translated = reply.translations[reader.lang] ?? reply.translations[languageBase(reader.lang)];
+      if (!translated || translated.trim() === text) continue;
+      this.send(reader, { t: 'chat_tr', id: message.id, lang: reader.lang, text: translated });
+      // What a demo bot says is free: it is there to show the feature.
+      if (sender.kind !== 'bot') this.spend(reader, CHAT_TRANSLATION_COST_SEC, true);
+    }
+    if (source && sourceBase !== senderBase) {
+      // After the translations: pages that took it for the sender's language correct the line, and stop waiting.
+      for (const reader of readers) if (this.players.has(reader.id)) this.send(reader, { t: 'chat_src', id: message.id, lang: source });
+    }
   }
 
   // ---- AI allowance ----

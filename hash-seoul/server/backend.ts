@@ -10,6 +10,9 @@
 import { createHmac } from 'node:crypto';
 import type { ServerConfig } from './config.ts';
 
+/** A translation reply: the text in each language asked for, and what it turned out to be written in (when asked to find out). */
+export type Translated = { translations: Record<string, string>; sourceLanguage?: string };
+
 export type VoiceTokenRequest = { room: string; identity: string; name: string; lang: string; interpret: boolean };
 export type BackendStatus = { voice: boolean; ai: boolean };
 
@@ -109,10 +112,17 @@ export class Backend {
     return reply?.ok === true;
   }
 
-  /** A typed message into each target language; null when it could not be translated. */
-  async translate(request: { text: string; sourceLanguage: string; targetLanguages: string[] }): Promise<Record<string, string> | null> {
+  /**
+   * A typed message into each target language; null when it could not be
+   * translated. sourceLanguage 'auto' has HashChat find out what the text is
+   * written in and say so (`sourceLanguage` of the reply); an older HashChat
+   * refuses 'auto' (null).
+   */
+  async translate(request: { text: string; sourceLanguage: string; targetLanguages: string[] }): Promise<Translated | null> {
     if (!this.remote || !this.status.ai || request.targetLanguages.length === 0) return null;
-    const reply = await this.post<{ translations?: Record<string, string> }>('/api/internal/seoul/translate', request, 12_000);
-    return reply?.translations && typeof reply.translations === 'object' ? reply.translations : null;
+    const reply = await this.post<{ translations?: Record<string, string>; sourceLanguage?: unknown }>('/api/internal/seoul/translate', request, 12_000);
+    if (!reply?.translations || typeof reply.translations !== 'object') return null;
+    const detected = typeof reply.sourceLanguage === 'string' && reply.sourceLanguage.trim() ? reply.sourceLanguage.trim() : undefined;
+    return { translations: reply.translations, ...(detected ? { sourceLanguage: detected } : {}) };
   }
 }

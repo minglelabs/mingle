@@ -10,6 +10,7 @@ import {
   TALK_LEAVE_RADIUS,
   cleanNoteText,
   languageBase,
+  scriptFits,
   noteHasContact,
   normalizeLanguage,
   sanitizeLook,
@@ -453,8 +454,12 @@ class Session {
         const me = store.get().me;
         const mine = !!me && message.m.from === me.id;
         const state = store.get();
+        // A translation comes when it is in another language than the reader's: by the sender's
+        // setting, unless the letters say otherwise (Hangul from somebody with English set, to a Korean).
         const foreign = !mine && languageBase(message.m.lang) !== languageBase(state.profile.lang);
-        const waiting = foreign && state.ai.available && !state.ai.exhausted;
+        const looksMine = scriptFits(message.m.text, state.profile.lang);
+        const expected = !mine && (!looksMine || (foreign && scriptFits(message.m.text, message.m.lang)));
+        const waiting = expected && state.ai.available && !state.ai.exhausted;
         this.pushLine({ id: message.m.id, from: message.m.from, name: message.m.name, mine, via: 'chat', lang: message.m.lang, text: message.m.text, ts: message.m.ts, waitingTranslation: waiting });
         engine?.say(message.m.from, message.m.text);
         // Somebody has just asked the day's question: no need to offer it again in this visit.
@@ -475,7 +480,15 @@ class Session {
         this.pendingTranslation.delete(message.id);
         const line = store.get().lines.find((entry) => entry.id === message.id);
         this.patchLine(message.id, { translated: message.text, waitingTranslation: false });
-        if (line) engine?.say(line.from, message.text);
+        if (line) engine?.say(line.from, line.text, message.text);
+        return;
+      }
+      case 'chat_src': {
+        // The message is in another language than its sender's setting. Its translation, if one was coming, came first.
+        const timer = this.pendingTranslation.get(message.id);
+        if (timer) window.clearTimeout(timer);
+        this.pendingTranslation.delete(message.id);
+        this.patchLine(message.id, { lang: message.lang, waitingTranslation: false });
         return;
       }
       case 'emote':
@@ -621,7 +634,7 @@ class Session {
       if (!line || line.mine) return;
       if (languageBase(caption.lang) !== languageBase(state.profile.lang)) return;
       this.patchLine(line.id, { translated: caption.text, waitingTranslation: false });
-      this.engine?.say(line.from, caption.text);
+      this.engine?.say(line.from, line.text, caption.text);
       return;
     }
     const mine = caption.speaker === this.voice.identity;
@@ -631,18 +644,24 @@ class Session {
     const lang = caption.lang ?? (mine ? state.profile.lang : (this.players.get(from)?.lang ?? ''));
     const text = caption.text.trim();
     if (!text) return;
+    // Said in another language than the listener's (by what was heard, not the speaker's setting): a translation follows.
+    const foreign = !mine && languageBase(lang) !== languageBase(state.profile.lang);
     if (caption.type === 'partial') {
       const id = `v:${caption.id}`;
-      if (state.lines.some((entry) => entry.id === id)) this.patchLine(id, { text });
-      else this.pushLine({ id, from, name, mine, via: 'voice', lang, text, pending: true, ts: Date.now() });
+      // The translation's row is kept from the first words on, so the line does not change shape when they end.
+      if (state.lines.some((entry) => entry.id === id)) this.patchLine(id, { text, lang, waitingTranslation: foreign });
+      else {
+        this.pushLine({ id, from, name, mine, via: 'voice', lang, text, pending: true, ts: Date.now(), waitingTranslation: foreign });
+        // A sentence that is never finished keeps no "translating…" row for good.
+        if (foreign) window.setTimeout(() => this.patchLine(id, { waitingTranslation: false }), 30_000);
+      }
       this.engine?.say(from, text);
       return;
     }
-    const foreign = !mine && languageBase(lang) !== languageBase(state.profile.lang);
     const partialId = `v:${caption.partialId ?? caption.id}`;
     const finalId = `v:${caption.id}`;
     const existing = state.lines.find((entry) => entry.id === partialId);
-    if (existing) this.patchLine(partialId, { id: finalId, text, pending: false, waitingTranslation: foreign });
+    if (existing) this.patchLine(partialId, { id: finalId, text, lang, pending: false, waitingTranslation: foreign });
     else this.pushLine({ id: finalId, from, name, mine, via: 'voice', lang, text, ts: Date.now(), waitingTranslation: foreign });
     this.engine?.say(from, text);
     if (foreign) window.setTimeout(() => this.patchLine(finalId, { waitingTranslation: false }), 9000);

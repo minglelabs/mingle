@@ -10,8 +10,10 @@ import {
   isSeoulRoom,
   issueSeoulTicket,
   readSeoulLanguage,
+  readSeoulTranslateSource,
   seoulCorsHeaders,
   seoulGuestSub,
+  seoulTranslateReply,
 } from "@/server/seoul/seoul";
 import { mintVoiceJoinToken, readLiveKitConfig, setRoomParticipantAttributes } from "@/server/voice/livekit-auth";
 
@@ -122,12 +124,14 @@ export async function postSeoulVoiceInterpretResponse(request: NextRequest) {
  * a chat message into its readers' languages, with the request a chat room
  * sends for a typed message (`/translate/finalize`). No coins are charged
  * here: the world server counts a guest's free allowance itself.
+ * sourceLanguage "auto" has the language found from the text, and the reply
+ * says which it was (`sourceLanguage`).
  */
 export async function postSeoulTranslateResponse(request: NextRequest) {
   if (!isSeoulInternalRequestAuthorized(request.headers.get("x-seoul-internal-secret"))) return unauthorized();
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const text = typeof body?.text === "string" ? body.text.trim().slice(0, 1000) : "";
-  const sourceLanguage = readSeoulLanguage(body?.sourceLanguage);
+  const sourceLanguage = readSeoulTranslateSource(body?.sourceLanguage);
   const targetLanguages = Array.isArray(body?.targetLanguages)
     ? [...new Set(body.targetLanguages.map(readSeoulLanguage).filter((language): language is string => !!language))].slice(0, 15)
     : [];
@@ -139,7 +143,6 @@ export async function postSeoulTranslateResponse(request: NextRequest) {
     body: JSON.stringify({ text, sourceLanguage, targetLanguages, isFinal: true, typedMessage: true, sessionKey: "seoul-chat" }),
   });
   const response = await handleTranslateFinalizeV1(forwarded);
-  const payload = await response.json().catch(() => ({})) as { translations?: unknown };
-  const translations = payload.translations && typeof payload.translations === "object" ? payload.translations : {};
-  return NextResponse.json({ translations }, { status: response.ok ? 200 : response.status });
+  const payload = await response.json().catch(() => ({})) as { translations?: unknown; sourceLanguage?: unknown };
+  return NextResponse.json(seoulTranslateReply(payload, sourceLanguage === "unknown"), { status: response.ok ? 200 : response.status });
 }

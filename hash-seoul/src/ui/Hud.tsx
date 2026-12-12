@@ -211,17 +211,22 @@ function DailyQuestion() {
   );
 }
 
+/**
+ * The words as said on top, and under them their translation: the line the
+ * reader reads is the big one, and nothing moves when the translation comes
+ * (a "translating…" row holds its place meanwhile).
+ */
 function LineView({ line }: { line: Line }) {
-  const shown = line.translated ?? line.text;
+  const translation = line.translated ?? (line.waitingTranslation ? t('chat.translating') : null);
+  const textClass = ['line-text', translation !== null ? 'source' : '', line.pending ? 'pending' : ''].filter(Boolean).join(' ');
   return (
     <div className={line.mine ? 'line mine' : 'line'} data-testid="chat-line" data-via={line.via}>
       <span className="line-name">
         {line.via === 'voice' && <MicIcon size={12} />}
         {line.name}
       </span>
-      <span className={line.pending ? 'line-text pending' : 'line-text'}>{shown}</span>
-      {line.translated && <span className="line-original">{line.text}</span>}
-      {line.waitingTranslation && !line.translated && <span className="line-original">{t('chat.translating')}</span>}
+      <span className={textClass}>{line.text}</span>
+      {translation !== null && <span className={line.translated ? 'line-translated' : 'line-translated waiting'}>{translation}</span>}
     </div>
   );
 }

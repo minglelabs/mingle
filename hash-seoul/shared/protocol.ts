@@ -172,6 +172,13 @@ export type ServerMessage =
   | { t: 'chat'; m: ChatMessage; cid?: string }
   /** The translation of a chat message into the receiver's language (arrives after the message). */
   | { t: 'chat_tr'; id: string; lang: string; text: string }
+  /**
+   * The language a chat message turned out to be written in, when that is not
+   * the sender's own (somebody with English set typed Korean). It comes after
+   * the receiver's translation, if any: pages correct the line, and stop
+   * waiting for a translation.
+   */
+  | { t: 'chat_src'; id: string; lang: string }
   | { t: 'emote'; id: number; e: Emote }
   /**
    * The receiver's voice talk changed: null = alone again. `grant` joins its
@@ -239,6 +246,51 @@ export function languageBase(value: string): string {
   // Simplified and traditional Chinese read differently, so they stay apart.
   if (lower.startsWith('zh')) return /tw|hk|mo|hant/.test(lower) ? 'zh-tw' : 'zh-cn';
   return lower.split('-')[0] || '';
+}
+
+// The writing systems of the languages above, for telling at a glance whether
+// a message is written in its sender's language (Hangul from somebody with
+// English set is not). Latin-script languages cannot be told apart this way.
+const SCRIPTS: Array<[string, RegExp]> = [
+  ['hangul', /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/g],
+  ['kana', /[\u3040-\u30ff]/g],
+  ['han', /[\u4e00-\u9fff]/g],
+  ['cyrillic', /[\u0400-\u04ff]/g],
+  ['arabic', /[\u0600-\u06ff]/g],
+  ['devanagari', /[\u0900-\u097f]/g],
+  ['thai', /[\u0e00-\u0e7f]/g],
+  ['latin', /[a-z\u00c0-\u024f]/gi],
+];
+const LANGUAGE_SCRIPTS: Record<string, string[]> = {
+  ko: ['hangul', 'han'],
+  ja: ['kana', 'han'],
+  'zh-cn': ['han'],
+  'zh-tw': ['han'],
+  ru: ['cyrillic'],
+  ar: ['arabic'],
+  hi: ['devanagari'],
+  th: ['thai'],
+};
+
+/** The writing system most of the text's letters are in, or null for too few letters to say. */
+export function mainScript(text: string): string | null {
+  let best: string | null = null;
+  let most = 1;
+  for (const [name, pattern] of SCRIPTS) {
+    const count = text.match(pattern)?.length ?? 0;
+    if (count > most) {
+      best = name;
+      most = count;
+    }
+  }
+  return best;
+}
+
+/** False when the text is plainly in another writing system than the language's (so it may be another language). */
+export function scriptFits(text: string, lang: string): boolean {
+  const script = mainScript(text);
+  if (!script) return true;
+  return (LANGUAGE_SCRIPTS[languageBase(lang)] ?? ['latin']).includes(script);
 }
 
 export function sanitizeName(value: unknown, fallback: string): string {

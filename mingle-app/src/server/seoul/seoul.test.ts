@@ -5,8 +5,10 @@ import {
   isSeoulRoom,
   issueSeoulTicket,
   readSeoulReaderLanguages,
+  readSeoulTranslateSource,
   seoulCorsHeaders,
   seoulGuestSub,
+  seoulTranslateReply,
   verifySeoulTicket,
 } from "./seoul";
 
@@ -63,6 +65,25 @@ describe("seoul internal routes' guards", () => {
     expect(readSeoulReaderLanguages("voice-seoul-0-g1", [])).toEqual([]);
     expect(readSeoulReaderLanguages("voice-seoul-0-g1", undefined)).toBeNull();
     expect(readSeoulReaderLanguages("voice-clxyz123", ["ko"])).toBeNull();
+  });
+});
+
+describe("seoul chat translation", () => {
+  it("finds the language of a message the world server says to find out", () => {
+    expect(readSeoulTranslateSource("auto")).toBe("unknown");
+    expect(readSeoulTranslateSource(" AUTO ")).toBe("unknown");
+    expect(readSeoulTranslateSource("ko")).toBe("ko");
+    expect(readSeoulTranslateSource("zh-TW")).toBe("zh-TW");
+    expect(readSeoulTranslateSource("automatic")).toBeNull();
+    expect(readSeoulTranslateSource(undefined)).toBeNull();
+  });
+
+  it("says what language the message turned out to be in, only when asked to find out", () => {
+    const payload = { translations: { en: "Hello", ko: "안녕하세요", ja: "" }, sourceLanguage: "ko" };
+    expect(seoulTranslateReply(payload, true)).toEqual({ translations: { en: "Hello", ko: "안녕하세요" }, sourceLanguage: "ko" });
+    expect(seoulTranslateReply(payload, false)).toEqual({ translations: { en: "Hello", ko: "안녕하세요" } });
+    expect(seoulTranslateReply({ translations: { en: "Hello" }, sourceLanguage: "unknown language" }, true)).toEqual({ translations: { en: "Hello" } });
+    expect(seoulTranslateReply({}, true)).toEqual({ translations: {} });
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NAME_MAX, NOTE_MAX, cleanNoteText, instanceLabel, languageBase, normalizeLanguage, noteHasContact, sanitizeLook, sanitizeName, seoulDay } from './protocol.ts';
+import { NAME_MAX, NOTE_MAX, cleanNoteText, instanceLabel, languageBase, mainScript, normalizeLanguage, noteHasContact, sanitizeLook, sanitizeName, scriptFits, seoulDay } from './protocol.ts';
 
 describe('protocol helpers', () => {
   it('maps what a browser reports to one of the offered languages', () => {
@@ -35,6 +35,25 @@ describe('protocol helpers', () => {
     // Santa's cap and suit; nothing past them.
     expect(sanitizeLook({ fur: 1, top: 1, bottom: 1, hat: 5, suit: 1 })).toEqual({ fur: 1, top: 1, bottom: 1, hat: 5, suit: 1 });
     expect(sanitizeLook({ fur: 1, top: 1, bottom: 1, hat: 6, suit: 2 })).toEqual({ fur: 1, top: 1, bottom: 1, hat: 0, suit: 0 });
+  });
+
+  it('tells whether a message is written in its sender language, as far as the letters show', () => {
+    expect(mainScript('안녕하세요, 반가워요!')).toBe('hangul');
+    expect(mainScript('こんにちは、元気ですか')).toBe('kana');
+    expect(mainScript('Nice to meet you')).toBe('latin');
+    expect(mainScript('ok 👍')).toBe('latin');
+    expect(mainScript('👍 !!')).toBeNull();
+    // Somebody with English set types Korean: another language. English from an English profile fits.
+    expect(scriptFits('안녕하세요, 반가워요!', 'en')).toBe(false);
+    expect(scriptFits('Nice to meet you', 'en')).toBe(true);
+    expect(scriptFits('안녕하세요', 'ko-KR')).toBe(true);
+    expect(scriptFits('Hello there', 'ko')).toBe(false);
+    expect(scriptFits('你好，很高兴认识你', 'zh-TW')).toBe(true);
+    expect(scriptFits('東京タワーに行きました', 'ja')).toBe(true);
+    // Latin-script languages cannot be told apart by their letters, and too few letters say nothing.
+    expect(scriptFits('Hola, ¿qué tal?', 'en')).toBe(true);
+    expect(scriptFits('ㅋㅋ', 'en')).toBe(false);
+    expect(scriptFits('ㅋ', 'en')).toBe(true);
   });
 
   it('numbers the copies of the map from 01', () => {
