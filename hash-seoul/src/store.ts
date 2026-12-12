@@ -20,6 +20,8 @@ export type OpenNotes = {
   canAdd: NoteAllowance;
 };
 
+export type FeedEntry = { key: number; id: number; name: string; near: boolean; gone: boolean };
+
 export type Line = {
   id: string;
   from: number;
@@ -70,7 +72,8 @@ export type AppState = {
   typing: boolean;
   hintSeen: boolean;
   /** Somebody just walked in (shown for a few seconds). `near`: already within chat distance, so there is nowhere to go. */
-  arrival: { id: number; name: string; near: boolean; key: number } | null;
+  /** Who just walked in, newest first: the feed in the top right corner. Each entry fades out by itself (`gone` while it does). */
+  feed: FeedEntry[];
   /** A car has just hit the visitor: the screen goes dark until they are back on the sidewalk. */
   hit: boolean;
   /** The day's question was asked or closed today (remembered for the day), or somebody has just asked it (for this visit). */

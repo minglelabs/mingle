@@ -227,7 +227,7 @@ type Seen = {
   micOn: boolean;
   nearbyChat: number;
   nearest: number;
-  arrival: { id: number; name: string; near: boolean } | null;
+  feed: Array<{ id: number; name: string; near: boolean; gone: boolean }>;
   dailyDone: boolean;
   board: string | null;
   spot: string | null;
@@ -423,7 +423,7 @@ class Visitor {
         micOn: state.micOn,
         nearbyChat: state.nearbyChat,
         nearest: state.nearest,
-        arrival: state.arrival && { id: state.arrival.id, name: state.arrival.name, near: state.arrival.near },
+        feed: state.feed.map((entry: { id: number; name: string; near: boolean; gone: boolean }) => ({ id: entry.id, name: entry.name, near: entry.near, gone: entry.gone })),
         dailyDone: state.dailyDone,
         hit: state.hit,
         board: state.board,
@@ -830,21 +830,28 @@ async function coreChecks(): Promise<void> {
   await check('somebody arriving is announced, and one tap walks over to them', async () => {
     // South of where newcomers appear (by Sejong's statue), far enough not to be next to them.
     // Beside the carousel, south of the market: the newcomer arrives on the far side of the stalls.
-    await a.place(4, 452, 0);
+    // 43–59 m from anywhere newcomers may appear: always within a walk (60 m), never within earshot.
+    await a.place(4, 444, 0);
     await b.enter('Emma', 'en');
-    const announced = await a.until((seen) => seen.arrival?.name === 'Emma', 'the arrival to be announced', 5000);
-    assert.equal(announced.arrival?.near, false, 'the newcomer is across the square, not next to A');
-    const chip = a.page.getByTestId('arrival-chip');
+    const announced = await a.until((seen) => seen.feed[0]?.name === 'Emma', 'the arrival to be announced', 5000);
+    assert.equal(announced.feed[0].near, false, 'the newcomer is across the square, not next to A');
+    const chip = a.page.getByTestId('arrival-entry');
+    await a.still();
     const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
-    assert.ok(text.includes(ko['find.arrived'].replace('{name}', 'Emma')) && text.includes(ko['find.go']), `the chip says "${text}"`);
-    const box = await a.box('arrival-chip');
-    assert.ok(box.height >= 39.5, `the chip is ${Math.round(box.height)} px tall, too low to tap`);
-    assert.ok(box.x >= 0 && box.x + box.width <= 375, `the chip sticks out: ${JSON.stringify(box)}`);
+    assert.ok(text.includes(ko['find.arrived'].replace('{name}', 'Emma')) && text.includes(ko['find.go']), `the entry says "${text}"`);
+    // In the top right corner, under sound and settings, like a game's kill feed.
+    const box = await a.box('arrival-entry');
+    const settings = await a.box('open-settings');
+    assert.ok(box.height >= 33.5, `the entry is ${Math.round(box.height)} px tall, too low to tap`);
+    assert.ok(box.x >= 0 && box.x + box.width <= 375, `the entry sticks out: ${JSON.stringify(box)}`);
+    assert.ok(box.x + box.width > 375 - 24, `the entry is not on the right: ${JSON.stringify(box)}`);
+    assert.ok(box.y > settings.y + settings.height - 2 && box.y < settings.y + settings.height + 30, `the entry is not just under the top bar: ${JSON.stringify(box)}`);
     await a.shot('03-arrival');
     const from = distance(await a.pose(), await b.pose());
     assert.ok(from > CHAT_RADIUS && from <= 60, `A starts ${from.toFixed(1)} m from the newcomer`);
     await chip.tap();
-    assert.equal(await a.page.getByTestId('arrival-chip').count(), 0, 'the announcement should go once it is used');
+    await sleep(800);
+    assert.equal(await a.page.getByTestId('arrival-entry').count(), 0, 'the announcement should go once it is used');
     // Close enough to walk: A crosses the square and stops a few steps short, which starts the talk.
     await a.until((seen) => seen.talk?.members.length === 2, 'walking up to start a talk', 20_000);
     await sleep(1200);
@@ -869,10 +876,27 @@ async function coreChecks(): Promise<void> {
     assert.equal(seen.nearbyChat, 0);
   }, [a, b]);
 
+  await check('newcomers line up in the corner feed, newest on top, and fade out by themselves', async () => {
+    // Two made-up arrivals, so the check does not wait for real visitors.
+    await a.page.evaluate(() => {
+      const session = window.__seoul.session;
+      const base = { vid: 'x', kind: 'guest', lang: 'en', x: 0, z: 600, r: 0, m: 0, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, spot: null };
+      session.announceArrival({ ...base, id: 9001, name: 'Mina' });
+      session.announceArrival({ ...base, id: 9002, name: 'Joon' });
+    });
+    await sleep(500);
+    const names = await a.page.getByTestId('arrival-entry').allInnerTexts();
+    assert.ok(names.length === 2 && names[0].includes('Joon') && names[1].includes('Mina'), `the feed reads ${JSON.stringify(names)}`);
+    await a.shot('03-arrival-feed');
+    // Six seconds on screen, then a fade: gone well within eight.
+    await a.until((seen) => !seen.feed.some((entry) => entry.id === 9001 || entry.id === 9002), 'the feed to fade out by itself', 8500);
+    assert.equal(await a.page.getByTestId('arrival-entry').count(), 0);
+  }, [a]);
+
   await check('far from everybody, the nearest person is one tap away', async () => {
     // By the palace gate: the only other person is back on the square, some 250 m south.
     await a.place(0, 47, 0);
-    const far = await a.until((seen) => seen.nearest > 200 && seen.arrival === null, 'the distance to the nearest person', 12_000);
+    const far = await a.until((seen) => seen.nearest > 200, 'the distance to the nearest person', 12_000);
     const chip = a.page.getByTestId('find-chip');
     await chip.waitFor({ timeout: 3000 });
     const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
