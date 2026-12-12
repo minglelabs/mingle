@@ -6309,3 +6309,18 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
     - '기부하기 (곧 열려요)' is shown but off until payments are wired.
     - The name is ours: 사랑의열매 is the Community Chest of Korea's mark, so it is not used before an agreement. Swapping it is one constant (`shared/giving.ts`).
   - **Checks.** Checked by `pnpm qa`: the market by night and by day, a stall blocking the way, fireworks at 21:10 and none at noon, the guard at 10:05 (19 out), 12:00 (4 on watch) and 18:00 (none), and two visitors sharing the heart count (once a day). Unit tests cover the guard's hours, the market and berry placement, and the heart store.
+- `2026-12-12-hash-seoul-graphics-quality` | Owner: "유저 핸드폰/컴퓨터/인터넷 성능 처음 진입할때 대충이라도 알아내서 (핸드폰 기종/버전이라도 보면 될듯) 그에 맞춰서 저사양 모드 띄워주는게 좋으려나?" → "지금 만들어".
+  - **Why not by phone model.** An iPhone's browser does not say the model, and its GPU name is only "Apple GPU". Memory and connection hints exist only in Android Chrome. So the first guess uses what is there, and the frame rate decides.
+  - **Three tiers.**
+    - 높음: pixel density up to 1.75 on phones and 2 on computers, everything drawn.
+    - 보통: density 1.35 and 60% of rain, snow and firework sparks.
+    - 낮음: density 1, 30% of the particles, and no petals, lantern glow or extra clouds. The cars stay, since they can knock you over.
+  - **Auto (default).**
+    - It starts from the GPU name, memory, cores, data saver and 2G. Small Mali/Adreno, PowerVR and software rendering start on 낮음; Apple GPUs and recent Adreno/Mali start on 높음.
+    - It steps down when the frame rate stays under 40 for 3 s, but not for a steady 30 (low-power mode).
+    - The tier is remembered for 14 days.
+    - If the GPU takes the view away (short of memory), the next start is 낮음. If the view does not come back in 4 s, the page reloads once.
+  - **Settings.** A row 화질 has a segmented 자동 / 높음 / 보통 / 낮음. Under it: '이 기기에 맞춰 고르는 중 · 지금 보통' on auto, or '느리거나 폰이 뜨거우면 낮음을 골라 보세요'. It is in all five UI languages.
+  - **Walking round things.** Found by the full QA: one tap on '새로 온 사람 · 가 보기' walked straight into the market's stalls and stopped. A tap (on the ground, a person or a chip) now walks round stalls, trees, walls and terrace edges, corner by corner. Across Sejong-daero it goes by a crosswalk rather than between the cars.
+  - **Walking onto the avenue.** The avenue opened just before (#1011), but a 0.5 m seam where two walkable areas meet blocked the step from the square onto the road (x 19.5) and from the road onto the far sidewalk (x 46). The seam is ground now.
+  - **Checks.** Unit tests cover the guesses, the tiers and the frame-rate judge (slow, capped 30, hidden tab), and paths round the market. `pnpm qa` covers picking 낮음 (density 1, remembered) and back to 자동, and a forced WebGL loss and return dropping auto to 낮음.

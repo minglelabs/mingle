@@ -34,6 +34,7 @@ import { WorldClient, fetchInstances } from './net/client.ts';
 import { createStore, type AppState, type Line, type Profile, type SheetName } from './store.ts';
 import { Voice, type Caption } from './voice/voice.ts';
 import type { Engine } from './world/engine.ts';
+import { QUALITY_SETTINGS, type QualitySetting, type Tier } from './world/quality.ts';
 
 const PROFILE_KEY = 'hash-seoul:profile';
 const HINT_KEY = 'hash-seoul:hint';
@@ -77,6 +78,17 @@ function loadProfile(): Profile {
     // a broken or blocked storage: start fresh
   }
   return { name: fallbackName, lang, look: randomLook() };
+}
+
+const QUALITY_KEY = 'hash-seoul:quality';
+
+function readQuality(): QualitySetting {
+  try {
+    const saved = localStorage.getItem(QUALITY_KEY) as QualitySetting | null;
+    return saved && QUALITY_SETTINGS.includes(saved) ? saved : 'auto';
+  } catch {
+    return 'auto';
+  }
 }
 
 function readFlag(key: string): boolean {
@@ -136,6 +148,8 @@ export const store = createStore<AppState>({
   notes: null,
   hearts: null,
   berry: null,
+  quality: config.quality ?? readQuality(),
+  tier: 'high',
 });
 
 function joinNames(names: string[]): string {
@@ -210,6 +224,7 @@ class Session {
 
   attach(engine: Engine): void {
     this.engine = engine;
+    store.set({ tier: engine.qualityNow().tier });
     this.showNoteBoards();
     window.clearInterval(this.secondTimer);
     this.secondTimer = window.setInterval(() => this.everySecond(), 1000);
@@ -710,6 +725,21 @@ class Session {
       this.voice.unblock();
       this.fireworkSound.unlock();
     }
+  }
+
+  /** The visitor picked how much the 3D view draws (auto, or a tier). */
+  setQuality(setting: QualitySetting): void {
+    store.set({ quality: setting });
+    try {
+      localStorage.setItem(QUALITY_KEY, setting);
+    } catch {
+      // fine without
+    }
+    this.engine?.setQuality(setting);
+  }
+
+  onQuality(tier: Tier): void {
+    store.set({ tier });
   }
 
   unblockSound(): void {

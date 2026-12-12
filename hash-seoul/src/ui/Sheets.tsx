@@ -14,6 +14,7 @@ import { SPOT_COLORS } from '../world/spots.ts';
 import { LookPicker } from './LookPicker.tsx';
 import { AppleIcon, CheckIcon, CloseIcon, HeartIcon, PeopleIcon, PlayIcon, TranslateIcon } from './icons.tsx';
 import { GIVING, givingName } from '../../shared/giving.ts';
+import { QUALITY_SETTINGS } from '../world/quality.ts';
 
 function Sheet({ title, children, onClose, testId, tall }: { title?: string; children: ReactNode; onClose: () => void; testId: string; tall?: boolean }) {
   useEffect(() => {
@@ -354,6 +355,27 @@ function Toggle({ label, on, onChange, testId }: { label: string; on: boolean; o
   );
 }
 
+const QUALITY_LABEL = { auto: 'settings.qualityAuto', high: 'settings.qualityHigh', medium: 'settings.qualityMedium', low: 'settings.qualityLow' } as const;
+
+/** How much the 3D view draws: auto (measured on this device), or a tier the visitor picks. */
+function QualityPicker() {
+  const quality = useStore(store, (state) => state.quality);
+  const tier = useStore(store, (state) => state.tier);
+  return (
+    <div className="quality-row" data-testid="setting-quality">
+      <span>{t('settings.quality')}</span>
+      <div className="segmented" role="radiogroup" aria-label={t('settings.quality')}>
+        {QUALITY_SETTINGS.map((setting) => (
+          <button key={setting} type="button" role="radio" aria-checked={quality === setting} className={quality === setting ? 'on' : ''} data-testid={`quality-${setting}`} onClick={() => session.setQuality(setting)}>
+            {t(QUALITY_LABEL[setting])}
+          </button>
+        ))}
+      </div>
+      <small data-testid="quality-now">{quality === 'auto' ? t('settings.qualityNow', { tier: t(QUALITY_LABEL[tier]) }) : t('settings.qualityFixed')}</small>
+    </div>
+  );
+}
+
 function SettingsSheet({ onClose }: { onClose: () => void }) {
   const profile = useStore(store, (state) => state.profile);
   const nameLocked = useStore(store, (state) => state.nameLocked);
@@ -370,6 +392,7 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
       <div className="sheet-body">
         <Toggle label={t('settings.sound')} on={soundOn} onChange={() => session.toggleSound()} testId="setting-sound" />
         {voiceOffered && <Toggle label={t('settings.mic')} on={micOn} onChange={() => session.toggleMic()} testId="setting-mic" />}
+        <QualityPicker />
         <h3>{t('settings.profile')}</h3>
         <LookPicker look={profile.look} onChange={(look) => session.setProfile({ look })} />
         <div className="entry-fields">

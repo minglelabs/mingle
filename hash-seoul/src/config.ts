@@ -2,6 +2,7 @@
 // app shares. The service name lives here alone, so renaming it is one edit.
 
 import { WEATHER_KINDS, seoulTimeToday, type Weather, type WeatherKind } from '../shared/seoul.ts';
+import { QUALITY_SETTINGS, type QualitySetting } from './world/quality.ts';
 
 export const SERVICE_NAME = 'Hash Seoul';
 export const PARENT_APP_NAME = 'HashChat';
@@ -54,6 +55,8 @@ export const config = {
   auto: local && query.get('auto') === '1',
   /** Previews on a developer's machine: `?time=21:30` (Seoul), `?weather=rain`, `?season=xmas|none`. */
   sky: skyPreview(),
+  /** QA on a developer's machine: `?quality=low` draws on that tier whatever the visitor picked. */
+  quality: QUALITY_SETTINGS.includes(override('quality') as QualitySetting) ? (override('quality') as QualitySetting) : null,
 };
 
 function skyPreview(): { at?: number; weather?: Weather; christmas?: boolean } {

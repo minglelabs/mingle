@@ -631,6 +631,12 @@ function isFreeIgnoringTrees(x: number, z: number, radius: number): boolean {
       break;
     }
   }
+  // Where two walkable areas meet edge to edge (the square and the avenue, the avenue and the far sidewalk), the
+  // seam between them is ground too: the point and its neighbours a pad away each lie in one area or the other.
+  if (!inside) {
+    const within = (px: number, pz: number) => WALKABLE.some((area) => inRect(area, px, pz));
+    inside = within(x, z) && within(x - pad, z) && within(x + pad, z) && within(x, z - pad) && within(x, z + pad);
+  }
   if (!inside) return false;
   for (const area of WATER) {
     if (x > area.x0 - radius && x < area.x1 + radius && z > area.z0 - radius && z < area.z1 + radius) {
@@ -838,6 +844,229 @@ export function resolveMove(x: number, z: number, toX: number, toZ: number, radi
   if (ok(toX, z)) return { x: toX, z, blocked: true };
   if (ok(x, toZ)) return { x, z: toZ, blocked: true };
   return { x, z, blocked: true };
+}
+
+/** Can one walk the straight line from (x0, z0) to (x1, z1) without bumping into anything or up a terrace edge? */
+export function clearLine(x0: number, z0: number, x1: number, z1: number, radius = AVATAR_RADIUS): boolean {
+  const length = Math.hypot(x1 - x0, z1 - z0);
+  const steps = Math.max(1, Math.ceil(length / 0.35));
+  let height = heightAt(x0, z0);
+  for (let index = 1; index <= steps; index++) {
+    const x = x0 + ((x1 - x0) * index) / steps;
+    const z = z0 + ((z1 - z0) * index) / steps;
+    if (!isFree(x, z, radius)) return false;
+    const next = heightAt(x, z);
+    if (Math.abs(next - height) > STEP_LIMIT) return false;
+    height = next;
+  }
+  return true;
+}
+
+/** On the avenue's carriageway, away from a crosswalk: where the cars are. */
+function onCarriageway(x: number, z: number): boolean {
+  return inRect(ROADWAY, x, z) && !AVENUE_CROSSWALKS.some((crossing) => Math.abs(z - crossing) < CROSSWALK_WIDTH / 2);
+}
+
+/** Does the straight line from (x0, z0) to (x1, z1) cross the carriageway away from a crosswalk? */
+export function crossesCarriageway(x0: number, z0: number, x1: number, z1: number): boolean {
+  const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.5));
+  for (let index = 0; index <= steps; index++) {
+    if (onCarriageway(x0 + ((x1 - x0) * index) / steps, z0 + ((z1 - z0) * index) / steps)) return true;
+  }
+  return false;
+}
+
+/** A step on the carriageway costs this many steps elsewhere: a way round by a crosswalk wins unless it is far longer. */
+const CARRIAGEWAY_COST = 12;
+const PATH_CELL = 0.8;
+const PATH_MARGIN = 24;
+const PATH_MAX_CELLS = 180_000;
+/** A little room to spare, so a path does not graze the corners it goes round. */
+const PATH_CLEARANCE = 0.12;
+
+/**
+ * A way from one point to another round whatever stands between (stalls, trees, buildings, terrace edges):
+ * the corners to walk through, ending at the goal. Nothing in the way: the goal alone. No way found nearby
+ * (or the goal is far): the goal alone too, and the walker stops where it is blocked, as before.
+ */
+export function findPath(fromX: number, fromZ: number, toX: number, toZ: number, radius = AVATAR_RADIUS): Array<{ x: number; z: number }> {
+  const goal = { x: toX, z: toZ };
+  const padded = radius + PATH_CLEARANCE;
+  // Off the cars' way, unless the walk starts or ends there.
+  const avoid = !onCarriageway(fromX, fromZ) && !onCarriageway(toX, toZ);
+  const crossing = avoid && crossesCarriageway(fromX, fromZ, toX, toZ);
+  if (!crossing && clearLine(fromX, fromZ, toX, toZ, radius)) return [goal];
+  let minZ = Math.min(fromZ, toZ);
+  let maxZ = Math.max(fromZ, toZ);
+  if (crossing) {
+    // Take in the crosswalk nearest the way.
+    const middle = (fromZ + toZ) / 2;
+    const nearest = AVENUE_CROSSWALKS.reduce((best, z) => (Math.abs(z - middle) < Math.abs(best - middle) ? z : best));
+    minZ = Math.min(minZ, nearest);
+    maxZ = Math.max(maxZ, nearest);
+  }
+  const x0 = Math.min(fromX, toX) - PATH_MARGIN;
+  const z0 = minZ - PATH_MARGIN;
+  const cols = Math.ceil((Math.abs(toX - fromX) + PATH_MARGIN * 2) / PATH_CELL) + 1;
+  const rows = Math.ceil((maxZ - minZ + PATH_MARGIN * 2) / PATH_CELL) + 1;
+  if (cols * rows > PATH_MAX_CELLS) return [goal];
+  const count = cols * rows;
+  const cx = (index: number) => x0 + (index % cols) * PATH_CELL;
+  const cz = (index: number) => z0 + Math.floor(index / cols) * PATH_CELL;
+  // 0 not yet asked, 1 free, 2 blocked.
+  const state = new Uint8Array(count);
+  const heights = new Float32Array(count);
+  // 0 not yet asked, 1 off the carriageway, 2 on it.
+  const road = new Uint8Array(count);
+  const onRoad = (index: number) => {
+    if (!avoid) return false;
+    if (road[index] === 0) road[index] = onCarriageway(cx(index), cz(index)) ? 2 : 1;
+    return road[index] === 2;
+  };
+  const free = (index: number) => {
+    if (state[index] === 0) {
+      const x = cx(index);
+      const z = cz(index);
+      const ok = isFree(x, z, padded);
+      state[index] = ok ? 1 : 2;
+      if (ok) heights[index] = heightAt(x, z);
+    }
+    return state[index] === 1;
+  };
+  const nearestFree = (x: number, z: number): number => {
+    const col = Math.round((x - x0) / PATH_CELL);
+    const row = Math.round((z - z0) / PATH_CELL);
+    let best = -1;
+    let bestDistance = Infinity;
+    for (let dr = -3; dr <= 3; dr++) {
+      for (let dc = -3; dc <= 3; dc++) {
+        const c = col + dc;
+        const r = row + dr;
+        if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+        const index = r * cols + c;
+        if (!free(index)) continue;
+        const distance = Math.hypot(cx(index) - x, cz(index) - z);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = index;
+        }
+      }
+    }
+    return best;
+  };
+  const start = nearestFree(fromX, fromZ);
+  const end = nearestFree(toX, toZ);
+  if (start < 0 || end < 0) return [goal];
+
+  // A* over the grid, eight ways, no cutting corners.
+  const cost = new Float32Array(count).fill(Infinity);
+  const from = new Int32Array(count).fill(-1);
+  const closed = new Uint8Array(count);
+  const heap: number[] = [];
+  const score = new Float32Array(count);
+  const push = (index: number) => {
+    heap.push(index);
+    let child = heap.length - 1;
+    while (child > 0) {
+      const parent = (child - 1) >> 1;
+      if (score[heap[parent]] <= score[heap[child]]) break;
+      [heap[parent], heap[child]] = [heap[child], heap[parent]];
+      child = parent;
+    }
+  };
+  const pop = (): number => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      let parent = 0;
+      for (;;) {
+        const left = parent * 2 + 1;
+        const right = left + 1;
+        let smallest = parent;
+        if (left < heap.length && score[heap[left]] < score[heap[smallest]]) smallest = left;
+        if (right < heap.length && score[heap[right]] < score[heap[smallest]]) smallest = right;
+        if (smallest === parent) break;
+        [heap[parent], heap[smallest]] = [heap[smallest], heap[parent]];
+        parent = smallest;
+      }
+    }
+    return top;
+  };
+  const endX = cx(end);
+  const endZ = cz(end);
+  cost[start] = 0;
+  score[start] = Math.hypot(cx(start) - endX, cz(start) - endZ);
+  push(start);
+  let found = false;
+  let expanded = 0;
+  while (heap.length && expanded < 60_000) {
+    const current = pop();
+    if (closed[current]) continue;
+    closed[current] = 1;
+    expanded++;
+    if (current === end) {
+      found = true;
+      break;
+    }
+    const col = current % cols;
+    const row = Math.floor(current / cols);
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const c = col + dc;
+        const r = row + dr;
+        if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+        const next = r * cols + c;
+        if (closed[next] || !free(next)) continue;
+        if (dr && dc && (!free(row * cols + c) || !free(r * cols + col))) continue;
+        if (Math.abs(heights[next] - heights[current]) > STEP_LIMIT) continue;
+        const step = (dr && dc ? Math.SQRT2 * PATH_CELL : PATH_CELL) * (onRoad(next) ? CARRIAGEWAY_COST : 1);
+        const total = cost[current] + step;
+        if (total >= cost[next]) continue;
+        cost[next] = total;
+        from[next] = current;
+        score[next] = total + Math.hypot(cx(next) - endX, cz(next) - endZ);
+        push(next);
+      }
+    }
+  }
+  if (!found) return [goal];
+
+  const cells: Array<{ x: number; z: number }> = [];
+  const trail: number[] = [];
+  for (let index = end; index !== -1; index = from[index]) {
+    cells.push({ x: cx(index), z: cz(index) });
+    trail.push(index);
+  }
+  cells.reverse();
+  trail.reverse();
+  cells[cells.length - 1] = goal;
+  // How many carriageway cells the found way has walked by each cell: a short cut may cross the cars' way only
+  // where the found way did.
+  const roadSoFar: number[] = [];
+  trail.forEach((cell, index) => roadSoFar.push((index ? roadSoFar[index - 1] : 0) + (onRoad(cell) ? 1 : 0)));
+  // Pull the string tight: from each corner, on to the farthest cell still in a straight line.
+  const corners: Array<{ x: number; z: number }> = [];
+  let at = { x: fromX, z: fromZ };
+  let index = 0;
+  while (index < cells.length - 1) {
+    let farthest = index;
+    for (let probe = cells.length - 1; probe > index; probe--) {
+      const roadBetween = roadSoFar[probe] - roadSoFar[index];
+      if (avoid && roadBetween === 0 && crossesCarriageway(at.x, at.z, cells[probe].x, cells[probe].z)) continue;
+      if (clearLine(at.x, at.z, cells[probe].x, cells[probe].z, radius)) {
+        farthest = probe;
+        break;
+      }
+    }
+    if (farthest === index) farthest = index + 1;
+    corners.push(cells[farthest]);
+    at = cells[farthest];
+    index = farthest;
+  }
+  if (!corners.length || corners[corners.length - 1] !== goal) corners.push(goal);
+  return corners;
 }
 
 // ---------------------------------------------------------------- places

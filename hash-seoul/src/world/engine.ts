@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
-import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, type Rect, type Seat } from '../../shared/map.ts';
+import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows } from './avatar.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
@@ -21,6 +21,7 @@ import { createChristmas, type Christmas } from './xmas.ts';
 import { createFireworks, type Fireworks, type ShellKind } from './fireworks.ts';
 import { createGuards, type Guards } from './guards.ts';
 import { createBerries, type Berries } from './giving.ts';
+import { FrameJudge, guessTier, lowerTier, tierSpec, type DeviceHints, type QualitySetting, type Tier } from './quality.ts';
 import { createMaterials, dotTexture } from './textures.ts';
 
 export type Pose = { x: number; z: number; r: number; m: MoveState };
@@ -55,7 +56,35 @@ export type EngineOptions = {
   onHit?: (down: boolean) => void;
   /** A firework burst, this far from the camera (for its sound). */
   onFirework?: (distance: number, kind: ShellKind) => void;
+  /** The visitor's pick in the settings (else auto). */
+  quality?: QualitySetting;
+  /** The tier in use changed (auto stepped down, or the setting changed). */
+  onQuality?: (tier: Tier) => void;
+  /** The GPU took the page's WebGL away and did not give it back: the page should load again. */
+  onContextLost?: () => void;
 };
+
+/** The tier auto mode last settled on, so the next visit starts there. */
+const TIER_KEY = 'hash-seoul:tier';
+const TIER_KEPT_MS = 14 * 24 * 3600_000;
+
+function rememberedTier(): Tier | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TIER_KEY) ?? 'null') as { tier?: string; at?: number } | null;
+    if (!saved || typeof saved.at !== 'number' || Date.now() - saved.at > TIER_KEPT_MS) return null;
+    return saved.tier === 'high' || saved.tier === 'medium' || saved.tier === 'low' ? saved.tier : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberTier(tier: Tier): void {
+  try {
+    localStorage.setItem(TIER_KEY, JSON.stringify({ tier, at: Date.now() }));
+  } catch {
+    // fine without
+  }
+}
 
 /** How often the sun is looked up again (it moves a quarter of a degree a minute). */
 const SKY_EVERY_SEC = 20;
@@ -153,6 +182,11 @@ export class Engine {
   private hitCount = 0;
   private readonly guards: Guards;
   private readonly berries: Berries;
+  private qualitySetting: QualitySetting;
+  private tier: Tier = 'high';
+  private readonly deviceHints: DeviceHints;
+  private readonly judge = new FrameJudge();
+  private lostTimer = 0;
   private readonly lanternGlow: THREE.Points;
   private readonly petals: Animated;
   private weather: Weather = CLEAR_WEATHER;
@@ -185,6 +219,8 @@ export class Engine {
   private stickY = 0;
   private readonly keys = new Set<string>();
   private walkTarget: { x: number; z: number; run: boolean } | null = null;
+  /** The corners still to come after walkTarget, round whatever is in the way. */
+  private walkPath: Array<{ x: number; z: number }> = [];
   private stuckFor = 0;
   private readonly pointers = new Map<number, { x: number; y: number; startX: number; startY: number; startAt: number; moved: number }>();
   private pinchDistance = 0;
@@ -200,8 +236,6 @@ export class Engine {
   private talkMembers = new Set<number>();
   private speaking = new Set<number>();
   private pixelRatio: number;
-  private slowFrames = 0;
-  private fastFrames = 0;
   private readonly resizeObserver: ResizeObserver;
   private readonly coarse: boolean;
   private readonly projected = new THREE.Vector3();
@@ -217,8 +251,31 @@ export class Engine {
     this.coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !this.coarse || (window.devicePixelRatio || 1) < 2.5, powerPreference: 'high-performance', alpha: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.coarse ? 1.75 : 2);
+    // What the browser tells about the device, for the first guess at the drawing tier.
+    this.deviceHints = this.readDeviceHints();
+    this.qualitySetting = options.quality ?? 'auto';
+    this.tier = this.qualitySetting === 'auto' ? (rememberedTier() ?? guessTier(this.deviceHints)) : this.qualitySetting;
+    this.pixelRatio = tierSpec(this.tier, window.devicePixelRatio, this.coarse).pixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
+    // When the GPU takes WebGL away (memory runs short), the next visit starts on the lowest tier; if it does not
+    // come back in a few seconds, the page loads again.
+    const lost = (event: Event) => {
+      event.preventDefault();
+      rememberTier('low');
+      window.clearTimeout(this.lostTimer);
+      this.lostTimer = window.setTimeout(() => this.options.onContextLost?.(), 4000);
+    };
+    const restored = () => {
+      window.clearTimeout(this.lostTimer);
+      if (this.qualitySetting === 'auto') this.setTier('low');
+    };
+    this.canvas.addEventListener('webglcontextlost', lost);
+    this.canvas.addEventListener('webglcontextrestored', restored);
+    this.disposers.push(() => {
+      this.canvas.removeEventListener('webglcontextlost', lost);
+      this.canvas.removeEventListener('webglcontextrestored', restored);
+      window.clearTimeout(this.lostTimer);
+    });
     this.scene.fog = new THREE.Fog('#f6cfae', 150, 1150);
 
     // Light: the sun where it stands over Seoul now, a sky fill, a little ambient (sky.ts sets all three).
@@ -270,6 +327,7 @@ export class Engine {
     this.scene.add(this.atmosphere.object);
     if (options.sky?.weather) this.weather = options.sky.weather;
     this.paintSky();
+    this.applyTier();
 
     // The guestbooks: paper slips on the ropes, and a label floating over each.
     this.noteSlips = createNoteBoardSlips();
@@ -541,7 +599,11 @@ export class Engine {
   walkTo(x: number, z: number): void {
     if (!this.me) return;
     const distance = Math.hypot(x - this.me.x, z - this.me.z);
-    this.walkTarget = { x, z, run: distance > 11 };
+    // Round the stalls, trees and walls between, corner by corner.
+    const path = findPath(this.me.x, this.me.z, x, z);
+    const first = path.shift()!;
+    this.walkPath = path;
+    this.walkTarget = { x: first.x, z: first.z, run: distance > 11 };
     this.stuckFor = 0;
     this.marker.position.set(x, heightAt(x, z) + 0.06, z);
     this.marker.visible = true;
@@ -715,9 +777,9 @@ export class Engine {
     const wet = ['rain', 'storm', 'sleet', 'fog'].includes(this.weather.kind);
     this.fireworks.setActive(night > 0.6 && (hour >= 19 || hour < 1) && !wet);
     (this.lanternGlow.material as THREE.PointsMaterial).opacity = 0.25 + night * 0.75;
-    // Petals drift only in cherry season.
+    // Petals drift only in cherry season (and not on the lowest tier).
     const month = seoulClock(at).month;
-    this.petals.object.visible = month >= 3 && month <= 5;
+    this.petals.object.visible = month >= 3 && month <= 5 && this.tier !== 'low';
   }
 
   stop(): void {
@@ -823,8 +885,10 @@ export class Engine {
       const dx = this.walkTarget.x - me.x;
       const dz = this.walkTarget.z - me.z;
       const left = Math.hypot(dx, dz);
-      if (left < 0.3) {
-        this.walkTarget = null;
+      const corner = this.walkPath.length > 0;
+      if (left < (corner ? 0.6 : 0.3)) {
+        const next = this.walkPath.shift();
+        this.walkTarget = next ? { ...next, run: this.walkTarget.run } : null;
       } else {
         dirX = dx / left;
         dirZ = dz / left;
@@ -1154,21 +1218,68 @@ export class Engine {
     return spot && spotAt(actor.x, actor.z, spot) === spot ? Math.min(distance, 2.4) : distance;
   }
 
-  /** Keeps the frame rate up on weak phones by drawing fewer pixels. */
+  /** In auto mode, steps down a tier when the frame rate stays low (see quality.ts). */
   private adaptQuality(frameMs: number): void {
-    if (frameMs > 34) {
-      this.slowFrames++;
-      this.fastFrames = 0;
-    } else if (frameMs < 19) {
-      this.fastFrames++;
-      this.slowFrames = Math.max(0, this.slowFrames - 1);
+    if (this.qualitySetting !== 'auto' || this.tier === 'low') return;
+    if (this.judge.frame(frameMs)) {
+      this.setTier(lowerTier(this.tier));
+      rememberTier(this.tier);
     }
-    if (this.slowFrames > 45 && this.pixelRatio > 1) {
-      this.pixelRatio = Math.max(1, this.pixelRatio - 0.25);
+  }
+
+  private readDeviceHints(): DeviceHints {
+    const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean; effectiveType?: string } };
+    let gpu: string | undefined;
+    try {
+      const gl = this.renderer.getContext();
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '') || undefined;
+    } catch {
+      gpu = undefined;
+    }
+    return {
+      cores: nav.hardwareConcurrency || undefined,
+      memoryGb: nav.deviceMemory,
+      saveData: nav.connection?.saveData,
+      effectiveType: nav.connection?.effectiveType,
+      gpu,
+      maxTexture: this.renderer.capabilities.maxTextureSize,
+      coarse: this.coarse,
+    };
+  }
+
+  private setTier(tier: Tier): void {
+    if (tier === this.tier) return;
+    this.tier = tier;
+    this.judge.reset();
+    this.applyTier();
+    this.options.onQuality?.(tier);
+  }
+
+  /** Draws as much as the tier allows: pixels, particles, the extras. */
+  private applyTier(): void {
+    const spec = tierSpec(this.tier, window.devicePixelRatio, this.coarse);
+    if (spec.pixelRatio !== this.pixelRatio) {
+      this.pixelRatio = spec.pixelRatio;
       this.renderer.setPixelRatio(this.pixelRatio);
       this.resize();
-      this.slowFrames = 0;
     }
+    this.atmosphere.setShare(spec.particles);
+    this.fireworks.setShare(spec.particles);
+    this.lanternGlow.visible = spec.extras;
+    this.paintSky();
+  }
+
+  /** The visitor picked a tier in the settings (or auto again). */
+  setQuality(setting: QualitySetting): void {
+    this.qualitySetting = setting;
+    this.judge.reset();
+    if (setting === 'auto') this.setTier(rememberedTier() ?? guessTier(this.deviceHints));
+    else this.setTier(setting);
+  }
+
+  qualityNow(): { setting: QualitySetting; tier: Tier; pixelRatio: number } {
+    return { setting: this.qualitySetting, tier: this.tier, pixelRatio: this.pixelRatio };
   }
 
   private resize(): void {

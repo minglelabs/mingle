@@ -1266,6 +1266,43 @@ div.chip.find {
   text-align: left;
 }
 
+.quality-row {
+  display: grid;
+  gap: 8px;
+  padding: 6px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.quality-row small {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--cream);
+}
+
+.segmented button {
+  min-height: 36px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.segmented button.on {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.15);
+}
+
 .switch {
   position: relative;
   width: 48px;
