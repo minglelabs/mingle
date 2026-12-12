@@ -636,9 +636,10 @@ export class Instance {
   proximity(): void {
     const points = [];
     for (const player of this.players.values()) {
-      // Bots talk in the chat; a quiet visitor is in no voice talk at all.
-      if (player.kind === 'bot' || player.quiet) continue;
+      if (player.kind === 'bot') continue;
       player.spot = spotAt(player.x, player.z, player.spot);
+      // A quiet visitor still shares a spot's chat, but is in no voice talk at all.
+      if (player.quiet) continue;
       points.push({ id: player.id, x: player.x, z: player.z, zone: player.spot });
     }
     const { moved, touched } = this.groups.update(points);
