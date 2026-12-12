@@ -10,7 +10,7 @@
     "enrich:google": "node enrich-google.mjs",
     "enrich:instagram": "node enrich-instagram.mjs",
     "rank": "psql \"${SALON_DB_URL:-postgresql://localhost/salon_db}\" -f rank.sql",
-    "rank:instagram": "./export-top100.sh",
+    "rank:instagram": "./export-picks.sh",
     "review": "node review-server.mjs"
   },
   "dependencies": {

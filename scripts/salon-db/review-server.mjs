@@ -1,4 +1,4 @@
-// Top 100(instagram_top100 뷰)을 눈으로 확인하는 로컬 페이지.
+// 선정 목록(instagram_picks 뷰: 미용실 200 + 성형·피부과 100)을 눈으로 확인하는 로컬 페이지.
 //   node review-server.mjs   → http://127.0.0.1:4788
 // 업체별 인스타 프로필·지표와 최근 게시물 12장(로컬에 받아 둔 사진의 썸네일)을 보여 준다. 읽기 전용.
 import http from 'node:http';
@@ -14,14 +14,14 @@ const PHOTO_ROOT = path.join(os.homedir(), 'salon-db', 'photos');
 const THUMB_DIR = path.join(os.homedir(), 'salon-db', 'thumbs');
 const run = promisify(execFile);
 
-async function loadTop100() {
+async function loadPicks() {
   const { rows: top } = await pool.query(`
-    SELECT rank, score, kind, city, district, name, account_type, handle, ig_name, ig_category, bio,
-           followers, media, highlights, posts_30d, posts_90d, days_since_post,
-           to_char(last_post, 'YYYY-MM-DD') AS last_post, story_24h, n_types, n_video, avg_comments,
+    SELECT grp, rank::int AS rank, score, kind, city, district, name, account_type, handle, ig_name, ig_category, bio,
+           followers, media, highlights::int AS highlights, posts_30d::int AS posts_30d, posts_90d::int AS posts_90d,
+           days_since_post, to_char(last_post, 'YYYY-MM-DD') AS last_post, story_24h, avg_comments,
            naver_visitor, naver_blog, naver_booking, phone, ig_link, naver_url, kakao_url, website,
            to_char(ig_fetched, 'YYYY-MM-DD') AS ig_fetched, id
-    FROM instagram_top100 ORDER BY rank`);
+    FROM instagram_picks ORDER BY grp = '미용실' DESC, rank`);
   const ids = top.map((r) => r.id);
   const { rows: photos } = await pool.query(
     `SELECT p.id, p.salon_id, p.permalink, p.attribution,
@@ -95,7 +95,7 @@ function page(data) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>인스타 활발 업체 Top 100</title>
+<title>인스타 활발 업체 선정</title>
 <style>
 :root {
   --bg: #f6f6f4; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e4e3df;
@@ -162,7 +162,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 14p
 </head>
 <body>
 <header>
-  <h1>인스타 활발 업체 Top 100</h1>
+  <h1>인스타 활발 업체 선정 · 미용실 200 · 성형·피부과 100</h1>
   <div class="sub">인스타 수집 시점(11/22~12/3) 기준. 사진은 최근 게시물 12장이고, 누르면 인스타 게시물이 열려요.</div>
   <div class="bar" id="bar"></div>
 </header>
@@ -171,14 +171,15 @@ main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 14p
 <script>
 const DATA = JSON.parse(document.getElementById('data').textContent);
 const KIND = ${JSON.stringify(KIND_LABEL)};
-const state = { kind: '', type: '', city: '', q: '', sort: 'rank' };
+const state = { grp: '미용실', kind: '', type: '', city: '', q: '', sort: 'rank' };
 const fmt = (n) => n == null ? '-' : Number(n).toLocaleString('ko-KR');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = (u) => /^https?:\\/\\//i.test(u || '') ? u : '';
 
+// 그룹 탭은 전체에서 세고, 나머지 칩은 지금 보고 있는 그룹 안에서 센다
 function chips(key, options) {
   return options.map(([v, label]) => {
-    const n = DATA.filter((r) => !v || matches(r, key, v)).length;
+    const n = DATA.filter((r) => key === 'grp' ? r.grp === v : r.grp === state.grp && (!v || matches(r, key, v))).length;
     return '<button class="chip' + (state[key] === v ? ' on' : '') + '" data-k="' + key + '" data-v="' + esc(v) + '">' + esc(label) + ' ' + n + '</button>';
   }).join('');
 }
@@ -190,7 +191,10 @@ function matches(r, key, v) {
 }
 function renderBar() {
   document.getElementById('bar').innerHTML =
-    chips('kind', [['', '전체'], ['hair', '미용실'], ['derm', '피부과'], ['plastic', '성형외과']]) +
+    chips('grp', [['미용실', '미용실'], ['성형·피부과', '성형·피부과']]) +
+    (state.grp === '성형·피부과'
+      ? '<span class="sep"></span>' + chips('kind', [['', '전체'], ['derm', '피부과'], ['plastic', '성형외과']])
+      : '') +
     '<span class="sep"></span>' + chips('type', [['', '계정 전체'], ['매장', '매장'], ['원장·디자이너', '원장·디자이너']]) +
     '<span class="sep"></span>' + chips('city', [['', '지역 전체'], ['서울', '서울'], ['부산', '부산']]) +
     '<span class="sep"></span><input type="search" id="q" placeholder="업체명·인스타 검색" value="' + esc(state.q) + '">' +
@@ -236,7 +240,7 @@ function card(r) {
 }
 function render() {
   const q = state.q.trim().toLowerCase();
-  let rows = DATA.filter((r) =>
+  let rows = DATA.filter((r) => r.grp === state.grp &&
     (!state.kind || r.kind === state.kind) && (!state.type || r.account_type === state.type) &&
     (!state.city || r.city === state.city) &&
     (!q || (r.name + ' ' + r.handle + ' ' + (r.ig_name || '')).toLowerCase().includes(q)));
@@ -252,8 +256,10 @@ function render() {
 document.getElementById('bar').addEventListener('click', (e) => {
   const b = e.target.closest('.chip');
   if (!b) return;
+  if (b.dataset.k === 'grp') state.kind = '';
   state[b.dataset.k] = b.dataset.v;
   renderBar(); render();
+  window.scrollTo(0, 0);
 });
 document.getElementById('bar').addEventListener('input', (e) => {
   if (e.target.id === 'q') { state.q = e.target.value; render(); }
@@ -278,13 +284,13 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (req.method === 'GET' && url.pathname === '/') {
-      const data = await loadTop100();
+      const data = await loadPicks();
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(page(data));
     }
-    if (req.method === 'GET' && url.pathname === '/api/top100') {
+    if (req.method === 'GET' && url.pathname === "/api/picks") {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify(await loadTop100()));
+      return res.end(JSON.stringify(await loadPicks()));
     }
     const m = /^\/thumb\/(\d+)$/.exec(url.pathname);
     if (req.method === 'GET' && m) {

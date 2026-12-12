@@ -6,9 +6,10 @@
 --   정보량 40%: 전체 게시물 수, 팔로워, 릴스 수, 게시물 형식 다양성, 하이라이트 수, 소개글·링크·연락처
 --   반응 + 오프라인 평판 15%: 게시물당 댓글, 네이버 방문자·블로그 리뷰, 네이버 예약
 --
--- 사용: psql salon_db -f instagram-rank.sql && psql salon_db -c "select * from instagram_top100"
+-- 사용: psql salon_db -f instagram-rank.sql && psql salon_db -c "select * from instagram_picks"
 
 DROP VIEW IF EXISTS instagram_top100;
+DROP VIEW IF EXISTS instagram_picks;
 DROP VIEW IF EXISTS instagram_rank;
 CREATE VIEW instagram_rank AS
 WITH shared AS (
@@ -125,25 +126,22 @@ SELECT DISTINCT ON (handle)
 FROM scored
 ORDER BY handle, score DESC;
 
--- Top 100: 업종별 후보 수 비율로 자리를 나누고(미용실/피부과/성형외과), 한 브랜드는 최대 3곳까지
-DROP VIEW IF EXISTS instagram_top100;
-CREATE VIEW instagram_top100 AS
-WITH capped AS (
-  SELECT r.*, row_number() OVER (PARTITION BY kind, brand ORDER BY score DESC) AS brand_rank
+-- 연락 후보 선정: 미용실 200곳, 성형외과·피부과 합쳐서 100곳.
+-- 그룹 안에서 점수순. 같은 브랜드(업체명 첫 단어)는 업종마다 최대 3곳까지.
+-- 성형외과·피부과는 점수 백분위를 업종 안에서 매겨서 섞어 줄 세워도 한쪽으로 쏠리지 않음.
+DROP VIEW IF EXISTS instagram_picks;
+CREATE VIEW instagram_picks AS
+WITH seats(grp, n) AS (VALUES ('미용실', 200), ('성형·피부과', 100)),
+capped AS (
+  SELECT r.*,
+         CASE WHEN kind = 'hair' THEN '미용실' ELSE '성형·피부과' END AS grp,
+         row_number() OVER (PARTITION BY kind, brand ORDER BY score DESC, id) AS brand_rank
   FROM instagram_rank r
 ),
-pool AS (
-  SELECT * FROM capped WHERE brand_rank <= 3
-),
-quota AS (
-  SELECT kind, round(100.0 * count(*) / sum(count(*)) OVER ())::int AS seats
-  FROM pool GROUP BY kind
-),
 ranked AS (
-  SELECT p.*, row_number() OVER (PARTITION BY p.kind ORDER BY p.score DESC) AS kind_rank
-  FROM pool p
+  SELECT c.*, row_number() OVER (PARTITION BY grp ORDER BY score DESC, id) AS rank
+  FROM capped c WHERE brand_rank <= 3
 )
-SELECT row_number() OVER (ORDER BY r.score DESC, r.id) AS rank, r.*
-FROM ranked r JOIN quota q USING (kind)
-WHERE r.kind_rank <= q.seats
-ORDER BY rank;
+SELECT r.* FROM ranked r JOIN seats s USING (grp)
+WHERE r.rank <= s.n
+ORDER BY r.grp = '미용실' DESC, r.rank;

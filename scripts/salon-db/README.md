@@ -11,7 +11,7 @@
 | 4 `enrich:google` | Google Places API (New) | 평점, 리뷰 수, 매장 사진, 웹사이트 | `GOOGLE_MAPS_KEY` (유료, `LIMIT`/`GOOGLE_WHERE`로 대상 축소) |
 | 5 `enrich:instagram` | Instagram Graph API Business Discovery | 팔로워, 게시물 수, 최근 사진 12장 | `IG_USER_ID`, `IG_ACCESS_TOKEN` |
 | 6 `rank` | — | `score` 계산 + `outreach` 뷰 | — |
-| 7 `rank:instagram` | — | 인스타 운영 활발도·정보량 점수 `instagram_rank` 뷰, 연락 후보 `instagram_top100` 뷰, CSV | — |
+| 7 `rank:instagram` | — | 인스타 운영 활발도·정보량 점수 `instagram_rank` 뷰, 연락 후보 `instagram_picks` 뷰(미용실 200 + 성형·피부과 100), CSV | — |
 
 ```bash
 cd scripts/salon-db && pnpm install
@@ -33,11 +33,11 @@ psql salon_db -c "select * from outreach limit 50"
   인스타 사진 URL은 만료되니 필요할 때 `enrich:instagram` 재실행.
 - Fresha: 공개 API 없음. 한국 매장 수가 적어 수동으로 `fresha_url`에 기입.
 
-## 인스타 기반 Top 100 (`instagram-rank.sql`)
+## 인스타 기반 연락 후보: 미용실 200 + 성형·피부과 100 (`instagram-rank.sql`)
 
-`./export-top100.sh` → 뷰를 다시 만들고 `~/salon-db/export/top100-instagram.csv`(엑셀용 UTF-8 BOM)로 내보낸다.
-`uv run --with openpyxl python export-top100-xlsx.py` → 링크·서식 있는 `~/salon-db/export/top100-instagram.xlsx` (공유 시트로 가져올 때 이 파일 사용).
-`pnpm review` → http://127.0.0.1:4788 에서 Top 100을 카드로 확인 (프로필·지표·최근 게시물 12장, 썸네일은 `~/salon-db/thumbs`에 캐시).
+`./export-picks.sh` → 뷰를 다시 만들고 `~/salon-db/export/picks-instagram.csv`(엑셀용 UTF-8 BOM)로 내보낸다.
+`uv run --with openpyxl python export-picks-xlsx.py` → 링크·서식 있는 `~/salon-db/export/picks-instagram.xlsx`, 그룹별 시트 두 개 (공유 시트로 가져올 때 이 파일 사용).
+`pnpm review` → http://127.0.0.1:4788 에서 선정 목록을 그룹별 카드로 확인 (프로필·지표·최근 게시물 12장, 썸네일은 `~/salon-db/thumbs`에 캐시).
 
 - 기준 시각은 업체별 인스타 수집 시각. 최근 게시물 12개와 프로필로 계산.
 - 후보 조건: 비공개 아님, 마지막 게시 30일 이내, 최근 90일 게시 4개 이상, 전체 게시물 50개 이상, 팔로워 300 이상,
@@ -45,7 +45,8 @@ psql salon_db -c "select * from outreach limit 50"
 - 점수(100점): 활동 45(마지막 게시 경과일, 90일 게시 수, 24시간 스토리) + 정보량 40(게시물 수·팔로워 백분위,
   영상 비중, 게시물 형식 다양성, 하이라이트 수, 소개글·바이오 링크·연락처) + 반응·평판 15(평균 댓글, 네이버 리뷰, 네이버 예약).
   백분위는 업종 안에서 계산.
-- Top 100: 같은 계정은 한 번만, 한 브랜드 최대 3곳, 업종별 후보 수 비율로 자리 배분.
+- 선정: 같은 계정은 한 번만, 한 브랜드 최대 3곳. 미용실은 점수순 200곳, 성형외과·피부과는 합쳐서 점수순 100곳
+  (백분위를 업종 안에서 매기므로 섞어도 한쪽으로 쏠리지 않음). 자리 수는 `instagram_picks`의 `seats`에서 바꾼다.
 - `account_type`: 이름·핸들·소개글로 원장·의사·디자이너 개인 계정인지 대략 구분한 값(확인용).
 - 좋아요 수는 대부분 숨김(3으로 찍힘)이라 쓰지 않음. `total_clips_count`도 거의 1이라 안 씀.
 
