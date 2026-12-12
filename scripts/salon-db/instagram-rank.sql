@@ -109,11 +109,12 @@ scored AS (
 SELECT DISTINCT ON (handle)
   score, kind, city, district, name,
   split_part(name, ' ', 1) AS brand,
-  -- 개인(원장·의사·디자이너) 계정인지 대략 구분: 이름의 직함, 핸들의 dr./doctor, 소개글의 대표원장·의사, 영문 이름만 있는 경우
+  -- 개인(원장·의사·디자이너) 계정인지 대략 구분: 이름의 직함, 핸들의 dr./doctor, 영문 이름 두 단어만 있는 경우.
+  -- 소개글은 매장 계정도 '대표원장', '의사' 등을 적는 일이 많아서 보지 않음.
   CASE WHEN ig_name ~* '원장|대표|실장|디자이너|팀장|디렉터|선생|쌤|닥터|director|designer|stylist'
          OR handle ~* '^dr\.|doctor'
-         OR bio ~ '대표원장|의사'
-         OR ig_name ~ '^[A-Z][A-Za-z]+ [A-Z][A-Za-z]+$'
+         OR (ig_name ~ '^[A-Z][A-Za-z]+ [A-Z][A-Za-z]+$'
+             AND ig_name !~* 'clinic|hair|salon|studio|beauty|skin|surgery|shop|lab|house|official')
        THEN '원장·디자이너' ELSE '매장' END AS account_type,
   handle, ig_name, ig_category, bio,
   followers, media, highlights, posts_30d, posts_90d,

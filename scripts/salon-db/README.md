@@ -37,6 +37,7 @@ psql salon_db -c "select * from outreach limit 50"
 
 `./export-top100.sh` → 뷰를 다시 만들고 `~/salon-db/export/top100-instagram.csv`(엑셀용 UTF-8 BOM)로 내보낸다.
 `uv run --with openpyxl python export-top100-xlsx.py` → 링크·서식 있는 `~/salon-db/export/top100-instagram.xlsx` (공유 시트로 가져올 때 이 파일 사용).
+`pnpm review` → http://127.0.0.1:4788 에서 Top 100을 카드로 확인 (프로필·지표·최근 게시물 12장, 썸네일은 `~/salon-db/thumbs`에 캐시).
 
 - 기준 시각은 업체별 인스타 수집 시각. 최근 게시물 12개와 프로필로 계산.
 - 후보 조건: 비공개 아님, 마지막 게시 30일 이내, 최근 90일 게시 4개 이상, 전체 게시물 50개 이상, 팔로워 300 이상,
