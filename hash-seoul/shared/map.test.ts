@@ -295,7 +295,7 @@ describe('the gathering spots', () => {
 describe('the Christmas market', () => {
   it('stands only while it is open, and leaves the tree ring, the spots and the newcomers free', async () => {
     const { MARKET_STALLS, openMarket, isFree, SPOTS, SPOT_RADIUS, SPAWN, spawnPoint, mulberry32 } = await import('./map.ts');
-    expect(MARKET_STALLS.length).toBe(14);
+    expect(MARKET_STALLS.length).toBe(13);
     const stall = MARKET_STALLS[0];
     expect(isFree(stall.x, stall.z)).toBe(true);
     openMarket(true);

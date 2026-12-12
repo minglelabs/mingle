@@ -7,7 +7,7 @@
 // tree is a broad zelkova and none of the rest is up.
 
 import * as THREE from 'three';
-import { MARKET_STALLS, SPOT_BY_ID, STALL, TREES, TREE_PLANTER, mulberry32, type TreeKind } from '../../shared/map.ts';
+import { MARKET_RAYS, MARKET_STALLS, SPOT_BY_ID, STALL, TREES, TREE_PLANTER, mulberry32, type TreeKind } from '../../shared/map.ts';
 import { Batch, trs } from './batch.ts';
 import type { Animated } from './scenery.ts';
 import { BUILDINGS } from './city.ts';
@@ -247,16 +247,18 @@ export function createChristmas(christmas: boolean): Christmas {
   // ---- The market: red-roofed stalls on rays south of the tree, strings of bulbs from the tree's shoulders to them.
   MARKET_STALLS.forEach((stall, index) => addStall(batch, bulbs, stall.x, stall.z, stall.turn, index));
   const shoulder = base + TREE_HEIGHT * 0.55;
-  for (const degrees of [-62, -46, -30, -10, 10, 30, 46, 62, 120, 160, 200, 240]) {
+  const rays = MARKET_RAYS.map(([degrees]) => degrees);
+  const between = rays.slice(1).map((degrees, index) => (degrees + rays[index]) / 2);
+  for (const degrees of [...rays, ...between, 70, 120, 160, 200, 240]) {
     const angle = (degrees * Math.PI) / 180;
-    const reach = degrees > 90 ? 15 : 24;
+    const reach = degrees > 60 ? 15 : 24;
     const from = new THREE.Vector3(spot.x + Math.sin(angle) * 2.4, shoulder, spot.z + Math.cos(angle) * 2.4);
     const to = new THREE.Vector3(spot.x + Math.sin(angle) * reach, 3.6, spot.z + Math.cos(angle) * reach);
     lightString(bulbs, from, to, 1.2, 0.55, WARM, 0.2);
   }
   // Strings across the walks between the rays, low and big, like a market street.
   for (let r = 12; r <= 22; r += 5) {
-    for (const [a, b] of [[-62, -30], [-30, 30], [30, 62]]) {
+    for (const [a, b] of rays.slice(1).map((degrees, index) => [rays[index], degrees])) {
       const from = new THREE.Vector3(spot.x + Math.sin((a * Math.PI) / 180) * r, 3.4, spot.z + Math.cos((a * Math.PI) / 180) * r);
       const to = new THREE.Vector3(spot.x + Math.sin((b * Math.PI) / 180) * r, 3.4, spot.z + Math.cos((b * Math.PI) / 180) * r);
       lightString(bulbs, from, to, 0.6, 0.9, WARM, 0.24);

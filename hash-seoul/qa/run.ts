@@ -279,6 +279,8 @@ const MICROPHONE = String(function microphone(hasRecording: boolean) {
 
 const browsers: Browser[] = [];
 const problems: string[] = [];
+/** WebGL contexts the GPU took away (several Chromes share this computer's GPU): noted, not failed. */
+const gpuLosses: string[] = [];
 
 class Visitor {
   readonly label: string;
@@ -292,8 +294,17 @@ class Visitor {
     this.page = page;
     page.on('pageerror', (error) => problems.push(`${label}: page error: ${error.message}`));
     page.on('console', (message) => {
+      if (message.text().startsWith('[qa] webgl context lost')) {
+        gpuLosses.push(`${label}: ${message.text()} (${new Date().toISOString().slice(11, 19)})`);
+        return;
+      }
       if (message.type() !== 'error') return;
       const text = message.text();
+      // What three.js says while a page's WebGL is gone (shaders that cannot link) follows from the loss: noted with it.
+      if (/THREE\.WebGL(Program|Renderer)/.test(text) && gpuLosses.some((entry) => entry.startsWith(`${label}: `))) {
+        gpuLosses.push(`${label}: after the loss: ${text.split('\n')[0]}`);
+        return;
+      }
       // A dropped connection is what the reconnect check causes on purpose.
       if (/WebSocket connection to|ERR_CONNECTION_REFUSED|favicon/.test(text)) return;
       problems.push(`${label}: console error: ${text}`);
@@ -302,7 +313,9 @@ class Visitor {
 
   static async open(label: string, options: { viewport?: { width: number; height: number }; micFile?: string | null; userAgent?: string } = {}): Promise<Visitor> {
     // Muted, and no capture device is ever opened (see MICROPHONE below): nothing here asks the computer for its microphone.
-    const args = ['--mute-audio', '--autoplay-policy=no-user-gesture-required'];
+    // When the shared GPU takes a page's WebGL away, Chrome would refuse every later page on this address a new one:
+    // the checks after it would fail for that, not for anything in the page.
+    const args = ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-domain-blocking-for-3d-apis'];
     const browser = await chromium.launch({ channel: 'chrome', headless: !HEADED, args });
     browsers.push(browser);
     const context = await browser.newContext({
@@ -319,6 +332,10 @@ class Visitor {
     }
     // tsx wraps functions written for the page (here and in page.evaluate) in a helper the page does not have: give it one first.
     await context.addInitScript(`globalThis.__name = (value) => value;\n(${MICROPHONE})(${options.micFile ? 'true' : 'false'});`);
+    // Say so when a page loses its WebGL context, and which canvas.
+    await context.addInitScript(() => {
+      addEventListener('webglcontextlost', (event) => console.warn(`[qa] webgl context lost: ${(event.target as HTMLCanvasElement).className || 'canvas'} ${location.search}`), true);
+    });
     const page = await context.newPage();
     return new Visitor(label, context, page);
   }
@@ -1717,7 +1734,7 @@ async function coreChecks(): Promise<void> {
     assert.equal(now.christmas, true);
     assert.equal(now.fireworks, true, 'fireworks on a dry night after 19:00');
     // A stall in the market's first row east of south: nobody can stand inside it.
-    const blocked = await a.page.evaluate(() => window.__seoul.session.engine.canStand(-10 + Math.sin(Math.PI / 6) * 10.5, 395 + Math.cos(Math.PI / 6) * 10.5));
+    const blocked = await a.page.evaluate(() => window.__seoul.session.engine.canStand(-10 + Math.sin((25 * Math.PI) / 180) * 10.5, 395 + Math.cos((25 * Math.PI) / 180) * 10.5));
     assert.equal(blocked, false, 'the stalls block the way');
     await a.place(0, 442, 0);
     await a.lookAt({ x: -10, z: 395 });
@@ -2044,7 +2061,8 @@ async function main(): Promise<void> {
     '',
   ];
   writeFileSync(join(out, VOICE ? 'report-voice.md' : 'report.md'), lines.join('\n'));
-  writeFileSync(join(out, VOICE ? 'report-voice.json' : 'report.json'), JSON.stringify({ results, problems }, null, 2));
+  writeFileSync(join(out, VOICE ? 'report-voice.json' : 'report.json'), JSON.stringify({ results, problems, gpuLosses }, null, 2));
+  if (gpuLosses.length) console.log(`[qa] the GPU took WebGL away ${gpuLosses.length} time(s):\n  ${gpuLosses.join('\n  ')}`);
   console.log(`\n[qa] ${results.length - failed.length}/${results.length} passed${failed.length ? `, ${failed.length} FAILED` : ''}`);
   process.exitCode = failed.length ? 1 : 0;
 }
