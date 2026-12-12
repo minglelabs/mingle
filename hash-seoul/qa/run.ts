@@ -829,7 +829,8 @@ async function coreChecks(): Promise<void> {
 
   await check('somebody arriving is announced, and one tap walks over to them', async () => {
     // South of where newcomers appear (by Sejong's statue), far enough not to be next to them.
-    await a.place(0, 440, 0);
+    // Beside the carousel, south of the market: the newcomer arrives on the far side of the stalls.
+    await a.place(4, 452, 0);
     await b.enter('Emma', 'en');
     const announced = await a.until((seen) => seen.arrival?.name === 'Emma', 'the arrival to be announced', 5000);
     assert.equal(announced.arrival?.near, false, 'the newcomer is across the square, not next to A');
@@ -1946,7 +1947,7 @@ async function coreChecks(): Promise<void> {
     // A stall in the market's first row east of south: nobody can stand inside it.
     const blocked = await a.page.evaluate(() => window.__seoul.session.engine.canStand(-10 + Math.sin((25 * Math.PI) / 180) * 10.5, 395 + Math.cos((25 * Math.PI) / 180) * 10.5));
     assert.equal(blocked, false, 'the stalls block the way');
-    await a.place(0, 442, 0);
+    await a.place(4, 452, 0);
     await a.lookAt({ x: -10, z: 395 });
     await sleep(1500);
     await a.shot('16-xmas-market-night');

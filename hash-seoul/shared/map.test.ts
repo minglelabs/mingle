@@ -58,7 +58,8 @@ describe('walking round things', () => {
   it('finds a way round the market stalls, and walks straight when nothing is in the way', () => {
     openMarket(true);
     try {
-      for (const [fx, fz, tx, tz] of [[0, 440, -3, 398], [5, 430, -14, 400], [0, 440, 8, 394]]) {
+      // (The carousel stands south of the tree, so the walks start beside it.)
+      for (const [fx, fz, tx, tz] of [[4, 452, -3, 398], [5, 430, -14, 400], [-14, 444, 8, 400], [4, 452, -14, 420]]) {
         expect(clearLine(fx, fz, tx, tz)).toBe(false);
         const path = findPath(fx, fz, tx, tz);
         expect(path.at(-1)).toEqual({ x: tx, z: tz });
