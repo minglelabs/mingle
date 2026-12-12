@@ -684,8 +684,11 @@ function hitsTree(x: number, z: number, radius: number): boolean {
 // square's tree, as Gwanghwamun lays it out each December. The stalls stand
 // only in the season; the page and the server say when (openMarket).
 export type Stall = { x: number; z: number; turn: number };
-/** Each ray: degrees from due south (east positive), and how many stalls stand on it. */
-const MARKET_RAYS: Array<[number, number]> = [[-62, 3], [-30, 3], [30, 4], [62, 4]];
+/**
+ * Each ray: degrees from due south (east positive), and how many stalls stand on it. They fan out south-west
+ * of the tree, so the walk south from where newcomers arrive (east of the tree) stays open.
+ */
+export const MARKET_RAYS: ReadonlyArray<readonly [number, number]> = [[-65, 3], [-35, 3], [-5, 3], [25, 4]];
 export const STALL = { width: 2.6, length: 3.8, counter: 0.5, step: 5 };
 export const MARKET_STALLS: Stall[] = (() => {
   const tree = SPOT_BY_ID.tree;
