@@ -365,10 +365,22 @@ export class Engine {
     }
   }
 
-  say(id: number, text: string): void {
+  /** A speech bubble over somebody's head: what they said, and under it its translation when there is one. */
+  say(id: number, text: string, translated?: string): void {
     const actor = this.me && this.me.id === id ? this.me : this.actors.get(id);
     if (!actor) return;
-    actor.bubbleEl.textContent = text.length > 72 ? `${text.slice(0, 70)}…` : text;
+    const clip = (value: string) => (value.length > 72 ? `${value.slice(0, 70)}…` : value);
+    if (translated) {
+      const source = document.createElement('span');
+      source.className = 'tag-bubble-source';
+      source.textContent = clip(text);
+      const translation = document.createElement('span');
+      translation.className = 'tag-bubble-tr';
+      translation.textContent = clip(translated);
+      actor.bubbleEl.replaceChildren(source, translation);
+    } else {
+      actor.bubbleEl.textContent = clip(text);
+    }
     actor.bubbleEl.hidden = false;
     actor.bubbleTimer = 5.5;
     actor.half = 0;

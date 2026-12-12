@@ -98,6 +98,31 @@ export function readSeoulLanguage(value: unknown): string | null {
 }
 
 /**
+ * The language a typed Hash Seoul message is translated from. "auto" (the
+ * world server's "find out what it is written in": somebody with English set
+ * may type Korean) goes on as "unknown", which has the translation redetect it.
+ */
+export function readSeoulTranslateSource(value: unknown): string | null {
+  if (typeof value === "string" && value.trim().toLowerCase() === "auto") return "unknown";
+  return readSeoulLanguage(value);
+}
+
+/** What the world server gets back: the translations, and the language the model found (when it was asked to find it). */
+export function seoulTranslateReply(payload: { translations?: unknown; sourceLanguage?: unknown }, askedToDetect: boolean): {
+  translations: Record<string, string>;
+  sourceLanguage?: string;
+} {
+  const translations: Record<string, string> = {};
+  if (payload.translations && typeof payload.translations === "object") {
+    for (const [language, text] of Object.entries(payload.translations as Record<string, unknown>)) {
+      if (typeof text === "string" && text.trim()) translations[language] = text;
+    }
+  }
+  const detected = askedToDetect ? readSeoulLanguage(payload.sourceLanguage) : null;
+  return detected ? { translations, sourceLanguage: detected } : { translations };
+}
+
+/**
  * The languages a line of a Hash Seoul talk is translated into: what the
  * interpreter says its readers read in. Null for any other room, so a chat
  * room's call can never be translated on the caller's say-so.

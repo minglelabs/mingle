@@ -78,7 +78,12 @@ const server = http.createServer(async (request, response) => {
       const targets = Array.isArray(body.targetLanguages) ? body.targetLanguages.filter((entry): entry is string => typeof entry === 'string') : [];
       // A real translation takes a moment: the page shows "translating…" meanwhile.
       await new Promise((done) => setTimeout(done, 250));
-      return json(200, { translations: Object.fromEntries(targets.map((language) => [language, `[${language}] ${text}`])) });
+      const translations = Object.fromEntries(targets.map((language) => [language, `[${language}] ${text}`]));
+      if (body.sourceLanguage !== 'auto') return json(200, { translations });
+      // 'auto': HashChat finds the language (here by its letters) and writes the text in it as it is.
+      const found = /[가-힣]/.test(text) ? 'ko' : /[\u3040-\u30ff]/.test(text) ? 'ja' : /[\u4e00-\u9fff]/.test(text) ? 'zh-CN' : 'en';
+      for (const language of targets) if (language.split('-')[0] === found.split('-')[0]) translations[language] = text;
+      return json(200, { translations, sourceLanguage: found });
     }
     default:
       return json(404, { error: 'not_found' });

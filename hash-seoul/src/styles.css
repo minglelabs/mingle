@@ -200,6 +200,18 @@ ul {
   animation: float-up 1.6s ease-out forwards;
 }
 
+.tag-bubble-source {
+  display: block;
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.tag-bubble-tr {
+  display: block;
+  margin-top: 1px;
+  font-weight: 700;
+}
+
 .tag-bubble[hidden],
 .tag-emote[hidden] {
   display: none;
@@ -595,11 +607,23 @@ div.chip.find {
   opacity: 0.72;
 }
 
-.line-original {
-  display: block;
-  margin-top: 1px;
+/* Words in another language, with their translation under them: small, so the translation reads first. */
+.line-text.source {
   font-size: 11.5px;
   opacity: 0.68;
+}
+
+.line-translated {
+  display: block;
+  margin-top: 1px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* "translating…" keeps the translation's row, so the line does not grow when it comes. */
+.line-translated.waiting {
+  font-weight: 400;
+  opacity: 0.55;
 }
 
 .controls {

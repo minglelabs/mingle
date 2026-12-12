@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import type { WebSocket } from 'ws';
 import { NOTE_BOARD_BY_PLACE, SPOTS, SPOT_RADIUS } from '../shared/map.ts';
-import { CHAT_TRANSLATION_COST_SEC, PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '../shared/protocol.ts';
+import { CHAT_TRANSLATION_COST_SEC, PROTOCOL_VERSION, languageBase, type ClientMessage, type ServerMessage } from '../shared/protocol.ts';
 import { AiBudget } from './ai-budget.ts';
 import type { Backend, BackendStatus } from './backend.ts';
 import type { ServerConfig } from './config.ts';
@@ -51,9 +51,17 @@ class FakeBackend {
     this.switches.push(request);
     return this.switchOk;
   }
+  /** False: answers 'auto' as an older HashChat does (refused). */
+  detects = true;
   async translate(request: { text: string; sourceLanguage: string; targetLanguages: string[] }) {
     this.translations.push(request);
-    return Object.fromEntries(request.targetLanguages.map((language) => [language, `[${language}] ${request.text}`]));
+    if (request.sourceLanguage === 'auto' && !this.detects) return null;
+    const translations = Object.fromEntries(request.targetLanguages.map((language) => [language, `[${language}] ${request.text}`]));
+    if (request.sourceLanguage !== 'auto') return { translations };
+    // HashChat finds the language (here by its letters), and writes the text in it too.
+    const found = /[가-힣]/.test(request.text) ? 'ko' : /[\u3040-\u30ff]/.test(request.text) ? 'ja' : /[\u4e00-\u9fff]/.test(request.text) ? 'zh-CN' : 'en';
+    for (const language of request.targetLanguages) if (languageBase(language) === languageBase(found)) translations[language] = request.text;
+    return { translations, sourceLanguage: found };
   }
 }
 
@@ -264,12 +272,77 @@ describe('chat', () => {
     expect(b.socket.last('chat')?.cid).toBeUndefined();
     expect(far.socket.last('chat')).toBeUndefined();
     // Only the English reader needs a translation; one request covers every reader of a language.
-    expect(backend.translations).toEqual([{ text: '안녕하세요', sourceLanguage: 'ko', targetLanguages: ['en'] }]);
+    expect(backend.translations).toEqual([{ text: '안녕하세요', sourceLanguage: 'auto', targetLanguages: ['en'] }]);
     expect(b.socket.last('chat_tr')).toMatchObject({ id: own.m.id, lang: 'en', text: '[en] 안녕하세요' });
     expect(c.socket.last('chat_tr')).toBeUndefined();
     expect(a.socket.last('chat_tr')).toBeUndefined();
     // The reader is told what it cost of their free allowance.
     expect(b.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
+  });
+
+  it('translates a message from the language it is written in, not the sender\'s setting', async () => {
+    const { enter, backend } = world();
+    // Somebody with English set types Korean.
+    const a = enter('en', { name: 'Sky' });
+    const b = enter('ko');
+    const c = enter('en');
+    a.at(0, 300);
+    b.at(5, 300);
+    c.at(0, 305);
+    a.socket.say({ t: 'chat', text: '안녕하세요 반가워요', cid: 'c1' });
+    await flush();
+    await flush();
+    const id = a.socket.last('chat')!.m.id;
+    expect(backend.translations).toEqual([{ text: '안녕하세요 반가워요', sourceLanguage: 'auto', targetLanguages: ['ko', 'en'] }]);
+    // Everybody's page learns it is Korean: the Korean reader reads it as it is, the English one gets English.
+    expect(b.socket.last('chat_src')).toEqual({ t: 'chat_src', id, lang: 'ko' });
+    expect(c.socket.last('chat_src')).toEqual({ t: 'chat_src', id, lang: 'ko' });
+    expect(b.socket.last('chat_tr')).toBeUndefined();
+    expect(c.socket.last('chat_tr')).toMatchObject({ id, lang: 'en', text: '[en] 안녕하세요 반가워요' });
+    // The translation first, then the language: a page stops waiting at the language.
+    expect(c.socket.sent.map((message) => message.t).filter((t) => t === 'chat_tr' || t === 'chat_src')).toEqual(['chat_tr', 'chat_src']);
+    expect(b.socket.last('ai')).toBeUndefined();
+    expect(c.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
+  });
+
+  it('asks nothing when everybody reads the language a message is plainly written in', async () => {
+    const { enter, backend } = world();
+    const a = enter('en');
+    const b = enter('en');
+    a.at(0, 300);
+    b.at(5, 300);
+    a.socket.say({ t: 'chat', text: 'Nice to meet you', cid: 'c1' });
+    await flush();
+    expect(backend.translations).toEqual([]);
+    // A Korean reader of English from a Korean: translated, and no "translation" into English for the English reader.
+    const k = enter('ko');
+    const e = enter('en');
+    const r = enter('ko');
+    k.at(0, 600);
+    e.at(5, 600);
+    r.at(0, 605);
+    k.socket.say({ t: 'chat', text: 'Is this your first time here?', cid: 'c2' });
+    await flush();
+    await flush();
+    expect(backend.translations.at(-1)).toEqual({ text: 'Is this your first time here?', sourceLanguage: 'auto', targetLanguages: ['en', 'ko'] });
+    expect(r.socket.last('chat_src')?.lang).toBe('en');
+    expect(r.socket.last('chat_tr')?.text).toBe('[ko] Is this your first time here?');
+    expect(e.socket.last('chat_tr')).toBeUndefined();
+  });
+
+  it('translates from the sender\'s language as before when HashChat cannot find the language', async () => {
+    const { enter, backend } = world();
+    backend.detects = false;
+    const a = enter('ko');
+    const b = enter('en');
+    a.at(0, 300);
+    b.at(5, 300);
+    a.socket.say({ t: 'chat', text: '안녕하세요', cid: 'c1' });
+    await flush();
+    await flush();
+    expect(backend.translations.map((call) => [call.sourceLanguage, call.targetLanguages])).toEqual([['auto', ['en']], ['ko', ['en']]]);
+    expect(b.socket.last('chat_tr')?.text).toBe('[en] 안녕하세요');
+    expect(b.socket.last('chat_src')).toBeUndefined();
   });
 
   it('drops empty messages, cuts long ones and slows a flood down', async () => {

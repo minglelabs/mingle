@@ -205,7 +205,7 @@ pnpm qa           # a phone-sized Chrome walks the whole thing against a stand-i
 pnpm qa:voice     # the same with the real local stack: two visitors talk, captions are translated
 ```
 
-`pnpm qa` builds the page, starts its own servers (ports 4410–4421) and drives a headless Chrome at 375×812
+`pnpm qa` builds the page, starts its own servers (ports 4410–4421; `QA_PORT_BASE=4510` moves them, for a second worktree's QA at the same time) and drives a headless Chrome at 375×812
 with touch input: entry (and its count of people inside), walking, walls, the arrival and nearest-person chips,
 talk radius, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
 store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
