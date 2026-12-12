@@ -39,6 +39,7 @@ import {
   popularityFactor,
   replyDelayFactor,
   autoReplyRequestId,
+  autoReplyRescues,
   autoReplyToCandidate,
   findAutoReplyCandidates,
   runOperatorAutoReplies,
@@ -240,6 +241,37 @@ describe('auto-reply worker', () => {
     mocks.messageFindFirst.mockResolvedValue({ id: firstOne })
     expect(await runOperatorAutoReplies({ now: () => NOW })).toMatchObject({ candidates: 1, sent: 1, ignored: 0 })
     expect(mocks.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ metadata: expect.objectContaining({ fast: true }) }))
+  })
+
+  it('answers one of the rooms of someone every account it wrote to would leave unanswered', async () => {
+    const skips = Array.from({ length: 200 }, (_, i) => `r${i}`).filter((id) => autoReplySkips({ messageId: id, followers: 100_000, activeRooms: 0 }))
+    // Both past the 12 h ceiling, so both are due whatever the drawn delay.
+    const older = { ...candidate, conversationId: 'conv_a', sessionKey: 'key_a', messageId: skips[0], createdAt: new Date('2026-10-01T23:30:00.000Z'), followers: 100_000, senderId: 'user_1', lastOperatorReplyAt: null }
+    const newer = { ...candidate, conversationId: 'conv_b', sessionKey: 'key_b', operatorUserId: 'op_2', messageId: skips[1], createdAt: new Date('2026-10-01T23:40:00.000Z'), followers: 100_000, senderId: 'user_1', lastOperatorReplyAt: null }
+    expect(autoReplyRescues([newer, older], NOW, 5)).toEqual([older])
+    // One room only: the usual skip stands.
+    expect(autoReplyRescues([older], NOW, 5)).toEqual([])
+    // An account wrote to them after their first waiting message: they heard back.
+    const answeredSince = new Date('2026-10-02T01:00:00.000Z')
+    expect(autoReplyRescues([{ ...older, lastOperatorReplyAt: answeredSince }, { ...newer, lastOperatorReplyAt: answeredSince }], NOW, 5)).toEqual([])
+    // A reply before the first waiting message does not count.
+    const before = new Date('2026-10-01T23:00:00.000Z')
+    expect(autoReplyRescues([{ ...older, lastOperatorReplyAt: before }, { ...newer, lastOperatorReplyAt: before }], NOW, 5)).toEqual([{ ...older, lastOperatorReplyAt: before }])
+    // One room still waiting for its own delay: it may answer by itself.
+    expect(autoReplyRescues([older, { ...newer, createdAt: new Date(NOW.getTime() - 25_000) }], NOW, 5)).toEqual([])
+    // A room that answers by itself: nothing to rescue.
+    const answers = Array.from({ length: 200 }, (_, i) => `a${i}`).find((id) => !autoReplySkips({ messageId: id, followers: 100_000, activeRooms: 0 }))!
+    expect(autoReplyRescues([older, { ...newer, messageId: answers }], NOW, 5)).toEqual([])
+    // Different people are counted apart.
+    expect(autoReplyRescues([older, { ...newer, senderId: 'user_2' }], NOW, 5)).toEqual([])
+
+    mocks.settingFindUnique.mockResolvedValue({ value: { enabled: true, delayMinutes: 5, enabledAt: '2026-10-01T09:00:00.000Z' } })
+    mocks.queryRaw.mockResolvedValue([older, newer])
+    mocks.messageFindFirst.mockResolvedValue({ id: older.messageId })
+    expect(await runOperatorAutoReplies({ now: () => NOW })).toMatchObject({ candidates: 1, rescued: 1, ignored: 1, sent: 1 })
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    expect(mocks.send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ conversationId: 'conv_a' }))
+    expect(mocks.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ metadata: expect.objectContaining({ rescue: true }) }))
   })
 
   it('asks for one reply to a burst of messages, not one per message', () => {
