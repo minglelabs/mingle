@@ -107,6 +107,12 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
 - **Talk** (`server/proximity.ts`): within 6 m two people join one talk, up to 8; it ends for someone 9.5 m away.
   Each talk is a LiveKit room `voice-seoul-<instance>-<group>`. The world server asks HashChat for each person's
   join token; the page never chooses a room.
+  - Pinning (the pin button on the talk chip): the talk's people, up to 8 (`MAX_PARTY`), become a party that
+    stays one talk however far apart they walk, each heard at full volume. Strangers still join by walking up.
+    Anybody can let go; one person left ends it, and leaving the world or turning auto voice off lets go too.
+  - Auto voice (settings, on by default, remembered on the device): off keeps the visitor out of every talk, so
+    nobody hears them and they hear nobody; typed chat still works. The others see 🔇 by their name, and the
+    visitor gets a chip that turns it back on.
 - **Interpretation**: on in every talk of two or more while the free AI lasts (the same language too: see
   "Two languages" below). The interpreter joins a `voice-seoul-*` room while somebody in it has `interpret: on`,
   and sends captions and translations on the `interpreter` data topic. The page shows them as captions (no spoken
@@ -138,7 +144,7 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
     while talking keep their room, and somebody a step outside the ring still joins by walking up.
   - A chip offers "sit": the nearest free seat (8 to 12 a spot), and a sitting pose the others see
     (`m: 3` in the position messages). Moving, or the same chip, gets one up. Decks and steps are walked onto.
-  - Finding them: the map sheet lists the spots with how many are in each, and a tap lands a few steps
+  - Finding them: the map sheet opens on the map, scrolled to the visitor's dot, and lists the spots under it with how many are in each; a tap lands a few steps
     outside the ring, looking in. While people sit somewhere, a chip names the fullest spot ("2 at Picnic
     Lawn", "Go") in place of the nearest person. Somebody alone on the map is pointed at the list once.
 - **Chat**: reaches people within 14 m and everybody of the spot one is in, translated into each reader's
@@ -258,10 +264,10 @@ pnpm qa:voice     # the same with the real local stack: two visitors talk, capti
 
 `pnpm qa` builds the page, starts its own servers (ports 4410–4421; `QA_PORT_BASE=4510` moves them, for a second worktree's QA at the same time) and drives a headless Chrome at 375×812
 with touch input: entry (and its count of people inside), walking, walls, the arrival and nearest-person chips,
-talk radius, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
+talk radius, pinning a talk and turning auto voice off, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
 store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
 operator's requests, deleting), the gathering spots (arriving at each, the ring, sitting down and getting up,
-one talk and one chat across a spot, the counts, the chips that lead there, the map's list), the sky, the Christmas
+one talk and one chat across a spot, the counts, the chips that lead there, the map's list under the map), the sky, the Christmas
 market and fireworks, the royal guard, the giving berries, the graphics setting (and getting WebGL back), map, servers, settings, reconnecting, embed mode, tickets, bots,
 other screen sizes and eight languages. It writes `qa/out/report.md`, screenshots in `qa/out/shots/` and logs in
 `qa/out/logs/`. `--only=<word>` (or `a|b`) runs matching checks, `--headed` shows the browser.
