@@ -11,7 +11,7 @@ import { givingName } from '../../shared/giving.ts';
 import { session, store } from '../session.ts';
 import { lineLanguages, useStore, type Line } from '../store.ts';
 import { Joystick } from './Joystick.tsx';
-import { ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PinIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
 
@@ -62,6 +62,7 @@ function Status() {
   const talk = useStore(store, (state) => state.talk);
   const voice = useStore(store, (state) => state.voice);
   const voiceOffered = useStore(store, (state) => state.voiceOffered);
+  const autoVoice = useStore(store, (state) => state.autoVoice);
   const interpreting = useStore(store, (state) => state.interpreting);
   const ai = useStore(store, (state) => state.ai);
   const kind = useStore(store, (state) => state.me?.kind);
@@ -107,7 +108,7 @@ function Status() {
       <ArrivalFeed inTalk={!!talk} />
       {reconnecting && <div className="chip warn">{t('toast.reconnecting')}</div>}
       {talk && (
-        <div className={voice === 'on' ? 'chip talk live' : 'chip talk'} data-testid="talk-chip">
+        <div className={`chip talk${voice === 'on' ? ' live' : ''}${talk.party ? ' pinned' : ''}`} data-testid="talk-chip">
           <span className="talk-dot" />
           <span className="talk-text">{!voiceOffered ? t('talk.textOnly', { names }) : voice === 'connecting' ? t('talk.connecting') : t('talk.with', { names })}</span>
           {voiceOffered && voice === 'on' && (
@@ -116,7 +117,27 @@ function Status() {
               {interpreting ? t('talk.interpretOn') : t('talk.interpretOff')}
             </span>
           )}
+          {/* Pinned: the talk stays on however far apart its people walk (a party, up to 8). */}
+          <button
+            type="button"
+            className={talk.party ? 'talk-pin on' : 'talk-pin'}
+            aria-pressed={!!talk.party}
+            aria-label={talk.party ? t('talk.unpin') : t('talk.pin')}
+            title={talk.party ? t('talk.pinned') : undefined}
+            data-testid="pin-button"
+            onClick={() => session.togglePin()}
+          >
+            <PinIcon />
+            {talk.party ? t('talk.unpin') : t('talk.pin')}
+          </button>
         </div>
+      )}
+      {!autoVoice && (
+        <button type="button" className="chip quiet" data-testid="quiet-chip" onClick={() => session.setAutoVoice(true)}>
+          <span aria-hidden="true">🔇</span>
+          <span className="find-text">{t('quiet.chip')}</span>
+          <span className="find-go">{t('quiet.turnOn')}</span>
+        </button>
       )}
       {guest && ai.available && (
         <button type="button" className={ai.exhausted ? 'chip ai done' : left <= 60 ? 'chip ai low' : 'chip ai'} data-testid="ai-chip" onClick={() => session.openSheet(ai.exhausted ? 'gate' : 'ai')}>

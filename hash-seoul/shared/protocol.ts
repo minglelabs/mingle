@@ -15,6 +15,8 @@ export const TALK_LEAVE_RADIUS = 9.5;
 export const CHAT_RADIUS = 14;
 /** HashChat's voice talk holds 8 people (VOICE_MAX_PARTICIPANTS). */
 export const MAX_TALK_GROUP = 8;
+/** How many a pinned voice talk (a "party", kept however far apart its people walk) holds. */
+export const MAX_PARTY = 8;
 /** People in the one talk of a gathering spot (shared/map.ts SPOTS): a spot holds more than a chance meeting. */
 export const SPOT_TALK_MAX = 12;
 /** People per copy of the map ("Seoul 01", "Seoul 02", ...). */
@@ -66,6 +68,8 @@ export type PlayerInfo = {
   z: number;
   r: number;
   m: MoveState;
+  /** Turned off joining voice talks with whoever is near: nobody hears them, they hear nobody. */
+  quiet?: boolean;
 };
 
 export type AiState = {
@@ -82,6 +86,8 @@ export type TalkState = {
   /** The LiveKit room of this talk. */
   room: string;
   members: number[];
+  /** The receiver's pinned talk: these stay in it however far apart they walk (the receiver included). */
+  party?: number[];
 };
 
 export type VoiceGrant = { url: string; token: string; room: string; interpret: boolean };
@@ -126,12 +132,18 @@ export type NoteAllowance = 'ok' | 'limit' | 'place';
 // ---- client -> server ----
 
 export type ClientMessage =
-  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook }
+  /** `auto`: false when the visitor turned off joining voice talks with whoever is near (default on). */
+  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean }
   | { t: 'pos'; x: number; z: number; r: number; m: MoveState }
   | { t: 'chat'; text: string; cid: string }
   | { t: 'emote'; e: Emote }
   | { t: 'profile'; name?: string; lang?: string; look?: AvatarLook }
   | { t: 'voice'; state: 'joined' | 'left' | 'failed'; room: string }
+  /** Joining voice talks with whoever is near, on or off. */
+  | { t: 'voice_auto'; on: boolean }
+  /** Keeps the visitor's talk together however far apart its people walk (up to MAX_PARTY), or leaves it. */
+  | { t: 'pin' }
+  | { t: 'unpin' }
   /** The guestbook of a place: read it, leave a line, take one's own back, report somebody else's. */
   | { t: 'notes'; place: string }
   | { t: 'note_add'; place: string; text: string }
@@ -183,6 +195,8 @@ export type ServerMessage =
    */
   | { t: 'chat_src'; id: string; lang: string }
   | { t: 'emote'; id: number; e: Emote }
+  /** Somebody turned joining voice talks with whoever is near off (quiet) or on again. */
+  | { t: 'quiet'; id: number; quiet: boolean }
   /**
    * The receiver's voice talk changed: null = alone again. `grant` joins its
    * LiveKit room. `interpret` says interpretation was switched on or off for

@@ -143,6 +143,17 @@ ul {
   color: #fff;
 }
 
+/* Their voice talk is off: nobody hears them, they hear nobody. */
+.tag-name .tag-quiet {
+  flex: none;
+  font-size: 11px;
+  overflow: visible;
+}
+
+.tag.quiet .tag-name {
+  opacity: 0.85;
+}
+
 .tag.in-talk .tag-name {
   box-shadow:
     0 0 0 2px var(--accent),
@@ -365,6 +376,38 @@ ul {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Pin the talk (a party: it holds however far apart its people walk), or let go of it. */
+.talk-pin {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  margin-right: -7px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.talk-pin.on {
+  background: var(--night);
+  color: #fff;
+}
+
+.chip.talk.pinned {
+  border-color: var(--night);
+}
+
+/* The visitor's own auto voice is off: one tap turns it back on. */
+.chip.quiet {
+  min-height: 40px;
+  padding: 4px 5px 4px 11px;
+  border: 1px solid var(--line);
 }
 
 .badge {
@@ -1331,11 +1374,23 @@ html.kb .hud {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   width: 100%;
   min-height: 50px;
   font-size: 15px;
   font-weight: 600;
   text-align: left;
+}
+
+.toggle-label {
+  display: grid;
+  gap: 2px;
+}
+
+.toggle-label small {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-soft);
 }
 
 .quality-row {
@@ -1433,7 +1488,8 @@ html.kb .hud {
 }
 
 .map-scroll {
-  max-height: 64dvh;
+  max-height: 46dvh;
+  margin-bottom: 16px;
   overflow-y: auto;
   border-radius: 18px;
   border: 1px solid var(--line);

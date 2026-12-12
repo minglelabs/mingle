@@ -3,8 +3,11 @@
 // within the (larger) leave radius of somebody else in it, so standing at the
 // edge does not flicker in and out. People in the same zone (a gathering spot
 // of the map) count as standing next to each other, wherever in it they are:
-// a zone is one talk. No sockets or timers here: the instance calls update()
-// a few times a second with everybody's position.
+// a zone is one talk. People who pinned their talk together ("linked", a
+// party) count as standing next to each other wherever they are: they stay one
+// talk, and strangers who walk up to any of them still join it. No sockets or
+// timers here: the instance calls update() a few times a second with
+// everybody's position.
 
 export type Point = { id: number; x: number; z: number; zone?: string | null };
 
@@ -16,6 +19,8 @@ export type TalkGroupsOptions = {
   zoneMaxSize?: number;
   /** A fresh id for a new talk (also names its LiveKit room). */
   newId?: () => string;
+  /** People who stay in one talk however far apart they are (a pinned talk). */
+  linked?: (a: number, b: number) => boolean;
 };
 
 export type TalkUpdate = {
@@ -32,7 +37,7 @@ export class TalkGroups {
   private seq = 0;
 
   constructor(options: TalkGroupsOptions) {
-    this.options = { newId: () => `g${(++this.seq).toString(36)}`, zoneMaxSize: options.maxSize, ...options };
+    this.options = { newId: () => `g${(++this.seq).toString(36)}`, zoneMaxSize: options.maxSize, linked: () => false, ...options };
   }
 
   groupIdOf(id: number): string | null {
@@ -66,12 +71,12 @@ export class TalkGroups {
   }
 
   update(points: Point[]): TalkUpdate {
-    const { joinRadius, leaveRadius, maxSize, zoneMaxSize, newId } = this.options;
+    const { joinRadius, leaveRadius, maxSize, zoneMaxSize, newId, linked } = this.options;
     const before = new Map(this.groupOf);
     const sizeBefore = new Map([...this.members].map(([groupId, set]) => [groupId, set.size] as const));
     const byId = new Map(points.map((point) => [point.id, point] as const));
     const sameZone = (a: Point, b: Point) => !!a.zone && a.zone === b.zone;
-    const near = (a: Point, b: Point, radius: number) => sameZone(a, b) || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= radius * radius;
+    const near = (a: Point, b: Point, radius: number) => linked(a.id, b.id) || sameZone(a, b) || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= radius * radius;
     /** How many the talk of these people may hold. */
     const room = (...ids: number[]) => (ids.some((id) => byId.get(id)?.zone) ? Math.max(maxSize, zoneMaxSize) : maxSize);
 
@@ -112,8 +117,8 @@ export class TalkGroups {
     const pairs: Array<{ a: Point; b: Point; d2: number }> = [];
     for (let i = 0; i < points.length; i++) {
       for (let j = i + 1; j < points.length; j++) {
-        // The people of a zone find each other first.
-        const d2 = sameZone(points[i], points[j]) ? 0 : (points[i].x - points[j].x) ** 2 + (points[i].z - points[j].z) ** 2;
+        // A pinned talk's people find each other first, then the people of a zone.
+        const d2 = linked(points[i].id, points[j].id) ? -1 : sameZone(points[i], points[j]) ? 0 : (points[i].x - points[j].x) ** 2 + (points[i].z - points[j].z) ** 2;
         if (d2 <= joinRadius * joinRadius) pairs.push({ a: points[i], b: points[j], d2 });
       }
     }
@@ -151,6 +156,8 @@ export class TalkGroups {
     for (const point of points) {
       if ((before.get(point.id) ?? null) !== (this.groupOf.get(point.id) ?? null)) moved.push(point.id);
     }
+    // Somebody left out of the points (gone, or out of voice talks) was in a talk before: theirs ended.
+    for (const id of before.keys()) if (!byId.has(id)) moved.push(id);
     const touched: string[] = [];
     for (const [groupId, set] of this.members) {
       if (sizeBefore.has(groupId) && sizeBefore.get(groupId) !== set.size) touched.push(groupId);
