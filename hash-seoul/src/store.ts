@@ -70,6 +70,8 @@ export type AppState = {
   hintSeen: boolean;
   /** Somebody just walked in (shown for a few seconds). `near`: already within chat distance, so there is nowhere to go. */
   arrival: { id: number; name: string; near: boolean; key: number } | null;
+  /** A car has just hit the visitor: the screen goes dark until they are back on the sidewalk. */
+  hit: boolean;
   /** The day's question was asked or closed today (remembered for the day), or somebody has just asked it (for this visit). */
   dailyDone: boolean;
   /** How many notes each place's guestbook holds. */

@@ -1,10 +1,10 @@
 // What surrounds the walkable map and what moves in it on its own: the hills
 // (Bugaksan behind the palace, Namsan with its tower far to the south),
-// trees, water, drifting petals, the avenue's traffic and the glow of the
-// lanterns. The sky and the weather are sky.ts; the buildings city.ts.
+// trees, water, drifting petals and the glow of the lanterns. The sky and the
+// weather are sky.ts; the buildings city.ts; the avenue's cars traffic.ts.
 
 import * as THREE from 'three';
-import { AVENUE, GYEONGHOERU_POND, HISTORY_STREAM, HYANGWON_POND, POND_ISLETS, STREAM, TREES, mulberry32, type TreeKind } from '../../shared/map.ts';
+import { GYEONGHOERU_POND, HISTORY_STREAM, HYANGWON_POND, POND_ISLETS, STREAM, TREES, mulberry32, type TreeKind } from '../../shared/map.ts';
 import { Batch, trs } from './batch.ts';
 import { lanternSpots } from './palace.ts';
 import { dotTexture, type WorldMaterials } from './textures.ts';
@@ -259,71 +259,5 @@ export function createLanternGlow(heightAt: (x: number, z: number) => number): T
   points.name = 'lantern-glow';
   return points;
 }
-
-/** Cars and buses on the avenue east of the square. */
-export function createTraffic(): Animated {
-  const batch = new Batch();
-  batch.box('flat', 0, 0.75, 0, 1.9, 0.9, 4.4, '#ffffff');
-  batch.box('flat', 0, 1.45, 0.2, 1.7, 0.7, 2.4, '#d5e2ee');
-  batch.box('glow', 0.6, 0.8, -2.22, 0.36, 0.2, 0.06, '#fff2c2');
-  batch.box('glow', -0.6, 0.8, -2.22, 0.36, 0.2, 0.06, '#fff2c2');
-  batch.box('glow', 0.6, 0.8, 2.22, 0.36, 0.2, 0.06, '#ff5d4d');
-  batch.box('glow', -0.6, 0.8, 2.22, 0.36, 0.2, 0.06, '#ff5d4d');
-  const bodyMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const lightMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const built = batch.build({ flat: bodyMaterial, glow: lightMaterial } as never);
-  const count = 26;
-  // Seven lanes: three going south on the west side (Korea drives on the right), four going north.
-  const lanesX = [21.8, 25.3, 28.9, 32.8, 36.6, 40.5, 44.2];
-  const from = AVENUE.z0 + 4;
-  const to = AVENUE.z1 - 2;
-  const group = new THREE.Group();
-  group.name = 'traffic';
-  const meshes = built.map((mesh) => {
-    const instanced = new THREE.InstancedMesh(mesh.geometry, mesh.material, count);
-    instanced.frustumCulled = false;
-    group.add(instanced);
-    return instanced;
-  });
-  const random = mulberry32(8);
-  const palette = ['#f2f2f2', '#2f3a4f', '#d9a441', '#c9d2dc', '#3f6fa8', '#b84a3f', '#e8e2d4'];
-  const cars = Array.from({ length: count }, (_, index) => {
-    const lane = index % 7;
-    return { lane, z: from + random() * (to - from), speed: 8 + random() * 5, long: random() < 0.2 };
-  });
-  const tint = new THREE.Color();
-  cars.forEach((car, index) => {
-    tint.set(car.long ? '#3d8a5a' : palette[index % palette.length]);
-    meshes[0].setColorAt(index, tint);
-  });
-  if (meshes[0].instanceColor) meshes[0].instanceColor.needsUpdate = true;
-  const matrix = new THREE.Matrix4();
-  const position = new THREE.Vector3();
-  const scale = new THREE.Vector3();
-  const quaternion = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const south = new THREE.Quaternion().setFromAxisAngle(up, Math.PI);
-  return {
-    object: group,
-    update: (_timeSec, dtSec) => {
-      cars.forEach((car, index) => {
-        const northbound = car.lane >= 3;
-        car.z += (northbound ? -1 : 1) * car.speed * dtSec;
-        if (car.z < from) car.z = to;
-        if (car.z > to) car.z = from;
-        // Shrinks away at both ends of the avenue instead of popping.
-        const fade = Math.min(1, (car.z - from) / 10, (to - car.z) / 10);
-        position.set(lanesX[car.lane], 0, car.z);
-        scale.set(fade, fade, fade * (car.long ? 2.3 : 1));
-        quaternion.copy(northbound ? IDENTITY_QUATERNION : south);
-        matrix.compose(position, quaternion, scale);
-        for (const mesh of meshes) mesh.setMatrixAt(index, matrix);
-      });
-      for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
-    },
-  };
-}
-
-const IDENTITY_QUATERNION = new THREE.Quaternion();
 
 export { trs };

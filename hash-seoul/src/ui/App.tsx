@@ -7,7 +7,7 @@ import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
 import { Engine } from '../world/engine.ts';
 import { Connecting, Entry, ErrorScreen } from './Entry.tsx';
-import { Hud } from './Hud.tsx';
+import { HitCover, Hud } from './Hud.tsx';
 import { Sheets, Toast } from './Sheets.tsx';
 
 export function App() {
@@ -32,6 +32,7 @@ export function App() {
         onSpots: (counts) => session.onSpots(counts),
         sky: config.sky,
         onFirework: (distance, kind) => session.onFirework(distance, kind),
+        onHit: (down) => store.set({ hit: down }),
       });
     } catch (error) {
       console.error('[seoul] could not start the 3D view', error);
@@ -69,6 +70,7 @@ export function App() {
       {phase === 'connecting' && <Connecting />}
       {phase === 'error' && <ErrorScreen />}
       {phase === 'world' && <Hud />}
+      {phase === 'world' && <HitCover />}
       <Sheets />
       <Toast />
     </div>
