@@ -26,6 +26,7 @@ import {
   spawnPoint,
   spotAt,
   clearLine,
+  crossesCarriageway,
   findPath,
   openMarket,
 } from './map.ts';
@@ -72,6 +73,40 @@ describe('walking round things', () => {
     } finally {
       openMarket(false);
     }
+  });
+
+  it('walks from the square across the avenue to the far sidewalk (no seam between the areas stops it)', () => {
+    let x = 10;
+    for (let step = 0; step < 600; step++) x = resolveMove(x, 373, x + 0.083, 373).x;
+    expect(x).toBeGreaterThan(55);
+    // And back, from the far sidewalk onto the square.
+    for (let step = 0; step < 600; step++) x = resolveMove(x, 380, x - 0.083, 380).x;
+    expect(x).toBeLessThan(12);
+    // The avenue's ends are the map's edge (nothing walkable beyond them): a walker gets right up to them.
+    let z = 100;
+    for (let step = 0; step < 300; step++) z = resolveMove(30, z, 30, z - 0.083).z;
+    expect(z).toBeLessThan(84.5);
+    expect(z).toBeGreaterThan(83.9);
+    z = 600;
+    for (let step = 0; step < 300; step++) z = resolveMove(30, z, 30, z + 0.083).z;
+    expect(z).toBeGreaterThan(616.5);
+    expect(z).toBeLessThan(617.1);
+  });
+
+  it('crosses the avenue at a crosswalk, not between the cars', () => {
+    for (const [fx, fz, tx, tz] of [[10, 380, 52, 380], [10, 200, 52, 210]]) {
+      expect(crossesCarriageway(fx, fz, tx, tz)).toBe(true);
+      const path = findPath(fx, fz, tx, tz);
+      expect(path.at(-1)).toEqual({ x: tx, z: tz });
+      let at = { x: fx, z: fz };
+      for (const corner of path) {
+        expect(clearLine(at.x, at.z, corner.x, corner.z), `${at.x},${at.z} -> ${corner.x},${corner.z}`).toBe(true);
+        expect(crossesCarriageway(at.x, at.z, corner.x, corner.z), `${at.x},${at.z} -> ${corner.x},${corner.z}`).toBe(false);
+        at = corner;
+      }
+    }
+    // Starting on the road, the way off it is straight.
+    expect(findPath(30, 300, 10, 300)).toEqual([{ x: 10, z: 300 }]);
   });
 });
 

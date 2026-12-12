@@ -284,6 +284,17 @@ const browsers: Browser[] = [];
 const problems: string[] = [];
 /** WebGL contexts the GPU took away (several Chromes share this computer's GPU): noted, not failed. */
 const gpuLosses: string[] = [];
+const lossTimes: Array<{ label: string; at: number }> = [];
+const webglErrors: Array<{ label: string; text: string; at: number }> = [];
+
+/** three.js errors near a loss of the same visitor go with the loss; the rest are problems. */
+function settleWebglErrors(): void {
+  for (const error of webglErrors.splice(0)) {
+    const near = lossTimes.some((loss) => loss.label === error.label && error.at - loss.at > -8000 && error.at - loss.at < 8000);
+    if (near) gpuLosses.push(`${error.label}: with the loss: ${error.text.split('\n')[0]}`);
+    else problems.push(`${error.label}: console error: ${error.text}`);
+  }
+}
 
 type VisitorOptions = { viewport?: { width: number; height: number }; micFile?: string | null; userAgent?: string };
 
@@ -310,14 +321,16 @@ class Visitor {
     page.on('console', (message) => {
       if (message.text().startsWith('[qa] webgl context lost')) {
         if (!this.expectLoss) this.gpuLost = true;
+        lossTimes.push({ label, at: Date.now() });
         gpuLosses.push(`${label}: ${message.text()}${this.expectLoss ? ' (on purpose)' : ''} (${new Date().toISOString().slice(11, 19)})`);
         return;
       }
       if (message.type() !== 'error') return;
       const text = message.text();
-      // What three.js says while a page's WebGL is gone (shaders that cannot link) follows from the loss: noted with it.
-      if (/THREE\.WebGL(Program|Renderer)/.test(text) && gpuLosses.some((entry) => entry.startsWith(`${label}: `))) {
-        gpuLosses.push(`${label}: after the loss: ${text.split('\n')[0]}`);
+      // What three.js says while a page's WebGL is going or gone (shaders that cannot link) is judged at the end:
+      // part of a loss when one came within a few seconds of it (the loss event often arrives after these).
+      if (/THREE\.WebGL(Program|Renderer)/.test(text)) {
+        webglErrors.push({ label, text, at: Date.now() });
         return;
       }
       // A dropped connection is what the reconnect check causes on purpose.
@@ -336,13 +349,15 @@ class Visitor {
   async renew(): Promise<void> {
     gpuLosses.push(`${this.label}: a fresh browser after the loss (${new Date().toISOString().slice(11, 19)})`);
     const old = this.browser;
-    await this.launch();
+    // The same visitor: name, language and guest ticket come along.
+    const storage = await this.context.storageState().catch(() => undefined);
+    await this.launch(storage);
     browsers.splice(browsers.indexOf(old), 1);
     await old.close().catch(() => undefined);
     if (this.lastPath) await this.goto(this.lastPath);
   }
 
-  private async launch(): Promise<void> {
+  private async launch(storageState?: Awaited<ReturnType<BrowserContext['storageState']>>): Promise<void> {
     const options = this.options;
     // Muted, and no capture device is ever opened (see MICROPHONE below): nothing here asks the computer for its microphone.
     // When the shared GPU takes a page's WebGL away, Chrome would refuse every later page on this address a new one:
@@ -358,6 +373,7 @@ class Visitor {
       hasTouch: true,
       locale: 'en-US',
       userAgent: options.userAgent ?? IPHONE,
+      storageState,
     });
     if (options.micFile) {
       const file = options.micFile;
@@ -556,20 +572,41 @@ const results: Result[] = [];
 async function check(name: string, run: () => Promise<void>, visitors: Visitor[] = []): Promise<boolean> {
   if (ONLY && !ONLY.toLowerCase().split('|').some((word) => name.toLowerCase().includes(word))) return true;
   const startedAt = Date.now();
-  try {
-    for (const visitor of visitors) await visitor.tidy();
-    await run();
-    results.push({ name, ok: true, ms: Date.now() - startedAt });
-    console.log(`  ok    ${name}  [${new Date(startedAt).toISOString().slice(11, 19)}–${new Date().toISOString().slice(11, 19)}]`);
-    return true;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    results.push({ name, ok: false, ms: Date.now() - startedAt, error: message });
-    console.log(`  FAIL  ${name}  [${new Date(startedAt).toISOString().slice(11, 19)}–${new Date().toISOString().slice(11, 19)}]\n        ${message.split('\n').join('\n        ')}`);
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60);
-    for (const visitor of visitors) await visitor.shot(`FAIL-${slug}-${visitor.label}`).catch(() => undefined);
-    return false;
+  const span = () => `[${new Date(startedAt).toISOString().slice(11, 19)}–${new Date().toISOString().slice(11, 19)}]`;
+  let again = false;
+  for (;;) {
+    try {
+      for (const visitor of visitors) await visitor.tidy();
+      await run();
+      results.push({ name, ok: true, ms: Date.now() - startedAt });
+      if (again) gpuLosses.push(`${name}: passed once more in a fresh browser`);
+      console.log(`  ok    ${name}${again ? ' (once more, after the GPU took WebGL away)' : ''}  ${span()}`);
+      return true;
+    } catch (error) {
+      // The GPU taking a page's WebGL away (this computer short of memory) stalls the page first: the loss event can
+      // come a few seconds after the failure. Then the check runs once more, in a fresh browser (tidy() renews it).
+      if (!again && visitors.length && (await gpuLostSoon(visitors))) {
+        again = true;
+        console.log(`  ..    ${name}: the GPU took WebGL away; once more in a fresh browser`);
+        continue;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      results.push({ name, ok: false, ms: Date.now() - startedAt, error: message });
+      console.log(`  FAIL  ${name}  ${span()}\n        ${message.split('\n').join('\n        ')}`);
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60);
+      for (const visitor of visitors) await visitor.shot(`FAIL-${slug}-${visitor.label}`).catch(() => undefined);
+      return false;
+    }
   }
+}
+
+/** Did the GPU take WebGL away from one of these visitors (now, or within a few seconds)? */
+async function gpuLostSoon(visitors: Visitor[]): Promise<boolean> {
+  for (let waited = 0; waited <= 6000; waited += 250) {
+    if (visitors.some((visitor) => visitor.gpuLost)) return true;
+    await sleep(250);
+  }
+  return false;
 }
 
 async function debug(port = PORTS.world): Promise<{ instances: Array<{ index: number; people: number; players: Array<{ id: number; name: string; x: number; z: number; m: number; spot: string | null; talk: string | null; interpret: boolean; voice: string }>; talks: Array<{ id: string; room: string; members: number[] }> }> }> {
@@ -2221,6 +2258,7 @@ async function main(): Promise<void> {
   else await coreChecks();
 
   await check('nothing was logged as an error in any page', async () => {
+    settleWebglErrors();
     assert.deepEqual(problems, []);
   });
 

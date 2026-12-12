@@ -6321,5 +6321,6 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
     - The tier is remembered for 14 days.
     - If the GPU takes the view away (short of memory), the next start is 낮음. If the view does not come back in 4 s, the page reloads once.
   - **Settings.** A row 화질 has a segmented 자동 / 높음 / 보통 / 낮음. Under it: '이 기기에 맞춰 고르는 중 · 지금 보통' on auto, or '느리거나 폰이 뜨거우면 낮음을 골라 보세요'. It is in all five UI languages.
-  - **Walking round things.** Found by the full QA: one tap on '새로 온 사람 · 가 보기' walked straight into the market's stalls and stopped. A tap (on the ground, a person or a chip) now walks round stalls, trees, walls and terrace edges, corner by corner.
+  - **Walking round things.** Found by the full QA: one tap on '새로 온 사람 · 가 보기' walked straight into the market's stalls and stopped. A tap (on the ground, a person or a chip) now walks round stalls, trees, walls and terrace edges, corner by corner. Across Sejong-daero it goes by a crosswalk rather than between the cars.
+  - **Walking onto the avenue.** The avenue opened just before (#1011), but a 0.5 m seam where two walkable areas meet blocked the step from the square onto the road (x 19.5) and from the road onto the far sidewalk (x 46). The seam is ground now.
   - **Checks.** Unit tests cover the guesses, the tiers and the frame-rate judge (slow, capped 30, hidden tab), and paths round the market. `pnpm qa` covers picking 낮음 (density 1, remembered) and back to 자동, and a forced WebGL loss and return dropping auto to 낮음.

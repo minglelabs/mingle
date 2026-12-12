@@ -82,7 +82,10 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   - On a developer's machine, `?quality=low` forces a tier.
 - **Walking round things** (`shared/map.ts` `findPath`): a tap on the ground, a person or a chip walks the
   straight line when it is clear. Otherwise it walks round stalls, trees, walls and terrace edges, corner by corner,
-  found on a 0.8 m grid (a few ms).
+  found on a 0.8 m grid (a few ms). It crosses Sejong-daero at a crosswalk rather than between the cars, unless the
+  walk starts or ends on the road, or the way round is far longer.
+- Where two walkable areas meet edge to edge (the square and the avenue, the avenue and the far sidewalk), the seam
+  is ground too (`isFreeIgnoringTrees`).
 - **Talk** (`server/proximity.ts`): within 6 m two people join one talk, up to 8; it ends for someone 9.5 m away.
   Each talk is a LiveKit room `voice-seoul-<instance>-<group>`. The world server asks HashChat for each person's
   join token; the page never chooses a room.
