@@ -200,16 +200,17 @@ ul {
   animation: float-up 1.6s ease-out forwards;
 }
 
-.tag-bubble-source {
+/* The line in the reader's language, and under it, small, its other language. */
+.tag-bubble-main {
   display: block;
-  font-size: 11px;
-  color: #6b7280;
+  font-weight: 700;
 }
 
-.tag-bubble-tr {
+.tag-bubble-sub {
   display: block;
   margin-top: 1px;
-  font-weight: 700;
+  font-size: 11px;
+  color: #6b7280;
 }
 
 .tag-bubble[hidden],
@@ -521,7 +522,7 @@ div.chip.find {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: var(--keyboard, 0px);
+  bottom: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -533,8 +534,28 @@ div.chip.find {
   padding-bottom: 8px;
 }
 
-.hud.typing .controls {
+.hud.cramped .controls {
   display: none;
+}
+
+/*
+ * The keyboard is up: a phone scrolls the page up to show the chat field. The
+ * HUD takes the part of the screen left above the keyboard; the 3D view and
+ * the name tags move back down by the scroll, so they stay put behind it.
+ */
+html.kb .stage,
+html.kb .tags {
+  transform: translate3d(0, var(--vv-top, 0px), 0);
+}
+
+html.kb .hud {
+  inset: auto 0 auto 0;
+  top: var(--vv-top, 0px);
+  height: var(--vv-height, 100%);
+}
+
+.hud.keyboard .log.expanded {
+  max-height: max(96px, calc(var(--vv-height, 100dvh) - 330px));
 }
 
 .log {
@@ -599,29 +620,28 @@ div.chip.find {
   opacity: 0.78;
 }
 
-.line-text {
+/* Every line in two languages: the reader's own big on top, the other small under it. */
+.line-main {
   display: block;
-}
-
-.line-text.pending {
-  opacity: 0.72;
-}
-
-/* Words in another language, with their translation under them: small, so the translation reads first. */
-.line-text.source {
-  font-size: 11.5px;
-  opacity: 0.68;
-}
-
-.line-translated {
-  display: block;
-  margin-top: 1px;
   font-size: 15px;
   font-weight: 600;
 }
 
-/* "translating…" keeps the translation's row, so the line does not grow when it comes. */
-.line-translated.waiting {
+.line-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 11.5px;
+  opacity: 0.68;
+}
+
+.line-main.pending,
+.line-sub.pending {
+  opacity: 0.72;
+}
+
+/* "translating…" keeps the row of what is on the way, so the line does not grow when it comes. */
+.line-main.waiting,
+.line-sub.waiting {
   font-weight: 400;
   opacity: 0.55;
 }
@@ -696,8 +716,42 @@ div.chip.find {
 }
 
 .round.mic.on {
+  position: relative;
   background: var(--accent);
   color: var(--ink);
+}
+
+/* The visitor's voice is being heard: rings spread from the mic. */
+.round.mic.speaking::before,
+.round.mic.speaking::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2.5px solid var(--accent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: mic-ripple 1.2s ease-out infinite;
+}
+
+.round.mic.speaking::after {
+  animation-delay: 0.6s;
+}
+
+@keyframes mic-ripple {
+  from {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  to {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+
+/* Shut log: the lines before the last one, faint. */
+.log:not(.expanded) .line.faint {
+  opacity: 0.32;
+  transition: opacity 0.4s ease;
 }
 
 .round.send {

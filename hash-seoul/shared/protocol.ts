@@ -170,8 +170,11 @@ export type ServerMessage =
   | { t: 'state'; ts: number; p: Array<[number, number, number, number, MoveState]> }
   | { t: 'profile'; id: number; name: string; lang: string; look: AvatarLook }
   | { t: 'chat'; m: ChatMessage; cid?: string }
-  /** The translation of a chat message into the receiver's language (arrives after the message). */
-  | { t: 'chat_tr'; id: string; lang: string; text: string }
+  /**
+   * A chat message in the receiver's second language (companionLanguage: their own, or Korean /
+   * English when it is written in their own), after the message. `src`: the language it is written in.
+   */
+  | { t: 'chat_tr'; id: string; lang: string; text: string; src?: string }
   /**
    * The language a chat message turned out to be written in, when that is not
    * the sender's own (somebody with English set typed Korean). It comes after
@@ -246,6 +249,23 @@ export function languageBase(value: string): string {
   // Simplified and traditional Chinese read differently, so they stay apart.
   if (lower.startsWith('zh')) return /tw|hk|mo|hant/.test(lower) ? 'zh-tw' : 'zh-cn';
   return lower.split('-')[0] || '';
+}
+
+/**
+ * The second language every line (spoken or typed) is shown in, next to the
+ * words as said: the reader's own when it was said in another language; when
+ * it was said in the reader's own, Korean, or English for Korean. So a Korean
+ * reads English as Korean and Korean as English, and an English speaker who
+ * says something in Korean reads it back in English.
+ */
+export function companionLanguage(source: string, reader: string): string {
+  if (languageBase(source) !== languageBase(reader)) return reader;
+  return languageBase(source) === 'ko' ? 'en' : 'ko';
+}
+
+/** What the interpreter is told to translate into besides the speaker's own language (its "listenLang"). */
+export function voiceListenLanguage(lang: string): string {
+  return languageBase(lang) === 'ko' ? 'en' : 'ko';
 }
 
 // The writing systems of the languages above, for telling at a glance whether

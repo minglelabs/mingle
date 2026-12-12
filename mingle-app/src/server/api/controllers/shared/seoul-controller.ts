@@ -73,10 +73,11 @@ export async function postSeoulStatusResponse(request: NextRequest) {
 }
 
 /**
- * POST /api/internal/seoul/voice-token { room, identity, name, lang, interpret }:
+ * POST /api/internal/seoul/voice-token { room, identity, name, lang, listenLang?, interpret }:
  * a join token for one talk. The attributes are what the interpreter agent
  * reads: `interpret: "on"` asks for captions, `listen: "off"` means captions
- * only (no translated voice). They are the server's to set, not the visitor's,
+ * only (no translated voice), `listenLang` is a second language the person's
+ * lines are also translated into (Hash Seoul shows every line in two). They are the server's to set, not the visitor's,
  * so the world server can switch interpretation off when a guest's free
  * minutes are used up.
  */
@@ -90,12 +91,20 @@ export async function postSeoulVoiceTokenResponse(request: NextRequest) {
     return NextResponse.json({ error: "invalid_voice_token" }, { status: 400 });
   }
   const name = typeof body.name === "string" ? [...body.name.trim()].slice(0, NAME_MAX).join("") : "";
+  const listenLang = readSeoulLanguage(body.listenLang);
   const token = mintVoiceJoinToken({
     config,
     room: body.room,
     identity: body.identity,
     name,
-    attributes: { lang, interpret: body.interpret === true ? "on" : "off", listen: "off", role: "speaker", seoul: "1" },
+    attributes: {
+      lang,
+      ...(listenLang && listenLang !== lang ? { listenLang } : {}),
+      interpret: body.interpret === true ? "on" : "off",
+      listen: "off",
+      role: "speaker",
+      seoul: "1",
+    },
     canUpdateOwnMetadata: false,
     ttlSec: 2 * 60 * 60,
   });

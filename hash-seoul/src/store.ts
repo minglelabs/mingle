@@ -2,7 +2,7 @@
 // writes it; React components read slices of it.
 
 import { useSyncExternalStore } from 'react';
-import type { AiState, AvatarLook, InstanceInfo, NoteAllowance, PlaceNote, PlayerKind } from '../shared/protocol.ts';
+import { languageBase, type AiState, type AvatarLook, type InstanceInfo, type NoteAllowance, type PlaceNote, type PlayerKind } from '../shared/protocol.ts';
 import type { QualitySetting, Tier } from './world/quality.ts';
 
 export type Phase = 'entry' | 'connecting' | 'world' | 'error';
@@ -31,13 +31,33 @@ export type Line = {
   via: 'chat' | 'voice';
   lang: string;
   text: string;
-  /** The same thing in the reader's language, once it arrives. */
+  /**
+   * The same thing in its second language, once it arrives (companionLanguage:
+   * the reader's own, or Korean / English when it was said in the reader's own).
+   */
   translated?: string;
+  /** The language of `translated`. */
+  trLang?: string;
   /** Still being spoken (a live caption) or still being translated. */
   pending?: boolean;
   waitingTranslation?: boolean;
   ts: number;
 };
+
+/**
+ * A line as shown: the part in the reader's language big (`main`), the other
+ * small (`sub`). Said in the reader's own language: the words, then their
+ * second language. Said in another: the translation, then the words.
+ * `main` null: its translation is on the way ("translating…" holds its place).
+ * `subWaiting`: the second language of words in the reader's own is on the way.
+ */
+export function lineLanguages(line: Line, readerLang: string): { main: string | null; sub: string | null; subWaiting: boolean } {
+  const own = languageBase(line.lang) === languageBase(readerLang);
+  if (own) return { main: line.text, sub: line.translated ?? null, subWaiting: !line.translated && !!line.waitingTranslation };
+  if (line.translated) return { main: line.translated, sub: line.text, subWaiting: false };
+  if (line.waitingTranslation) return { main: null, sub: line.text, subWaiting: false };
+  return { main: line.text, sub: null, subWaiting: false };
+}
 
 export type Profile = { name: string; lang: string; look: AvatarLook };
 
@@ -61,6 +81,8 @@ export type AppState = {
   soundOn: boolean;
   /** The browser refuses to play voices until the page is touched. */
   soundBlocked: boolean;
+  /** The visitor's own voice is being heard in the talk right now (the mic button ripples). */
+  selfSpeaking: boolean;
   interpreting: boolean;
   nearbyChat: number;
   nearest: number;

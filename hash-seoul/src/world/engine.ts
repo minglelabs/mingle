@@ -395,6 +395,7 @@ export class Engine {
     this.yaw = pose.r;
     this.lastPose = { x: pose.x, z: pose.z, r: pose.r, m: 0 };
     this.walkTarget = null;
+    this.clearView();
   }
 
   /** Back to the entry screen: nobody to follow, the camera drifts around the square. */
@@ -444,19 +445,19 @@ export class Engine {
     }
   }
 
-  /** A speech bubble over somebody's head: what they said, and under it its translation when there is one. */
-  say(id: number, text: string, translated?: string): void {
+  /** A speech bubble over somebody's head: the line in the reader's language, and under it, small, its other language. */
+  say(id: number, text: string, sub?: string): void {
     const actor = this.me && this.me.id === id ? this.me : this.actors.get(id);
     if (!actor) return;
     const clip = (value: string) => (value.length > 72 ? `${value.slice(0, 70)}…` : value);
-    if (translated) {
-      const source = document.createElement('span');
-      source.className = 'tag-bubble-source';
-      source.textContent = clip(text);
-      const translation = document.createElement('span');
-      translation.className = 'tag-bubble-tr';
-      translation.textContent = clip(translated);
-      actor.bubbleEl.replaceChildren(source, translation);
+    if (sub) {
+      const main = document.createElement('span');
+      main.className = 'tag-bubble-main';
+      main.textContent = clip(text);
+      const other = document.createElement('span');
+      other.className = 'tag-bubble-sub';
+      other.textContent = clip(sub);
+      actor.bubbleEl.replaceChildren(main, other);
     } else {
       actor.bubbleEl.textContent = clip(text);
     }
@@ -594,6 +595,68 @@ export class Engine {
     this.walkTarget = null;
     this.seat = null;
     this.lastPoseAt = 0;
+    this.clearView();
+  }
+
+  /**
+   * Right after landing somewhere new (a jump from the map, a seat, the sidewalk
+   * after a car): the camera turns, and if need be looks from higher, to a side
+   * from which nothing (a hall, a tree, a stall) stands between it and the
+   * visitor, the side closest to where they face first.
+   */
+  private clearView(): void {
+    const me = this.me;
+    if (!me) return;
+    this.scene.updateMatrixWorld();
+    const people = new Set<THREE.Object3D>([me.avatar.root, ...[...this.actors.values()].map((actor) => actor.avatar.root)]);
+    const solid = (object: THREE.Object3D): boolean => {
+      if (!(object as THREE.Mesh).isMesh || object === this.marker || object === this.talkRing) return false;
+      const material = (object as THREE.Mesh).material as THREE.Material | THREE.Material[];
+      const first = Array.isArray(material) ? material[0] : material;
+      if (first && first.transparent && first.opacity < 0.5) return false;
+      for (let node: THREE.Object3D | null = object; node; node = node.parent) {
+        if (!node.visible || people.has(node)) return false;
+      }
+      return true;
+    };
+    const head = new THREE.Vector3(me.x, me.y + 1.35, me.z);
+    const direction = new THREE.Vector3();
+    /** How far the camera can be from the head this way before something is in between. */
+    const room = (yaw: number, pitch: number): number => {
+      const cos = Math.cos(pitch);
+      direction.set(Math.sin(yaw) * cos, Math.sin(pitch), Math.cos(yaw) * cos);
+      this.raycaster.set(head, direction);
+      this.raycaster.near = 0.5;
+      this.raycaster.far = this.distance + 0.5;
+      for (const hit of this.raycaster.intersectObjects(this.scene.children, true)) if (solid(hit.object)) return hit.distance;
+      return Infinity;
+    };
+    const turns = [0];
+    for (let step = 1; step <= 6; step++) turns.push(step * (Math.PI / 6), -step * (Math.PI / 6));
+    let best = { yaw: this.yaw, pitch: this.pitch, room: -1 };
+    try {
+      for (const pitch of [this.pitch, Math.max(this.pitch, 0.75)]) {
+        for (const turn of turns) {
+          const yaw = this.yaw + turn;
+          const free = room(yaw, pitch);
+          if (free > this.distance) {
+            this.yaw = yaw;
+            this.pitch = pitch;
+            return;
+          }
+          if (free > best.room) best = { yaw, pitch, room: free };
+        }
+        if (pitch === Math.max(this.pitch, 0.75)) break;
+      }
+    } finally {
+      this.raycaster.near = 0;
+      this.raycaster.far = Infinity;
+    }
+    // Walled in on every side: the side with the most room (the camera pulls in from there).
+    if (best.room > 0) {
+      this.yaw = best.yaw;
+      this.pitch = best.pitch;
+    }
   }
 
   walkTo(x: number, z: number): void {

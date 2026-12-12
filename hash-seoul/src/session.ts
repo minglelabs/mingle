@@ -9,8 +9,8 @@ import {
   NOTE_MIN,
   TALK_LEAVE_RADIUS,
   cleanNoteText,
+  companionLanguage,
   languageBase,
-  scriptFits,
   noteHasContact,
   normalizeLanguage,
   sanitizeLook,
@@ -31,7 +31,7 @@ import { config } from './config.ts';
 import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
 import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
 import { WorldClient, fetchInstances } from './net/client.ts';
-import { createStore, type AppState, type Line, type Profile, type SheetName } from './store.ts';
+import { createStore, lineLanguages, type AppState, type Line, type Profile, type SheetName } from './store.ts';
 import { Voice, type Caption } from './voice/voice.ts';
 import type { Engine } from './world/engine.ts';
 import { QUALITY_SETTINGS, type QualitySetting, type Tier } from './world/quality.ts';
@@ -128,6 +128,7 @@ export const store = createStore<AppState>({
   micDenied: false,
   soundOn: true,
   soundBlocked: false,
+  selfSpeaking: false,
   interpreting: false,
   nearbyChat: 0,
   nearest: Infinity,
@@ -211,6 +212,8 @@ class Session {
         const own = this.voice.identity;
         this.speaking = identities.map((identity) => (identity === own && me ? me.id : (this.byVid.get(identity) ?? -1))).filter((id) => id >= 0);
         this.engine?.setTalk(store.get().talk?.members ?? [], this.speaking);
+        const selfSpeaking = !!own && identities.includes(own);
+        if (selfSpeaking !== store.get().selfSpeaking) store.set({ selfSpeaking });
       },
       onCaption: (caption) => this.onCaption(caption),
       onMicDenied: () => {
@@ -473,14 +476,11 @@ class Session {
         const me = store.get().me;
         const mine = !!me && message.m.from === me.id;
         const state = store.get();
-        // A translation comes when it is in another language than the reader's: by the sender's
-        // setting, unless the letters say otherwise (Hangul from somebody with English set, to a Korean).
-        const foreign = !mine && languageBase(message.m.lang) !== languageBase(state.profile.lang);
-        const looksMine = scriptFits(message.m.text, state.profile.lang);
-        const expected = !mine && (!looksMine || (foreign && scriptFits(message.m.text, message.m.lang)));
-        const waiting = expected && state.ai.available && !state.ai.exhausted;
-        this.pushLine({ id: message.m.id, from: message.m.from, name: message.m.name, mine, via: 'chat', lang: message.m.lang, text: message.m.text, ts: message.m.ts, waitingTranslation: waiting });
-        engine?.say(message.m.from, message.m.text);
+        // Every line gets a second language (the sender's own too), while the free minutes last.
+        const waiting = state.ai.available && !state.ai.exhausted;
+        const line: Line = { id: message.m.id, from: message.m.from, name: message.m.name, mine, via: 'chat', lang: message.m.lang, text: message.m.text, ts: message.m.ts, waitingTranslation: waiting };
+        this.pushLine(line);
+        this.bubble(line);
         // Somebody has just asked the day's question: no need to offer it again in this visit.
         if (!mine && isDailyQuestion(message.m.text)) store.set({ dailyDone: true });
         if (waiting) {
@@ -498,8 +498,9 @@ class Session {
         if (timer) window.clearTimeout(timer);
         this.pendingTranslation.delete(message.id);
         const line = store.get().lines.find((entry) => entry.id === message.id);
-        this.patchLine(message.id, { translated: message.text, waitingTranslation: false });
-        if (line) engine?.say(line.from, line.text, message.text);
+        const patch: Partial<Line> = { translated: message.text, trLang: message.lang, waitingTranslation: false, ...(message.src ? { lang: message.src } : {}) };
+        this.patchLine(message.id, patch);
+        if (line) this.bubble({ ...line, ...patch });
         return;
       }
       case 'chat_src': {
@@ -625,7 +626,7 @@ class Session {
     if (!talk) {
       this.voice.leave();
       if (previous && store.get().voiceOffered) this.toast('toast.talkLeft');
-      store.set({ talk: null, interpreting: false, voice: 'off' });
+      store.set({ talk: null, interpreting: false, voice: 'off', selfSpeaking: false });
       this.speaking = [];
       this.engine?.setTalk([], []);
       return;
@@ -656,10 +657,12 @@ class Session {
     if (state.ai.exhausted) return;
     if (caption.type === 'translation') {
       const line = state.lines.find((entry) => entry.id === `v:${caption.id}`);
-      if (!line || line.mine) return;
-      if (languageBase(caption.lang) !== languageBase(state.profile.lang)) return;
-      this.patchLine(line.id, { translated: caption.text, waitingTranslation: false });
-      this.engine?.say(line.from, line.text, caption.text);
+      if (!line) return;
+      // The interpreter writes each line in every language somebody in the talk needs: this reader keeps one.
+      if (languageBase(caption.lang) !== languageBase(companionLanguage(line.lang, state.profile.lang))) return;
+      const patch: Partial<Line> = { translated: caption.text, trLang: caption.lang, waitingTranslation: false };
+      this.patchLine(line.id, patch);
+      this.bubble({ ...line, ...patch });
       return;
     }
     const mine = caption.speaker === this.voice.identity;
@@ -669,27 +672,41 @@ class Session {
     const lang = caption.lang ?? (mine ? state.profile.lang : (this.players.get(from)?.lang ?? ''));
     const text = caption.text.trim();
     if (!text) return;
-    // Said in another language than the listener's (by what was heard, not the speaker's setting): a translation follows.
-    const foreign = !mine && languageBase(lang) !== languageBase(state.profile.lang);
+    // While interpreted, every line gets its second language (the listener's own, or Korean / English).
+    const expect = state.interpreting;
+    /** A second language already shown that no longer fits (the language heard changed as the words went on). */
+    const stale = (line: Line | undefined): Partial<Line> =>
+      line?.trLang && languageBase(line.trLang) !== languageBase(companionLanguage(lang, state.profile.lang)) ? { translated: undefined, trLang: undefined } : {};
     if (caption.type === 'partial') {
       const id = `v:${caption.id}`;
-      // The translation's row is kept from the first words on, so the line does not change shape when they end.
-      if (state.lines.some((entry) => entry.id === id)) this.patchLine(id, { text, lang, waitingTranslation: foreign });
+      const existing = state.lines.find((entry) => entry.id === id);
+      // The second language's row is kept from the first words on, so the line does not change shape when they end.
+      if (existing) this.patchLine(id, { text, lang, waitingTranslation: expect && !existing.translated, ...stale(existing) });
       else {
-        this.pushLine({ id, from, name, mine, via: 'voice', lang, text, pending: true, ts: Date.now(), waitingTranslation: foreign });
+        this.pushLine({ id, from, name, mine, via: 'voice', lang, text, pending: true, ts: Date.now(), waitingTranslation: expect });
         // A sentence that is never finished keeps no "translating…" row for good.
-        if (foreign) window.setTimeout(() => this.patchLine(id, { waitingTranslation: false }), 30_000);
+        if (expect) window.setTimeout(() => this.patchLine(id, { waitingTranslation: false }), 30_000);
       }
-      this.engine?.say(from, text);
+      const line = store.get().lines.find((entry) => entry.id === id);
+      if (line) this.bubble(line);
       return;
     }
     const partialId = `v:${caption.partialId ?? caption.id}`;
     const finalId = `v:${caption.id}`;
     const existing = state.lines.find((entry) => entry.id === partialId);
-    if (existing) this.patchLine(partialId, { id: finalId, text, lang, pending: false, waitingTranslation: foreign });
-    else this.pushLine({ id: finalId, from, name, mine, via: 'voice', lang, text, ts: Date.now(), waitingTranslation: foreign });
-    this.engine?.say(from, text);
-    if (foreign) window.setTimeout(() => this.patchLine(finalId, { waitingTranslation: false }), 9000);
+    if (existing) this.patchLine(partialId, { id: finalId, text, lang, pending: false, waitingTranslation: expect && !existing.translated, ...stale(existing) });
+    else this.pushLine({ id: finalId, from, name, mine, via: 'voice', lang, text, ts: Date.now(), waitingTranslation: expect });
+    const line = store.get().lines.find((entry) => entry.id === finalId);
+    if (line) this.bubble(line);
+    if (expect) window.setTimeout(() => this.patchLine(finalId, { waitingTranslation: false }), 9000);
+  }
+
+  /** The bubble over the speaker's head: the line in the reader's language big, its other language small under it. */
+  private bubble(line: Line): void {
+    const { main, sub } = lineLanguages(line, store.get().profile.lang);
+    // Its translation still on the way: the words alone for now.
+    if (main === null) this.engine?.say(line.from, line.text);
+    else this.engine?.say(line.from, main, sub ?? undefined);
   }
 
   private pushLine(line: Line): void {

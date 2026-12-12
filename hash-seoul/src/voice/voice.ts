@@ -39,6 +39,15 @@ export class Voice {
 
   constructor(handlers: VoiceHandlers) {
     this.handlers = handlers;
+    // A phone plays a talk's voices only after a touch: any touch on the page (the stick, a
+    // button, the 3D view) starts them, not just the small "Sound" chip, which is easy to miss.
+    if (typeof document !== 'undefined') {
+      const wake = () => {
+        const room = this.room;
+        if (room && !room.canPlaybackAudio) void room.startAudio().catch(() => undefined);
+      };
+      for (const type of ['pointerup', 'touchend', 'keydown'] as const) document.addEventListener(type, wake, { capture: true, passive: true });
+    }
   }
 
   /** Joins the talk this grant is for (leaving any other first). */
@@ -59,6 +68,8 @@ export class Voice {
 
   setSound(on: boolean): void {
     this.soundOn = on;
+    // A phone ignores an audio element's volume (iOS keeps it at 1): muting the elements is what silences them.
+    for (const element of document.querySelectorAll<HTMLAudioElement>('audio[data-seoul-voice]')) element.muted = !on;
     const room = this.room;
     if (!room) return;
     for (const participant of room.remoteParticipants.values()) participant.setVolume(on ? 1 : 0);
@@ -105,6 +116,7 @@ export class Voice {
         element.setAttribute('playsinline', '');
         element.dataset.seoulVoice = participant.identity;
         element.style.display = 'none';
+        element.muted = !this.soundOn;
         document.body.append(element);
         participant.setVolume(this.soundOn ? 1 : 0);
       });

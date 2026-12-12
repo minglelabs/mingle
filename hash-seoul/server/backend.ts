@@ -13,7 +13,15 @@ import type { ServerConfig } from './config.ts';
 /** A translation reply: the text in each language asked for, and what it turned out to be written in (when asked to find out). */
 export type Translated = { translations: Record<string, string>; sourceLanguage?: string };
 
-export type VoiceTokenRequest = { room: string; identity: string; name: string; lang: string; interpret: boolean };
+export type VoiceTokenRequest = {
+  room: string;
+  identity: string;
+  name: string;
+  lang: string;
+  /** The interpreter also translates into this (the second language of the person's own words). Older HashChat ignores it. */
+  listenLang?: string;
+  interpret: boolean;
+};
 export type BackendStatus = { voice: boolean; ai: boolean };
 
 const b64url = (input: Buffer | string) => Buffer.from(input).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
