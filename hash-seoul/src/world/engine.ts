@@ -21,8 +21,14 @@ import { createChristmas, type Christmas } from './xmas.ts';
 import { createFireworks, type Fireworks, type ShellKind } from './fireworks.ts';
 import { createGuards, type Guards } from './guards.ts';
 import { createBerries, type Berries } from './giving.ts';
+import { createClockTower, type ClockTower } from './clocktower.ts';
 import { FrameJudge, guessTier, lowerTier, tierSpec, type DeviceHints, type QualitySetting, type Tier } from './quality.ts';
 import { createMaterials, dotTexture } from './textures.ts';
+
+/** The camera's lowest place over the visitor (radians above level); a drag further up tilts the view up instead. */
+const LOWEST_ORBIT = 0.06;
+/** How far up the view can tilt: to the sky over the statues' heads (LOWEST_ORBIT - this, radians). */
+const LOOK_UP_MOST = -0.8;
 
 export type Pose = { x: number; z: number; r: number; m: MoveState };
 
@@ -182,6 +188,7 @@ export class Engine {
   private hitCount = 0;
   private readonly guards: Guards;
   private readonly berries: Berries;
+  private readonly clockTower: ClockTower;
   private qualitySetting: QualitySetting;
   private tier: Tier = 'high';
   private readonly deviceHints: DeviceHints;
@@ -207,7 +214,8 @@ export class Engine {
   private readonly talkRing: THREE.Mesh;
   private markerLife = 0;
 
-  // Camera: orbiting the visitor.
+  // Camera: orbiting the visitor. Below LOWEST_ORBIT the camera stays at eye
+  // height and the view tilts up instead: the sky, the statues' heads, the roofs.
   private yaw = 0;
   private pitch = 0.3;
   private distance = 9.5;
@@ -319,7 +327,8 @@ export class Engine {
     this.guards = createGuards(() => this.seoulNow());
     this.berries = createBerries();
     this.traffic = createTraffic();
-    for (const item of [createWater(materials), this.petals, this.traffic, this.squareMotion, this.christmas, this.fireworks, this.guards, this.berries]) {
+    this.clockTower = createClockTower(() => this.seoulNow());
+    for (const item of [createWater(materials), this.petals, this.traffic, this.squareMotion, this.christmas, this.fireworks, this.guards, this.berries, this.clockTower]) {
       this.animated.push(item);
       this.scene.add(item.object);
     }
@@ -654,7 +663,7 @@ export class Engine {
       }
       if (pointer.moved < 6) return;
       this.yaw -= dx * 0.0052;
-      this.pitch = Math.max(0.06, Math.min(1.3, this.pitch + dy * 0.004));
+      this.pitch = Math.max(LOOK_UP_MOST, Math.min(1.3, this.pitch + dy * 0.004));
     });
     const release = (event: PointerEvent) => {
       const pointer = this.pointers.get(event.pointerId);
@@ -773,6 +782,7 @@ export class Engine {
     this.squareMotion.setNight(night, hour);
     this.christmas.setNight(night);
     this.berries.setNight(night);
+    this.clockTower.setNight(night);
     // Fireworks on dry, clear-enough nights in Seoul's evening (19:00 to 01:00).
     const wet = ['rain', 'storm', 'sleet', 'fog'].includes(this.weather.kind);
     this.fireworks.setActive(night > 0.6 && (hour >= 19 || hour < 1) && !wet);
@@ -864,6 +874,10 @@ export class Engine {
       if (this.keys.has('a') || this.keys.has('arrowleft')) inputX -= 1;
     }
     const push = Math.min(1, Math.hypot(inputX, inputY));
+    // Walking off while looking up: the view comes down again, slowly, to where the visitor is.
+    if (this.pitch < LOWEST_ORBIT && this.pointers.size === 0 && (push > 0.14 || this.walkTarget)) {
+      this.pitch = Math.min(LOWEST_ORBIT, this.pitch + dt * 0.7);
+    }
     let dirX = 0;
     let dirZ = 0;
     let speed = 0;
@@ -976,9 +990,10 @@ export class Engine {
     const focusX = me ? me.x : 0;
     const focusY = me ? me.y : 0;
     const focusZ = me ? me.z : 236;
-    const cosPitch = Math.cos(this.pitch);
+    const orbit = Math.max(this.pitch, LOWEST_ORBIT);
+    const cosPitch = Math.cos(orbit);
     const dirX = Math.sin(this.yaw) * cosPitch;
-    const dirY = Math.sin(this.pitch);
+    const dirY = Math.sin(orbit);
     const dirZ = Math.cos(this.yaw) * cosPitch;
     const headY = focusY + 1.35;
 
@@ -1009,6 +1024,14 @@ export class Engine {
     this.camera.position.set(focusX + dirX * d, cameraY, focusZ + dirZ * d);
     // Look a little over the head, so the visitor sits in the lower half and the view opens ahead.
     this.lookAt.set(focusX, headY + 0.55 + d * 0.035, focusZ);
+    const lookUp = LOWEST_ORBIT - Math.min(this.pitch, LOWEST_ORBIT);
+    if (lookUp > 0) {
+      // Dragged past the lowest camera: the view tilts up from there, over the visitor's head.
+      const position = this.camera.position;
+      const ahead = Math.hypot(this.lookAt.x - position.x, this.lookAt.z - position.z) || 1;
+      const angle = Math.min(1.4, Math.atan2(this.lookAt.y - position.y, ahead) + lookUp);
+      this.lookAt.y = position.y + Math.tan(angle) * ahead;
+    }
     this.camera.lookAt(this.lookAt);
   }
 

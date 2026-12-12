@@ -5,7 +5,7 @@
 
 /** Gwanghwamun, to four decimals (what the weather service accepts). */
 export const SEOUL = { lat: 37.5759, lon: 126.9768 };
-const SEOUL_OFFSET_MS = 9 * 3600_000; // KST, no daylight saving
+export const SEOUL_OFFSET_MS = 9 * 3600_000; // KST, no daylight saving
 
 /** The wall clock in Seoul at this moment. */
 export function seoulClock(ms: number): { year: number; month: number; day: number; hour: number; minute: number } {
