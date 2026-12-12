@@ -117,7 +117,7 @@ SELECT DISTINCT ON (handle)
        THEN '원장·디자이너' ELSE '매장' END AS account_type,
   handle, ig_name, ig_category, bio,
   followers, media, highlights, posts_30d, posts_90d,
-  round(days_since_post::numeric, 1) AS days_since_post, story_24h,
+  round(days_since_post::numeric, 1) AS days_since_post, last_post::date AS last_post, story_24h,
   n_types, n_video, round(avg_comments::numeric, 1) AS avg_comments,
   naver_visitor, naver_blog, naver_booking, phone, ig_link, naver_url, kakao_url, website,
   fetched::date AS ig_fetched, id
