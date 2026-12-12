@@ -241,7 +241,7 @@ type Seen = {
   lines: Array<{ name: string; mine: boolean; via: string; lang: string; text: string; translated?: string; pending?: boolean }>;
 };
 
-type Hook = { session: any; store: { get(): any } };
+type Hook = { session: any; store: { get(): any; set(patch: Record<string, unknown>): void } };
 declare global {
   interface Window {
     __seoul: Hook;
@@ -1019,20 +1019,49 @@ async function coreChecks(): Promise<void> {
     assert.ok(await b.page.getByTestId('chat-input').isEnabled(), `12 m is still within the ${CHAT_RADIUS} m chat reach`);
   }, [a, b]);
 
-  await check('a pinned talk holds however far apart its people walk, and lets go on a tap', async () => {
+  await check('a party keeps the talk however far apart its people walk, shows them in violet, and ends on a tap', async () => {
     await b.place(MEET.x + 4, MEET.z, 0);
     const room = (await a.until((seen) => seen.talk?.members.length === 2, 'a talk of two')).talk!.room;
     await b.until((seen) => seen.talk?.members.length === 2, 'a talk of two');
     const pin = a.page.getByTestId('pin-button');
-    assert.equal((await pin.innerText()).trim(), ko['talk.pin']);
+    assert.equal((await pin.innerText()).trim(), ko['party.join']);
     const box = await a.box('talk-chip');
     assert.ok(box.x >= 0 && box.x + box.width <= 375, `the talk chip with its pin sticks out: ${JSON.stringify(box)}`);
     await pin.tap();
     await a.until((seen) => seen.talk?.party?.length === 2, 'the talk to be pinned');
     await b.until((seen) => seen.talk?.party?.length === 2, 'the talk to be pinned for the other too');
-    assert.equal((await pin.innerText()).trim(), ko['talk.unpin']);
-    assert.ok((await b.page.getByTestId('toast').innerText()).includes(en['toast.pinnedBy'].replace('{name}', '하늘')), 'the other is not told who pinned it');
+    assert.equal((await pin.innerText()).trim(), ko['party.leave']);
+    assert.ok((await b.page.getByTestId('toast').innerText()).includes(en['toast.partyFormedBy'].replace('{name}', '하늘')), 'the other is not told who formed the party');
+    assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.partyFormed']));
+    // The party in violet: name tags (one's own too) and the other's lines.
+    const [aId, bId] = [(await a.seen()).me!.id, (await b.seen()).me!.id];
+    await a.page.waitForFunction(([me, other]) => !!document.querySelector(`.tag.party[data-player="${me}"]`) && !!document.querySelector(`.tag.party[data-player="${other}"]`), [aId, bId] as const, { timeout: 3000 });
+    await a.page.evaluate((other) => {
+      const { store } = window.__seoul;
+      store.set({ lines: [...store.get().lines, { id: 'qa-party', from: other, name: 'Emma', mine: false, via: 'chat', lang: 'en', text: 'Over here!', translated: '여기예요!', trLang: 'ko', ts: Date.now() }] });
+    }, bId);
+    assert.equal(await a.page.locator('[data-testid="chat-line"].party').count(), 1, 'a party member\'s line is not in the party colour');
     await a.shot('03-talk-pinned');
+    await a.page.evaluate(() => {
+      const { store } = window.__seoul;
+      store.set({ lines: store.get().lines.filter((line: { id: string }) => line.id !== 'qa-party') });
+    });
+    // Who is speaking, on the right: oneself in amber, the party in violet, a ripple on each mic (fed in here: no voice in this run).
+    await a.page.evaluate(([me, other]) => window.__seoul.store.set({ speakers: [{ id: other, name: 'Emma' }, { id: me, name: '하늘' }] }), [aId, bId] as const);
+    await a.page.locator('[data-testid="speaker"]').nth(1).waitFor({ timeout: 3000 });
+    assert.deepEqual(await a.page.locator('[data-testid="speaker"]').evaluateAll((rows) => rows.map((row) => row.className)), ['speaker on party', 'speaker on me']);
+    const list = await a.box('speakers');
+    const chip = await a.box('talk-chip');
+    const stick = await a.page.locator('.bottom').boundingBox();
+    assert.ok(list.x + list.width <= 375 && list.y >= chip.y + chip.height && stick && list.y + list.height <= stick.y, `the speaker list is in the way: ${JSON.stringify({ list, chip, stick })}`);
+    await sleep(400);
+    await a.shot('03-speakers');
+    // Emma stops: her line fades, then goes.
+    await a.page.evaluate((me) => window.__seoul.store.set({ speakers: [{ id: me, name: '하늘' }] }), aId);
+    await a.page.locator('[data-testid="speaker"].gone').waitFor({ timeout: 2000 });
+    await a.page.waitForFunction(() => document.querySelectorAll('[data-testid="speaker"]').length === 1, undefined, { timeout: 4000 });
+    await a.page.evaluate(() => window.__seoul.store.set({ speakers: [] }));
+    await a.page.locator('[data-testid="speakers"]').waitFor({ state: 'detached', timeout: 4000 });
     // 40 m apart, far beyond the leave radius: the same talk.
     await b.place(MEET.x, MEET.z + 40, 0);
     await sleep(1200);
@@ -1044,7 +1073,8 @@ async function coreChecks(): Promise<void> {
     await pin.tap();
     await a.until((seen) => seen.talk === null, 'the talk to end once unpinned');
     await b.until((seen) => seen.talk === null, 'the talk to end once unpinned');
-    assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.unpinned']));
+    assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.partyEnded']));
+    assert.equal(await a.page.locator('.tag.party').count(), 0, 'the party colour stayed after the party ended');
   }, [a, b]);
 
   await check('auto voice off keeps one out of talks, shows 🔇 to the others, and one tap turns it back on', async () => {

@@ -246,6 +246,7 @@ export class Engine {
   private lastNearbyAt = 0;
   private lastNearbyKey = '';
   private talkMembers = new Set<number>();
+  private partyMembers = new Set<number>();
   private speaking = new Set<number>();
   private pixelRatio: number;
   private readonly resizeObserver: ResizeObserver;
@@ -502,6 +503,13 @@ export class Engine {
     actor.emoteTimer = 1.6;
   }
 
+  /** The visitor's party (them included): its people's name tags and bubbles take the party colour. */
+  setParty(ids: Iterable<number>): void {
+    this.partyMembers = new Set(ids);
+    if (this.me) this.me.tag.classList.toggle('party', this.partyMembers.has(this.me.id));
+    for (const actor of this.actors.values()) actor.tag.classList.toggle('party', this.partyMembers.has(actor.id));
+  }
+
   /** Who is in the visitor's voice talk right now, and who of them is speaking. */
   setTalk(members: Iterable<number>, speaking: Iterable<number>): void {
     this.talkMembers = new Set(members);
@@ -546,6 +554,7 @@ export class Engine {
     this.overlay.append(tag);
     const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, quietEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false };
     if (this.talkMembers.has(id)) tag.classList.add('in-talk');
+    if (this.partyMembers.has(id)) tag.classList.add('party');
     return actor;
   }
 

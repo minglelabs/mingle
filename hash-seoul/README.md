@@ -107,9 +107,13 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
 - **Talk** (`server/proximity.ts`): within 6 m two people join one talk, up to 8; it ends for someone 9.5 m away.
   Each talk is a LiveKit room `voice-seoul-<instance>-<group>`. The world server asks HashChat for each person's
   join token; the page never chooses a room.
-  - Pinning (the pin button on the talk chip): the talk's people, up to 8 (`MAX_PARTY`), become a party that
-    stays one talk however far apart they walk, each heard at full volume. Strangers still join by walking up.
-    Anybody can let go; one person left ends it, and leaving the world or turning auto voice off lets go too.
+  - Party (the "파티" button on the talk chip; `pin` / `unpin` in the protocol): the talk's people, up to 8
+    (`MAX_PARTY`), stay one talk however far apart they walk, each heard at full volume. Strangers still join by
+    walking up. Anybody can leave; one person left ends it, and leaving the world or turning auto voice off leaves
+    too. Party members show in violet: their name tags, speech bubbles and chat lines.
+  - Who is speaking (`src/speakers.ts`): a list on the right side, as in a game's voice chat. Each line has a mic
+    that ripples and the name: the visitor in amber, the party in violet. Somebody who stops fades for a moment.
+    It hides while the chat log is open or the keyboard is up.
   - Auto voice (settings, on by default, remembered on the device): off keeps the visitor out of every talk, so
     nobody hears them and they hear nobody; typed chat still works. The others see 🔇 by their name, and the
     visitor gets a chip that turns it back on.
@@ -264,7 +268,7 @@ pnpm qa:voice     # the same with the real local stack: two visitors talk, capti
 
 `pnpm qa` builds the page, starts its own servers (ports 4410–4421; `QA_PORT_BASE=4510` moves them, for a second worktree's QA at the same time) and drives a headless Chrome at 375×812
 with touch input: entry (and its count of people inside), walking, walls, the arrival and nearest-person chips,
-talk radius, pinning a talk and turning auto voice off, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
+talk radius, forming a party (its colour, the speaker list) and turning auto voice off, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
 store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
 operator's requests, deleting), the gathering spots (arriving at each, the ring, sitting down and getting up,
 one talk and one chat across a spot, the counts, the chips that lead there, the map's list under the map), the sky, the Christmas

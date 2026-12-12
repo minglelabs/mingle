@@ -77,6 +77,8 @@ export type AppState = {
   talk: { room: string; members: number[]; names: string[]; party?: number[] } | null;
   /** Joining voice talks with whoever is near (on by default). Off: nobody hears the visitor, they hear nobody. */
   autoVoice: boolean;
+  /** Whose voice is heard right now (the visitor's own too), for the list at the side of the screen. */
+  speakers: Array<{ id: number; name: string }>;
   voice: VoiceStatus;
   /** The visitor wants their microphone on (it is only live while in a talk). */
   micOn: boolean;

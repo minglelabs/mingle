@@ -10,6 +10,9 @@
   --line: #f4d6a2;
   --cream: #fff7e6;
   --night: #0f172a;
+  /* The visitor's party: its people's names, bubbles, lines and voices. */
+  --party: #8b5cf6;
+  --party-ink: #6d28d9;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -171,6 +174,29 @@ ul {
 .tag.in-talk .tag-wave {
   display: block;
   background: #d1d5db;
+}
+
+/* Somebody of the visitor's party: a violet ring and name, a violet-tinted bubble. */
+.tag.party .tag-name {
+  box-shadow:
+    0 0 0 2px var(--party),
+    0 1px 4px rgba(17, 24, 39, 0.22);
+  color: var(--party-ink);
+}
+
+.tag.me.party .tag-name {
+  color: #fff;
+}
+
+.tag.party .tag-bubble,
+.tag.party .tag-bubble::after {
+  background: #f3efff;
+}
+
+.tag.party .tag-bubble {
+  box-shadow:
+    0 0 0 2px var(--party),
+    0 2px 10px rgba(17, 24, 39, 0.22);
 }
 
 .tag.speaking .tag-wave {
@@ -663,6 +689,23 @@ html.kb .hud {
   background: var(--accent);
 }
 
+.line.party {
+  background: rgba(109, 40, 217, 0.84);
+}
+
+.line.party .line-name {
+  color: #ddd6fe;
+  opacity: 1;
+}
+
+.log.expanded .line.party {
+  background: #ede9fe;
+}
+
+.log.expanded .line.party .line-name {
+  color: var(--party-ink);
+}
+
 .line-name {
   display: flex;
   align-items: center;
@@ -787,6 +830,91 @@ html.kb .hud {
 
 .round.mic.speaking::after {
   animation-delay: 0.6s;
+}
+
+/* Who is heard right now, on the right (as in a game's voice chat): the visitor too, the party in violet. Below the chips and a notice. */
+.speakers {
+  position: absolute;
+  right: calc(var(--safe-right) + 10px);
+  top: max(38dvh, calc(var(--status-bottom, 0px) + 58px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.speakers.hidden,
+.hud.cramped .speakers {
+  opacity: 0;
+}
+
+.speaker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 150px;
+  padding: 4px 11px 4px 4px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.68);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: pop 0.16s ease-out;
+  transition: opacity 0.4s;
+}
+
+.speaker.gone {
+  opacity: 0.4;
+}
+
+.speaker.me {
+  background: rgba(251, 191, 36, 0.95);
+  color: var(--ink);
+}
+
+.speaker.party {
+  background: rgba(109, 40, 217, 0.88);
+  color: #fff;
+}
+
+.speaker-mic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.speaker.me .speaker-mic {
+  background: rgba(17, 24, 39, 0.12);
+}
+
+.speaker.on .speaker-mic::before,
+.speaker.on .speaker-mic::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid #22c55e;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: mic-ripple 1.2s ease-out infinite;
+}
+
+.speaker.on .speaker-mic::after {
+  animation-delay: 0.6s;
+}
+
+.speaker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @keyframes mic-ripple {
