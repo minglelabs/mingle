@@ -7,7 +7,8 @@
 // tree is a broad zelkova and none of the rest is up.
 
 import * as THREE from 'three';
-import { MARKET_RAYS, MARKET_STALLS, SPOT_BY_ID, STALL, TREES, TREE_PLANTER, mulberry32, type TreeKind } from '../../shared/map.ts';
+import { addFair } from './winterFair.ts';
+import { FAIR_SIGNS, PARK_SHOPS, MARKET_RAYS, MARKET_STALLS, SPOT_BY_ID, STALL, TREES, TREE_PLANTER, mulberry32, type TreeKind } from '../../shared/map.ts';
 import { Batch, trs } from './batch.ts';
 import type { Animated } from './scenery.ts';
 import { BUILDINGS } from './city.ts';
@@ -93,7 +94,7 @@ const WARM = new THREE.Color('#ffe2a8');
 const BLUE = new THREE.Color('#8fc4ff');
 const WHITE = new THREE.Color('#f4f8ff');
 
-const TREE_HEIGHT = 18;
+const TREE_HEIGHT = 15 - TREE_PLANTER.h - 2.2; // including the star
 const KYOBO_ROOF = BUILDINGS.find((building) => building.id === 'kyobo')?.h ?? 87;
 
 /** Crown of each kind of square tree, for wrapping it in lights: center height, radius, flattening. */
@@ -123,12 +124,40 @@ function addStall(batch: Batch, bulbs: Bulbs, x: number, z: number, turn: number
   // A dark opening behind the counter.
   const [ox, oz] = at(width / 2 + 0.005, 0);
   batch.box('flat', ox, 1.35, oz, 0.02, 1.2, length - 0.8, '#5a3a2c', { rotY: turn });
+  // Illuminated back wall, striped fascia, posts and miniature wrapped parcels.
+  for (const side of [-1, 1]) {
+    const [px,pz] = at(width/2+.04,side*1.55);
+    batch.box('flat',px,1.2,pz,.14,2.23,.16,'#8d1d22',{rotY:turn});
+  }
+  for (let k=-5;k<=5;k++) {
+    const [px,pz] = at(width/2+.13,k*.3);
+    batch.box('flat',px,1.94,pz,.34,.21,.3,k%2?'#ad1b28':'#fff2d5',{rotY:turn});
+    batch.box('glow',px,1.8,pz,.07,.045,.28,'#ffcb73',{rotY:turn});
+    if(k%3===0) continue;
+    const [gx,gz]=at(width/2+.13,k*.26);
+    batch.box('flat',gx,1.22,gz,.19,.39,.19,goods[(index+k+10)%5],{rotY:turn});
+    batch.box('glow',gx,1.22,gz,.2,.4,.035,'#ffd689',{rotY:turn});
+  }
   // Red roof, a steep A over the long side, with a cream ridge.
   for (const side of [-1, 1]) {
     const [rx, rz] = at(side * (width / 4 + 0.1), 0);
     batch.add('flat', BOX, new THREE.Matrix4().compose(new THREE.Vector3(rx, 2.75, rz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, turn, -side * 0.72, 'YXZ')), new THREE.Vector3(width * 0.72, 0.14, length + 0.5)), '#c8312c');
   }
   batch.box('flat', x, 3.48, z, 0.18, 0.18, length + 0.6, '#f7efe0', { rotY: turn });
+  // Timber gables and gold clock medallions on both ends.
+  for(const side of [-1,1]) {
+    const [gx,gz]=at(0,side*(length/2+.01));
+    const gable=new THREE.CylinderGeometry(1,1,1,3);
+    const orientation=new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI/2,turn,0,'YXZ'));
+    batch.add('flat',gable,new THREE.Matrix4().compose(new THREE.Vector3(gx,2.55,gz),orientation,new THREE.Vector3(1.54,.09,.88)),'#f4ddb0');
+    gable.dispose();
+    const [mx,mz]=at(0,side*(length/2+.08));
+    batch.add('glow',TRUNK,new THREE.Matrix4().compose(new THREE.Vector3(mx,2.51,mz),orientation,new THREE.Vector3(.29,.06,.29)),'#ffce6b');
+    for(const [u,dy,w,h] of [[0,.09,.026,.18],[.068,0,.15,.026]]){
+      const [hx,hz]=at(u,side*(length/2+.13));
+      batch.box('flat',hx,2.51+dy,hz,w,h,.02,'#521d16',{rotY:turn});
+    }
+  }
   // A sign over the counter.
   const [sx, sz] = at(width / 2 + 0.06, 0);
   batch.box('flat', sx, 2.25, sz, 0.06, 0.38, 1.7, index % 2 ? '#2f7d55' : '#f7efe0', { rotY: turn });
@@ -245,7 +274,8 @@ export function createChristmas(christmas: boolean): Christmas {
   }
 
   // ---- The market: red-roofed stalls on rays south of the tree, strings of bulbs from the tree's shoulders to them.
-  MARKET_STALLS.forEach((stall, index) => addStall(batch, bulbs, stall.x, stall.z, stall.turn, index));
+  const spin = addFair(group, batch, glow);
+  [...MARKET_STALLS, ...PARK_SHOPS].forEach((stall, index) => addStall(batch, bulbs, stall.x, stall.z, stall.turn, index));
   const shoulder = base + TREE_HEIGHT * 0.55;
   const rays = MARKET_RAYS.map(([degrees]) => degrees);
   const between = rays.slice(1).map((degrees, index) => (degrees + rays[index]) / 2);
@@ -275,11 +305,21 @@ export function createChristmas(christmas: boolean): Christmas {
       const t = index / 30;
       bulbs.add(x0 + (x1 - x0) * t, 6 + Math.sin(t * Math.PI) * 1.6, z, index % 2 ? GOLD : WHITE, 0.2);
     }
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), new THREE.MeshBasicMaterial({ map: signTexture(['MERRY CHRISTMAS', '메리 크리스마스']), transparent: true, side: THREE.DoubleSide, toneMapped: false }));
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), new THREE.MeshBasicMaterial({ map: signTexture(['GWANGHWAMUN MARKET', '시간이 멈춘 산타마을']), transparent: true, side: THREE.DoubleSide, toneMapped: false }));
     plate.position.set((x0 + x1) / 2, 6.3, z);
     group.add(plate);
   }
 
+  for (const {x,z,title,en} of FAIR_SIGNS) {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6,1.45),new THREE.MeshBasicMaterial({map:signTexture([title,en]),transparent:true}));
+    sign.position.set(x,4.72,z+.14);
+    group.add(sign);
+    batch.box('flat',x,4.72,z,6.35,1.65,.22,'#8d1326');
+    for (const side of [-1,1]) {
+      batch.box('flat',x+side*3,2,z,.15,4,.15,'#155445');
+      batch.box('glow',x,4.72+side*.79,z+.12,6.35,.05,.06,'#ffdb78');
+    }
+  }
   // ---- The square's trees wrapped in warm lights (a few in blue), and a blue tree of lights by the Sejong Center.
   for (const tree of TREES) {
     if (tree.x < -40 || tree.x > 52 || tree.z < 96 || tree.z > 620) continue;
@@ -351,6 +391,7 @@ export function createChristmas(christmas: boolean): Christmas {
     object: group,
     christmas,
     update: (time) => {
+      spin(time);
       bulbs.uniforms.time.value = time;
       for (const santa of santas) {
         const phase = time * 0.9 + santa.userData.phase;

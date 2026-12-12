@@ -65,7 +65,8 @@ export function guardDuty(ms: number): { watch: boolean; ceremony: number | null
 
 /** The year-end season in Seoul: the square puts up its Christmas tree late November and takes it down after the first week of January. */
 export function christmasSeason(ms: number): boolean {
-  const { month, day } = seoulClock(ms);
+  const { year, month, day } = seoulClock(ms);
+  if (year === 2027 && month === 1) return day <= 10;
   return (month === 11 && day >= 25) || month === 12 || (month === 1 && day <= 6);
 }
 

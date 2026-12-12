@@ -10,7 +10,7 @@ import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather }
 import { Avatar, BlobShadows } from './avatar.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
 import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } from './noteboards.ts';
-import { buildStaticWorld } from './palace.ts';
+import { addPalaceSigns, buildStaticWorld } from './palace.ts';
 import { SPOT_COLORS, SPOT_LABEL_HEIGHT } from './spots.ts';
 import { createCity, type City } from './city.ts';
 import { createHills, createLanternGlow, createPetals, createTrees, createWater, type Animated } from './scenery.ts';
@@ -248,6 +248,7 @@ export class Engine {
     apron.position.y = -0.25;
     this.scene.add(apron);
 
+    addPalaceSigns(this.scene);
     for (const mesh of buildStaticWorld().build(materials)) this.scene.add(mesh);
     this.city = createCity();
     this.lanternGlow = createLanternGlow(heightAt);

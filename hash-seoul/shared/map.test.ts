@@ -300,7 +300,7 @@ describe('the gathering spots', () => {
 describe('the Christmas market', () => {
   it('stands only while it is open, and leaves the tree ring, the spots and the newcomers free', async () => {
     const { MARKET_STALLS, openMarket, isFree, SPOTS, SPOT_RADIUS, SPAWN, spawnPoint, mulberry32 } = await import('./map.ts');
-    expect(MARKET_STALLS.length).toBe(13);
+    expect(MARKET_STALLS.length).toBe(32);
     const stall = MARKET_STALLS[0];
     expect(isFree(stall.x, stall.z)).toBe(true);
     openMarket(true);
@@ -344,4 +344,17 @@ describe('the giving berries', () => {
       openMarket(false);
     }
   });
+});
+
+it('keeps winter scenery out of the arrival lane and releases the grounds after closing',async()=>{
+  const {CAROUSEL,TIME_WHEEL,PARK_SHOPS,TREES,openMarket,isFree}=await import('./map.ts');
+  const centers=[CAROUSEL,TIME_WHEEL,...PARK_SHOPS];
+  for(const t of TREES) expect(Math.hypot(t.x-CAROUSEL.x,t.z-CAROUSEL.z)).toBeGreaterThan(CAROUSEL.r+1);
+  openMarket(true);
+  try {
+    for(const p of centers) expect(isFree(p.x,p.z)).toBe(false);
+    for(let z=394;z<432;z++) expect(isFree(8,z)).toBe(true);
+    expect(isFree(4,441)).toBe(true);
+  } finally { openMarket(false); }
+  for(const p of centers) expect(isFree(p.x,p.z)).toBe(true);
 });

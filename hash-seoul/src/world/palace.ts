@@ -42,6 +42,7 @@ const WHITE = '#ffffff';
 const GOLD = '#d9a93c';
 const BRONZE = '#4a463f';
 
+const archBlock = new THREE.BoxGeometry();
 const SPHERE = new THREE.SphereGeometry(1, 14, 10);
 const CYLINDER8 = new THREE.CylinderGeometry(1, 1, 1, 8);
 const CYLINDER6 = new THREE.CylinderGeometry(1, 1, 1, 6);
@@ -71,6 +72,16 @@ function addHallBody(batch: Batch, x: number, y: number, z: number, w: number, d
   batch.box('door', x, y + doorHeight / 2, z, w - 0.5, doorHeight, d - 0.5, WHITE, { tile: bay, tileV: doorHeight, skipBottom: true });
   batch.box('dancheong', x, y + doorHeight + band / 2, z, w + 0.2, band, d + 0.2, WHITE, { tile: 2.2, tileV: band, skipBottom: true });
   addColumns(batch, x, y, z, w, d, doorHeight, 3.3);
+  // Layered painted brackets, directly supporting the eave at each column.
+  for (const side of [-1,1]) {
+    for (let col=0;col<=Math.round(w/bay);col++) {
+      const px=x-w/2+col*bay;
+      for (let level=0;level<3;level++) {
+        batch.box('flat',px,y+doorHeight+band*(level+.5)/3,z+side*(d/2+.22+.12*level),
+          .66+level*.4,band*.32,.68+.23*level,[EAVE_GREEN,'#a54534','#317a68'][level]);
+      }
+    }
+  }
 }
 
 function addHall(batch: Batch, spec: HallSpec, y0 = 0): void {
@@ -125,7 +136,12 @@ function addHall(batch: Batch, spec: HallSpec, y0 = 0): void {
   const upperD = d * 0.7;
   const upperBase = eave + lower * 0.3;
   const upperHeight = spec.bodyH * 0.52 + lower * 0.4;
-  batch.box('flat', x, upperBase + upperHeight / 2, z, upperW - 0.4, upperHeight, upperD - 0.4, WALL_RED, { skipBottom: true });
+  batch.box('door', x, upperBase + upperHeight / 2, z, upperW - 0.4, upperHeight, upperD - 0.4, WHITE,
+    { tile: upperW / Math.round(upperW / 3.4), tileV: upperHeight - .9, skipBottom: true });
+  for (const side of [-1,1]) {
+    batch.box('flat',x,upperBase+upperHeight-1,z+side*upperD/2,upperW,.18,.35,EAVE_GREEN);
+    batch.box('flat',x,upperBase+upperHeight-1.18,z+side*upperD/2,upperW,.12,.36,GOLD);
+  }
   batch.box('dancheong', x, upperBase + upperHeight - 0.45, z, upperW + 0.2, 0.9, upperD + 0.2, WHITE, { tile: 2.2, tileV: 0.9, skipBottom: true });
   addColumns(batch, x, upperBase, z, upperW, upperD, upperHeight - 0.9, 3.4, 0.46);
   const upperOverhang = spec.overhang * 0.92;
@@ -172,9 +188,16 @@ function addStoneGate(batch: Batch, spec: HallSpec): void {
   }
   // The pavilion.
   addHall(batch, { ...spec, kind: 'hall', stoneGate: undefined, passages: undefined, w: 28, d: 8.4, base: 0.2, baseMargin: 0.6 }, top);
-  // The name board over the middle arch.
-  batch.box('flat', spec.x, top - 1.3, spec.z + spec.d / 2 + 0.08, 4.4, 1.5, 0.16, '#1f2126');
-  batch.box('flat', spec.x, top - 1.3, spec.z + spec.d / 2 + 0.14, 3.9, 1.1, 0.1, '#f2efe6');
+  // Radiating granite voussoirs and a projecting keystone above each passage.
+  for (const [i,[left,right]] of (spec.passages ?? []).entries()) {
+    const r = (right-left)/2+.25;
+    const cx = spec.x+(right+left)/2;
+    for(const side of [-1,1]) for(let k=0;k<19;k++) {
+      const a=(k+.5)*Math.PI/19;
+      batch.add('flat',archBlock,trs(cx+r*Math.cos(a),(i===1?3.6:2.9)+r*Math.sin(a),spec.z+side*(spec.d/2+.07),
+        0,0,a,k===9?.68:.46,r*Math.PI/19-.022,k===9?.31:.17), k%2?STONE:STONE_DARK);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- walls
@@ -513,9 +536,6 @@ export function buildStaticWorld(): Batch {
   const throne = HALL_BY_ID.geunjeongjeon;
   const floor = TERRACE.tiers[1].h;
   batch.box('flat', throne.x, floor + 2.6, throne.z + throne.d / 2 - 0.02, 5.2, 4.6, 0.06, '#27324a');
-  batch.box('glow', throne.x, floor + 3.2, throne.z + throne.d / 2 + 0.02, 4.4, 2.6, 0.04, '#3d6ea8');
-  batch.box('glow', throne.x - 1.3, floor + 3.9, throne.z + throne.d / 2 + 0.05, 0.6, 0.6, 0.03, '#f2f2f2');
-  batch.box('glow', throne.x + 1.3, floor + 3.9, throne.z + throne.d / 2 + 0.05, 0.6, 0.6, 0.03, '#e2513d');
   batch.box('glow', throne.x, floor + 1.2, throne.z + throne.d / 2 + 0.3, 2.2, 1.6, 0.5, '#c4372a');
   batch.box('glow', throne.x, floor + 0.3, throne.z + throne.d / 2 + 0.7, 3.4, 0.5, 1.2, '#a82c22');
   addWalls(batch);
@@ -535,3 +555,70 @@ export function buildStaticWorld(): Batch {
 }
 
 export { RIDGE_WHITE, beam };
+
+/** Gold-on-black boards, read from the right facing the southern elevation. */
+function throneScreen(): THREE.Mesh {
+  const canvas = document.createElement('canvas');
+  canvas.width=768; canvas.height=400;
+  const c=canvas.getContext('2d')!;
+  c.fillStyle='#152e55'; c.fillRect(0,0,768,400);
+  for (const x of [132,636]) {
+    c.fillStyle=x<384?'#fff8df':'#ea4930';
+    c.beginPath(); c.arc(x,74,37,0,2*Math.PI); c.fill();
+  }
+  // Five peaks in mineral blues and greens, falling water, and foam-lined waves.
+  for (let i=0;i<5;i++) {
+    const x=76+154*i, y=[131,96,35,96,131][i];
+    for (let k=0;k<8;k++) {
+      c.beginPath(); c.moveTo(x-157,350);
+      c.bezierCurveTo(x-121,214,x-50,y+26*k,x,y+26*k);
+      c.bezierCurveTo(x+57,y+26*k,x+80,235,x+155,350);
+      c.fillStyle=['#286892','#19877e','#245885'][k%3]; c.fill();
+      c.strokeStyle='#7bc6b0'; c.lineWidth=3; c.stroke();
+    }
+  }
+  for(const x of [202,566]){
+    c.fillStyle='#bee6dc'; c.fillRect(x,212,11,141);
+    c.fillStyle='#e2b16b'; c.fillRect(x<384?39:720,150,9,185);
+    for(let i=0;i<7;i++){
+      c.beginPath(); c.ellipse((x<384?42:724)+Math.sin(i*3.6)*25,148+i*21,39,13,0,0,Math.PI*2);
+      c.fillStyle='#115644'; c.fill(); c.strokeStyle='#84b874'; c.stroke();
+    }
+  }
+  for(let y=338;y<=420;y+=15) for(let x=0;x<800;x+=44) {
+    c.fillStyle='#194974'; c.strokeStyle='#c6e7df';
+    c.beginPath(); c.arc(x+y%2*22,y,27,Math.PI,2*Math.PI); c.fill(); c.stroke();
+  }
+  c.strokeStyle='#c69743';c.lineWidth=15;c.strokeRect(0,0,768,400);
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(4.92,2.78),new THREE.MeshBasicMaterial({map}));
+  const throne=HALL_BY_ID.geunjeongjeon;
+  screen.position.set(throne.x,TERRACE.tiers[1].h+3.28,throne.z+throne.d/2+.08);
+  return screen;
+}
+
+export function addPalaceSigns(scene: THREE.Scene): void {
+  scene.add(throneScreen());
+  for(const [id,title] of Object.entries({gwanghwamun:'門化光',heungnyemun:'門禮興',geunjeongmun:'門政勤',geunjeongjeon:'殿政勤',sajeongjeon:'殿政思',gangnyeongjeon:'殿寧康',gyotaejeon:'殿泰交',gyeonghoeru:'樓會慶'})){
+    const spec=HALL_BY_ID[id];
+    const canvas=document.createElement('canvas');
+    canvas.width=512; canvas.height=176;
+    const ctx=canvas.getContext('2d')!;
+    ctx.fillStyle='#181817';ctx.fillRect(0,0,512,176);
+    ctx.strokeStyle='#c99947';ctx.lineWidth=5;ctx.strokeRect(6,6,500,164);
+    ctx.font='bold 124px "Batang", "Noto Serif CJK KR", serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffcf69';
+    [...title].forEach((ch,i)=>ctx.fillText(ch,103+153*i,94));
+    const map=new THREE.CanvasTexture(canvas); map.colorSpace=THREE.SRGBColorSpace;
+    const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.2,1.44),new THREE.MeshBasicMaterial({map}));
+    const y=id==='geunjeongjeon'?TERRACE.tiers[1].h:0;
+    if (spec.stoneGate) {
+      const upperEave=spec.stoneGate+.2+spec.bodyH*1.52+spec.roofH*.62*.7;
+      sign.position.set(spec.x,upperEave-1.22,spec.z+8.4*.35+.46);
+      sign.scale.setScalar(1.24);
+    } else {
+      sign.position.set(spec.x,y+spec.base+spec.bodyH-1.05,spec.z+spec.d/2+1.12);
+    }
+    scene.add(sign);
+  }
+}

@@ -104,6 +104,17 @@ const GATE_PASSAGES: Array<[number, number]> = [
 ];
 
 export const HALLS: HallSpec[] = [
+  // © OpenStreetMap contributors (ODbL), way IDs below. Rotated onto the palace axis,
+  // reduced for the playable court and shifted off paths and existing terraces.
+  hall('guardWest', -31, -20, 4, 11, { baseMargin: 1, overhang: 1.6, bodyH: 3.5, roofH: 3 }), // 수문장청 301276763
+  hall('guardEast', 31, -19, 4, 6, { baseMargin: 1, overhang: 1.6, bodyH: 3.5, roofH: 3 }), // 수문장청 301276781
+  hall('ticket', 44, -30, 6, 14, { baseMargin: 1, overhang: 1.6, bodyH: 3.5, roofH: 3 }), // 매표소 1 609871494
+  hall('gyejodang', 86, -151, 13, 8, { baseMargin: 1, overhang: 1.6, bodyH: 3.5, roofH: 3 }), // 계조당 1412675430
+  hall('yeongildang', 38, -327, 8, 4, { baseMargin: 1, overhang: 1.6, bodyH: 3.5, roofH: 3 }), // 연길당 170199444
+  hall('heumgyeonggak', -39, -332, 11, 6, { baseMargin: 1, overhang: 1.6, bodyH: 3.5, roofH: 3 }), // 흠경각 170199447
+  hall('hamwonjeon', -39, -355, 11, 6, { baseMargin: 1, overhang: 1.6, bodyH: 3.5, roofH: 3 }), // 함원전 170199463
+  hall('jaesuhap', 130, -369, 13, 7, { baseMargin: 1, overhang: 1.6, bodyH: 3.5, roofH: 3 }), // 재수합 170199459
+  hall('hyupsaengmun', 55, -45, 4, 4, { baseMargin: 1, overhang: 1.6, kind: 'gate', passages: [[-1.4, 1.4]], bodyH: 3.6, roofH: 1.4, base: 0 }), // 협생문 301276765
   // The main gate: a stone base with three arches, a two-roofed pavilion on top.
   hall('gwanghwamun', 0, 0, 42, 14, {
     kind: 'gate',
@@ -719,8 +730,22 @@ export const MARKET_STALLS: Stall[] = (() => {
       stalls.push({ x: tree.x + Math.sin(turn) * r, z: tree.z + Math.cos(turn) * r, turn });
     }
   }
+  // Three aisles north of the tree; keep the central avenue and arrival point open.
+  for (const [x, count, turn] of [[-41, 5, 0], [-29, 5, Math.PI], [-17, 5, 0], [-5, 4, Math.PI]]) {
+    for (let i = 0; i < count; i++) stalls.push({ x, z: 358 + i * 5, turn });
+  }
   return stalls;
 })();
+export const CAROUSEL = { x: -3, z: 441, r: 5.1 };
+export const TIME_WHEEL = { x: -26, z: 440 };
+export const PARK_SHOPS: Stall[] = [-90,-84,-78,-72,-66,-60].map(x => ({ x, z: 244, turn: -Math.PI / 2 }));
+const winterShops = [...MARKET_STALLS, ...PARK_SHOPS];
+export const FAIR_SIGNS = [
+  {x:-26,z:433,title:'시간의 광장',en:'TIME SQUARE'},
+  {x:-75,z:247,title:'세종로공원',en:'SEJONGNO PARK'},
+  {x:-23,z:354,title:'마켓 빌리지',en:'MARKET VILLAGE'},
+];
+const signPoles = FAIR_SIGNS.flatMap(({x,z})=>[{x:x-3,z},{x:x+3,z}]).concat([{x:-12,z:432},{x:8,z:432}]);
 let marketOpen = false;
 /** Puts the market's stalls up (they block walking) or takes them down. */
 export function openMarket(open: boolean): void {
@@ -728,7 +753,10 @@ export function openMarket(open: boolean): void {
 }
 
 function hitsStall(x: number, z: number, radius: number): boolean {
-  for (const stall of MARKET_STALLS) {
+  if (Math.hypot(x - CAROUSEL.x, z - CAROUSEL.z) < CAROUSEL.r + radius) return true;
+  if (Math.abs(x - TIME_WHEEL.x) < 6 + radius && Math.abs(z - TIME_WHEEL.z) < 2 + radius) return true;
+  for (const pole of signPoles) if ((x-pole.x)**2+(z-pole.z)**2 < (radius+.18)**2) return true;
+  for (const stall of winterShops) {
     const dx = x - stall.x;
     const dz = z - stall.z;
     if (dx * dx + dz * dz > 16) continue;

@@ -34,7 +34,8 @@ describe('Seoul time and sun', () => {
     expect(christmasSeason(kst('2026-11-25T00:01:00'))).toBe(true);
     expect(christmasSeason(kst('2026-12-12T12:00:00'))).toBe(true);
     expect(christmasSeason(kst('2027-01-06T22:00:00'))).toBe(true);
-    expect(christmasSeason(kst('2027-01-07T00:01:00'))).toBe(false);
+    expect(christmasSeason(kst('2027-01-10T23:59:00'))).toBe(true);
+    expect(christmasSeason(kst('2027-01-11T00:01:00'))).toBe(false);
     expect(christmasSeason(kst('2026-07-01T12:00:00'))).toBe(false);
   });
 });
