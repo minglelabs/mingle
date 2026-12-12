@@ -680,9 +680,47 @@ function hitsTree(x: number, z: number, radius: number): boolean {
   return false;
 }
 
+// The Christmas market: red-roofed stalls on four rays fanning south from the
+// square's tree, as Gwanghwamun lays it out each December. The stalls stand
+// only in the season; the page and the server say when (openMarket).
+export type Stall = { x: number; z: number; turn: number };
+/** Each ray: degrees from due south (east positive), and how many stalls stand on it. */
+const MARKET_RAYS: Array<[number, number]> = [[-62, 3], [-30, 3], [30, 4], [62, 4]];
+export const STALL = { width: 2.6, length: 3.8, counter: 0.5, step: 5 };
+export const MARKET_STALLS: Stall[] = (() => {
+  const tree = SPOT_BY_ID.tree;
+  const stalls: Stall[] = [];
+  for (const [degrees, count] of MARKET_RAYS) {
+    const turn = (degrees * Math.PI) / 180;
+    for (let index = 0; index < count; index++) {
+      const r = 10.5 + index * STALL.step;
+      stalls.push({ x: tree.x + Math.sin(turn) * r, z: tree.z + Math.cos(turn) * r, turn });
+    }
+  }
+  return stalls;
+})();
+let marketOpen = false;
+/** Puts the market's stalls up (they block walking) or takes them down. */
+export function openMarket(open: boolean): void {
+  marketOpen = open;
+}
+
+function hitsStall(x: number, z: number, radius: number): boolean {
+  for (const stall of MARKET_STALLS) {
+    const dx = x - stall.x;
+    const dz = z - stall.z;
+    if (dx * dx + dz * dz > 16) continue;
+    // Into the stall's own frame: u across it (the counter on +u), v along the ray.
+    const u = dx * Math.cos(stall.turn) - dz * Math.sin(stall.turn);
+    const v = dx * Math.sin(stall.turn) + dz * Math.cos(stall.turn);
+    if (u > -STALL.width / 2 - radius && u < STALL.width / 2 + STALL.counter + radius && Math.abs(v) < STALL.length / 2 + radius) return true;
+  }
+  return false;
+}
+
 /** Can somebody of this radius stand at (x, z)? */
 export function isFree(x: number, z: number, radius = AVATAR_RADIUS): boolean {
-  return isFreeIgnoringTrees(x, z, radius) && !hitsTree(x, z, radius);
+  return isFreeIgnoringTrees(x, z, radius) && !hitsTree(x, z, radius) && !(marketOpen && hitsStall(x, z, radius));
 }
 
 type HeightZone =
@@ -910,6 +948,21 @@ export const NOTE_BOARDS: NoteBoard[] = PLACES.map(boardSpot);
 export const NOTE_BOARD_BY_PLACE: Record<string, NoteBoard> = Object.fromEntries(NOTE_BOARDS.map((board) => [board.place, board]));
 // Solid, like the statues: people walk around a board, not through it.
 for (const board of NOTE_BOARDS) blockCircles.push({ x: board.x, z: board.z, r: NOTE_BOARD_RADIUS });
+
+// The giving berries: sculptures on the square where a visitor adds their heart
+// to everybody's count, and (once payments open) gives (see giving.ts).
+export type Berry = { id: string; x: number; z: number };
+export const BERRIES: Berry[] = [
+  { id: 'market', x: 14, z: 418 },
+  { id: 'gate', x: 14, z: 50 },
+  { id: 'sejong', x: -30, z: 300 },
+  { id: 'north', x: 8, z: 140 },
+  { id: 'haechi', x: -4, z: 530 },
+];
+export const BERRY_RADIUS = 0.9;
+/** Standing this close to a berry shows its chip. */
+export const BERRY_REACH = 4.2;
+for (const berry of BERRIES) blockCircles.push({ x: berry.x, z: berry.z, r: BERRY_RADIUS });
 
 export const BLOCK_RECTS: ReadonlyArray<Rect> = blockRects;
 export const BLOCK_CIRCLES: ReadonlyArray<Circle> = blockCircles;

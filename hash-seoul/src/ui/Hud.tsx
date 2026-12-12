@@ -6,11 +6,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { CHAT_MAX, EMOTES, instanceLabel, type Emote } from '../../shared/protocol.ts';
 import { SPOTS } from '../../shared/map.ts';
 import { dailyQuestionKey } from '../daily.ts';
-import { t, type CopyKey } from '../i18n/copy.ts';
+import { copyLanguage, t, type CopyKey } from '../i18n/copy.ts';
+import { givingName } from '../../shared/giving.ts';
 import { session, store } from '../session.ts';
 import { useStore, type Line } from '../store.ts';
 import { Joystick } from './Joystick.tsx';
-import { ChevronDown, CloseIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
 
@@ -74,6 +75,8 @@ function Status() {
   const dailyDone = useStore(store, (state) => state.dailyDone);
   const typing = useStore(store, (state) => state.typing);
   const board = useStore(store, (state) => state.board);
+  const berry = useStore(store, (state) => state.berry);
+  const hearts = useStore(store, (state) => state.hearts);
   const moved = useStore(store, (state) => state.moved);
   const spot = useStore(store, (state) => state.spot);
   const seated = useStore(store, (state) => state.seated);
@@ -171,6 +174,13 @@ function Status() {
           <NoteIcon />
           <span className="find-text">{boardNotes > 0 ? t('notes.chip', { n: boardNotes }) : t('notes.chipEmpty')}</span>
           <span className="find-go">{boardNotes > 0 ? t('notes.view') : t('notes.write')}</span>
+        </button>
+      )}
+      {berry && moved && (
+        <button type="button" className="chip find give" data-testid="give-chip" onClick={() => session.openGive()}>
+          <HeartIcon />
+          <span className="find-text">{hearts ? t('give.chip', { name: givingName(copyLanguage()), n: hearts.n.toLocaleString() }) : givingName(copyLanguage())}</span>
+          <span className="find-go">{hearts?.given ? t('give.view') : t('give.go')}</span>
         </button>
       )}
       {spot && (

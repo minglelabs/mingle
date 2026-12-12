@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
-import { HALLS, NOTE_BOARDS, PALACE, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, heightAt, isFree, resolveMove, spotAt, type Rect, type Seat } from '../../shared/map.ts';
+import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, heightAt, isFree, openMarket, resolveMove, spotAt, type Rect, type Seat } from '../../shared/map.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows } from './avatar.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
@@ -16,7 +16,10 @@ import { createCity, type City } from './city.ts';
 import { createHills, createLanternGlow, createPetals, createTraffic, createTrees, createWater, type Animated } from './scenery.ts';
 import { Atmosphere } from './sky.ts';
 import { createSquareMotion, type SquareMotion } from './square.ts';
-import { createBigTree, type BigTree } from './xmas.ts';
+import { createChristmas, type Christmas } from './xmas.ts';
+import { createFireworks, type Fireworks, type ShellKind } from './fireworks.ts';
+import { createGuards, type Guards } from './guards.ts';
+import { createBerries, type Berries } from './giving.ts';
 import { createMaterials, dotTexture } from './textures.ts';
 
 export type Pose = { x: number; z: number; r: number; m: MoveState };
@@ -33,6 +36,8 @@ export type Nearby = {
   /** The gathering spot the visitor is in, if any, and whether they sit there. */
   spot: string | null;
   seated: boolean;
+  /** The giving berry the visitor stands next to, if any. */
+  berry: string | null;
 };
 
 export type EngineOptions = {
@@ -45,6 +50,8 @@ export type EngineOptions = {
   onSpots?: (counts: Record<string, number>) => void;
   /** Previews: a fixed moment for the sky (else now), fixed weather (else what the server reports), the season. */
   sky?: { at?: number; weather?: Weather; christmas?: boolean };
+  /** A firework burst, this far from the camera (for its sound). */
+  onFirework?: (distance: number, kind: ShellKind) => void;
 };
 
 /** How often the sun is looked up again (it moves a quarter of a degree a minute). */
@@ -123,7 +130,10 @@ export class Engine {
   private readonly atmosphere: Atmosphere;
   private readonly city: City;
   private readonly squareMotion: SquareMotion;
-  private readonly bigTree: BigTree;
+  private readonly christmas: Christmas;
+  private readonly fireworks: Fireworks;
+  private readonly guards: Guards;
+  private readonly berries: Berries;
   private readonly lanternGlow: THREE.Points;
   private readonly petals: Animated;
   private weather: Weather = CLEAR_WEATHER;
@@ -224,9 +234,14 @@ export class Engine {
     this.lanternGlow = createLanternGlow(heightAt);
     this.scene.add(createHills(), this.city.object, createTrees(), this.lanternGlow);
     this.squareMotion = createSquareMotion();
-    this.bigTree = createBigTree(options.sky?.christmas ?? christmasSeason(options.sky?.at ?? Date.now()));
+    this.christmas = createChristmas(options.sky?.christmas ?? christmasSeason(options.sky?.at ?? Date.now()));
+    // The market's stalls block walking while they stand.
+    openMarket(this.christmas.christmas);
     this.petals = createPetals(this.coarse ? 220 : 420);
-    for (const item of [createWater(materials), this.petals, createTraffic(), this.squareMotion, this.bigTree]) {
+    this.fireworks = createFireworks(this.coarse, (at, kind) => this.options.onFirework?.(at.distanceTo(this.camera.position), kind));
+    this.guards = createGuards(() => this.seoulNow());
+    this.berries = createBerries();
+    for (const item of [createWater(materials), this.petals, createTraffic(), this.squareMotion, this.christmas, this.fireworks, this.guards, this.berries]) {
       this.animated.push(item);
       this.scene.add(item.object);
     }
@@ -641,9 +656,15 @@ export class Engine {
   }
 
   /** What the sky shows now: for the map sheet's line and the QA harness. */
-  skyNow(): { at: number; altitude: number; night: number; weather: Weather; christmas: boolean } {
+  /** Seoul's time now; a preview's moment moves on from where it was set. */
+  seoulNow(): number {
+    const at = this.options.sky?.at;
+    return at === undefined ? Date.now() : at + this.time * 1000;
+  }
+
+  skyNow(): { at: number; altitude: number; night: number; weather: Weather; christmas: boolean; fireworks: boolean; guards: Guards['state'] } {
     const at = this.options.sky?.at ?? Date.now();
-    return { at, altitude: sunPosition(at).altitude, night: this.atmosphere.night, weather: this.weather, christmas: this.bigTree.object.name === 'christmas-tree' };
+    return { at, altitude: sunPosition(at).altitude, night: this.atmosphere.night, weather: this.weather, christmas: this.christmas.christmas, fireworks: this.fireworks.active, guards: { ...this.guards.state } };
   }
 
   private paintSky(): void {
@@ -655,7 +676,11 @@ export class Engine {
     const hour = seoulClock(at).hour;
     this.city.setNight(night);
     this.squareMotion.setNight(night, hour);
-    this.bigTree.setNight(night);
+    this.christmas.setNight(night);
+    this.berries.setNight(night);
+    // Fireworks on dry, clear-enough nights in Seoul's evening (19:00 to 01:00).
+    const wet = ['rain', 'storm', 'sleet', 'fog'].includes(this.weather.kind);
+    this.fireworks.setActive(night > 0.6 && (hour >= 19 || hour < 1) && !wet);
     (this.lanternGlow.material as THREE.PointsMaterial).opacity = 0.25 + night * 0.75;
     // Petals drift only in cherry season.
     const month = seoulClock(at).month;
@@ -677,7 +702,8 @@ export class Engine {
     this.skyAge += dt;
     if (this.skyAge > SKY_EVERY_SEC) this.paintSky();
     this.atmosphere.update(this.time, dt, this.camera, this.canvas.height || 1600);
-    this.bigTree.setViewport(this.canvas.height || 1600);
+    this.christmas.setViewport(this.canvas.height || 1600);
+    this.fireworks.setViewport(this.canvas.height || 1600);
     this.drawHelpers(dt);
     this.renderer.render(this.scene, this.camera);
     this.frames++;
@@ -1006,6 +1032,13 @@ export class Engine {
           break;
         }
       }
+      let berry: string | null = null;
+      for (const entry of BERRIES) {
+        if (Math.hypot(entry.x - me.x, entry.z - me.z) <= BERRY_REACH) {
+          berry = entry.id;
+          break;
+        }
+      }
       if (board !== this.boardInReach) {
         this.boardInReach = board;
         for (const entry of this.boardTags) entry.tag.classList.toggle('near', entry.place === board);
@@ -1022,10 +1055,10 @@ export class Engine {
         this.options.onSpots?.(counts);
       }
       const seated = this.seat !== null;
-      const key = `${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}:${spot ?? ''}:${seated ? 1 : 0}`;
+      const key = `${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}:${spot ?? ''}:${seated ? 1 : 0}:${berry ?? ''}`;
       if (key !== this.lastNearbyKey) {
         this.lastNearbyKey = key;
-        this.options.onNearby?.({ chat, talk, nearest, board, spot, seated });
+        this.options.onNearby?.({ chat, talk, nearest, board, spot, seated, berry });
       }
     }
   }

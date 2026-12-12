@@ -4,15 +4,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { INSTANCE_CAPACITY, LANGUAGES, MAX_INSTANCES, NAME_MAX, NOTES_SHOWN, NOTE_MAX, NOTE_MIN, instanceLabel, type PlaceNote } from '../../shared/protocol.ts';
 import { PLACES, SPOTS } from '../../shared/map.ts';
-import { seoulClock } from '../../shared/seoul.ts';
+import { guardDuty, seoulClock } from '../../shared/seoul.ts';
 import { APP_DEEP_LINK, PARENT_APP_NAME, SERVICE_NAME, STORE_URL, config, platform } from '../config.ts';
-import { t, type CopyKey } from '../i18n/copy.ts';
+import { copyLanguage, t, type CopyKey } from '../i18n/copy.ts';
 import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
 import { MAP_VIEW } from '../world/ground.ts';
 import { SPOT_COLORS } from '../world/spots.ts';
 import { LookPicker } from './LookPicker.tsx';
-import { AppleIcon, CheckIcon, CloseIcon, PeopleIcon, PlayIcon, TranslateIcon } from './icons.tsx';
+import { AppleIcon, CheckIcon, CloseIcon, HeartIcon, PeopleIcon, PlayIcon, TranslateIcon } from './icons.tsx';
+import { GIVING, givingName } from '../../shared/giving.ts';
 
 function Sheet({ title, children, onClose, testId, tall }: { title?: string; children: ReactNode; onClose: () => void; testId: string; tall?: boolean }) {
   useEffect(() => {
@@ -121,10 +122,58 @@ function SkyNow() {
   const clock = seoulClock(sky.at);
   const time = `${String(clock.hour).padStart(2, '0')}:${String(clock.minute).padStart(2, '0')}`;
   const temp = sky.weather.temp === null ? '' : ` ${Math.round(sky.weather.temp)}°C`;
+  // The royal guard: changing now (with a way there), or when it next does today.
+  const duty = guardDuty(session.engine?.seoulNow() ?? sky.at);
   return (
-    <p className="sheet-note sky-now" data-testid="sky-now">
-      {t('sky.now', { time, weather: t(`sky.${sky.weather.kind}` as CopyKey) + temp })}
-    </p>
+    <>
+      <p className="sheet-note sky-now" data-testid="sky-now">
+        {t('sky.now', { time, weather: t(`sky.${sky.weather.kind}` as CopyKey) + temp })}
+      </p>
+      {duty.ceremony !== null ? (
+        <button type="button" className="sheet-note guard-now" data-testid="guard-now" onClick={() => session.goTo('gwanghwamun')}>
+          {t('guard.now')} <b>{t('guard.go')}</b>
+        </button>
+      ) : duty.next !== null ? (
+        <p className="sheet-note guard-next" data-testid="guard-next">
+          {t('guard.next', { time: `${duty.next}:00` })}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- giving
+
+function GiveSheet({ onClose }: { onClose: () => void }) {
+  const hearts = useStore(store, (state) => state.hearts);
+  const name = givingName(copyLanguage());
+  return (
+    <Sheet title={name} onClose={onClose} testId="sheet-give">
+      <div className="sheet-body center">
+        <div className="give-berry" aria-hidden="true">
+          <HeartIcon size={56} />
+        </div>
+        <p>{t('give.body')}</p>
+        <p className="give-count" data-testid="give-count">
+          {t('give.count', { n: (hearts?.n ?? 0).toLocaleString() })}
+        </p>
+        {hearts?.given ? (
+          <p className="give-done" data-testid="give-done">
+            <CheckIcon />
+            {t('give.added')}
+          </p>
+        ) : (
+          <button type="button" className="button primary give-add" data-testid="give-add" disabled={!hearts} onClick={() => session.giveHeart()}>
+            <HeartIcon />
+            {t('give.add')}
+          </button>
+        )}
+        <button type="button" className="button outline" data-testid="give-pay" disabled={!GIVING.paymentsOpen}>
+          {GIVING.paymentsOpen ? t('give.pay') : t('give.paySoon')}
+        </button>
+        <p className="sheet-note">{t('give.note')}</p>
+      </div>
+    </Sheet>
   );
 }
 
@@ -485,6 +534,8 @@ export function Sheets() {
       return <LeaveSheet onClose={close} />;
     case 'notes':
       return <NotesSheet onClose={close} />;
+    case 'give':
+      return <GiveSheet onClose={close} />;
     default:
       return null;
   }

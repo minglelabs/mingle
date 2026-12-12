@@ -41,6 +41,28 @@ export function sunPosition(ms: number, lat = SEOUL.lat, lon = SEOUL.lon): { alt
   return { altitude: altitude / rad, azimuth: ((azimuth / rad) % 360 + 360) % 360 };
 }
 
+/**
+ * Gwanghwamun's royal gate guard, as the palace keeps it: guards stand watch
+ * at the gate from 09:30 to 16:30, and the changing of the guard is at 10:00
+ * and 14:00 (20 minutes). The palace closes on Tuesdays, and so does the guard.
+ */
+export const GUARD_CEREMONY = { starts: [10, 14], seconds: 20 * 60, watch: { from: 9.5, to: 16.5 } };
+
+export function guardDuty(ms: number): { watch: boolean; ceremony: number | null; next: number | null } {
+  const date = new Date(ms + SEOUL_OFFSET_MS);
+  if (date.getUTCDay() === 2) return { watch: false, ceremony: null, next: null };
+  const seconds = date.getUTCHours() * 3600 + date.getUTCMinutes() * 60 + date.getUTCSeconds() + date.getUTCMilliseconds() / 1000;
+  let ceremony: number | null = null;
+  let next: number | null = null;
+  for (const hour of GUARD_CEREMONY.starts) {
+    const since = seconds - hour * 3600;
+    if (since >= 0 && since < GUARD_CEREMONY.seconds) ceremony = since;
+    if (since < 0 && next === null) next = hour;
+  }
+  const watch = seconds >= GUARD_CEREMONY.watch.from * 3600 && seconds < GUARD_CEREMONY.watch.to * 3600;
+  return { watch, ceremony, next };
+}
+
 /** The year-end season in Seoul: the square puts up its Christmas tree late November and takes it down after the first week of January. */
 export function christmasSeason(ms: number): boolean {
   const { month, day } = seoulClock(ms);

@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 import type { AiState, AvatarLook, InstanceInfo, NoteAllowance, PlaceNote, PlayerKind } from '../shared/protocol.ts';
 
 export type Phase = 'entry' | 'connecting' | 'world' | 'error';
-export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | null;
+export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | 'give' | null;
 
 /** The guestbook that is open: a place's notes, newest first. */
 export type OpenNotes = {
@@ -85,6 +85,10 @@ export type AppState = {
   spotCounts: Record<string, number>;
   /** The visitor has opened the list of gathering spots, or been in one (remembered): the chip that points at them is not needed. */
   spotsSeen: boolean;
+  /** The square's hearts so far (null until the server says), and whether the visitor added theirs today. */
+  hearts: { n: number; given: boolean } | null;
+  /** The giving berry the visitor stands next to. */
+  berry: string | null;
 };
 
 type Listener = () => void;

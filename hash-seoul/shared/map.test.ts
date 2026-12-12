@@ -291,3 +291,52 @@ describe('the gathering spots', () => {
     for (const board of NOTE_BOARDS) expect(SPOTS.every((spot) => Math.hypot(board.x - spot.x, board.z - spot.z) > SPOT_RADIUS + NOTE_REACH), board.place).toBe(true);
   });
 });
+
+describe('the Christmas market', () => {
+  it('stands only while it is open, and leaves the tree ring, the spots and the newcomers free', async () => {
+    const { MARKET_STALLS, openMarket, isFree, SPOTS, SPOT_RADIUS, SPAWN, spawnPoint, mulberry32 } = await import('./map.ts');
+    expect(MARKET_STALLS.length).toBe(14);
+    const stall = MARKET_STALLS[0];
+    expect(isFree(stall.x, stall.z)).toBe(true);
+    openMarket(true);
+    try {
+      expect(isFree(stall.x, stall.z)).toBe(false);
+      for (const each of MARKET_STALLS) {
+        for (const spot of SPOTS) expect(Math.hypot(each.x - spot.x, each.z - spot.z)).toBeGreaterThan(SPOT_RADIUS + 1.5);
+      }
+      // Gaps between neighbouring stalls on a ray are wide enough to walk through.
+      const [a, b] = MARKET_STALLS;
+      expect(isFree((a.x + b.x) / 2, (a.z + b.z) / 2)).toBe(true);
+      const random = mulberry32(7);
+      for (let index = 0; index < 50; index++) {
+        const point = spawnPoint(random);
+        expect(isFree(point.x, point.z)).toBe(true);
+        expect(Math.hypot(point.x - SPAWN.x, point.z - SPAWN.z)).toBeLessThan(13);
+      }
+    } finally {
+      openMarket(false);
+    }
+  });
+});
+
+describe('the giving berries', () => {
+  it('stand on open ground away from the gathering spots and the market, and can be walked up to', async () => {
+    const { BERRIES, BERRY_REACH, BERRY_RADIUS, MARKET_STALLS, SPOTS, SPOT_RADIUS, isFree, openMarket } = await import('./map.ts');
+    openMarket(true);
+    try {
+      for (const berry of BERRIES) {
+        expect(isFree(berry.x, berry.z)).toBe(false);
+        for (const spot of SPOTS) expect(Math.hypot(berry.x - spot.x, berry.z - spot.z)).toBeGreaterThan(SPOT_RADIUS + 2);
+        for (const stall of MARKET_STALLS) expect(Math.hypot(berry.x - stall.x, berry.z - stall.z)).toBeGreaterThan(5);
+        const reachable = [0, 1, 2, 3, 4, 5, 6, 7].some((k) => {
+          const angle = (k / 8) * Math.PI * 2;
+          const r = (BERRY_RADIUS + BERRY_REACH) / 2 + 0.4;
+          return isFree(berry.x + Math.cos(angle) * r, berry.z + Math.sin(angle) * r);
+        });
+        expect(reachable, berry.id).toBe(true);
+      }
+    } finally {
+      openMarket(false);
+    }
+  });
+});

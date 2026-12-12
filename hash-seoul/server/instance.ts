@@ -34,6 +34,7 @@ import type { AiBudget } from './ai-budget.ts';
 import type { Backend } from './backend.ts';
 import { BotBrain, makeBots } from './bots.ts';
 import type { ServerConfig } from './config.ts';
+import type { Hearts } from './hearts.ts';
 import type { Notes, StoredNote } from './notes.ts';
 import { TalkGroups } from './proximity.ts';
 
@@ -67,7 +68,7 @@ export type Player = {
   bot: BotBrain | null;
 };
 
-export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather } };
+export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts };
 
 /** A new note is put into these at once, in one request: what most readers use. Any other language is made when its first reader comes. */
 const NOTE_FIRST_LANGUAGES = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW'];
@@ -272,6 +273,7 @@ export class Instance {
       voice: status.voice,
       notes: this.deps.notes.counts(),
       weather: this.deps.weather?.current,
+      hearts: this.deps.hearts ? { n: this.deps.hearts.total, given: this.deps.hearts.given(player.sub) } : undefined,
     });
     this.players.set(id, player);
     this.broadcast({ t: 'join', p: this.info(player) }, player);
@@ -333,6 +335,14 @@ export class Instance {
         const id = typeof message.id === 'string' ? message.id : '';
         const note = message.t === 'note_del' ? notes.remove(id, player.sub) : notes.report(id, player.sub);
         if (note) this.send(player, { t: 'note_gone', id: note.id, place: note.place, canAdd: notes.allowance(player.sub, note.place, player.ip) });
+        return;
+      }
+      case 'heart': {
+        const hearts = this.deps.hearts;
+        if (!hearts) return;
+        // Everybody hears of the new count from onChange; the giver also learns theirs is in.
+        hearts.give(player.sub, player.ip);
+        this.send(player, { t: 'hearts', n: hearts.total, given: hearts.given(player.sub) });
         return;
       }
       case 'ping':
@@ -430,12 +440,17 @@ export class Instance {
     return Promise.all(pending).then(() => undefined);
   }
 
-  /** A place's guestbook grew or shrank, in whichever copy of the map: every board shows the new count. */
   /** Seoul's weather changed: everybody's sky follows. */
   weatherChanged(weather: Weather): void {
     this.broadcast({ t: 'weather', w: weather });
   }
 
+  /** Somebody, in whichever copy of the map, added a heart. */
+  heartsChanged(total: number): void {
+    this.broadcast({ t: 'hearts', n: total });
+  }
+
+  /** A place's guestbook grew or shrank, in whichever copy of the map: every board shows the new count. */
   noteCount(place: string, count: number): void {
     this.broadcast({ t: 'note_count', place, n: count });
   }
