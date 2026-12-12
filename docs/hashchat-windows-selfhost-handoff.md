@@ -238,6 +238,25 @@ Host hashchat-win
 
 Mac에도 `cloudflared`가 있어야 한다(`brew install cloudflared`). 그다음 `ssh hashchat-win '~/hashchat/deploy.sh <커밋>'`.
 
+## 해시 서울 배포만 하는 키 (2026-12-12)
+
+동료 배포용 키(`hash-seoul-deploy`)는 `authorized_keys`에서 이 앞부분으로 제한한다.
+
+```
+command="/home/nam/hashchat/seoul-deploy-gate.sh",restrict ssh-ed25519 AAAA... hash-seoul-deploy
+```
+
+- 그 키로 되는 것(글자 그대로만, 셸을 거치지 않는다):
+  - `~/hashchat/seoul-deploy.sh main`. main만 된다. 브랜치 배포는 운영 화면을 그 브랜치로 바꾸기 때문이다.
+  - `docker logs [--tail N] hash-seoul`
+  - `deploy-log`: 마지막 배포 기록의 끝부분
+  - `echo ok`
+- 그 밖의 명령, 셸, 비밀값 파일, Railway CLI, 다른 컨테이너, 터미널, 포트 포워딩은 막힌다. 막힌 것은 테스트 키로 끝까지 접속해 확인했다.
+- 들어온 요청은 모두 `~/hashchat/seoul-deploy-gate.log`에 남는다.
+- 스크립트 원본은 `scripts/hashchat-win/seoul-deploy-gate.sh`다. 고친 뒤 설치:
+  `ssh hashchat-win 'cat > ~/hashchat/seoul-deploy-gate.sh && chmod 755 ~/hashchat/seoul-deploy-gate.sh' < scripts/hashchat-win/seoul-deploy-gate.sh`
+- 배포 키를 새로 줄 때도 같은 앞부분을 붙인다. 키를 거둘 때는 그 줄을 지운다. 바꾸기 전 파일은 `authorized_keys.bak-<시각>`으로 남겨 둔다.
+
 ## 해시러시 게임 서버의 허용 출처 (2026-11-19)
 
 - 게임은 앱 화면(`https://hashchat-win.minglelabs.app`) 안에서 게임 서버에 웹소켓으로 붙는다. 게임 서버는 `ALLOWED_ORIGINS`에 없는 출처를 403으로 거부하고, 앱에는 "게임 서버에 연결하지 못했어요"로 보인다.
