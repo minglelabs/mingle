@@ -86,6 +86,13 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   walk starts or ends on the road, or the way round is far longer.
 - Where two walkable areas meet edge to edge (the square and the avenue, the avenue and the far sidewalk), the seam
   is ground too (`isFreeIgnoringTrees`).
+- **Camera** (`src/world/engine.ts` `placeCamera`): a drag turns and raises the camera round the visitor. Dragged
+  up past its lowest place (a bit over eye height), the camera stays there and the view tilts up, up to about 50°:
+  the sky, the statues' heads, the tops of buildings. Walking off brings the view back down within a second or so.
+- **Clock tower** (`src/world/clocktower.ts`, `CLOCK_TOWER` in `shared/map.ts`): the real square has none. This one
+  stands at the square's east edge by the avenue (16, 385), beside where people arrive and clear of the crosswalk.
+  It is 11.5 m tall, with a clock face on each side of its bronze head and an amber panel at eye level ("SEOUL 21:30").
+  The hands follow Seoul's time (the world's clock, so `?time=` moves them too), and the faces glow at night.
 - **Talk** (`server/proximity.ts`): within 6 m two people join one talk, up to 8; it ends for someone 9.5 m away.
   Each talk is a LiveKit room `voice-seoul-<instance>-<group>`. The world server asks HashChat for each person's
   join token; the page never chooses a room.
