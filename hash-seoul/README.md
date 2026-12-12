@@ -93,6 +93,17 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   stands at the square's east edge by the avenue (16, 385), beside where people arrive and clear of the crosswalk.
   It is 11.5 m tall, with a clock face on each side of its bronze head and an amber panel at eye level ("SEOUL 21:30").
   The hands follow Seoul's time (the world's clock, so `?time=` moves them too), and the faces glow at night.
+- **Lights of Gratitude 23** (`src/world/gratitude.ts`, `src/world/flags.ts`, `GRATITUDE_*` in `shared/map.ts`): the
+  Garden of Gratitude's 23 granite stones on the square's west side, each a bench sweeping up into a 6.25 m blade.
+  They run south to north in the order the countries came: the 16 that sent combat troops (United States, United
+  Kingdom, Canada, Australia, New Zealand, France, the Netherlands, Belgium, Luxembourg, Greece, Türkiye, the
+  Philippines, Thailand, Colombia, South Africa, Ethiopia), the 6 that sent medical units (Norway, Sweden, Denmark,
+  Italy, India, Germany), then Korea. Each carries its flag on both faces of the blade and on the bench's east end
+  (drawn on a canvas, all at 3:2). The gaps between the stones can be walked into. From 19:00 to 07:00 Seoul time
+  a beam rises from every tip and the 23 meet in one point 58 m up. In front (east) a low stone reads
+  "Thank You for Your Service" and, beside it, "대한민국을 위해 헌신해 주셔서 감사합니다".
+- **Talking**: while somebody's voice is heard, their avatar nods along, gestures with a paw and sways a little
+  (`Avatar.setTalking`), on top of the ripple on their name tag.
 - **Talk** (`server/proximity.ts`): within 6 m two people join one talk, up to 8; it ends for someone 9.5 m away.
   Each talk is a LiveKit room `voice-seoul-<instance>-<group>`. The world server asks HashChat for each person's
   join token; the page never chooses a room.

@@ -159,6 +159,9 @@ export class Avatar {
   private clock = Math.random() * 10;
   /** 0 standing, 1 sitting on the ground with the legs out in front. */
   private sit = 0;
+  /** Whether their voice is heard now, and how far into the talking motion they are (0 to 1). */
+  private talking = false;
+  private talk = 0;
 
   constructor(look: AvatarLook) {
     this.body = new THREE.Mesh(bodyGeometry(look), MATERIAL);
@@ -188,6 +191,11 @@ export class Avatar {
     this.emote = { kind, t: 0 };
   }
 
+  /** While their voice is heard: the head nods along, a paw gestures, the body sways a little. */
+  setTalking(on: boolean): void {
+    this.talking = on;
+  }
+
   /** Advances the walk cycle and any gesture. `move` is 0 idle, 1 walk, 2 run, 3 sitting. */
   update(dtSec: number, move: MoveState): void {
     this.clock += dtSec;
@@ -215,6 +223,22 @@ export class Avatar {
     let armLZ = 0;
     let armRZ = 0;
     let hop = 0;
+    let headZ = 0;
+
+    this.talk += ((this.talking ? 1 : 0) - this.talk) * Math.min(1, dtSec * 6);
+    if (this.talk < 0.002) this.talk = 0;
+    if (this.talk > 0) {
+      // Strongest standing still; walking keeps its own swing.
+      const k = this.talk * (1 - Math.min(1, this.stride));
+      const beat = this.clock * 8.5;
+      headX += (0.03 + Math.sin(beat) * 0.07) * k;
+      headZ = Math.sin(this.clock * 2.7) * 0.08 * k;
+      armRX += (-0.5 + Math.sin(this.clock * 4.7) * 0.25) * k;
+      armRZ += 0.28 * k;
+      armLX += Math.sin(this.clock * 3.1 + 1) * 0.12 * k;
+      leanZ += Math.sin(this.clock * 2.1) * 0.03 * k;
+      leanY += Math.abs(Math.sin(beat)) * 0.01 * k;
+    }
 
     if (this.emote) {
       const emote = this.emote;
@@ -282,6 +306,7 @@ export class Avatar {
     this.lean.position.set(0, leanY + hop, 0);
     this.lean.rotation.set(leanX, 0, leanZ);
     this.head.rotation.x = headX;
+    this.head.rotation.z = headZ;
     this.armL.rotation.set(armLX, 0, armLZ);
     this.armR.rotation.set(armRX, 0, armRZ);
     if (hop > 0) {

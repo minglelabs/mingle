@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { GRATITUDE_PILLARS, GRATITUDE_PLAQUE, GRATITUDE_STONE, isFree } from '../../shared/map.ts';
+import { GRATITUDE_FLAGS } from './flags.ts';
+import { BEAMS_MEET, THANKS_EN, THANKS_KO, gratitudeLightsOn } from './gratitude.ts';
+
+describe('the Lights of Gratitude', () => {
+  it('carries the 22 countries in the order they came, then Korea, from the south end to the north', () => {
+    expect(GRATITUDE_FLAGS).toEqual([
+      'us', 'gb', 'ca', 'au', 'nz', 'fr', 'nl', 'be', 'lu', 'gr', 'tr', 'ph', 'th', 'co', 'za', 'et',
+      'no', 'se', 'dk', 'it', 'in', 'de',
+      'kr',
+    ]);
+    expect(GRATITUDE_PILLARS.length).toBe(GRATITUDE_FLAGS.length);
+    // North is toward the palace: smaller z. The United States stands southmost, Korea northmost.
+    for (let index = 1; index < GRATITUDE_PILLARS.length; index++) expect(GRATITUDE_PILLARS[index].z).toBeLessThan(GRATITUDE_PILLARS[index - 1].z);
+  });
+
+  it('shines from 19:00 to 07:00 Seoul time, the 23 beams meeting in one point over the row', () => {
+    expect([18, 19, 23, 0, 3, 6, 7, 12].map(gratitudeLightsOn)).toEqual([false, true, true, true, true, true, false, false]);
+    expect(BEAMS_MEET.y).toBeGreaterThan(GRATITUDE_STONE.height * 5);
+    expect(BEAMS_MEET.z).toBeLessThan(GRATITUDE_PILLARS[0].z);
+    expect(BEAMS_MEET.z).toBeGreaterThan(GRATITUDE_PILLARS[GRATITUDE_PILLARS.length - 1].z);
+  });
+
+  it('lets people walk in between the stones but not through them, and the plaque stands in front', () => {
+    const [a, b] = [GRATITUDE_PILLARS[5], GRATITUDE_PILLARS[6]];
+    expect(isFree(a.x + 2, (a.z + b.z) / 2, 0.3)).toBe(true);
+    expect(isFree(a.x + 2, a.z, 0.3)).toBe(false);
+    expect(isFree(a.x + 0.2, a.z, 0.3)).toBe(false);
+    expect(isFree((GRATITUDE_PLAQUE.x0 + GRATITUDE_PLAQUE.x1) / 2, (GRATITUDE_PLAQUE.z0 + GRATITUDE_PLAQUE.z1) / 2, 0.3)).toBe(false);
+    // In front of it, on the square's side, there is room to stand and read.
+    expect(isFree(GRATITUDE_PLAQUE.x1 + 1.5, (GRATITUDE_PLAQUE.z0 + GRATITUDE_PLAQUE.z1) / 2, 0.3)).toBe(true);
+    expect(GRATITUDE_PLAQUE.x0).toBeGreaterThan(GRATITUDE_PILLARS[0].x + GRATITUDE_STONE.length);
+  });
+
+  it('thanks them in English and, beside it, in Korean', () => {
+    expect(THANKS_EN).toBe('Thank You for Your Service');
+    expect(THANKS_KO).toBe('대한민국을 위해 헌신해 주셔서 감사합니다');
+  });
+});

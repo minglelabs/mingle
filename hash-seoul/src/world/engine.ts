@@ -22,6 +22,7 @@ import { createFireworks, type Fireworks, type ShellKind } from './fireworks.ts'
 import { createGuards, type Guards } from './guards.ts';
 import { createBerries, type Berries } from './giving.ts';
 import { createClockTower, type ClockTower } from './clocktower.ts';
+import { createGratitude, type Gratitude } from './gratitude.ts';
 import { FrameJudge, guessTier, lowerTier, tierSpec, type DeviceHints, type QualitySetting, type Tier } from './quality.ts';
 import { createMaterials, dotTexture } from './textures.ts';
 
@@ -189,6 +190,7 @@ export class Engine {
   private readonly guards: Guards;
   private readonly berries: Berries;
   private readonly clockTower: ClockTower;
+  private readonly gratitude: Gratitude;
   private qualitySetting: QualitySetting;
   private tier: Tier = 'high';
   private readonly deviceHints: DeviceHints;
@@ -328,7 +330,8 @@ export class Engine {
     this.berries = createBerries();
     this.traffic = createTraffic();
     this.clockTower = createClockTower(() => this.seoulNow());
-    for (const item of [createWater(materials), this.petals, this.traffic, this.squareMotion, this.christmas, this.fireworks, this.guards, this.berries, this.clockTower]) {
+    this.gratitude = createGratitude();
+    for (const item of [createWater(materials), this.petals, this.traffic, this.squareMotion, this.christmas, this.fireworks, this.guards, this.berries, this.clockTower, this.gratitude]) {
       this.animated.push(item);
       this.scene.add(item.object);
     }
@@ -495,6 +498,7 @@ export class Engine {
     const apply = (actor: Actor) => {
       actor.tag.classList.toggle('in-talk', this.talkMembers.has(actor.id));
       actor.tag.classList.toggle('speaking', this.speaking.has(actor.id));
+      actor.avatar.setTalking(this.speaking.has(actor.id));
     };
     if (this.me) apply(this.me);
     for (const actor of this.actors.values()) apply(actor);
@@ -849,7 +853,8 @@ export class Engine {
     const night = this.atmosphere.night;
     const hour = seoulClock(at).hour;
     this.city.setNight(night);
-    this.squareMotion.setNight(night, hour);
+    this.squareMotion.setNight(night);
+    this.gratitude.setNight(night, hour);
     this.christmas.setNight(night);
     this.berries.setNight(night);
     this.clockTower.setNight(night);
