@@ -290,6 +290,8 @@ export type VoiceTalkPanelProps = {
   onParticipantsChange?: (participants: VoiceTalkParticipantChip[]) => void
   /** Bumped by the room's voice talk button outside a call: asks whether to start (or join) one. */
   openSignal?: number
+  /** The room screen is the one on screen. Each time it is opened, a voice room's stage starts unfolded. */
+  screenVisible?: boolean
   /** Bumped by the room's voice talk button during a call: asks whether to leave. */
   leaveSignal?: number
   /** Listen only: in a seat, sending no voice. Owned by the room (it drives the mic). */
@@ -363,6 +365,11 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   const [error, setError] = useState<string | null>(null)
   const [room, setRoom] = useState<RoomSnapshot | null>(null)
   const [folded, setFolded] = useState(false)
+  // The stage starts unfolded each time the room is opened (owner, 2026-12-12):
+  // left folded, it was one thin line, and people did not think of going up.
+  useEffect(() => {
+    if (props.screenVisible !== false) setFolded(false)
+  }, [conversationId, props.screenVisible])
   // The voice talk button outside a call: "start a voice talk?" (or "join?").
   const [startPrompt, setStartPrompt] = useState(false)
   // A call this phone declined is not offered again by itself; its message in

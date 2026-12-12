@@ -125,3 +125,12 @@ describe('a folded stage opens when someone steps onto it (owner, 2026-12-12)', 
     expect(panelSource).toContain("const stageSpeakerKey = stageSeats.map((seat) => seat.userId).join('|')")
   })
 })
+
+describe('the stage starts unfolded each time the room is opened (owner, 2026-12-12)', () => {
+  it('unfolds when the room screen comes on screen and when the room changes', () => {
+    expect(panelSource).toContain("if (props.screenVisible !== false) setFolded(false)")
+    expect(panelSource).toContain('}, [conversationId, props.screenVisible])')
+    const demoSource = readFileSync(new URL('./LivePhoneDemo.tsx', import.meta.url), 'utf8')
+    expect(demoSource).toContain('screenVisible={isVisible}')
+  })
+})

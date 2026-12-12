@@ -9290,6 +9290,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
             onAvailabilityChange={handleVoiceTalkAvailability}
                 onParticipantsChange={setVoiceTalkParticipants}
             openSignal={voiceTalkOpenSignal}
+            screenVisible={isVisible}
             leaveSignal={voiceTalkLeaveSignal}
             listenOnly={voiceTalkListenOnly}
             onListenOnlyChange={handleVoiceTalkListenOnlyChange}
