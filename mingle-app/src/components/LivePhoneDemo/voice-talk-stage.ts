@@ -57,3 +57,14 @@ export function voiceStageTransition(previous: VoiceStageRole | null, next: Voic
   if (previous === 'speaker' && next === 'listener') return 'demoted'
   return null
 }
+
+/**
+ * Someone stepped onto the stage since the last read of the same room: a
+ * folded stage opens again (owner, 2026-12-12). Folded, a new speaker was
+ * only a 24px face in the status row. The first read of a room (previous
+ * null) is nobody's arrival, and someone leaving the stage opens nothing.
+ */
+export function someoneSteppedUp(previous: ReadonlySet<string> | null, current: readonly string[]): boolean {
+  if (!previous) return false
+  return current.some((userId) => !previous.has(userId))
+}

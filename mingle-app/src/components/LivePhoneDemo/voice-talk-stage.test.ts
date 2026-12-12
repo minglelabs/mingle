@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { LEGAL_DOCUMENT_LOCALES } from '@/i18n/config'
 import { voiceStageCopy } from '@/i18n/voice-stage-copy'
-import { resolveVoiceStage, voiceStageTransition } from './voice-talk-stage'
+import { resolveVoiceStage, someoneSteppedUp, voiceStageTransition } from './voice-talk-stage'
 import { voiceStagePromotionRejoins } from './VoiceTalkPanel'
 
 const panelSource = readFileSync(new URL('./VoiceTalkPanel.tsx', import.meta.url), 'utf8')
@@ -103,5 +103,25 @@ describe('voice talk stage: the panel', () => {
       for (const value of Object.values(voiceStageCopy(locale))) expect(value).toBeTruthy()
     }
     expect(voiceStageCopy('ko').raiseHand).toBe('손들기')
+  })
+})
+
+describe('a folded stage opens when someone steps onto it (owner, 2026-12-12)', () => {
+  it('opens for a speaker who was not on the stage at the last read', () => {
+    expect(someoneSteppedUp(new Set(['host']), ['host', 'mina'])).toBe(true)
+    expect(someoneSteppedUp(new Set(), ['mina'])).toBe(true)
+  })
+
+  it('opens nothing on the first read of a room, for the same speakers, or when one leaves', () => {
+    expect(someoneSteppedUp(null, ['host', 'mina'])).toBe(false)
+    expect(someoneSteppedUp(new Set(['host', 'mina']), ['mina', 'host'])).toBe(false)
+    expect(someoneSteppedUp(new Set(['host', 'mina']), ['host'])).toBe(false)
+    expect(someoneSteppedUp(new Set(['host']), [])).toBe(false)
+  })
+
+  it('is wired to the voice room stage of the panel, read per room', () => {
+    expect(panelSource).toContain('if (someoneSteppedUp(previous, ids)) setFolded(false)')
+    expect(panelSource).toContain("stageSpeakerIdsRef.current?.conversationId === conversationId ? stageSpeakerIdsRef.current.ids : null")
+    expect(panelSource).toContain("const stageSpeakerKey = stageSeats.map((seat) => seat.userId).join('|')")
   })
 })
