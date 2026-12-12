@@ -33,7 +33,7 @@ import DuoCallStage, { type DuoCallPhase } from './DuoCallStage'
 import { usePostCallRoom } from './use-post-call-room'
 import { resolvePostCallCopy } from '@/i18n/post-call-copy'
 import { isPostCallOver, postCallInterpretsByDefault } from '@/lib/post-call'
-import { resolveVoiceStage, voiceStageTransition, type VoiceStageRole } from './voice-talk-stage'
+import { resolveVoiceStage, someoneSteppedUp, voiceStageTransition, type VoiceStageRole } from './voice-talk-stage'
 import { useNativeBannerSuppression } from '@/lib/use-native-banner-suppression'
 import { VOICE_TALK_MAX_SEATS, voiceTalkCopy } from '@/i18n/voice-talk-copy'
 import { readDeclinedInvite, writeDeclinedInvite } from '@/lib/declined-invites'
@@ -702,6 +702,19 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   const [roomMembers, setRoomMembers] = useState<RoomMemberSummary[]>([])
   const roomVariant = props.variant === 'room'
   const panelShown = joined || !!error || roomVariant
+
+  // A folded stage opens again when someone steps onto it (owner, 2026-12-12):
+  // folded, a speaker was only a small face in the status row. Read per room,
+  // so the first read of a room and a speaker leaving open nothing.
+  const stageSpeakerIdsRef = useRef<{ conversationId: string; ids: ReadonlySet<string> } | null>(null)
+  const stageSpeakerKey = stageSeats.map((seat) => seat.userId).join('|')
+  useEffect(() => {
+    if (!roomVariant) return
+    const ids = stageSpeakerKey ? stageSpeakerKey.split('|') : []
+    const previous = stageSpeakerIdsRef.current?.conversationId === conversationId ? stageSpeakerIdsRef.current.ids : null
+    stageSpeakerIdsRef.current = { conversationId, ids: new Set(ids) }
+    if (someoneSteppedUp(previous, ids)) setFolded(false)
+  }, [conversationId, roomVariant, stageSpeakerKey])
   useEffect(() => {
     if (!panelShown || !conversationId) return
     let cancelled = false
