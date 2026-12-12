@@ -1,13 +1,11 @@
 // Builds everything that stands still from the map data: halls and gates,
-// walls and galleries, the throne terrace, bridges, ponds' curbs, the two
-// statues and the square's furniture. All of it goes into one Batch.
+// walls and galleries, the throne terrace, bridges, ponds' curbs and the two
+// statues; the square's furniture is square.ts. All of it goes into one Batch.
 
 import * as THREE from 'three';
 import {
   AMISAN,
   BRIDGES,
-  CROSSING,
-  FOUNTAIN,
   GYEONGHOERU_ISLAND,
   GYEONGHOERU_PILLARS,
   GYEONGHOERU_POND,
@@ -18,9 +16,6 @@ import {
   HYANGWONJEONG,
   PAGODA,
   PALACE,
-  PLAZA,
-  SPOTS,
-  SPOT_RADIUS,
   SEJONG_STATUE,
   STREAM,
   TERRACE,
@@ -35,6 +30,7 @@ import {
 import { Batch, trs } from './batch.ts';
 import { addNoteBoardFrames } from './noteboards.ts';
 import { addSpots } from './spots.ts';
+import { addSquare } from './square.ts';
 import { EAVE_GREEN, RIDGE_WHITE, ROOF_EDGE, ROOF_TILE, addGableRoof, addRoof, beam } from './roof.ts';
 
 const STONE = '#e9e4d8';
@@ -458,16 +454,12 @@ function addHaetae(batch: Batch): void {
 // ---------------------------------------------------------------- the square and the courts
 
 function addPavements(batch: Batch): void {
-  // The square.
-  batch.ground('paving', PLAZA.x0 - 3, PLAZA.x1 + 1, PLAZA.z0 - 0.5, PLAZA.z1 + 38, 0.015, '#ecebe6', 6);
   // The stone platform before the gate, with its raised middle lane.
   batch.box('wall', (WOLDAE.x0 + WOLDAE.x1) / 2, 0.2, (WOLDAE.z0 + WOLDAE.z1) / 2, WOLDAE.x1 - WOLDAE.x0, 0.4, WOLDAE.z1 - WOLDAE.z0, STONE, { tile: 3, skipBottom: true });
   batch.ground('paving', WOLDAE.x0, WOLDAE.x1, WOLDAE.z0, WOLDAE.z1, 0.41, '#f0ebdf', 5);
   batch.ground('stone', -2.6, 2.6, WOLDAE.z0, WOLDAE.z1, 0.425, '#fbf8f0', 2.6);
   addRailing(batch, WOLDAE.x0 + 0.2, WOLDAE.z0, WOLDAE.x0 + 0.2, WOLDAE.z1, 0.4);
   addRailing(batch, WOLDAE.x1 - 0.2, WOLDAE.z0, WOLDAE.x1 - 0.2, WOLDAE.z1, 0.4);
-  // Crosswalk stripes over the street.
-  for (let x = CROSSING.x0 + 2; x < CROSSING.x1 - 1; x += 2.6) batch.ground('flat', x, x + 1.3, 53, 69, 0.02, '#e8e6e0');
   // The king's way: a three-lane stone path up the middle of the palace.
   const way = (z0: number, z1: number) => {
     batch.ground('paving', -6, 6, z0, z1, 0.02, '#e9e3d6', 4);
@@ -481,27 +473,12 @@ function addPavements(batch: Batch): void {
   way(-158, -135);
   // First court between the two inner gates.
   batch.ground('paving', -79.6, 79.6, -127.6, -72.4, 0.016, '#e2dccf', 7);
-  // Fountain plate.
-  batch.ground('stone', FOUNTAIN.x0, FOUNTAIN.x1, FOUNTAIN.z0, FOUNTAIN.z1, 0.02, '#aebfc2', 3);
-  // Benches along the east side of the square.
-  for (let zed = 96; zed < 336; zed += 26) {
-    // Not where people sit on the ground together.
-    if (SPOTS.some((spot) => Math.hypot(24 - spot.x, zed - spot.z) < SPOT_RADIUS + 3.5)) continue;
-    batch.box('stone', 24, 0.25, zed, 1.1, 0.5, 4.2, STONE_DARK, { tile: 2, skipBottom: true });
-    batch.box('flat', 24, 0.56, zed, 1.3, 0.12, 4.4, '#9b6b45');
-  }
-  // Curb between the square and the avenue.
-  batch.box('stone', PLAZA.x1 + 1.4, 0.12, (PLAZA.z0 + PLAZA.z1) / 2 + 18, 0.8, 0.24, PLAZA.z1 - PLAZA.z0 + 40, STONE_DARK, { tile: 2.4, skipBottom: true });
 }
 
-/** Silk lanterns on posts along the main walk: red over blue, lit. */
+/** Silk lanterns on posts: along the gate's forecourt and the palace's ways. Red over blue, lit. */
 export function lanternSpots(): Array<{ x: number; z: number }> {
   const spots: Array<{ x: number; z: number }> = [];
-  for (let z = 84; z <= 336; z += 14) {
-    if (Math.abs(z - SEJONG_STATUE.z) < 12 || Math.abs(z - YI_STATUE.z) < 10) continue;
-    spots.push({ x: -11, z }, { x: 11, z });
-  }
-  for (let z = 14; z <= 46; z += 8) spots.push({ x: -15.6, z }, { x: 15.6, z });
+  for (let z = 14; z <= 46; z += 8) spots.push({ x: -17.5, z }, { x: 17.5, z });
   for (let z = -14; z >= -62; z -= 8) spots.push({ x: -7.4, z }, { x: 7.4, z });
   for (let z = -78; z >= -124; z -= 8) {
     if (Math.abs(z + 101) < 6) continue;
@@ -552,6 +529,7 @@ export function buildStaticWorld(): Batch {
   addPavements(batch);
   addLanterns(batch);
   addNoteBoardFrames(batch);
+  addSquare(batch);
   addSpots(batch);
   return batch;
 }

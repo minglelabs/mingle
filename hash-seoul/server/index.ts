@@ -12,6 +12,7 @@
 //
 // It must stay one replica: instances live in memory.
 
+import { SeoulWeather } from './weather.ts';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import { WebSocketServer } from 'ws';
@@ -28,7 +29,12 @@ const config = readConfig();
 const backend = new Backend(config);
 const budget = new AiBudget(config.guestAiLimitSec, config.dataDir, config.guestAiIpFactor);
 const notes = new Notes(config.dataDir);
-const instances: Instance[] = [new Instance(0, { config, backend, budget, notes })];
+const weather = new SeoulWeather(config.weather, config.weatherUserAgent);
+weather.onChange = (reading) => {
+  for (const instance of instances) instance.weatherChanged(reading);
+};
+weather.start();
+const instances: Instance[] = [new Instance(0, { config, backend, budget, notes, weather })];
 // The guestbook is one for every copy of the map.
 notes.onCount = (place, count) => {
   for (const instance of instances) instance.noteCount(place, count);
@@ -49,13 +55,13 @@ function pickInstance(wanted: string | null): Instance | null {
   if (wanted && wanted !== 'auto') {
     const index = Number(wanted);
     if (!Number.isInteger(index) || index < 0 || index >= config.maxInstances) return null;
-    while (instances.length <= index) instances.push(new Instance(instances.length, { config, backend, budget, notes }));
+    while (instances.length <= index) instances.push(new Instance(instances.length, { config, backend, budget, notes, weather }));
     return instances[index].people < config.capacity ? instances[index] : null;
   }
   const open = instances.filter((instance) => instance.people < config.capacity).sort((a, b) => b.people - a.people || a.index - b.index);
   if (open.length) return open[0];
   if (instances.length >= config.maxInstances) return null;
-  const created = new Instance(instances.length, { config, backend, budget, notes });
+  const created = new Instance(instances.length, { config, backend, budget, notes, weather });
   instances.push(created);
   return created;
 }
@@ -100,7 +106,7 @@ const server = http.createServer((request, response) => {
     response.end();
     return;
   }
-  if (url.pathname === '/health') return json(200, { ok: true, v: PROTOCOL_VERSION, instances: instances.length, people: instances.reduce((sum, instance) => sum + instance.people, 0) });
+  if (url.pathname === '/health') return json(200, { ok: true, v: PROTOCOL_VERSION, instances: instances.length, people: instances.reduce((sum, instance) => sum + instance.people, 0), weather: weather.current.kind });
   if (url.pathname === '/instances') return json(200, { instances: instanceList(), backend: backend.current });
   if (url.pathname === '/debug' && debugEnabled) return json(200, { backend: backend.current, instances: instances.map((instance) => instance.debug()) });
   if (url.pathname.startsWith('/internal/notes')) {

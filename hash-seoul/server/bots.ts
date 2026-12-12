@@ -3,6 +3,7 @@
 // With them one person can see proximity chat and its translation without a
 // second device. They never join a voice talk.
 
+import { christmasSeason } from '../shared/seoul.ts';
 import { WALK_SPEED, type AvatarLook, type MoveState } from '../shared/protocol.ts';
 import { freePointNear, mulberry32, resolveMove } from '../shared/map.ts';
 
@@ -71,7 +72,8 @@ export class BotBrain {
     this.persona = persona;
     this.name = persona.name;
     this.lang = persona.lang;
-    this.look = persona.look;
+    // In the Christmas season the demo visitors are dressed as Santa too.
+    this.look = christmasSeason(Date.now()) ? { ...persona.look, hat: 5, suit: 1 } : persona.look;
     this.random = mulberry32(seed);
   }
 

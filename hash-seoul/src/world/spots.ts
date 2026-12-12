@@ -1,11 +1,13 @@
 // The gathering spots of the square as they stand in the world: a low wooden
 // deck with a tea table under a tree, straw cushions around a brazier, mats on
-// a lawn, a deck under silk lanterns, stone steps that look at the gate. Each
-// has a ring on the ground (inside it everybody is one talk) and a tall pole
-// with a cloth banner. Nothing here moves, so it all goes into the big batch.
+// a lawn, a deck under silk lanterns, stone steps, wide benches round a spring
+// table, stools round the big tree's planter (the tree itself, a Christmas
+// tree in December, is xmas.ts). Each has a ring on the ground (inside it
+// everybody is one talk) and a tall pole with a cloth banner. Nothing here
+// moves, so it all goes into the big batch.
 
 import * as THREE from 'three';
-import { DECK, LANTERN_DECK, MATS, SPOTS, SPOT_OPEN, SPOT_RADIUS, STEPS, heightAt, type Seat, type Spot } from '../../shared/map.ts';
+import { DECK, LANTERN_DECK, MATS, SPOTS, SPOT_OPEN, SPOT_RADIUS, SPRING_TABLE, STEPS, TREE_PLANTER, heightAt, type Seat, type Spot } from '../../shared/map.ts';
 import { trs, type Batch } from './batch.ts';
 
 /** Where a spot's floating label sits, over its middle. */
@@ -13,12 +15,21 @@ export const SPOT_LABEL_HEIGHT = 4.3;
 
 /** One colour per spot: its banner, its label, its dot on the map. */
 export const SPOT_COLORS: Record<string, string> = {
-  neuti: '#4f9a7c',
-  hwaro: '#d9653b',
+  sonamu: '#3f7d5c',
   dotjari: '#d99a2b',
+  tree: '#c0392b',
+  neuti: '#4f9a7c',
   chorong: '#c9485b',
+  gongwon: '#6a9c3c',
+  hwaro: '#d9653b',
+  munhwa: '#3d8fa6',
+  noli: '#8a6fb3',
+  sejongdan: '#7a6a58',
+  haechi: '#c07a2c',
+  saegye: '#d36d9a',
   gyedan: '#4f7cac',
-  bunsu: '#8a6fb3',
+  yeolin: '#2f9e8f',
+  sup: '#5b7d3a',
 };
 
 const WOOD = '#8a5a3c';
@@ -158,14 +169,50 @@ function lanterns(batch: Batch, spot: Spot): void {
 }
 
 function steps(batch: Batch, spot: Spot): void {
-  const { x, z } = spot;
-  const front = z - (STEPS.tiers * STEPS.run) / 2;
+  const [fx, fz] = SPOT_OPEN[spot.face];
+  const depth = STEPS.tiers * STEPS.run;
   for (let tier = 0; tier < STEPS.tiers; tier++) {
     const height = (tier + 1) * STEPS.rise;
-    const cz = front + tier * STEPS.run + STEPS.run / 2;
-    batch.box('stone', x, height / 2, cz, STEPS.w, height, STEPS.run, STONE, { tile: 2.4, skipBottom: true });
-    // A wooden seat along the front of each tier.
-    batch.box('flat', x, height + 0.02, cz - STEPS.run / 2 + 0.62, STEPS.w - 0.5, 0.04, 1.05, WOOD_LIGHT);
+    // The middle of the tier along the facing axis, and where its wooden seat runs (near its front edge).
+    const middle = depth / 2 - tier * STEPS.run - STEPS.run / 2;
+    const seat = middle + STEPS.run / 2 - 0.62;
+    const alongX = fx === 0;
+    const w = alongX ? STEPS.w : STEPS.run;
+    const d = alongX ? STEPS.run : STEPS.w;
+    batch.box('stone', spot.x + fx * middle, height / 2, spot.z + fz * middle, w, height, d, STONE, { tile: 2.4, skipBottom: true });
+    batch.box('flat', spot.x + fx * seat, height + 0.02, spot.z + fz * seat, alongX ? STEPS.w - 0.5 : 1.05, 0.04, alongX ? 1.05 : STEPS.w - 0.5, WOOD_LIGHT);
+  }
+  spot.seats.forEach((seat, index) => cushion(batch, seat, index, false));
+}
+
+/** Stools round the big tree's planter. The tree is drawn by xmas.ts (a Christmas tree in season). */
+function treeRing(batch: Batch, spot: Spot): void {
+  const { x, z } = spot;
+  batch.add('flat', DISC, trs(x, 0.035, z, FLAT, 0, 0, 5.6, 5.6, 1), '#d9d3c6');
+  tub(batch, x, 0, z, TREE_PLANTER.r, TREE_PLANTER.h, '#9c958a');
+  tub(batch, x, TREE_PLANTER.h, z, TREE_PLANTER.r + 0.08, 0.08, '#cfc7b8');
+  tub(batch, x, TREE_PLANTER.h + 0.02, z, TREE_PLANTER.r - 0.15, 0.04, '#5b4632');
+  spot.seats.forEach((seat) => {
+    tub(batch, seat.x, 0, seat.z, 0.3, 0.38, WOOD_DARK);
+    tub(batch, seat.x, 0.38, seat.z, 0.34, 0.06, WOOD_LIGHT);
+  });
+}
+
+/** The spring table: a round stone basin, water welling up in the middle, with four wide wooden benches around it. */
+function springTable(batch: Batch, spot: Spot): void {
+  const { x, z } = spot;
+  const { r, h, benchAway, benchLong, benchWide, benchH } = SPRING_TABLE;
+  tub(batch, x, 0, z, r * 0.62, h - 0.1, '#b8b1a4');
+  tub(batch, x, h - 0.12, z, r, 0.12, STONE);
+  tub(batch, x, h - 0.02, z, r - 0.14, 0.02, '#7fb3c9', 'glow');
+  tub(batch, x, h, z, 0.12, 0.05, '#dff1ff', 'glow');
+  for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const bx = x + sx * benchAway;
+    const bz = z + sz * benchAway;
+    const w = sx !== 0 ? benchWide : benchLong;
+    const d = sx !== 0 ? benchLong : benchWide;
+    batch.box('stone', bx, (benchH - 0.1) / 2, bz, w - 0.3, benchH - 0.1, d - 0.3, '#a59d90', { skipBottom: true });
+    batch.box('flat', bx, benchH - 0.05, bz, w, 0.1, d, WOOD, { topColor: WOOD_LIGHT });
   }
   spot.seats.forEach((seat, index) => cushion(batch, seat, index, false));
 }
@@ -178,6 +225,8 @@ export function addSpots(batch: Batch): void {
     else if (spot.kind === 'fire') fire(batch, spot);
     else if (spot.kind === 'mats') mats(batch, spot);
     else if (spot.kind === 'lanterns') lanterns(batch, spot);
+    else if (spot.kind === 'tree') treeRing(batch, spot);
+    else if (spot.kind === 'table') springTable(batch, spot);
     else steps(batch, spot);
   }
 }

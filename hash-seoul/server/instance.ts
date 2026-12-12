@@ -28,6 +28,7 @@ import {
   type TalkState,
 } from '../shared/protocol.ts';
 import { NOTE_BOARD_BY_PLACE, WORLD_BOUNDS, spawnPoint, spotAt } from '../shared/map.ts';
+import type { Weather } from '../shared/seoul.ts';
 import type { SeoulTicket } from './ticket.ts';
 import type { AiBudget } from './ai-budget.ts';
 import type { Backend } from './backend.ts';
@@ -66,7 +67,7 @@ export type Player = {
   bot: BotBrain | null;
 };
 
-export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes };
+export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather } };
 
 /** A new note is put into these at once, in one request: what most readers use. Any other language is made when its first reader comes. */
 const NOTE_FIRST_LANGUAGES = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW'];
@@ -270,6 +271,7 @@ export class Instance {
       ai: this.deps.budget.state(player.sub, player.kind, status.ai, player.ip),
       voice: status.voice,
       notes: this.deps.notes.counts(),
+      weather: this.deps.weather?.current,
     });
     this.players.set(id, player);
     this.broadcast({ t: 'join', p: this.info(player) }, player);
@@ -429,6 +431,11 @@ export class Instance {
   }
 
   /** A place's guestbook grew or shrank, in whichever copy of the map: every board shows the new count. */
+  /** Seoul's weather changed: everybody's sky follows. */
+  weatherChanged(weather: Weather): void {
+    this.broadcast({ t: 'weather', w: weather });
+  }
+
   noteCount(place: string, count: number): void {
     this.broadcast({ t: 'note_count', place, n: count });
   }

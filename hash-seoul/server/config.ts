@@ -31,6 +31,10 @@ export type ServerConfig = {
   bots: number;
   /** The built page (`pnpm build` writes dist/): set, this server also serves it, so one process is the whole service. */
   staticDir: string;
+  /** Seoul's weather for the sky: 'met' (ask MET Norway), 'off' (always clear), or a fixed kind such as 'rain'. */
+  weather: string;
+  /** How this server names itself to the weather service. */
+  weatherUserAgent: string;
 };
 
 export function readConfig(): ServerConfig {
@@ -52,5 +56,7 @@ export function readConfig(): ServerConfig {
     dataDir: text('SEOUL_DATA_DIR'),
     bots: int('SEOUL_BOTS', 0, 0, 20),
     staticDir: text('SEOUL_STATIC_DIR'),
+    weather: text('SEOUL_WEATHER', 'met').toLowerCase(),
+    weatherUserAgent: text('SEOUL_WEATHER_UA', 'seoul-world-weather/1.0'),
   };
 }

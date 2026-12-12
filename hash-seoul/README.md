@@ -40,18 +40,29 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
    └──── LiveKit (voice) ◀──────────────────────────────────────── interpreter (mingle-voice-agent)
 ```
 
-- **Map** (`shared/map.ts`): 480 m × 980 m, used by both sides. The server moves everybody (10 Hz) and stops them
-  at walls, water and terraces; the page draws the same shapes.
+- **Map** (`shared/map.ts`): 480 m × 1290 m, used by both sides. The server moves everybody (10 Hz) and stops them
+  at walls, water and terraces; the page draws the same shapes. South of the gate it is Gwanghwamun as it stands
+  (OpenStreetMap, © OpenStreetMap contributors, at 1 m = 1 unit): Sajik-ro's two carriageways round the gate's
+  platform, Sejong-daero's seven lanes on the east, the square's forest axis (west) and monument axis (east) with
+  its fountains, columns, ramp, pillars and stream, Sejongno Park, and the buildings around it by footprint and
+  height (`src/world/city.ts`, `src/world/square.ts`). The palace behind the gate is drawn at about half scale.
+- **Sky** (`shared/seoul.ts`, `src/world/sky.ts`, `server/weather.ts`): the sun stands where it stands over
+  Gwanghwamun now (day, dusk, the blue hour, night with stars, lit windows and lamps); the world server reads
+  Seoul's weather from MET Norway every ten minutes and hands it to every page (cloud, fog, rain, sleet, snow;
+  never a sound). The big tree on the axis is a Christmas tree from 11-25 to 01-06 (`src/world/xmas.ts`).
+  On a developer's machine `?time=21:30`, `?weather=rain|snow|...` and `?season=xmas|none` preview them.
 - **Talk** (`server/proximity.ts`): within 6 m two people join one talk, up to 8; it ends for someone 9.5 m away.
   Each talk is a LiveKit room `voice-seoul-<instance>-<group>`. The world server asks HashChat for each person's
   join token; the page never chooses a room.
 - **Interpretation**: on only while a talk has people of different languages. The interpreter joins a
   `voice-seoul-*` room while somebody in it has `interpret: on`, and sends captions and translations on the
   `interpreter` data topic. The page shows them as captions (no spoken translation).
-- **Gathering spots** (`shared/map.ts` `SPOTS`, `src/world/spots.ts`): six places on the square to sit down
-  together: two low wooden decks with a tea table (one under a zelkova, one by the fountain), straw cushions
-  around a brazier, mats on a lawn, a deck under silk lanterns, stone steps that look at the gate. Each has a
-  7 m ring on the ground, a banner on a pole and a label that counts who is there.
+- **Gathering spots** (`shared/map.ts` `SPOTS`, `src/world/spots.ts`): fifteen places on the square to sit down
+  together, each where the real square has somewhere to sit: wooden decks under its pines, zelkovas and cherries,
+  straw cushions around a brazier, mats on the Yukjo lawn and in Sejongno Park, decks under silk lanterns, the
+  Gwanghwamun steps and Sejong Center's steps, spring tables with wide benches, and the ring of stools round the
+  big tree. Any two are at least 29.6 m apart, so their chats never overlap. Each has a 7 m ring on the ground,
+  a banner on a pole and a label that counts who is there.
   - Everybody inside a ring is one talk and one chat, however far apart they sit, up to 12 people
     (`SPOT_TALK_MAX`; a walk-up talk elsewhere still holds 8). Alone in a ring nobody is connected. In the
     grouping a spot is a zone: people of one zone count as standing next to each other, so two who walk in
@@ -131,6 +142,7 @@ World server (`server/config.ts`):
 | `SEOUL_GUEST_AI_LIMIT_SEC` (600), `SEOUL_GUEST_AI_IP_FACTOR` (6) | The free allowance, and how many allowances one network address may use in a day (0: no ceiling). |
 | `SEOUL_INSTANCE_CAPACITY` (50), `SEOUL_MAX_INSTANCES` (20) | People per map copy, and how many copies. |
 | `SEOUL_BOTS` (0) | Demo visitors per copy. `SEOUL_DEBUG=1` adds `GET /debug`. |
+| `SEOUL_WEATHER` (`met`), `SEOUL_WEATHER_UA` | Seoul's weather for the sky: MET Norway every ten minutes, `off`, or a fixed kind (`rain`, `snow`, ...); the name the server gives the service. |
 
 HashChat (`mingle-app`): `SEOUL_TICKET_SECRET`, `SEOUL_INTERNAL_SECRET`, and `SEOUL_WEB_ORIGINS` (comma-separated
 page origins allowed to ask for a ticket; empty allows only `localhost`). Without `SEOUL_TICKET_SECRET` the
@@ -157,7 +169,14 @@ NODE_ENV=production SEOUL_STATIC_DIR=dist SEOUL_TICKET_SECRET=... SEOUL_INTERNAL
   HASHCHAT_API_URL=https://... ALLOWED_ORIGINS=https://... SEOUL_DATA_DIR=/data pnpm start
 ```
 
-One replica, with a volume for `SEOUL_DATA_DIR`. Not deployed yet.
+One replica, with a volume for `SEOUL_DATA_DIR`. `Dockerfile` builds both into one image (`--build-arg
+VITE_HASHCHAT_API=...`; it listens on 8100 and keeps its data in `/data`).
+
+Deployed (12-12) on the team's Windows PC at `https://hashseoul-win.minglelabs.app`, against the HashChat
+production app on Railway: `scripts/hashchat-win/seoul-deploy.sh` (see `docs/hashchat-windows-selfhost-handoff.md`).
+
+Weather: `SEOUL_WEATHER` (`met`, the default, reads MET Norway every ten minutes; `off`; or a fixed kind such as
+`rain`) and `SEOUL_WEATHER_UA` (how the server names itself to the service).
 
 ## Checks
 
@@ -193,4 +212,3 @@ real speech and translation providers for about two minutes.
   and contacts are refused, the rest is left to reports and the operator.
 - Seats are first come and picked by each page: two people tapping "sit" in the same instant can land on one
   cushion. The demo visitors do not use the gathering spots.
-- No deployment files; `SEOUL_WEB_ORIGINS` and the secrets are not set anywhere.

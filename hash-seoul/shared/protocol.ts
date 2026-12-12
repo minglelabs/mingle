@@ -1,3 +1,4 @@
+import type { Weather } from './seoul.ts';
 // The wire format between the web client and the world server, and the
 // numbers both sides must agree on. JSON over one WebSocket per visitor.
 
@@ -45,8 +46,10 @@ export type AvatarLook = {
   top: number;
   /** Hanbok skirt / trousers color index. */
   bottom: number;
-  /** 0 none, 1 gat, 2 jokduri, 3 daenggi ribbon, 4 king's cap. */
+  /** 0 none, 1 gat, 2 jokduri, 3 daenggi ribbon, 4 king's cap, 5 Santa's cap. */
   hat: number;
+  /** 1: Santa's red suit with white fur trim (it covers the jacket and skirt colors). Older pages leave it out. */
+  suit?: number;
 };
 
 export type PlayerKind = 'guest' | 'member' | 'bot';
@@ -154,6 +157,8 @@ export type ServerMessage =
       voice: boolean;
       /** How many notes each place's guestbook holds. */
       notes?: Record<string, number>;
+      /** Seoul's weather now, for the sky. */
+      weather?: Weather;
     }
   | { t: 'join'; p: PlayerInfo }
   | { t: 'leave'; id: number }
@@ -186,6 +191,8 @@ export type ServerMessage =
   /** A place's guestbook grew or shrank (to everybody). */
   | { t: 'note_count'; place: string; n: number }
   | { t: 'nope'; code: 'full' | 'ticket' | 'version' | 'kicked' | 'rate' }
+  /** Seoul's weather changed. */
+  | { t: 'weather'; w: Weather }
   | { t: 'pong'; ts: number };
 
 export type InstanceInfo = { index: number; people: number; capacity: number };
@@ -265,7 +272,7 @@ export function sanitizeLook(value: unknown): AvatarLook {
     const number = Math.floor(Number(input));
     return Number.isFinite(number) && number >= 0 && number < max ? number : 0;
   };
-  return { fur: int(record.fur, 6), top: int(record.top, 8), bottom: int(record.bottom, 8), hat: int(record.hat, 5) };
+  return { fur: int(record.fur, 6), top: int(record.top, 8), bottom: int(record.bottom, 8), hat: int(record.hat, 6), suit: int(record.suit, 2) };
 }
 
 export function instanceLabel(index: number): string {

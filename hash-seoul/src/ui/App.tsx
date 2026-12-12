@@ -30,6 +30,7 @@ export function App() {
         onPose: (pose) => session.onPose(pose),
         onNearby: (nearby) => session.onNearby(nearby),
         onSpots: (counts) => session.onSpots(counts),
+        sky: config.sky,
       });
     } catch (error) {
       console.error('[seoul] could not start the 3D view', error);

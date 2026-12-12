@@ -23,6 +23,7 @@ import {
   type VoiceGrant,
 } from '../shared/protocol.ts';
 import { NOTE_BOARD_BY_PLACE, PLACES, SPOT_ARRIVALS, freePointNear, pointAround } from '../shared/map.ts';
+import { christmasSeason, parseWeather } from '../shared/seoul.ts';
 import { config } from './config.ts';
 import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
 import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
@@ -51,7 +52,14 @@ const NAME_PREFIX: Record<string, string> = { ko: '여행자', ja: '旅人', 'zh
 
 export function randomLook(): AvatarLook {
   const pick = (count: number) => Math.floor(Math.random() * count);
-  return { fur: pick(6), top: pick(8), bottom: pick(8), hat: pick(5) };
+  // In the Christmas season everybody starts in Santa's suit and cap (one tap on the picker takes them off).
+  if (christmasNow()) return { fur: pick(6), top: pick(8), bottom: pick(8), hat: 5, suit: 1 };
+  return { fur: pick(6), top: pick(8), bottom: pick(8), hat: pick(5), suit: 0 };
+}
+
+/** The season as this page shows it (a developer's `?season=` wins). */
+export function christmasNow(): boolean {
+  return config.sky.christmas ?? christmasSeason(config.sky.at ?? Date.now());
 }
 
 function loadProfile(): Profile {
@@ -368,7 +376,14 @@ class Session {
   private onMessage(message: ServerMessage): void {
     const engine = this.engine;
     switch (message.t) {
+      case 'weather': {
+        const weather = parseWeather(message.w);
+        if (weather) engine?.setWeather(weather);
+        break;
+      }
       case 'welcome': {
+        const weather = parseWeather(message.weather);
+        if (weather) engine?.setWeather(weather);
         this.players.clear();
         this.byVid.clear();
         engine?.clearPlayers();

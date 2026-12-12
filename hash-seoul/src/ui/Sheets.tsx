@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { INSTANCE_CAPACITY, LANGUAGES, MAX_INSTANCES, NAME_MAX, NOTES_SHOWN, NOTE_MAX, NOTE_MIN, instanceLabel, type PlaceNote } from '../../shared/protocol.ts';
 import { PLACES, SPOTS } from '../../shared/map.ts';
+import { seoulClock } from '../../shared/seoul.ts';
 import { APP_DEEP_LINK, PARENT_APP_NAME, SERVICE_NAME, STORE_URL, config, platform } from '../config.ts';
 import { t, type CopyKey } from '../i18n/copy.ts';
 import { session, store } from '../session.ts';
@@ -70,6 +71,7 @@ function MapSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet title={t('map.title')} onClose={onClose} testId="sheet-map" tall>
+      <SkyNow />
       <h3 className="spots-title">{t('spots.title')}</h3>
       <p className="sheet-note">{t('spots.hint')}</p>
       <div className="spots" data-testid="spot-list">
@@ -107,7 +109,22 @@ function MapSheet({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </div>
+      <p className="sheet-note sky-credit">{t('sky.credit')}</p>
     </Sheet>
+  );
+}
+
+/** "Seoul now 21:40 · Snow -2°C": the moment and the weather the sky is showing. */
+function SkyNow() {
+  const sky = session.engine?.skyNow();
+  if (!sky) return null;
+  const clock = seoulClock(sky.at);
+  const time = `${String(clock.hour).padStart(2, '0')}:${String(clock.minute).padStart(2, '0')}`;
+  const temp = sky.weather.temp === null ? '' : ` ${Math.round(sky.weather.temp)}°C`;
+  return (
+    <p className="sheet-note sky-now" data-testid="sky-now">
+      {t('sky.now', { time, weather: t(`sky.${sky.weather.kind}` as CopyKey) + temp })}
+    </p>
   );
 }
 

@@ -6,12 +6,17 @@
 import * as THREE from 'three';
 import { CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
 import { HALLS, NOTE_BOARDS, PALACE, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, heightAt, isFree, resolveMove, spotAt, type Rect, type Seat } from '../../shared/map.ts';
+import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows } from './avatar.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
 import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } from './noteboards.ts';
 import { buildStaticWorld } from './palace.ts';
 import { SPOT_COLORS, SPOT_LABEL_HEIGHT } from './spots.ts';
-import { HORIZON_COLOR, SUN_DIRECTION, createCity, createClouds, createFountain, createHills, createLanternGlow, createPetals, createSky, createTraffic, createTrees, createWater, type Animated } from './scenery.ts';
+import { createCity, type City } from './city.ts';
+import { createHills, createLanternGlow, createPetals, createTraffic, createTrees, createWater, type Animated } from './scenery.ts';
+import { Atmosphere } from './sky.ts';
+import { createSquareMotion, type SquareMotion } from './square.ts';
+import { createBigTree, type BigTree } from './xmas.ts';
 import { createMaterials, dotTexture } from './textures.ts';
 
 export type Pose = { x: number; z: number; r: number; m: MoveState };
@@ -38,7 +43,12 @@ export type EngineOptions = {
   onNearby?: (nearby: Nearby) => void;
   /** How many people (demo visitors aside) are in each gathering spot, whenever that changes. */
   onSpots?: (counts: Record<string, number>) => void;
+  /** Previews: a fixed moment for the sky (else now), fixed weather (else what the server reports), the season. */
+  sky?: { at?: number; weather?: Weather; christmas?: boolean };
 };
+
+/** How often the sun is looked up again (it moves a quarter of a degree a minute). */
+const SKY_EVERY_SEC = 20;
 
 type Actor = {
   id: number;
@@ -110,6 +120,14 @@ export class Engine {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(58, 1, 0.3, 2600);
   private readonly animated: Animated[] = [];
+  private readonly atmosphere: Atmosphere;
+  private readonly city: City;
+  private readonly squareMotion: SquareMotion;
+  private readonly bigTree: BigTree;
+  private readonly lanternGlow: THREE.Points;
+  private readonly petals: Animated;
+  private weather: Weather = CLEAR_WEATHER;
+  private skyAge = Infinity;
   private readonly shadows: BlobShadows;
   private readonly noteSlips: NoteBoardSlips;
   private readonly boardTags: BoardTag[] = [];
@@ -172,15 +190,13 @@ export class Engine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.coarse ? 1.75 : 2);
     this.renderer.setPixelRatio(this.pixelRatio);
-    this.scene.background = HORIZON_COLOR.clone();
-    this.scene.fog = new THREE.Fog(HORIZON_COLOR.clone(), 150, 1150);
+    this.scene.fog = new THREE.Fog('#f6cfae', 150, 1150);
 
-    // Dusk light: warm low sun from the south-west, a cool sky fill.
-    this.scene.add(new THREE.HemisphereLight('#dfe6ff', '#d8b08a', 1.35));
+    // Light: the sun where it stands over Seoul now, a sky fill, a little ambient (sky.ts sets all three).
+    const hemi = new THREE.HemisphereLight('#dfe6ff', '#d8b08a', 1.35);
     const sun = new THREE.DirectionalLight('#ffd9a8', 1.9);
-    sun.position.copy(SUN_DIRECTION).multiplyScalar(100);
-    this.scene.add(sun);
-    this.scene.add(new THREE.AmbientLight('#fff1e0', 0.35));
+    const ambient = new THREE.AmbientLight('#fff1e0', 0.35);
+    this.scene.add(hemi, sun, ambient);
 
     const materials = createMaterials(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
 
@@ -192,7 +208,8 @@ export class Engine {
     const groundTexture = new THREE.CanvasTexture(painting.ground);
     groundTexture.colorSpace = THREE.SRGBColorSpace;
     groundTexture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_WIDTH, GROUND_DEPTH), new THREE.MeshLambertMaterial({ map: groundTexture }));
+    const groundMaterial = new THREE.MeshLambertMaterial({ map: groundTexture });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_WIDTH, GROUND_DEPTH), groundMaterial);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((WORLD_BOUNDS.x0 + WORLD_BOUNDS.x1) / 2, 0, (WORLD_BOUNDS.z0 + WORLD_BOUNDS.z1) / 2);
     ground.name = 'ground';
@@ -203,11 +220,20 @@ export class Engine {
     this.scene.add(apron);
 
     for (const mesh of buildStaticWorld().build(materials)) this.scene.add(mesh);
-    this.scene.add(createSky(), createHills(), createCity(), createTrees(), createLanternGlow(heightAt));
-    for (const item of [createWater(materials), createFountain(), createPetals(this.coarse ? 220 : 420), createTraffic(), createClouds()]) {
+    this.city = createCity();
+    this.lanternGlow = createLanternGlow(heightAt);
+    this.scene.add(createHills(), this.city.object, createTrees(), this.lanternGlow);
+    this.squareMotion = createSquareMotion();
+    this.bigTree = createBigTree(options.sky?.christmas ?? christmasSeason(options.sky?.at ?? Date.now()));
+    this.petals = createPetals(this.coarse ? 220 : 420);
+    for (const item of [createWater(materials), this.petals, createTraffic(), this.squareMotion, this.bigTree]) {
       this.animated.push(item);
       this.scene.add(item.object);
     }
+    this.atmosphere = new Atmosphere(this.scene, { hemi, sun, ambient }, groundMaterial, this.coarse);
+    this.scene.add(this.atmosphere.object);
+    if (options.sky?.weather) this.weather = options.sky.weather;
+    this.paintSky();
 
     // The guestbooks: paper slips on the ropes, and a label floating over each.
     this.noteSlips = createNoteBoardSlips();
@@ -607,6 +633,35 @@ export class Engine {
     this.frame = requestAnimationFrame(loop);
   }
 
+  /** Seoul's weather, as the world server last read it (a preview's fixed weather wins). */
+  setWeather(weather: Weather): void {
+    if (this.options.sky?.weather) return;
+    this.weather = weather;
+    this.paintSky();
+  }
+
+  /** What the sky shows now: for the map sheet's line and the QA harness. */
+  skyNow(): { at: number; altitude: number; night: number; weather: Weather; christmas: boolean } {
+    const at = this.options.sky?.at ?? Date.now();
+    return { at, altitude: sunPosition(at).altitude, night: this.atmosphere.night, weather: this.weather, christmas: this.bigTree.object.name === 'christmas-tree' };
+  }
+
+  private paintSky(): void {
+    this.skyAge = 0;
+    const at = this.options.sky?.at ?? Date.now();
+    const sun = sunPosition(at);
+    this.atmosphere.set({ altitude: sun.altitude, azimuth: sun.azimuth, weather: this.weather });
+    const night = this.atmosphere.night;
+    const hour = seoulClock(at).hour;
+    this.city.setNight(night);
+    this.squareMotion.setNight(night, hour);
+    this.bigTree.setNight(night);
+    (this.lanternGlow.material as THREE.PointsMaterial).opacity = 0.25 + night * 0.75;
+    // Petals drift only in cherry season.
+    const month = seoulClock(at).month;
+    this.petals.object.visible = month >= 3 && month <= 5;
+  }
+
   stop(): void {
     this.running = false;
     cancelAnimationFrame(this.frame);
@@ -619,6 +674,10 @@ export class Engine {
     this.moveOthers(dt);
     this.placeCamera(dt);
     for (const item of this.animated) item.update(this.time, dt, this.camera);
+    this.skyAge += dt;
+    if (this.skyAge > SKY_EVERY_SEC) this.paintSky();
+    this.atmosphere.update(this.time, dt, this.camera, this.canvas.height || 1600);
+    this.bigTree.setViewport(this.canvas.height || 1600);
     this.drawHelpers(dt);
     this.renderer.render(this.scene, this.camera);
     this.frames++;

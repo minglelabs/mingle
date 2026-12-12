@@ -3,9 +3,13 @@
 // meters, x grows east, z grows SOUTH (three.js looks down -z, so north is
 // "forward"), the gate's center is the origin.
 //
-// Distances are about 0.45 of the real ones (the real walk from the Yi
-// Sun-sin statue to Hyangwonjeong is ~1.5 km) while buildings keep close to
-// their real size, so the place reads right at a hamster's eye level.
+// South of the gate everything stands where it stands in Seoul, at full size:
+// the square, Sejong-daero beside it, the statues, the fountains and the
+// buildings around were measured from OpenStreetMap (© OpenStreetMap
+// contributors, ODbL) and photos of the square as it is since 2022. The
+// palace behind the gate is drawn smaller than the real one (about half its
+// real distances, its halls close to their real size), so a walk through it
+// stays short.
 //
 // This file is both what is drawn (src/world reads the specs) and what blocks
 // a walk (isFree / heightAt), so the two cannot drift apart. The server uses
@@ -16,11 +20,16 @@ import { AVATAR_RADIUS } from './protocol.ts';
 export type Rect = { x0: number; x1: number; z0: number; z1: number };
 export type Circle = { x: number; z: number; r: number };
 
-export const WORLD_BOUNDS: Rect = { x0: -240, x1: 240, z0: -560, z1: 420 };
+export const WORLD_BOUNDS: Rect = { x0: -240, x1: 240, z0: -560, z1: 730 };
 export const PALACE: Rect = { x0: -160, x1: 160, z0: -470, z1: 0 };
-export const PLAZA: Rect = { x0: -36, x1: 36, z0: 72, z1: 344 };
-export const WOLDAE: Rect = { x0: -14, x1: 14, z0: 7.5, z1: 50 };
-export const CROSSING: Rect = { x0: -24, x1: 24, z0: 49, z1: 73 };
+/** The stone platform before the gate (restored in 2023): 30 m wide, 48 m long, a step up. */
+export const WOLDAE: Rect = { x0: -15, x1: 15, z0: 7.5, z1: 54 };
+/** The crosswalk from the gate's forecourt over Sajik-ro to the square's north tip. */
+export const CROSSING: Rect = { x0: -8, x1: 2, z0: 64, z1: 104 };
+/** Sejong-daero, seven lanes, along the east side of the square (straightened: the real one drifts a few meters). */
+export const AVENUE: Rect = { x0: 20, x1: 46, z0: 84, z1: 730 };
+/** The crossing of Sejong-daero with Saemunan-ro (west) and Jong-ro (east), at the square's south end. */
+export const INTERSECTION: Rect = { x0: -240, x1: 240, z0: 618, z1: 650 };
 
 const rect = (x0: number, x1: number, z0: number, z1: number): Rect => ({
   x0: Math.min(x0, x1),
@@ -214,15 +223,61 @@ const HYANGWON_ISLAND = around(HYANGWONJEONG.x, HYANGWONJEONG.z, HYANGWONJEONG.i
 /** Where a walker stands over water: bridges and islands. */
 const OVER_WATER: Rect[] = [...BRIDGES.map((bridge) => bridge.rect), GYEONGHOERU_ISLAND, HYANGWON_ISLAND];
 
-// ---------------------------------------------------------------- statues & props
+// ---------------------------------------------------------------- the square
 
-export const SEJONG_STATUE = { x: 0, z: 212 };
-export const YI_STATUE = { x: 0, z: 318 };
-export const HAETAE: Circle[] = [
-  { x: -19, z: 56, r: 1.7 },
-  { x: 19, z: 56, r: 1.7 },
+/**
+ * Gwanghwamun Square since its 2022 redesign: one wide pedestrian strip on the
+ * west side of Sejong-daero, about 520 m from the crossing at the gate down to
+ * the Sejongno crossing. Its west half is a wood with gardens (the "forest
+ * axis"), its east half the open "monument axis" with the two statues. Walkable
+ * as a few rectangles, from north to south.
+ */
+export const SQUARE: Rect[] = [
+  // Each overlaps the next by a meter: a walker on the seam stands inside one of them.
+  rect(-34, 19.5, 103, 201),
+  rect(-35, 19.5, 199, 337),
+  // In front of the Sejong Center the square reaches the foot of its grand stair.
+  rect(-50, 19.5, 335, 421),
+  rect(-40, 19.5, 419, 481),
+  rect(-36, 19.5, 479, 612),
 ];
-export const FOUNTAIN = rect(-9, 9, 296, 310);
+/** The whole square's bounding box (for broad checks and the camera). */
+export const PLAZA: Rect = rect(-50, 19.5, 103, 612);
+/** Sejongno Park, west of the square's middle: a wood with lawns, open to walk in. */
+export const PARK: Rect = rect(-118, -34, 206, 325);
+/** The gate's forecourt: the stone platform and the paving around it, inside the curve of Sajik-ro. */
+const FORECOURT: Rect[] = [rect(-28, 26, 6.5, 57), rect(-12, 11, 55, 66)];
+
+export const SEJONG_STATUE = { x: 9, z: 339 };
+export const YI_STATUE = { x: 12, z: 552 };
+export const HAETAE: Circle[] = [
+  { x: -20, z: 58, r: 1.7 },
+  { x: 20, z: 58, r: 1.7 },
+];
+/** Hangeul Fountain, before King Sejong: jets that draw the letters' strokes. Walked through. */
+export const HANGEUL_FOUNTAIN = rect(-1, 17, 349, 365);
+/** Myeongnyang Fountain, before Admiral Yi: 133 jets for the 133 ships of the battle. Walked through. */
+export const MYEONGNYANG_FOUNTAIN = rect(2, 18.5, 563, 585);
+/** The victory tablets beside it. */
+export const VICTORY_TABLETS: Rect[] = [rect(-2.6, -1.8, 563, 572), rect(-2.6, -1.8, 576, 585)];
+/** The tunnel fountain of the open yard: 77 jets arching over the west walk. */
+export const TUNNEL_FOUNTAIN = { x: -11, z0: 504, z1: 526, span: 7 };
+/** Haechi Madang: the long ramp down to Gwanghwamun station, with its media wall. Fenced, one looks into it. */
+export const HAECHI_RAMP = rect(6, 18.5, 440, 516);
+/** The Six Ministries yard: the lawn at the square's north tip. */
+export const YUKJO_LAWN = rect(-17, 3, 128, 186);
+/** The excavated gate of the old Office of the Inspector-General, under a glass roof. */
+export const SAHEONBU_PIT = rect(-31, -20, 227, 240);
+export const SAHEONBU_ROOF = rect(-34, -17, 224, 243);
+/** "Lights of Gratitude": 23 stone pillars in a north-south row, one for each country that fought in the Korean War. */
+export const GRATITUDE_PILLARS: Array<{ x: number; z: number }> = Array.from({ length: 23 }, (_, index) => ({ x: -25, z: 296 + index }));
+/** The history stream: a narrow channel along the square's west edge, the years of Seoul cut in its stones. */
+export const HISTORY_STREAM = rect(-33.4, -32.4, 194, 336);
+/** King Sejong's six columns behind the statue, and the way down to the museum under the square. */
+export const SEJONG_COLUMNS: Array<{ x: number; z: number }> = [-1.5, 2.3, 6.1, 11.9, 15.7, 19 - 0.5].map((x, index) => ({ x, z: index % 2 === 0 ? 318 : 321 }));
+export const SEJONG_ENTRANCE = rect(5, 13, 328, 335);
+/** The Sejong Center's grand stair, rising west to its colonnade (the bottom tiers in front are a place to sit). */
+export const SEJONG_STAIR = rect(-62, -50, 337, 417);
 
 // ---------------------------------------------------------------- walkable
 
@@ -231,10 +286,10 @@ const INTERIOR = rect(PALACE.x0 + 3, PALACE.x1 - 3, PALACE.z0 + 3, -6.5);
 const gwanghwamun = HALL_BY_ID.gwanghwamun;
 
 export const WALKABLE: Rect[] = [
-  PLAZA,
+  ...SQUARE,
+  PARK,
   CROSSING,
-  // In front of the gate: the stone platform and the strip along the wall.
-  rect(-30, 30, 6.5, 51),
+  ...FORECOURT,
   ...(gwanghwamun.passages ?? []).map(([a, b]) => rect(a, b, -8, 8)),
   INTERIOR,
 ];
@@ -266,8 +321,12 @@ for (const spec of WALLS) {
 }
 
 // Statues, their plinths, and other solid things.
-blockRects.push(around(SEJONG_STATUE.x, SEJONG_STATUE.z, 10, 8));
+blockRects.push(around(SEJONG_STATUE.x, SEJONG_STATUE.z, 10, 8), SEJONG_ENTRANCE);
+blockCircles.push(...SEJONG_COLUMNS.map((column) => ({ ...column, r: 0.6 })));
 blockCircles.push({ x: YI_STATUE.x, z: YI_STATUE.z, r: 4.2 });
+blockRects.push(around(YI_STATUE.x, YI_STATUE.z + 4.4, 3.6, 5.6));
+blockRects.push(...VICTORY_TABLETS, HAECHI_RAMP, SAHEONBU_PIT, SEJONG_STAIR);
+blockRects.push(rect(-25.45, -24.55, GRATITUDE_PILLARS[0].z - 0.45, GRATITUDE_PILLARS[GRATITUDE_PILLARS.length - 1].z + 0.45));
 blockCircles.push(...HAETAE);
 blockCircles.push({ x: HYANGWONJEONG.x, z: HYANGWONJEONG.z, r: HYANGWONJEONG.r });
 blockRects.push(around(PAGODA.x, PAGODA.z, PAGODA.base, PAGODA.base));
@@ -294,26 +353,32 @@ blockCircles.push(...GYEONGHOERU_PILLARS);
 // ---------------------------------------------------------------- gathering spots
 
 /**
- * Places on the square to sit down together: a wooden deck under a zelkova,
- * mats on a lawn, cushions around a brazier, a deck under silk lanterns, stone
- * steps that look at the gate. Everybody inside a spot's circle is in one
- * voice talk, however far apart they sit (server/proximity.ts).
+ * Places on the square to sit down together, most of them where the real
+ * square has its rest spots: a deck in the pine garden, mats on the Six
+ * Ministries lawn, the wide benches round the spring table before the Sejong
+ * Center, the Center's own stair, the Gwanghwamun steps facing the media wall
+ * of Haechi Madang, a deck in the wood at the south end. Everybody inside a
+ * spot's circle is in one voice talk, however far apart they sit
+ * (server/proximity.ts).
  */
-export type SpotKind = 'deck' | 'fire' | 'mats' | 'lanterns' | 'steps';
+export type SpotKind = 'deck' | 'fire' | 'mats' | 'lanterns' | 'steps' | 'tree' | 'table';
 export type Seat = { x: number; z: number; r: number };
+type Side = 'east' | 'west' | 'north' | 'south';
 export type Spot = {
   id: string;
   kind: SpotKind;
   x: number;
   z: number;
-  /** Which way the map's arrival point lies from the centre: east (+x), west (-x) or north (-z). */
-  open: 'east' | 'west' | 'north';
+  /** Which way the map's arrival point lies from the centre. */
+  open: Side;
+  /** Steps only: which way whoever sits on them looks (the steps rise the other way). */
+  face: Side;
   seats: Seat[];
   /** A tall pole with a cloth banner at the edge of the circle, seen from afar. */
   pole: { x: number; z: number };
   /** Things one cannot walk through: a table, a brazier, posts. */
   solid: Circle[];
-  /** Floors one steps onto: a deck, the tiers of the steps. */
+  /** Floors one steps onto: a deck, the tiers of the steps, wide benches. */
   floors: Array<{ area: Rect; h: number }>;
   /** A tree that belongs to the spot (the wood around it is cleared). */
   tree?: TreeSpec;
@@ -328,9 +393,13 @@ export const DECK = { w: 6.4, d: 4.6, h: 0.42 };
 export const LANTERN_DECK = { size: 6.2, h: 0.3, post: 2.9 };
 export const STEPS = { w: 12, run: 2, rise: 0.4, tiers: 3 };
 export const MATS = { away: 2.7, w: 3, d: 1.9 };
+/** The big tree's round planter (in December it carries the square's Christmas tree), and the stools around it. */
+export const TREE_PLANTER = { r: 2.3, h: 0.55, seatsAt: 4.5 };
+/** The spring table (a round stone basin, water welling up in its middle) and the four wide benches around it. */
+export const SPRING_TABLE = { r: 1.15, h: 0.78, benchAway: 3.7, benchLong: 3.6, benchWide: 1.5, benchH: 0.45 };
 
-/** The unit step from a spot's centre toward where one arrives. */
-export const SPOT_OPEN: Record<Spot['open'], [number, number]> = { east: [1, 0], west: [-1, 0], north: [0, -1] };
+/** The unit step from a spot's centre toward a side. */
+export const SPOT_OPEN: Record<Side, [number, number]> = { east: [1, 0], west: [-1, 0], north: [0, -1], south: [0, 1] };
 
 function seatFacing(x: number, z: number, toX: number, toZ: number): Seat {
   return { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, r: Math.atan2(-(toX - x), -(toZ - z)) };
@@ -346,11 +415,14 @@ function seatRing(x: number, z: number, count: number, rx: number, rz: number, t
   return seats;
 }
 
-function makeSpot(id: string, kind: SpotKind, x: number, z: number, open: Spot['open'], tree?: TreeSpec): Spot {
+type SpotMore = { tree?: TreeSpec; face?: Side };
+
+function makeSpot(id: string, kind: SpotKind, x: number, z: number, open: Side, more: SpotMore = {}): Spot {
   const [dx, dz] = SPOT_OPEN[open];
   // A little aside of the way in: in sight on arriving, not in the way.
   const pole = { x: x + dx * (SPOT_RADIUS - 0.4) - dz * 2.5, z: z + dz * (SPOT_RADIUS - 0.4) + dx * 2.5 };
-  const spot: Spot = { id, kind, x, z, open, seats: [], pole, solid: [{ ...pole, r: 0.16 }], floors: [], tree };
+  const face = more.face ?? open;
+  const spot: Spot = { id, kind, x, z, open, face, seats: [], pole, solid: [{ ...pole, r: 0.16 }], floors: [], tree: more.tree };
   if (kind === 'deck') {
     spot.floors.push({ area: around(x, z, DECK.w, DECK.d), h: DECK.h });
     spot.solid.push({ x, z, r: 0.6 });
@@ -371,26 +443,59 @@ function makeSpot(id: string, kind: SpotKind, x: number, z: number, open: Spot['
     spot.solid.push({ x, z, r: 0.55 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) spot.solid.push({ x: x + sx * LANTERN_DECK.post, z: z + sz * LANTERN_DECK.post, r: 0.22 });
     spot.seats = seatRing(x, z, 8, 2, 2, Math.PI / 8);
+  } else if (kind === 'tree') {
+    spot.solid.push({ x, z, r: TREE_PLANTER.r + 0.2 });
+    spot.seats = seatRing(x, z, 10, TREE_PLANTER.seatsAt, TREE_PLANTER.seatsAt, Math.PI / 10);
+  } else if (kind === 'table') {
+    spot.solid.push({ x, z, r: SPRING_TABLE.r + 0.1 });
+    const { benchAway, benchLong, benchWide, benchH } = SPRING_TABLE;
+    for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const bx = x + sx * benchAway;
+      const bz = z + sz * benchAway;
+      spot.floors.push({ area: sx !== 0 ? around(bx, bz, benchWide, benchLong) : around(bx, bz, benchLong, benchWide), h: benchH });
+      for (const along of [-1.1, 0, 1.1]) spot.seats.push(seatFacing(bx + sz * along, bz + sx * along, x, z));
+    }
   } else {
-    // Tiers rising to the south: whoever sits there looks north, at the gate.
-    const front = z - (STEPS.tiers * STEPS.run) / 2;
+    // Tiers rising away from where the sitters look.
+    const [fx, fz] = SPOT_OPEN[face];
+    const depth = STEPS.tiers * STEPS.run;
     for (let tier = 0; tier < STEPS.tiers; tier++) {
-      const z0 = front + tier * STEPS.run;
-      spot.floors.push({ area: rect(x - STEPS.w / 2, x + STEPS.w / 2, z0, z0 + STEPS.run), h: (tier + 1) * STEPS.rise });
-      for (const lx of [-4.6, -1.6, 1.6, 4.6]) spot.seats.push({ x: x + lx, z: z0 + 0.65, r: 0 });
+      // Along the facing axis: the front edge of the tier, and its back edge.
+      const front = depth / 2 - tier * STEPS.run;
+      const back = front - STEPS.run;
+      const a = { x: x + fx * front, z: z + fz * front };
+      const b = { x: x + fx * back, z: z + fz * back };
+      const area = fx !== 0 ? rect(a.x, b.x, z - STEPS.w / 2, z + STEPS.w / 2) : rect(x - STEPS.w / 2, x + STEPS.w / 2, a.z, b.z);
+      spot.floors.push({ area, h: (tier + 1) * STEPS.rise });
+      const seatAt = front - 0.65;
+      for (const across of [-4.6, -1.6, 1.6, 4.6]) {
+        spot.seats.push({ x: x + fx * seatAt - fz * across, z: z + fz * seatAt + fx * across, r: Math.atan2(-fx, -fz) });
+      }
     }
   }
   return spot;
 }
 
-// Along the square (z), each sits midway between two lantern posts of the main walk, so none stands in the way on arriving.
+const tree = (x: number, z: number, kind: TreeKind, scale: number, turn: number): TreeSpec => ({ x, z, kind, scale, turn });
+
+// North to south. The west ones sit in the wood with the way in from the walk; the east ones on the open monument axis.
 export const SPOTS: Spot[] = [
-  makeSpot('neuti', 'deck', -23, 203, 'east', { x: -23.6, z: 198.4, kind: 'zelkova', scale: 1.5, turn: 0.7 }),
-  makeSpot('hwaro', 'fire', 22, 189, 'west'),
-  makeSpot('dotjari', 'mats', 22, 259, 'west'),
-  makeSpot('chorong', 'lanterns', -23, 259, 'east'),
-  makeSpot('gyedan', 'steps', 21, 103, 'north'),
-  makeSpot('bunsu', 'deck', -24, 301, 'east', { x: -27.2, z: 296.6, kind: 'cherry', scale: 1.3, turn: 2.1 }),
+  makeSpot('sonamu', 'deck', -24, 128, 'east', { tree: tree(-29.6, 123.4, 'pine', 1.5, 0.4) }),
+  makeSpot('dotjari', 'mats', -6, 160, 'east'),
+  makeSpot('noli', 'deck', 7, 205, 'west', { tree: tree(6.4, 200.4, 'zelkova', 1.5, 0.3) }),
+  makeSpot('neuti', 'deck', -24, 214, 'east', { tree: tree(-24.6, 209.4, 'zelkova', 1.5, 0.7) }),
+  makeSpot('chorong', 'lanterns', -24, 262, 'east'),
+  makeSpot('gongwon', 'mats', -82, 266, 'east'),
+  makeSpot('hwaro', 'fire', 7, 272, 'west'),
+  makeSpot('munhwa', 'table', -24, 346, 'east'),
+  // The big tree in front of King Sejong, where the square puts its Christmas tree and the market round it.
+  makeSpot('tree', 'tree', -10, 395, 'east'),
+  makeSpot('sejongdan', 'steps', -47, 392, 'east'),
+  makeSpot('haechi', 'table', -23, 424, 'east'),
+  makeSpot('saegye', 'deck', -24, 455, 'east', { tree: tree(-27.2, 450.6, 'cherry', 1.35, 1.2) }),
+  makeSpot('gyedan', 'steps', -1, 478, 'north', { face: 'east', tree: tree(-6.2, 473.5, 'zelkova', 1.55, 2.6) }),
+  makeSpot('yeolin', 'lanterns', -24, 520, 'east'),
+  makeSpot('sup', 'deck', -19, 566, 'east', { tree: tree(-19.6, 561.4, 'zelkova', 1.6, 1.9) }),
 ];
 export const SPOT_BY_ID: Record<string, Spot> = Object.fromEntries(SPOTS.map((spot) => [spot.id, spot]));
 
@@ -433,14 +538,32 @@ const TREE_ZONES: Array<{ area: Rect; count: number; kinds: TreeKind[] }> = [
   { area: rect(-30, 50, -382, -378), count: 7, kinds: ['cherry', 'willow'] },
   { area: rect(-78, -18, -60, -12), count: 12, kinds: ['cherry', 'zelkova'] },
   { area: rect(18, 78, -60, -12), count: 12, kinds: ['cherry', 'zelkova'] },
-  // The square's west half is a small wood (the 2022 redesign).
-  { area: rect(-34, -13, 80, 338), count: 64, kinds: ['zelkova', 'cherry', 'ginkgo', 'pine', 'cherry'] },
-  { area: rect(30, 34, 80, 338), count: 16, kinds: ['ginkgo'] },
+  // The square's forest axis, north to south: the pine garden, the garden by the old ministries' gate, the Time
+  // Garden, the garden before the Sejong Center, the Four Seasons Garden and the wood at the south end.
+  { area: rect(-34, -18, 105, 190), count: 24, kinds: ['pine'] },
+  { area: rect(-34, -15, 192, 222), count: 7, kinds: ['zelkova', 'cherry'] },
+  { area: rect(-34, -15, 246, 292), count: 10, kinds: ['zelkova', 'ginkgo', 'cherry'] },
+  { area: rect(-34, -15, 322, 338), count: 4, kinds: ['ginkgo', 'zelkova'] },
+  { area: rect(-38, -15, 372, 412), count: 9, kinds: ['ginkgo', 'zelkova'] },
+  { area: rect(-36, -15, 444, 506), count: 12, kinds: ['cherry', 'zelkova', 'ginkgo'] },
+  { area: rect(-35, -15, 528, 606), count: 30, kinds: ['zelkova', 'ginkgo', 'pine', 'cherry', 'zelkova'] },
+  // Sejongno Park.
+  { area: rect(-116, -37, 208, 323), count: 64, kinds: ['zelkova', 'cherry', 'ginkgo', 'pine'] },
 ];
 
 /** Open lanes trees keep out of, so the long views stay clear. */
 const TREE_KEEP_OUT: Rect[] = [
-  rect(-12, 12, -470, 344),
+  rect(-12, 12, -470, 0),
+  // The square: its west walk, the open monument axis, the lawns, the history stream, the excavation's roof.
+  rect(-14, 19.5, 96, 612),
+  rect(-34.5, -31.5, 190, 340),
+  YUKJO_LAWN,
+  SAHEONBU_ROOF,
+  rect(-27, -23, 292, 322),
+  // The park's lawn and its two paths.
+  rect(-98, -66, 248, 286),
+  rect(-118, -34, 242, 246),
+  rect(-118, -34, 289, 293),
   rect(-160, 160, -8, 8),
   rect(-88, -70, -150, -110),
   rect(70, 100, -216, -196),
@@ -501,9 +624,29 @@ function isFreeIgnoringTrees(x: number, z: number, radius: number): boolean {
 }
 
 /** The wood makes room for the gathering spots; each keeps the one tree it is named for or sits under. */
+/** Where somebody lands who picks a spot on the map (see spotArrival): no tree stands there. */
+function spotDoor(spot: Spot): { x: number; z: number } {
+  const [dx, dz] = SPOT_OPEN[spot.open];
+  return { x: spot.x + dx * (SPOT_RADIUS + 3), z: spot.z + dz * (SPOT_RADIUS + 3) };
+}
+
+/** Trees that are not sown but planted where they stand: the zelkovas over the Gwanghwamun steps, the ginkgos along the avenue's far side. */
+const PLANTED: TreeSpec[] = [
+  ...[449, 459, 497, 507].map((z, index) => tree(-6.6, z, 'zelkova', 1.4, index * 1.7)),
+  ...Array.from({ length: 37 }, (_, index) => tree(48.5, 104 + index * 14, 'ginkgo', 1.05, index * 2.3)).filter((planted) => planted.z < 612),
+];
+
 export const TREES: TreeSpec[] = [
-  ...buildTrees().filter((tree) => !SPOTS.some((spot) => (tree.x - spot.x) ** 2 + (tree.z - spot.z) ** 2 < (SPOT_RADIUS + 1.2) ** 2)),
+  ...buildTrees().filter(
+    (sown) =>
+      !SPOTS.some((spot) => (sown.x - spot.x) ** 2 + (sown.z - spot.z) ** 2 < (SPOT_RADIUS + 1.2) ** 2) &&
+      !SPOTS.some((spot) => {
+        const door = spotDoor(spot);
+        return (sown.x - door.x) ** 2 + (sown.z - door.z) ** 2 < 3.4 ** 2;
+      }),
+  ),
   ...SPOTS.flatMap((spot) => (spot.tree ? [spot.tree] : [])),
+  ...PLANTED,
 ];
 // After the trees are sown, so the wood elsewhere stands exactly where it did.
 for (const spot of SPOTS) blockCircles.push(...spot.solid);
@@ -623,8 +766,8 @@ export type Place = {
 };
 
 export const PLACES: Place[] = [
-  { id: 'yi', x: 0, z: 332, r: 0, labelX: 0, labelZ: 318 },
-  { id: 'sejong', x: 0, z: 232, r: 0, labelX: 0, labelZ: 212 },
+  { id: 'yi', x: 12, z: 596, r: 0, labelX: 12, labelZ: 552 },
+  { id: 'sejong', x: 9, z: 374, r: 0, labelX: 9, labelZ: 339 },
   { id: 'gwanghwamun', x: 0, z: 47, r: 0, labelX: 0, labelZ: 0 },
   { id: 'heungnyemun', x: 0, z: -48, r: 0, labelX: 0, labelZ: -70 },
   { id: 'geunjeongjeon', x: 0, z: -146, r: 0, labelX: 0, labelZ: -186 },
@@ -635,8 +778,8 @@ export const PLACES: Place[] = [
   { id: 'hyangwonjeong', x: 10, z: -381, r: 0, labelX: 10, labelZ: -418 },
 ];
 
-/** Where newcomers arrive: south of the King Sejong statue, looking north at it and the gate behind. */
-export const SPAWN = { x: 0, z: 240, r: 0 };
+/** Where newcomers arrive: south of the King Sejong statue, beside the big tree, looking north at it and the gate far behind. */
+export const SPAWN = { x: 8, z: 394, r: 0 };
 
 export function spawnPoint(random: () => number = Math.random): { x: number; z: number; r: number } {
   for (let attempt = 0; attempt < 40; attempt++) {

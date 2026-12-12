@@ -15,7 +15,7 @@ const PARTS: Array<{ part: Part; label: CopyKey }> = [
   { part: 'bottom', label: 'entry.bottom' },
   { part: 'hat', label: 'entry.hat' },
 ];
-const HAT_GLYPH = ['—', '🎩', '👑', '🎀', '🤴'];
+const HAT_GLYPH = ['—', '🎩', '👑', '🎀', '🤴', '🎅'];
 
 export function LookPicker({ look, onChange }: { look: AvatarLook; onChange: (look: AvatarLook) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -76,12 +76,21 @@ export function LookPicker({ look, onChange }: { look: AvatarLook; onChange: (lo
                   key={color}
                   type="button"
                   aria-label={`${t(PARTS.find((entry) => entry.part === part)!.label)} ${index + 1}`}
-                  aria-pressed={look[part] === index}
-                  className={look[part] === index ? 'swatch on' : 'swatch'}
+                  aria-pressed={!(look.suit === 1 && part !== 'fur') && look[part] === index}
+                  className={!(look.suit === 1 && part !== 'fur') && look[part] === index ? 'swatch on' : 'swatch'}
                   style={{ background: color }}
-                  onClick={() => onChange({ ...look, [part]: index })}
+                  // A jacket or skirt color takes Santa's suit off.
+                  onClick={() => onChange({ ...look, [part]: index, suit: part === 'fur' ? look.suit : 0 })}
                 />
-              ))
+              )).concat(
+                part === 'top' || part === 'bottom'
+                  ? [
+                      <button key="santa" type="button" aria-label={t('entry.santa')} aria-pressed={look.suit === 1} data-testid="look-santa" className={look.suit === 1 ? 'swatch hat on' : 'swatch hat'} onClick={() => onChange({ ...look, suit: look.suit === 1 ? 0 : 1 })}>
+                        🎅
+                      </button>,
+                    ]
+                  : [],
+              )
             : Array.from({ length: HAT_COUNT }, (_, index) => (
                 <button key={index} type="button" aria-pressed={look.hat === index} className={look.hat === index ? 'swatch hat on' : 'swatch hat'} onClick={() => onChange({ ...look, hat: index })}>
                   {HAT_GLYPH[index]}
