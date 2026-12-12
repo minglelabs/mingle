@@ -48,7 +48,10 @@ const WALK_TO_PERSON_MAX = 60;
 const ARRIVE_DISTANCE = 11;
 /** Where a walk to somebody stops: a few steps short of them. */
 const WALK_GAP = 3;
-const ARRIVAL_SHOWN_MS = 9000;
+/** How long a newcomer stays in the corner feed, how long it takes to fade out, and how many it shows at once. */
+const FEED_SHOWN_MS = 6000;
+const FEED_FADE_MS = 700;
+const FEED_MAX = 4;
 
 const NOTE_REFUSAL: Record<NoteRefusal, CopyKey> = { text: 'notes.err.text', link: 'notes.err.link', limit: 'notes.err.limit', place: 'notes.err.place', far: 'notes.err.far' };
 
@@ -135,7 +138,7 @@ export const store = createStore<AppState>({
   reconnecting: false,
   typing: false,
   hintSeen: readFlag(HINT_KEY),
-  arrival: null,
+  feed: [],
   hit: false,
   dailyDone: readDailyDone(),
   noteCounts: {},
@@ -168,7 +171,6 @@ class Session {
   private toastSeq = 0;
   private toastTimer = 0;
   private arrivalSeq = 0;
-  private arrivalTimer = 0;
   private secondTimer = 0;
   private wasInside = false;
   /** Where this visit began, until the visitor has left that spot. */
@@ -356,7 +358,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.clearSelf();
     this.engine?.setTalk([], []);
-    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, arrival: null, board: null, notes: null, spot: null, seated: false, spotCounts: {}, berry: null, hit: false });
+    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, feed: [], board: null, notes: null, spot: null, seated: false, spotCounts: {}, berry: null, hit: false });
     if (config.embed) this.tellHost('close');
   }
 
@@ -373,7 +375,7 @@ class Session {
     this.byVid.clear();
     this.engine?.clearPlayers();
     this.engine?.setTalk([], []);
-    store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, arrival: null, notes: null });
+    store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, feed: [], notes: null });
     this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look }, index);
   }
 
@@ -449,7 +451,8 @@ class Session {
         if (player) this.byVid.delete(player.vid);
         this.players.delete(message.id);
         engine?.removePlayer(message.id);
-        store.set({ people: this.players.size + 1, ...(store.get().arrival?.id === message.id ? { arrival: null } : {}) });
+        const feed = store.get().feed;
+        store.set({ people: this.players.size + 1, ...(feed.some((entry) => entry.id === message.id) ? { feed: feed.filter((entry) => entry.id !== message.id) } : {}) });
         return;
       }
       case 'state':
@@ -589,16 +592,22 @@ class Session {
     this.engine?.addPlayer(player);
   }
 
-  /** Somebody walked in: say so for a few seconds, with a way to go and meet them. */
+  /** Somebody walked in: a line in the corner feed for a few seconds (a tap on it goes to meet them), then it fades. */
   private announceArrival(player: PlayerInfo): void {
     const me = this.engine?.self();
     const near = !!me && Math.hypot(player.x - me.x, player.z - me.z) <= CHAT_RADIUS;
     const key = ++this.arrivalSeq;
-    store.set({ arrival: { id: player.id, name: player.name, near, key } });
-    window.clearTimeout(this.arrivalTimer);
-    this.arrivalTimer = window.setTimeout(() => {
-      if (store.get().arrival?.key === key) store.set({ arrival: null });
-    }, ARRIVAL_SHOWN_MS);
+    const feed = [{ key, id: player.id, name: player.name, near, gone: false }, ...store.get().feed.filter((entry) => entry.id !== player.id)];
+    store.set({ feed: feed.slice(0, FEED_MAX) });
+    window.setTimeout(() => this.fadeFeed(key), FEED_SHOWN_MS);
+  }
+
+  /** A feed entry fades out, then leaves. */
+  private fadeFeed(key: number): void {
+    const feed = store.get().feed;
+    if (!feed.some((entry) => entry.key === key)) return;
+    store.set({ feed: feed.map((entry) => (entry.key === key ? { ...entry, gone: true } : entry)) });
+    window.setTimeout(() => store.set({ feed: store.get().feed.filter((entry) => entry.key !== key) }), FEED_FADE_MS);
   }
 
   private talkNames(members: number[]): string[] {
@@ -772,7 +781,7 @@ class Session {
   goToPerson(id?: number): void {
     const engine = this.engine;
     const me = engine?.self();
-    store.set({ arrival: null });
+    if (id !== undefined) store.set({ feed: store.get().feed.filter((entry) => entry.id !== id) });
     if (!engine || !me) return;
     let target: { id: number; x: number; z: number } | null = null;
     let distance = Infinity;

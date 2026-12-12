@@ -70,7 +70,6 @@ function Status() {
   const hintSeen = useStore(store, (state) => state.hintSeen);
   const nearest = useStore(store, (state) => state.nearest);
   const people = useStore(store, (state) => state.people);
-  const arrival = useStore(store, (state) => state.arrival);
   const nearbyChat = useStore(store, (state) => state.nearbyChat);
   const dailyDone = useStore(store, (state) => state.dailyDone);
   const typing = useStore(store, (state) => state.typing);
@@ -96,7 +95,7 @@ function Status() {
     return best ? `${best}:${most}` : '';
   });
   const [gatherId, gatherPeople] = gathered.split(':');
-  const free = !talk && !spot && !arrival && hintSeen;
+  const free = !talk && !spot && hintSeen;
   const boardNotes = useStore(store, (state) => (state.board ? (state.noteCounts[state.board] ?? 0) : 0));
 
   const names = talk ? (talk.names.length <= 2 ? talk.names.join(', ') : `${talk.names.slice(0, 2).join(', ')} ${t('talk.more', { n: talk.names.length - 2 })}`) : '';
@@ -105,6 +104,7 @@ function Status() {
 
   return (
     <div className="status">
+      <ArrivalFeed inTalk={!!talk} />
       {reconnecting && <div className="chip warn">{t('toast.reconnecting')}</div>}
       {talk && (
         <div className={voice === 'on' ? 'chip talk live' : 'chip talk'} data-testid="talk-chip">
@@ -131,20 +131,7 @@ function Status() {
         </button>
       )}
       {!talk && !hintSeen && <div className="chip hint">{t('hint.move')}</div>}
-      {!talk && arrival && arrival.near && (
-        <div className="chip find" data-testid="arrival-chip">
-          <span className="live-dot" />
-          <span className="find-text">{t('find.arrived', { name: arrival.name })}</span>
-        </div>
-      )}
-      {!talk && arrival && !arrival.near && (
-        <button type="button" className="chip find" data-testid="arrival-chip" onClick={() => session.goToPerson(arrival.id)}>
-          <span className="live-dot" />
-          <span className="find-text">{t('find.arrived', { name: arrival.name })}</span>
-          <span className="find-go">{t('find.go')}</span>
-        </button>
-      )}
-      {!talk && !arrival && hintSeen && people > 1 && nearest > 14 && nearest < IN_SIGHT && <div className="chip hint">{t('hint.approach')}</div>}
+      {!talk && hintSeen && people > 1 && nearest > 14 && nearest < IN_SIGHT && <div className="chip hint">{t('hint.approach')}</div>}
       {/* People sitting together somewhere: that is where to go, rather than to the nearest person. */}
       {free && gatherId && (
         <button type="button" className="chip find" data-testid="gather-chip" onClick={() => session.goToSpot(gatherId)}>
@@ -161,7 +148,7 @@ function Status() {
           <span className="find-go">{t('spots.view')}</span>
         </button>
       )}
-      {!talk && !arrival && hintSeen && !(gatherId && !spot) && people > 1 && nearest >= IN_SIGHT && nearest < Infinity && (
+      {!talk && hintSeen && !(gatherId && !spot) && people > 1 && nearest >= IN_SIGHT && nearest < Infinity && (
         <button type="button" className="chip find" data-testid="find-chip" onClick={() => session.goToPerson()}>
           <PeopleIcon />
           <span className="find-text">{t('find.nearest', { m: Math.round(nearest / 10) * 10 })}</span>
@@ -391,6 +378,45 @@ export function HitCover() {
       <span className="hit-text" role={hit ? 'status' : undefined}>
         {t('road.hit')}
       </span>
+    </div>
+  );
+}
+
+/**
+ * Who just walked in, in the top right corner like a game's kill feed: the
+ * newest on top, each line fading out by itself after a few seconds. A tap on
+ * somebody out of earshot walks over to them (not during a talk, which it would end).
+ */
+function ArrivalFeed({ inTalk }: { inTalk: boolean }) {
+  const feed = useStore(store, (state) => state.feed);
+  if (feed.length === 0) return null;
+  return (
+    <div className="feed" data-testid="arrival-feed">
+      {feed.map((entry) => {
+        // The name stands out from the words around it, in every language's order.
+        const [before, after] = t('find.arrived', { name: '\u0000' }).split('\u0000');
+        const content = (
+          <>
+            <span className="feed-dot" />
+            <span className="feed-text">
+              {before}
+              <b className="feed-name">{entry.name}</b>
+              {after}
+            </span>
+            {!entry.near && !inTalk && <span className="feed-go">{t('find.go')}</span>}
+          </>
+        );
+        const className = entry.gone ? 'feed-entry gone' : 'feed-entry';
+        return !entry.near && !inTalk ? (
+          <button key={entry.key} type="button" className={className} data-testid="arrival-entry" onClick={() => session.goToPerson(entry.id)}>
+            {content}
+          </button>
+        ) : (
+          <div key={entry.key} className={className} data-testid="arrival-entry">
+            {content}
+          </div>
+        );
+      })}
     </div>
   );
 }
