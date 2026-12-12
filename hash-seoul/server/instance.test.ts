@@ -274,9 +274,10 @@ describe('chat', () => {
     // Korean: the English reader gets English, and so do the Korean readers (the sender too) as its second language.
     for (const reader of [a, b, c]) expect(reader.socket.last('chat_tr')).toMatchObject({ id: own.m.id, lang: 'en', text: '[en] 안녕하세요', src: 'ko' });
     expect(far.socket.last('chat_tr')).toBeUndefined();
-    // Each reader is told what it cost of their free allowance.
+    // Each reader is told what it cost of their free allowance; the sender's own is free.
     expect(b.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
-    expect(a.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
+    expect(c.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
+    expect(a.socket.last('ai')).toBeUndefined();
   });
 
   it('translates a message from the language it is written in, not the sender\'s setting', async () => {
@@ -388,7 +389,9 @@ describe("a guest's free AI minutes", () => {
     // The message still arrives; its translation does not.
     expect(b.socket.last('chat')?.m.text).toBe('셋');
     expect(b.socket.of('chat_tr').length).toBe(2);
-    expect(backend.translations.length).toBe(2);
+    // The sender still gets their own words' second language (free for them).
+    expect(backend.translations.length).toBe(3);
+    expect(a.socket.of('chat_tr').length).toBe(3);
     expect(b.socket.of('gate').length).toBe(1);
   });
 

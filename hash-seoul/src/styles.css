@@ -554,8 +554,17 @@ html.kb .hud {
   height: var(--vv-height, 100%);
 }
 
-.hud.keyboard .log.expanded {
-  max-height: max(96px, calc(var(--vv-height, 100dvh) - 330px));
+/* Typing: the chips step aside, and the open log takes the room between the top bar and the stick. */
+.hud.typing .status {
+  display: none;
+}
+
+.hud.typing .log.expanded {
+  max-height: max(90px, calc(var(--vv-height, 100dvh) - var(--safe-top) - 76px - 190px));
+}
+
+.hud.typing.cramped .log.expanded {
+  max-height: max(90px, calc(var(--vv-height, 100dvh) - var(--safe-top) - 76px - 66px));
 }
 
 .log {

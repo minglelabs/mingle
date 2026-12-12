@@ -43,8 +43,8 @@ const BASE = `http://localhost:${PORTS.web}`;
 const WORLD = `http://127.0.0.1:${PORTS.world}`;
 const TICKET_SECRET = 'qa-ticket-secret';
 const INTERNAL_SECRET = 'qa-internal-secret';
-/** Small, so the sign-in sheet can be reached in a test: four translated messages, or this many seconds of an interpreted talk. */
-const AI_LIMIT_SEC = VOICE ? 75 : CHAT_TRANSLATION_COST_SEC * 4;
+/** Small, so the sign-in sheet can be reached in a test: five translated messages, or this many seconds of an interpreted talk. */
+const AI_LIMIT_SEC = VOICE ? 75 : CHAT_TRANSLATION_COST_SEC * 5;
 
 const ko = COPY_TABLES.ko as Record<string, string>;
 const en = COPY_TABLES.en as Record<string, string>;
@@ -694,7 +694,7 @@ async function coreChecks(): Promise<void> {
     assert.deepEqual(seen.ai, { available: true, limitSec: AI_LIMIT_SEC, usedSec: 0, exhausted: false });
     assert.equal(seen.profile.name, '하늘');
     assert.equal((await a.page.locator('.server-name').innerText()).trim(), ko['hud.server'].replace('{n}', '01'));
-    assert.ok((await a.page.getByTestId('ai-chip').innerText()).includes('0:12'));
+    assert.ok((await a.page.getByTestId('ai-chip').innerText()).includes('0:15'));
     for (const id of ['leave', 'open-map', 'open-servers', 'toggle-sound', 'open-settings', 'joystick', 'emote-toggle', 'chat-input', 'world']) await a.box(id);
     assert.ok(await a.page.getByTestId('chat-input').isDisabled(), 'the message box should wait until somebody is near');
     assert.equal(await a.page.getByTestId('chat-input').getAttribute('placeholder'), ko['chat.placeholderAlone']);
@@ -1016,44 +1016,51 @@ async function coreChecks(): Promise<void> {
   }, [a, b]);
 
   console.log('\nChat and translation');
-  await check('a message reaches the person nearby: the words as said on top, their translation big under them', async () => {
+  await check("a message reaches the person nearby: in the reader's language big on top, the words as said small under it", async () => {
     await b.place(MEET.x + 4, MEET.z, 0);
     await a.until((seen) => seen.nearbyChat >= 1, 'somebody in chat reach');
-    // Where the words sit in their line, and how tall the line is: the same while "translating…" and after.
+    // Where the two rows sit in their line, and how tall the line is: the same while "translating…" and after.
     const shape = () => b.page.getByTestId('chat-line').last().evaluate((line) => {
-      const source = line.querySelector('.line-text') as HTMLElement;
-      const translation = line.querySelector('.line-translated') as HTMLElement | null;
+      const main = line.querySelector('.line-main') as HTMLElement;
+      const sub = line.querySelector('.line-sub') as HTMLElement | null;
       return {
-        sourceTop: source.offsetTop,
+        mainTop: main.offsetTop,
         // offsetHeight: the line's own size, not the pop-in animation's scale.
         height: (line as HTMLElement).offsetHeight,
-        sourceSize: parseFloat(getComputedStyle(source).fontSize),
-        translationTop: translation?.offsetTop ?? -1,
-        translationSize: translation ? parseFloat(getComputedStyle(translation).fontSize) : 0,
+        mainSize: parseFloat(getComputedStyle(main).fontSize),
+        subTop: sub?.offsetTop ?? -1,
+        subSize: sub ? parseFloat(getComputedStyle(sub).fontSize) : 0,
       };
     });
-    const whileWaiting = b.page.locator('[data-testid="chat-line"] .line-translated.waiting').last().waitFor({ timeout: 5000 }).then(shape);
+    const whileWaiting = b.page.locator('[data-testid="chat-line"] .line-main.waiting').last().waitFor({ timeout: 5000 }).then(shape);
     await a.say('안녕하세요, 반가워요!');
-    const mine = await a.until((seen) => seen.lines.some((line) => line.mine && line.text === '안녕하세요, 반가워요!'), "A's own line");
-    assert.equal(mine.lines.at(-1)?.translated, undefined, 'your own message is not translated for you');
     assert.equal(await a.page.getByTestId('chat-input').inputValue(), '', 'the box should empty after sending');
     const theirs = await b.until((seen) => seen.lines.some((line) => line.translated === '[en] 안녕하세요, 반가워요!'), "the translation on B's screen");
     const line = theirs.lines.find((entry) => entry.text === '안녕하세요, 반가워요!')!;
     assert.deepEqual({ name: line.name, mine: line.mine, via: line.via, lang: line.lang }, { name: '하늘', mine: false, via: 'chat', lang: 'ko' });
     const shown = b.page.getByTestId('chat-line').last();
-    assert.equal((await shown.locator('.line-text').innerText()).trim(), '안녕하세요, 반가워요!');
-    assert.equal((await shown.locator('.line-translated').innerText()).trim(), '[en] 안녕하세요, 반가워요!');
+    assert.equal((await shown.locator('.line-main').innerText()).trim(), '[en] 안녕하세요, 반가워요!');
+    assert.equal((await shown.locator('.line-sub').innerText()).trim(), '안녕하세요, 반가워요!');
     const before = await whileWaiting;
     const after = await shape();
-    assert.ok(after.sourceTop < after.translationTop && after.translationSize > after.sourceSize, `the translation should be the big text under the words: ${JSON.stringify(after)}`);
-    assert.deepEqual({ sourceTop: before.sourceTop, translationTop: before.translationTop, height: before.height }, { sourceTop: after.sourceTop, translationTop: after.translationTop, height: after.height }, 'the line moved when its translation came');
-    // And over the speaker's head.
+    assert.ok(after.mainTop < after.subTop && after.mainSize > after.subSize, `the reader's language should be the big text over the words: ${JSON.stringify(after)}`);
+    assert.deepEqual({ mainTop: before.mainTop, subTop: before.subTop, height: before.height }, { mainTop: after.mainTop, subTop: after.subTop, height: after.height }, 'the line moved when its translation came');
+    // The sender reads their own words with their second language (English for Korean) under them, for free.
+    const mine = await a.until((seen) => seen.lines.some((entry) => entry.mine && entry.translated === '[en] 안녕하세요, 반가워요!'), "A's own line in English too");
+    assert.equal(mine.ai.usedSec, 0, "the sender's own second language must not cost them");
+    const own = a.page.getByTestId('chat-line').last();
+    assert.equal((await own.locator('.line-main').innerText()).trim(), '안녕하세요, 반가워요!');
+    assert.equal((await own.locator('.line-sub').innerText()).trim(), '[en] 안녕하세요, 반가워요!');
+    // And over the speaker's head: the reader's language big, the words small under it.
     await b.lookAt(MEET);
-    const bubbles = await b.page.locator('.tag-bubble').allInnerTexts();
-    assert.ok(bubbles.some((text) => text.includes('안녕하세요') ), `speech bubbles on B's screen: ${JSON.stringify(bubbles)}`);
+    const bubble = await b.page.locator('.tag:not(.me) .tag-bubble:not([hidden])').last().evaluate((element) => ({
+      main: element.querySelector('.tag-bubble-main')?.textContent ?? '',
+      sub: element.querySelector('.tag-bubble-sub')?.textContent ?? '',
+    }));
+    assert.deepEqual(bubble, { main: '[en] 안녕하세요, 반가워요!', sub: '안녕하세요, 반가워요!' }, `the bubble over A's head on B's screen`);
     const ai = (await b.seen()).ai;
     assert.equal(ai.usedSec, CHAT_TRANSLATION_COST_SEC, 'a translated message costs 3 s of the free allowance');
-    assert.ok((await b.page.getByTestId('ai-chip').innerText()).includes('0:09'));
+    assert.ok((await b.page.getByTestId('ai-chip').innerText()).includes('0:12'));
     await b.shot('04-chat-translated');
   }, [a, b]);
 
@@ -1063,8 +1070,8 @@ async function coreChecks(): Promise<void> {
     await a.shot('04-chat-reply');
     const calls = (await (await fetch(`http://127.0.0.1:${PORTS.backend}/calls`)).json()) as { calls: Array<{ path: string; body: { sourceLanguage?: string; targetLanguages?: string[] } }> };
     const translations = calls.calls.filter((call) => call.path.endsWith('/translate'));
-    // The language is found from the text (somebody may type in another language than the one they set).
-    assert.deepEqual(translations.map((call) => [call.body.sourceLanguage, call.body.targetLanguages]), [['auto', ['en']], ['auto', ['ko']]]);
+    // The language is found from the text (somebody may type in another language than the one they set); one request covers every reader.
+    assert.deepEqual(translations.map((call) => [call.body.sourceLanguage, call.body.targetLanguages]), [['auto', ['ko', 'en']], ['auto', ['ko', 'en']]]);
   }, [a, b]);
 
   await check("the day's question starts a conversation in one tap", async () => {
@@ -1131,41 +1138,46 @@ async function coreChecks(): Promise<void> {
     await a.shot('04-daily-asked');
   }, [a, b]);
 
-  await check('the conversation opens to its full length on a tap', async () => {
+  await check('the conversation stays small until touched, opens on a tap, and shuts on a tap elsewhere', async () => {
+    // Shut: the last line clear, the ones before it faint.
+    const faint = await a.page.locator('[data-testid="chat-log"] .line.faint').count();
+    const lines = await a.page.locator('[data-testid="chat-log"] .line').count();
+    assert.ok(lines <= 3 && faint === lines - 1, `the shut log shows ${lines} lines, ${faint} faint`);
     await a.page.getByTestId('chat-log').tap();
     await sleep(300);
     assert.ok(await a.page.locator('.log.expanded').count(), 'the log did not expand');
+    assert.equal(await a.page.locator('[data-testid="chat-log"] .line.faint').count(), 0, 'the open log should show every line clearly');
     const box = await a.box('chat-log');
     assert.ok(box.y >= 0 && box.x >= 0 && box.x + box.width <= 375, `the open log is off the screen: ${JSON.stringify(box)}`);
     await a.shot('04-chat-log-open');
-    await a.page.getByTestId('chat-log').tap();
-    await sleep(200);
-    assert.equal(await a.page.locator('.log.expanded').count(), 0);
+    // A tap on the view (not the log) shuts it.
+    await a.page.touchscreen.tap(300, 330);
+    await sleep(300);
+    assert.equal(await a.page.locator('.log.expanded').count(), 0, 'a tap elsewhere should shut the log');
+    await a.shot('04-chat-log-shut');
   }, [a]);
 
-  await check('a message typed in another language than the one set is read as what it is', async () => {
+  await check('a message in the reader\'s own language gets a second one: English for Korean, Korean for the rest', async () => {
     const [usedA, usedB] = [(await a.seen()).ai.usedSec, (await b.seen()).ai.usedSec];
-    // B has English set and types Korean: A, who reads Korean, gets it as it is, big, with nothing to wait for.
+    // B has English set and types Korean: A reads it as it is, big, and English under it.
     await sleep(800);
     await b.say('저도 처음 와봤어요');
-    await a.until((seen) => seen.lines.some((line) => line.text === '저도 처음 와봤어요' && line.lang === 'ko'), "B's Korean on A's screen, known to be Korean");
-    await sleep(600);
-    const korean = (await a.seen()).lines.find((entry) => entry.text === '저도 처음 와봤어요')!;
-    assert.equal(korean.translated, undefined, 'Korean was "translated" into Korean');
+    const seenA = await a.until((seen) => seen.lines.some((line) => line.text === '저도 처음 와봤어요' && line.lang === 'ko' && line.translated === '[en] 저도 처음 와봤어요'), "B's Korean on A's screen, with English under it");
+    assert.equal(seenA.ai.usedSec, usedA + CHAT_TRANSLATION_COST_SEC);
     const shownA = a.page.getByTestId('chat-line').last();
-    assert.equal(await shownA.locator('.line-translated').count(), 0, 'a "translating…" row was left under it');
-    assert.equal(await shownA.locator('.line-text.source').count(), 0, "it is in the reader's language: it should be the big text");
-    // And the other way: A (Korean set) types English, which B reads as it is.
+    assert.equal((await shownA.locator('.line-main').innerText()).trim(), '저도 처음 와봤어요');
+    assert.equal((await shownA.locator('.line-sub').innerText()).trim(), '[en] 저도 처음 와봤어요');
+    // B, who typed Korean with English set, reads their own words in English too.
+    await b.until((seen) => seen.lines.some((line) => line.mine && line.text === '저도 처음 와봤어요' && line.translated === '[en] 저도 처음 와봤어요'), "B's own Korean in English");
+    // And the other way: A (Korean set) types English, which B reads as it is, with Korean under it.
     await sleep(800);
     await a.say('Yes, nice to meet you too');
-    await b.until((seen) => seen.lines.some((line) => line.text === 'Yes, nice to meet you too' && line.lang === 'en'), "A's English on B's screen, known to be English");
-    await sleep(600);
-    const english = (await b.seen()).lines.find((entry) => entry.text === 'Yes, nice to meet you too')!;
-    assert.equal(english.translated, undefined, 'English was "translated" into English');
-    assert.equal(await b.page.getByTestId('chat-line').last().locator('.line-translated').count(), 0);
-    // Neither cost anybody any of their free allowance.
-    assert.equal((await a.seen()).ai.usedSec, usedA);
-    assert.equal((await b.seen()).ai.usedSec, usedB);
+    const seenB = await b.until((seen) => seen.lines.some((line) => line.text === 'Yes, nice to meet you too' && line.lang === 'en' && line.translated === '[ko] Yes, nice to meet you too'), "A's English on B's screen, with Korean under it");
+    assert.equal(seenB.ai.usedSec, usedB + CHAT_TRANSLATION_COST_SEC);
+    const shownB = b.page.getByTestId('chat-line').last();
+    assert.equal((await shownB.locator('.line-main').innerText()).trim(), 'Yes, nice to meet you too');
+    assert.equal((await shownB.locator('.line-sub').innerText()).trim(), '[ko] Yes, nice to meet you too');
+    await b.shot('04-chat-second-language');
   }, [a, b]);
 
   await check('a message does not reach somebody far away', async () => {
@@ -1227,7 +1239,7 @@ async function coreChecks(): Promise<void> {
   }, [b]);
 
   await check('after the free allowance a guest is asked to sign in, and translation stops for them', async () => {
-    // B has used 3 s; three more translated messages reach the limit of 12 s.
+    // B has used 6 s; three more translated messages reach the limit of 15 s.
     for (const text of ['첫 번째', '두 번째', '세 번째']) {
       await sleep(800);
       await a.say(text);

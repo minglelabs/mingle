@@ -644,7 +644,9 @@ export class Engine {
     for (let step = 1; step <= 6; step++) turns.push(step * (Math.PI / 6), -step * (Math.PI / 6));
     let best = { yaw: this.yaw, pitch: this.pitch, room: -1 };
     try {
-      for (const pitch of [this.pitch, Math.max(this.pitch, 0.75)]) {
+      // From where the camera stands (looking up does not move it below LOWEST_ORBIT).
+      const from = Math.max(this.pitch, LOWEST_ORBIT);
+      for (const pitch of [from, Math.max(from, 0.75)]) {
         for (const turn of turns) {
           const yaw = this.yaw + turn;
           const free = room(yaw, pitch);
@@ -655,7 +657,7 @@ export class Engine {
           }
           if (free > best.room) best = { yaw, pitch, room: free };
         }
-        if (pitch === Math.max(this.pitch, 0.75)) break;
+        if (pitch === Math.max(from, 0.75)) break;
       }
     } finally {
       this.raycaster.near = 0;

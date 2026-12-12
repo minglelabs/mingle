@@ -376,7 +376,7 @@ function useKeyboardView(typing: boolean): { top: number; height: number } | nul
     const root = document.documentElement;
     root.classList.toggle('kb', !!view);
     root.style.setProperty('--vv-top', `${view?.top ?? 0}px`);
-    root.style.setProperty('--vv-height', view ? `${view.height}px` : '100%');
+    root.style.setProperty('--vv-height', view ? `${view.height}px` : '100dvh');
   }, [view]);
   useEffect(
     () => () => {
@@ -392,24 +392,28 @@ export function Hud() {
   const [logOpen, setLogOpen] = useState(false);
   const view = useKeyboardView(typing);
   const bottomRef = useRef<HTMLDivElement>(null);
+  /** When the last touch inside the log or the chat bar began (a blur right after it is not "done typing"). */
+  const touchedInsideAt = useRef(0);
 
   // A touch outside the log and the chat bar shuts the log (and puts the keyboard away).
   useEffect(() => {
-    if (!logOpen) return;
-    const outside = (event: PointerEvent) => {
+    const down = (event: PointerEvent) => {
       const target = event.target as Node | null;
       const bottom = bottomRef.current;
       if (!bottom || !target) return;
       const log = bottom.querySelector('.log');
       const bar = bottom.querySelector('.chatbar');
-      if (log?.contains(target) || bar?.contains(target)) return;
+      if (log?.contains(target) || bar?.contains(target)) {
+        touchedInsideAt.current = Date.now();
+        return;
+      }
       setLogOpen(false);
       const field = document.activeElement;
       if (field instanceof HTMLInputElement && bar?.contains(field)) field.blur();
     };
-    document.addEventListener('pointerdown', outside, true);
-    return () => document.removeEventListener('pointerdown', outside, true);
-  }, [logOpen]);
+    document.addEventListener('pointerdown', down, true);
+    return () => document.removeEventListener('pointerdown', down, true);
+  }, []);
 
   const className = ['hud', typing ? 'typing' : '', view ? 'keyboard' : '', view && view.height < 380 ? 'cramped' : ''].filter(Boolean).join(' ');
   return (
@@ -426,6 +430,8 @@ export function Hud() {
           onFocusChange={(focused) => {
             setTyping(focused);
             if (focused) setLogOpen(true);
+            // The keyboard put away (its "done" key, or the page): the log shuts too, unless the log itself was touched.
+            else if (Date.now() - touchedInsideAt.current > 600) setLogOpen(false);
             session.setTyping(focused);
           }}
         />

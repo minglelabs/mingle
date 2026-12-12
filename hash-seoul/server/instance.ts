@@ -547,8 +547,8 @@ export class Instance {
       const translated = translations[lang] ?? translations[languageBase(lang)];
       if (translated && translated.trim() !== text) {
         this.send(reader, { t: 'chat_tr', id: message.id, lang, text: translated, src });
-        // What a demo bot says is free: it is there to show the feature.
-        if (sender.kind !== 'bot') this.spend(reader, CHAT_TRANSLATION_COST_SEC, true);
+        // Readers pay; the sender's own second language is free, and so is what a demo bot says (it shows the feature).
+        if (sender.kind !== 'bot' && reader !== sender) this.spend(reader, CHAT_TRANSLATION_COST_SEC, true);
       } else if (languageBase(src) !== senderBase) {
         // No second language for them: pages that took it for the sender's language correct the line, and stop waiting.
         this.send(reader, { t: 'chat_src', id: message.id, lang: src });
