@@ -18,6 +18,8 @@ export type Fireworks = Animated & {
   /** On at night when it is dry; off by day or in rain. */
   setActive: (active: boolean) => void;
   setViewport: (height: number) => void;
+  /** Share of sparks and shells (the page's quality tier). */
+  setShare: (share: number) => void;
   readonly active: boolean;
 };
 
@@ -69,6 +71,7 @@ export function createFireworks(coarse: boolean, onBurst?: (at: THREE.Vector3, k
   points.visible = false;
 
   let active = false;
+  let share = 1;
   let next = 1;
 
   const launch = () => {
@@ -87,7 +90,7 @@ export function createFireworks(coarse: boolean, onBurst?: (at: THREE.Vector3, k
   const burst = (rocket: Spark) => {
     const shell = shells[rocket.shell];
     onBurst?.(new THREE.Vector3(rocket.x, rocket.y, rocket.z), shell.kind);
-    const count = Math.min(max - sparks.length, coarse ? 70 : 130);
+    const count = Math.min(max - sparks.length, Math.round((coarse ? 70 : 130) * share));
     for (let index = 0; index < count; index++) {
       let vx: number;
       let vy: number;
@@ -142,6 +145,9 @@ export function createFireworks(coarse: boolean, onBurst?: (at: THREE.Vector3, k
     setViewport: (height) => {
       uniforms.scale.value = height;
     },
+    setShare: (value) => {
+      share = Math.max(0.2, Math.min(1, value));
+    },
     update: (time, dt) => {
       if (!points.visible) return;
       if (active) {
@@ -150,7 +156,7 @@ export function createFireworks(coarse: boolean, onBurst?: (at: THREE.Vector3, k
           // Now and then a volley of three.
           const volley = random() < 0.25 ? 3 : 1;
           for (let index = 0; index < volley; index++) launch();
-          next = 1.1 + random() * 2.4;
+          next = (1.1 + random() * 2.4) / Math.max(0.5, share);
         }
       }
       let write = 0;

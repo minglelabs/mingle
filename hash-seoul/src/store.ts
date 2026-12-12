@@ -3,6 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 import type { AiState, AvatarLook, InstanceInfo, NoteAllowance, PlaceNote, PlayerKind } from '../shared/protocol.ts';
+import type { QualitySetting, Tier } from './world/quality.ts';
 
 export type Phase = 'entry' | 'connecting' | 'world' | 'error';
 export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | 'give' | null;
@@ -91,6 +92,9 @@ export type AppState = {
   hearts: { n: number; given: boolean } | null;
   /** The giving berry the visitor stands next to. */
   berry: string | null;
+  /** How much the 3D view draws: the visitor's pick, and the tier in use (auto picks it). */
+  quality: QualitySetting;
+  tier: Tier;
 };
 
 type Listener = () => void;

@@ -69,6 +69,20 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   visitor, a ceiling per network address; kept in `SEOUL_DATA_DIR/hearts.json`, shared by every copy of the map).
   "Donate" is there but off until payments are wired (`GIVING.paymentsOpen`). The berry's name is ours
   ("나눔 열매"); a charity's name goes in `GIVING.name` only with its permission.
+- **Graphics quality** (`src/world/quality.ts`): three tiers (high, medium, low) set the pixel density, the share
+  of rain, snow, clouds and firework sparks, and whether petals and the lanterns' glow are drawn (the cars always
+  are: they can knock you over).
+  - Auto (the default) first guesses from what the browser tells: the GPU's name, memory, cores, data saver and a
+    2G connection. Then it watches the frame rate and steps down a tier when it stays under 40 for 3 s. A steady 30
+    counts as a capped screen (low-power mode), not a slow one. The tier it settles on is kept for the next visit
+    (14 days).
+  - When the GPU takes WebGL away, the next visit starts on low. If WebGL comes back, auto drops to low. If it
+    does not come back within 4 s, the page loads again, once a minute at most.
+  - Settings → 화질 picks 자동 / 높음 / 보통 / 낮음 (kept in the browser).
+  - On a developer's machine, `?quality=low` forces a tier.
+- **Walking round things** (`shared/map.ts` `findPath`): a tap on the ground, a person or a chip walks the
+  straight line when it is clear. Otherwise it walks round stalls, trees, walls and terrace edges, corner by corner,
+  found on a 0.8 m grid (a few ms).
 - **Talk** (`server/proximity.ts`): within 6 m two people join one talk, up to 8; it ends for someone 9.5 m away.
   Each talk is a LiveKit room `voice-seoul-<instance>-<group>`. The world server asks HashChat for each person's
   join token; the page never chooses a room.
@@ -211,7 +225,7 @@ talk radius, chat and translation, the day's question, emotes, the keyboard, the
 store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
 operator's requests, deleting), the gathering spots (arriving at each, the ring, sitting down and getting up,
 one talk and one chat across a spot, the counts, the chips that lead there, the map's list), the sky, the Christmas
-market and fireworks, the royal guard, the giving berries, map, servers, settings, reconnecting, embed mode, tickets, bots,
+market and fireworks, the royal guard, the giving berries, the graphics setting (and getting WebGL back), map, servers, settings, reconnecting, embed mode, tickets, bots,
 other screen sizes and eight languages. It writes `qa/out/report.md`, screenshots in `qa/out/shots/` and logs in
 `qa/out/logs/`. `--only=<word>` (or `a|b`) runs matching checks, `--headed` shows the browser.
 

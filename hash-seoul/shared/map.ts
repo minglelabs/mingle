@@ -840,6 +840,183 @@ export function resolveMove(x: number, z: number, toX: number, toZ: number, radi
   return { x, z, blocked: true };
 }
 
+/** Can one walk the straight line from (x0, z0) to (x1, z1) without bumping into anything or up a terrace edge? */
+export function clearLine(x0: number, z0: number, x1: number, z1: number, radius = AVATAR_RADIUS): boolean {
+  const length = Math.hypot(x1 - x0, z1 - z0);
+  const steps = Math.max(1, Math.ceil(length / 0.35));
+  let height = heightAt(x0, z0);
+  for (let index = 1; index <= steps; index++) {
+    const x = x0 + ((x1 - x0) * index) / steps;
+    const z = z0 + ((z1 - z0) * index) / steps;
+    if (!isFree(x, z, radius)) return false;
+    const next = heightAt(x, z);
+    if (Math.abs(next - height) > STEP_LIMIT) return false;
+    height = next;
+  }
+  return true;
+}
+
+const PATH_CELL = 0.8;
+const PATH_MARGIN = 24;
+const PATH_MAX_CELLS = 180_000;
+/** A little room to spare, so a path does not graze the corners it goes round. */
+const PATH_CLEARANCE = 0.12;
+
+/**
+ * A way from one point to another round whatever stands between (stalls, trees, buildings, terrace edges):
+ * the corners to walk through, ending at the goal. Nothing in the way: the goal alone. No way found nearby
+ * (or the goal is far): the goal alone too, and the walker stops where it is blocked, as before.
+ */
+export function findPath(fromX: number, fromZ: number, toX: number, toZ: number, radius = AVATAR_RADIUS): Array<{ x: number; z: number }> {
+  const goal = { x: toX, z: toZ };
+  const padded = radius + PATH_CLEARANCE;
+  if (clearLine(fromX, fromZ, toX, toZ, radius)) return [goal];
+  const x0 = Math.min(fromX, toX) - PATH_MARGIN;
+  const z0 = Math.min(fromZ, toZ) - PATH_MARGIN;
+  const cols = Math.ceil((Math.abs(toX - fromX) + PATH_MARGIN * 2) / PATH_CELL) + 1;
+  const rows = Math.ceil((Math.abs(toZ - fromZ) + PATH_MARGIN * 2) / PATH_CELL) + 1;
+  if (cols * rows > PATH_MAX_CELLS) return [goal];
+  const count = cols * rows;
+  const cx = (index: number) => x0 + (index % cols) * PATH_CELL;
+  const cz = (index: number) => z0 + Math.floor(index / cols) * PATH_CELL;
+  // 0 not yet asked, 1 free, 2 blocked.
+  const state = new Uint8Array(count);
+  const heights = new Float32Array(count);
+  const free = (index: number) => {
+    if (state[index] === 0) {
+      const x = cx(index);
+      const z = cz(index);
+      const ok = isFree(x, z, padded);
+      state[index] = ok ? 1 : 2;
+      if (ok) heights[index] = heightAt(x, z);
+    }
+    return state[index] === 1;
+  };
+  const nearestFree = (x: number, z: number): number => {
+    const col = Math.round((x - x0) / PATH_CELL);
+    const row = Math.round((z - z0) / PATH_CELL);
+    let best = -1;
+    let bestDistance = Infinity;
+    for (let dr = -3; dr <= 3; dr++) {
+      for (let dc = -3; dc <= 3; dc++) {
+        const c = col + dc;
+        const r = row + dr;
+        if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+        const index = r * cols + c;
+        if (!free(index)) continue;
+        const distance = Math.hypot(cx(index) - x, cz(index) - z);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = index;
+        }
+      }
+    }
+    return best;
+  };
+  const start = nearestFree(fromX, fromZ);
+  const end = nearestFree(toX, toZ);
+  if (start < 0 || end < 0) return [goal];
+
+  // A* over the grid, eight ways, no cutting corners.
+  const cost = new Float32Array(count).fill(Infinity);
+  const from = new Int32Array(count).fill(-1);
+  const closed = new Uint8Array(count);
+  const heap: number[] = [];
+  const score = new Float32Array(count);
+  const push = (index: number) => {
+    heap.push(index);
+    let child = heap.length - 1;
+    while (child > 0) {
+      const parent = (child - 1) >> 1;
+      if (score[heap[parent]] <= score[heap[child]]) break;
+      [heap[parent], heap[child]] = [heap[child], heap[parent]];
+      child = parent;
+    }
+  };
+  const pop = (): number => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      let parent = 0;
+      for (;;) {
+        const left = parent * 2 + 1;
+        const right = left + 1;
+        let smallest = parent;
+        if (left < heap.length && score[heap[left]] < score[heap[smallest]]) smallest = left;
+        if (right < heap.length && score[heap[right]] < score[heap[smallest]]) smallest = right;
+        if (smallest === parent) break;
+        [heap[parent], heap[smallest]] = [heap[smallest], heap[parent]];
+        parent = smallest;
+      }
+    }
+    return top;
+  };
+  const endX = cx(end);
+  const endZ = cz(end);
+  cost[start] = 0;
+  score[start] = Math.hypot(cx(start) - endX, cz(start) - endZ);
+  push(start);
+  let found = false;
+  let expanded = 0;
+  while (heap.length && expanded < 60_000) {
+    const current = pop();
+    if (closed[current]) continue;
+    closed[current] = 1;
+    expanded++;
+    if (current === end) {
+      found = true;
+      break;
+    }
+    const col = current % cols;
+    const row = Math.floor(current / cols);
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const c = col + dc;
+        const r = row + dr;
+        if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+        const next = r * cols + c;
+        if (closed[next] || !free(next)) continue;
+        if (dr && dc && (!free(row * cols + c) || !free(r * cols + col))) continue;
+        if (Math.abs(heights[next] - heights[current]) > STEP_LIMIT) continue;
+        const step = dr && dc ? Math.SQRT2 * PATH_CELL : PATH_CELL;
+        const total = cost[current] + step;
+        if (total >= cost[next]) continue;
+        cost[next] = total;
+        from[next] = current;
+        score[next] = total + Math.hypot(cx(next) - endX, cz(next) - endZ);
+        push(next);
+      }
+    }
+  }
+  if (!found) return [goal];
+
+  const cells: Array<{ x: number; z: number }> = [];
+  for (let index = end; index !== -1; index = from[index]) cells.push({ x: cx(index), z: cz(index) });
+  cells.reverse();
+  cells[cells.length - 1] = goal;
+  // Pull the string tight: from each corner, on to the farthest cell still in a straight line.
+  const corners: Array<{ x: number; z: number }> = [];
+  let at = { x: fromX, z: fromZ };
+  let index = 0;
+  while (index < cells.length - 1) {
+    let farthest = index;
+    for (let probe = cells.length - 1; probe > index; probe--) {
+      if (clearLine(at.x, at.z, cells[probe].x, cells[probe].z, radius)) {
+        farthest = probe;
+        break;
+      }
+    }
+    if (farthest === index) farthest = index + 1;
+    corners.push(cells[farthest]);
+    at = cells[farthest];
+    index = farthest;
+  }
+  if (!corners.length || corners[corners.length - 1] !== goal) corners.push(goal);
+  return corners;
+}
+
 // ---------------------------------------------------------------- places
 
 export type Place = {

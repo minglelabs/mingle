@@ -66,6 +66,9 @@ export class Atmosphere {
   private readonly rainUniforms;
   private readonly snowUniforms;
   private readonly rainCount: number;
+  /** Share of drops and clouds drawn (lower tiers draw fewer). */
+  private share = 1;
+  private lastState: SkyState | null = null;
   private readonly snowCount: number;
   private kind: Weather['kind'] = 'clear';
 
@@ -252,7 +255,14 @@ export class Atmosphere {
   }
 
   /** Paints the sky, the light and the fog for where the sun is and what the weather does. */
+  /** Draws only this share of the rain, snow and clouds (the page's quality tier). */
+  setShare(share: number): void {
+    this.share = share;
+    if (this.lastState) this.set(this.lastState);
+  }
+
   set(state: SkyState): void {
+    this.lastState = state;
     const { altitude, azimuth, weather } = state;
     const colors = palette(altitude);
     const cloud = Math.min(1, Math.max(0, weather.cloud));
@@ -296,18 +306,18 @@ export class Atmosphere {
 
     this.cloudMaterial.color.copy(this.skyUniforms.middle.value as THREE.Color).lerp(new THREE.Color(dark > 0.6 ? '#4a5266' : '#ffffff'), 0.55 - grey * 0.2);
     this.cloudMaterial.opacity = 0.55 + cloud * 0.4;
-    const shown = Math.round(6 + cloud * 10);
+    const shown = Math.round((6 + cloud * 10) * Math.max(0.4, this.share));
     this.clouds.forEach((sprite, index) => (sprite.visible = index < shown));
     (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0, dark - 0.35) * 1.4 * (1 - cloud * 0.95);
 
     this.kind = weather.kind;
     const rainy = weather.kind === 'rain' || weather.kind === 'storm' || weather.kind === 'sleet';
     this.rain.visible = rainy && heavy > 0;
-    this.rain.geometry.setDrawRange(0, Math.round(this.rainCount * (0.25 + 0.75 * heavy)) * 2);
+    this.rain.geometry.setDrawRange(0, Math.round(this.rainCount * (0.25 + 0.75 * heavy) * this.share) * 2);
     this.rainUniforms.opacity.value = 0.5 + heavy * 0.35;
     this.rainUniforms.color.value.set(dark > 0.6 ? '#9fb0c8' : '#d6dee8');
     this.snow.visible = (weather.kind === 'snow' || weather.kind === 'sleet') && heavy > 0;
-    this.snow.geometry.setDrawRange(0, Math.round(this.snowCount * (0.3 + 0.7 * heavy)) * (weather.kind === 'sleet' ? 0.4 : 1));
+    this.snow.geometry.setDrawRange(0, Math.round(this.snowCount * (0.3 + 0.7 * heavy) * this.share * (weather.kind === 'sleet' ? 0.4 : 1)));
     this.snowUniforms.opacity.value = 0.85;
     this.night = Math.min(1, dark + (wet || weather.kind === 'fog' ? grey * 0.2 : 0));
   }

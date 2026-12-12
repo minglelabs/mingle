@@ -10,6 +10,8 @@ import { Connecting, Entry, ErrorScreen } from './Entry.tsx';
 import { HitCover, Hud } from './Hud.tsx';
 import { Sheets, Toast } from './Sheets.tsx';
 
+const RELOADED_KEY = 'hash-seoul:reloaded';
+
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const tagsRef = useRef<HTMLDivElement>(null);
@@ -33,6 +35,23 @@ export function App() {
         sky: config.sky,
         onFirework: (distance, kind) => session.onFirework(distance, kind),
         onHit: (down) => store.set({ hit: down }),
+        quality: store.get().quality,
+        onQuality: (tier) => session.onQuality(tier),
+        // The GPU took the 3D view away and did not give it back (short of memory): load again, on the lowest tier.
+        onContextLost: () => {
+          // Once a minute at most: a phone that keeps losing it gets the plain fallback instead of a loop.
+          try {
+            if (Date.now() - Number(sessionStorage.getItem(RELOADED_KEY) || 0) < 60_000) {
+              setNoWebGL(true);
+              return;
+            }
+            sessionStorage.setItem(RELOADED_KEY, String(Date.now()));
+          } catch {
+            setNoWebGL(true);
+            return;
+          }
+          location.reload();
+        },
       });
     } catch (error) {
       console.error('[seoul] could not start the 3D view', error);

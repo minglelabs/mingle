@@ -25,6 +25,9 @@ import {
   resolveMove,
   spawnPoint,
   spotAt,
+  clearLine,
+  findPath,
+  openMarket,
 } from './map.ts';
 
 /** Everywhere somebody can walk to from the spawn point, on a 1 m grid. */
@@ -49,6 +52,28 @@ function reachable(): Set<string> {
   }
   return seen;
 }
+
+describe('walking round things', () => {
+  it('finds a way round the market stalls, and walks straight when nothing is in the way', () => {
+    openMarket(true);
+    try {
+      for (const [fx, fz, tx, tz] of [[0, 440, -3, 398], [5, 430, -14, 400], [0, 440, 8, 394]]) {
+        expect(clearLine(fx, fz, tx, tz)).toBe(false);
+        const path = findPath(fx, fz, tx, tz);
+        expect(path.at(-1)).toEqual({ x: tx, z: tz });
+        let at = { x: fx, z: fz };
+        for (const corner of path) {
+          expect(clearLine(at.x, at.z, corner.x, corner.z), `${at.x},${at.z} -> ${corner.x},${corner.z}`).toBe(true);
+          at = corner;
+        }
+        expect(path.length).toBeLessThan(6);
+      }
+      expect(findPath(0, 300, 10, 300)).toEqual([{ x: 10, z: 300 }]);
+    } finally {
+      openMarket(false);
+    }
+  });
+});
 
 describe('the map', () => {
   const walkable = reachable();

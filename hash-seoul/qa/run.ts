@@ -285,20 +285,32 @@ const problems: string[] = [];
 /** WebGL contexts the GPU took away (several Chromes share this computer's GPU): noted, not failed. */
 const gpuLosses: string[] = [];
 
+type VisitorOptions = { viewport?: { width: number; height: number }; micFile?: string | null; userAgent?: string };
+
 class Visitor {
   readonly label: string;
-  readonly page: Page;
-  readonly context: BrowserContext;
+  page!: Page;
+  context!: BrowserContext;
+  private browser!: Browser;
   private cdp: CDPSession | null = null;
+  /** The GPU took this browser's WebGL away: macOS may refuse it the GPU from then on, so the next check gets a fresh one. */
+  gpuLost = false;
+  /** A check takes WebGL away on purpose. */
+  expectLoss = false;
+  /** The last page opened, to open again in a fresh browser. */
+  private lastPath: string | null = null;
 
-  private constructor(label: string, context: BrowserContext, page: Page) {
+  private constructor(label: string, private readonly options: VisitorOptions) {
     this.label = label;
-    this.context = context;
-    this.page = page;
+  }
+
+  private watch(page: Page): void {
+    const label = this.label;
     page.on('pageerror', (error) => problems.push(`${label}: page error: ${error.message}`));
     page.on('console', (message) => {
       if (message.text().startsWith('[qa] webgl context lost')) {
-        gpuLosses.push(`${label}: ${message.text()} (${new Date().toISOString().slice(11, 19)})`);
+        if (!this.expectLoss) this.gpuLost = true;
+        gpuLosses.push(`${label}: ${message.text()}${this.expectLoss ? ' (on purpose)' : ''} (${new Date().toISOString().slice(11, 19)})`);
         return;
       }
       if (message.type() !== 'error') return;
@@ -314,13 +326,31 @@ class Visitor {
     });
   }
 
-  static async open(label: string, options: { viewport?: { width: number; height: number }; micFile?: string | null; userAgent?: string } = {}): Promise<Visitor> {
+  static async open(label: string, options: VisitorOptions = {}): Promise<Visitor> {
+    const visitor = new Visitor(label, options);
+    await visitor.launch();
+    return visitor;
+  }
+
+  /** After the GPU took WebGL away: the same visitor in a fresh browser, on the page it had open. */
+  async renew(): Promise<void> {
+    gpuLosses.push(`${this.label}: a fresh browser after the loss (${new Date().toISOString().slice(11, 19)})`);
+    const old = this.browser;
+    await this.launch();
+    browsers.splice(browsers.indexOf(old), 1);
+    await old.close().catch(() => undefined);
+    if (this.lastPath) await this.goto(this.lastPath);
+  }
+
+  private async launch(): Promise<void> {
+    const options = this.options;
     // Muted, and no capture device is ever opened (see MICROPHONE below): nothing here asks the computer for its microphone.
     // When the shared GPU takes a page's WebGL away, Chrome would refuse every later page on this address a new one:
     // the checks after it would fail for that, not for anything in the page.
     const args = ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-domain-blocking-for-3d-apis'];
     const browser = await chromium.launch({ channel: 'chrome', headless: !HEADED, args });
     browsers.push(browser);
+    this.browser = browser;
     const context = await browser.newContext({
       viewport: options.viewport ?? { width: 375, height: 812 },
       deviceScaleFactor: 2,
@@ -340,10 +370,15 @@ class Visitor {
       addEventListener('webglcontextlost', (event) => console.warn(`[qa] webgl context lost: ${(event.target as HTMLCanvasElement).className || 'canvas'} ${location.search}`), true);
     });
     const page = await context.newPage();
-    return new Visitor(label, context, page);
+    this.context = context;
+    this.page = page;
+    this.cdp = null;
+    this.gpuLost = false;
+    this.watch(page);
   }
 
   async goto(path: string): Promise<void> {
+    this.lastPath = path;
     await this.page.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded' });
     await this.page.waitForFunction(() => !!window.__seoul, undefined, { timeout: 15_000 });
   }
@@ -450,6 +485,7 @@ class Visitor {
 
   /** Back to the plain walking screen, whatever an earlier check left open. */
   async tidy(): Promise<void> {
+    if (this.gpuLost) await this.renew();
     await this.page.evaluate(() => {
       const hook = window.__seoul;
       if (hook && hook.store.get().sheet) hook.session.openSheet(null);
@@ -524,12 +560,12 @@ async function check(name: string, run: () => Promise<void>, visitors: Visitor[]
     for (const visitor of visitors) await visitor.tidy();
     await run();
     results.push({ name, ok: true, ms: Date.now() - startedAt });
-    console.log(`  ok    ${name}`);
+    console.log(`  ok    ${name}  [${new Date(startedAt).toISOString().slice(11, 19)}–${new Date().toISOString().slice(11, 19)}]`);
     return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     results.push({ name, ok: false, ms: Date.now() - startedAt, error: message });
-    console.log(`  FAIL  ${name}\n        ${message.split('\n').join('\n        ')}`);
+    console.log(`  FAIL  ${name}  [${new Date(startedAt).toISOString().slice(11, 19)}–${new Date().toISOString().slice(11, 19)}]\n        ${message.split('\n').join('\n        ')}`);
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60);
     for (const visitor of visitors) await visitor.shot(`FAIL-${slug}-${visitor.label}`).catch(() => undefined);
     return false;
@@ -1661,6 +1697,47 @@ async function coreChecks(): Promise<void> {
     await a.page.getByTestId('settings-save').tap();
     await a.until((seen) => seen.sheet === null && seen.profile.lang === 'ko', 'the settings to apply');
   }, [a, b]);
+
+  await check('the graphics setting draws less on Low, is remembered, and goes back to Auto', async () => {
+    const engine = () => a.page.evaluate(() => window.__seoul.session.engine.qualityNow());
+    const first = await engine();
+    assert.equal(first.setting, 'auto');
+    await a.page.getByTestId('open-settings').tap();
+    await a.page.getByTestId('setting-quality').scrollIntoViewIfNeeded();
+    assert.match((await a.page.getByTestId('quality-now').textContent()) ?? '', /지금 (높음|보통|낮음)/);
+    await a.page.getByTestId('quality-low').tap();
+    const low = await engine();
+    assert.deepEqual([low.setting, low.tier, low.pixelRatio], ['low', 'low', 1]);
+    assert.equal(await a.page.getByTestId('quality-low').getAttribute('aria-checked'), 'true');
+    assert.equal(await a.page.evaluate(() => localStorage.getItem('hash-seoul:quality')), 'low');
+    await a.still();
+    await a.shot('10-settings-quality');
+    await a.page.getByTestId('quality-high').tap();
+    const high = await engine();
+    assert.deepEqual([high.tier, high.pixelRatio], ['high', 1.75]);
+    await a.page.getByTestId('quality-auto').tap();
+    assert.equal((await engine()).setting, 'auto');
+    await a.page.getByTestId('settings-save').tap();
+    await a.until((seen) => seen.sheet === null, 'the settings to close');
+    // When the GPU takes WebGL away and gives it back, auto drops to the lowest tier (and the next visit starts there).
+    a.expectLoss = true;
+    await a.page.evaluate(() => {
+      const lose = window.__seoul.session.engine.renderer.getContext().getExtension('WEBGL_lose_context');
+      lose.loseContext();
+      setTimeout(() => lose.restoreContext(), 600);
+    });
+    await a.page.waitForFunction(() => window.__seoul.session.engine.qualityNow().tier === 'low', undefined, { timeout: 5000 });
+    a.expectLoss = false;
+    assert.match(await a.page.evaluate(() => localStorage.getItem('hash-seoul:tier') ?? ''), /"tier":"low"/);
+    await a.still();
+    await a.shot('10-after-gpu-loss');
+    // Back to the first guess for the rest.
+    await a.page.evaluate(() => {
+      localStorage.removeItem('hash-seoul:tier');
+      window.__seoul.session.setQuality('auto');
+    });
+    assert.equal((await engine()).tier, first.tier);
+  }, [a]);
 
   await check('a dropped connection comes back by itself, in the same spot', async () => {
     await a.place(MEET.x - 6, MEET.z + 8, 0);
