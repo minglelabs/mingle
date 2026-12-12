@@ -5,6 +5,7 @@ import {
   NOTE_BOARDS,
   NOTE_BOARD_RADIUS,
   PLACES,
+  PARK,
   PLAZA,
   SPAWN,
   SPOTS,
@@ -196,11 +197,11 @@ describe('the note boards', () => {
 describe('the gathering spots', () => {
   const walkable = reachable();
 
-  it('are several, all on the square, well apart from each other', () => {
+  it('are many, all on the square or in its park, well apart from each other', () => {
     expect(SPOTS.length).toBeGreaterThanOrEqual(5);
     expect(new Set(SPOTS.map((spot) => spot.id)).size).toBe(SPOTS.length);
     for (const spot of SPOTS) {
-      expect(inRect(PLAZA, spot.x, spot.z, SPOT_RADIUS), `${spot.id} sticks out of the square`).toBe(true);
+      expect([PLAZA, PARK].some((area) => inRect(area, spot.x, spot.z, 2)), `${spot.id} is off the square`).toBe(true);
       for (const other of SPOTS) {
         if (other === spot) continue;
         // Far enough that nobody in one hears, or is pulled into, the other.

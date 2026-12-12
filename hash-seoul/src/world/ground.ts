@@ -4,9 +4,8 @@
 
 import {
   AMISAN,
+  AVENUE,
   BRIDGES,
-  CROSSING,
-  FOUNTAIN,
   GYEONGHOERU_ISLAND,
   GYEONGHOERU_POND,
   HALLS,
@@ -14,9 +13,16 @@ import {
   HYANGWON_POND,
   HYANGWONJEONG,
   PAGODA,
+  HAECHI_RAMP,
+  HANGEUL_FOUNTAIN,
+  HISTORY_STREAM,
+  INTERSECTION,
+  MYEONGNYANG_FOUNTAIN,
   PALACE,
-  PLAZA,
+  PARK,
   POND_ISLETS,
+  SAHEONBU_PIT,
+  SQUARE,
   SEJONG_STATUE,
   STREAM,
   TERRACE,
@@ -26,15 +32,17 @@ import {
   WOLDAE,
   WORLD_BOUNDS,
   YI_STATUE,
+  YUKJO_LAWN,
   mulberry32,
   type Rect,
 } from '../../shared/map.ts';
+import { BUILDINGS } from './city.ts';
 
 export const GROUND_WIDTH = WORLD_BOUNDS.x1 - WORLD_BOUNDS.x0;
 export const GROUND_DEPTH = WORLD_BOUNDS.z1 - WORLD_BOUNDS.z0;
 
 /** The part of the world the map sheet shows (the square and the palace, a little margin around). */
-export const MAP_VIEW: Rect = { x0: -176, x1: 176, z0: -486, z1: 356 };
+export const MAP_VIEW: Rect = { x0: -176, x1: 176, z0: -486, z1: 640 };
 
 const SUN_SHADOW = { dx: 0.62, dz: -0.34 }; // shadows fall to the north-east at dusk
 
@@ -85,42 +93,90 @@ export function paintGround(width: number): GroundPainting {
   fill({ x0: WORLD_BOUNDS.x0, x1: PALACE.x0 - 26, z0: PALACE.z0 - 4, z1: PALACE.z1 }, '#7f8f63');
   fill({ x0: PALACE.x1 + 26, x1: WORLD_BOUNDS.x1, z0: PALACE.z0 - 4, z1: PALACE.z1 }, '#7f8f63');
 
-  // Roads: the avenue east of the square and the street in front of the gate.
-  const asphalt = '#4d4f56';
-  fill({ x0: WORLD_BOUNDS.x0, x1: WORLD_BOUNDS.x1, z0: 51, z1: 71 }, asphalt);
-  fill({ x0: 38, x1: 66, z0: 71, z1: WORLD_BOUNDS.z1 }, asphalt);
-  fill({ x0: PALACE.x0 - 22, x1: PALACE.x0 - 6, z0: PALACE.z0, z1: 51 }, asphalt);
-  fill({ x0: PALACE.x1 + 6, x1: PALACE.x1 + 22, z0: PALACE.z0, z1: 51 }, asphalt);
-  context.strokeStyle = 'rgba(255,255,255,0.55)';
-  context.lineWidth = Math.max(1, 0.25 * scale);
-  context.setLineDash([3 * scale, 4 * scale]);
-  for (const x of [45, 52, 59]) {
-    context.beginPath();
-    context.moveTo(px(x), pz(73));
-    context.lineTo(px(x), pz(WORLD_BOUNDS.z1));
-    context.stroke();
-  }
-  for (const z of [57.5, 64.5]) {
-    context.beginPath();
-    context.moveTo(px(WORLD_BOUNDS.x0), pz(z));
-    context.lineTo(px(-26), pz(z));
-    context.moveTo(px(26), pz(z));
-    context.lineTo(px(WORLD_BOUNDS.x1), pz(z));
-    context.stroke();
-  }
-  context.setLineDash([]);
-  context.strokeStyle = 'rgba(240,196,70,0.8)';
-  context.beginPath();
-  context.moveTo(px(52), pz(73));
-  context.lineTo(px(52), pz(WORLD_BOUNDS.z1));
-  context.stroke();
+  // The gate's forecourt: lawns on both sides inside the curve of Sajik-ro (the road is painted over them below).
+  fill({ x0: -100, x1: 100, z0: 6, z1: 74 }, '#93ab6a');
+  fill({ x0: -28, x1: 26, z0: 6, z1: 57 }, '#d9d3c4');
+  fill({ x0: -12, x1: 11, z0: 55, z1: 70 }, '#d9d3c4');
 
-  // The square: pale granite, a wood on its west half.
-  fill({ x0: PLAZA.x0 - 4, x1: PLAZA.x1 + 2, z0: PLAZA.z0 - 1, z1: PLAZA.z1 + 40 }, '#c9c4ba');
-  fill({ x0: PLAZA.x0, x1: -12, z0: 78, z1: 340 }, '#93ab6a', 6);
-  fill({ x0: 29, x1: 35, z0: 78, z1: 340 }, '#93ab6a', 2);
-  fill(FOUNTAIN, '#9fb6b8', 2);
-  fill(CROSSING, '#55575e');
+  // Roads. Sajik-ro swings south around the gate's platform in two carriageways; Sejong-daero runs down the
+  // square's east side to the Sejongno crossing, where Saemunan-ro and Jong-ro cross it.
+  const asphalt = '#4d4f56';
+  const road = (points: Array<[number, number]>, width: number) => {
+    context.strokeStyle = asphalt;
+    context.lineWidth = width * scale;
+    context.lineJoin = 'round';
+    context.lineCap = 'butt';
+    context.beginPath();
+    points.forEach(([x, z], index) => (index ? context.lineTo(px(x), pz(z)) : context.moveTo(px(x), pz(z))));
+    context.stroke();
+  };
+  const lane = (points: Array<[number, number]>, color: string, dash: number[], width = 0.22) => {
+    context.strokeStyle = color;
+    context.lineWidth = Math.max(1, width * scale);
+    context.setLineDash(dash.map((value) => value * scale));
+    context.beginPath();
+    points.forEach(([x, z], index) => (index ? context.lineTo(px(x), pz(z)) : context.moveTo(px(x), pz(z))));
+    context.stroke();
+    context.setLineDash([]);
+  };
+  const SAJIK_NORTH: Array<[number, number]> = [[250, 8], [182, 13], [120, 25], [95, 32], [74, 45], [55, 59], [37, 71], [22, 76], [9, 78], [-4, 76], [-23, 72], [-42, 62], [-62, 48], [-82, 35], [-107, 24], [-130, 20], [-250, 14]];
+  const SAJIK_SOUTH: Array<[number, number]> = [[-250, 30], [-133, 31], [-107, 34], [-87, 40], [-71, 50], [-53, 65], [-38, 77], [-25, 83], [-7, 88], [9, 89], [22, 87], [32, 84], [42, 79], [62, 66], [82, 50], [100, 43], [137, 35], [250, 21]];
+  road(SAJIK_NORTH, 11);
+  road(SAJIK_SOUTH, 11);
+  // The one-way link along the Government Complex, and Sajik-ro 8-gil going west between its buildings.
+  road([[-38, 96], [-39, 129], [-40, 175], [-44, 192], [-70, 198], [-126, 196], [-206, 206], [-250, 208]], 7);
+  fill({ x0: AVENUE.x0, x1: AVENUE.x1, z0: 76, z1: AVENUE.z1 }, asphalt);
+  fill(INTERSECTION, asphalt);
+  // Side streets east of the avenue.
+  fill({ x0: AVENUE.x1, x1: 150, z0: 352, z1: 362 }, asphalt);
+  fill({ x0: AVENUE.x1, x1: 76, z0: 476, z1: 485 }, asphalt);
+  fill({ x0: 140, x1: 160, z0: 160, z1: 618 }, asphalt);
+  // Lane lines.
+  lane(SAJIK_NORTH, 'rgba(255,255,255,0.55)', [3, 4]);
+  lane(SAJIK_SOUTH, 'rgba(255,255,255,0.55)', [3, 4]);
+  lane([[30.8, 84], [30.8, 618]], 'rgba(240,196,70,0.85)', [], 0.18);
+  lane([[31.2, 84], [31.2, 618]], 'rgba(240,196,70,0.85)', [], 0.18);
+  for (const x of [23.5, 27.1, 34.7, 38.6, 42.4]) lane([[x, 96], [x, 606]], 'rgba(255,255,255,0.55)', [3, 4]);
+  for (const x of [23.5, 27.1, 34.7, 38.6, 42.4]) lane([[x, 660], [x, AVENUE.z1]], 'rgba(255,255,255,0.55)', [3, 4]);
+  // Stop lines before the crossings.
+  for (const z of [105, 366, 483, 607]) lane([[AVENUE.x0, z], [AVENUE.x1, z]], 'rgba(255,255,255,0.7)', [], 0.4);
+
+  // Sidewalks: the avenue's east side, and the pavements around the buildings.
+  fill({ x0: AVENUE.x1, x1: 58, z0: 84, z1: 618 }, '#b9b4ab');
+  fill({ x0: AVENUE.x1, x1: 58, z0: 650, z1: AVENUE.z1 }, '#b9b4ab');
+  fill({ x0: -60, x1: AVENUE.x0, z0: 650, z1: AVENUE.z1 }, '#b9b4ab');
+  // The State Council site: grass and footings; the garden north of the museum; the embassy's forecourt.
+  fill({ x0: 52, x1: 142, z0: 54, z1: 162 }, '#9fb26e');
+  fill({ x0: 49, x1: 143, z0: 237, z1: 263 }, '#9fb26e');
+  fill({ x0: 58, x1: 79, z0: 262, z1: 346 }, '#a9a49b');
+  // Kyobo's forecourt and lawns, the pavilion's sand.
+  fill({ x0: 56, x1: 80, z0: 483, z1: 600 }, '#c4bfb5');
+  fill({ x0: 50, x1: 76, z0: 594, z1: 617 }, '#d8c9a5');
+
+  // The square: pale granite, with the forest axis on its west side (soil and lawns under the trees).
+  for (const area of SQUARE) fill(area, '#d8d4ca');
+  fill({ x0: -36, x1: -14.5, z0: 103, z1: 612 }, '#9a9a7c');
+  fill({ x0: -36, x1: -14.5, z0: 104, z1: 188 }, '#8aa465', 3);
+  fill({ x0: -36, x1: -14.5, z0: 192, z1: 222 }, '#93ab6a', 3);
+  fill({ x0: -36, x1: -14.5, z0: 246, z1: 292 }, '#93ab6a', 3);
+  fill({ x0: -36, x1: -14.5, z0: 372, z1: 412 }, '#93ab6a', 3);
+  fill({ x0: -36, x1: -14.5, z0: 444, z1: 506 }, '#a1b56f', 3);
+  fill({ x0: -36, x1: -14.5, z0: 528, z1: 606 }, '#8aa465', 3);
+  fill(YUKJO_LAWN, '#9cbc6a', 2);
+  fill({ x0: -50, x1: -36, z0: 336, z1: 420 }, '#d8d4ca');
+  fill(HISTORY_STREAM, '#4d928f');
+  fill(HANGEUL_FOUNTAIN, '#9fa9aa');
+  fill(MYEONGNYANG_FOUNTAIN, '#9fa9aa');
+  fill(HAECHI_RAMP, '#77736c');
+  fill(SAHEONBU_PIT, '#6f5d4a');
+  // Sejongno Park: a wood with a lawn in the middle and two paths across.
+  fill(PARK, '#7f9a5c');
+  fill({ x0: -98, x1: -66, z0: 248, z1: 286 }, '#9cbc6a', 6);
+  fill({ x0: PARK.x0, x1: PARK.x1, z0: 242, z1: 246 }, '#cfc6b2');
+  fill({ x0: PARK.x0, x1: PARK.x1, z0: 289, z1: 293 }, '#cfc6b2');
+
+  // The buildings' feet (their own walls rise from here).
+  for (const building of BUILDINGS) fill(building, '#76767a');
 
   // Palace ground: packed sand.
   fill({ x0: PALACE.x0, x1: PALACE.x1, z0: PALACE.z0, z1: PALACE.z1 }, '#d9c7a1');
@@ -251,6 +307,11 @@ export function paintGround(width: number): GroundPainting {
   mapContext.beginPath();
   mapContext.arc(mx(HYANGWONJEONG.x), mz(HYANGWONJEONG.z), 5.5 * mapScale, 0, Math.PI * 2);
   mapContext.fill();
+  // The city's roofs.
+  for (const building of BUILDINGS) {
+    mapContext.fillStyle = building.skin === 'glass' ? '#7d8ea0' : building.h > 30 ? '#8b8f97' : '#a5a49f';
+    mapContext.fillRect(mx(building.x0), mz(building.z0), (building.x1 - building.x0) * mapScale, (building.z1 - building.z0) * mapScale);
+  }
   // The two statues.
   mapContext.fillStyle = '#d9a93c';
   mapContext.beginPath();

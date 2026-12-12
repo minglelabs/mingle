@@ -1,61 +1,13 @@
-// What surrounds the walkable map and what moves in it on its own: the dusk
-// sky, the hills (Bugaksan behind the palace, Namsan with its tower far to
-// the south), the towers around the square, trees, water, drifting petals,
-// the avenue's traffic and the glow of the lanterns.
+// What surrounds the walkable map and what moves in it on its own: the hills
+// (Bugaksan behind the palace, Namsan with its tower far to the south),
+// trees, water, drifting petals, the avenue's traffic and the glow of the
+// lanterns. The sky and the weather are sky.ts; the buildings city.ts.
 
 import * as THREE from 'three';
-import { FOUNTAIN, GYEONGHOERU_POND, HYANGWON_POND, POND_ISLETS, STREAM, TREES, mulberry32, type TreeKind } from '../../shared/map.ts';
+import { AVENUE, GYEONGHOERU_POND, HISTORY_STREAM, HYANGWON_POND, POND_ISLETS, STREAM, TREES, mulberry32, type TreeKind } from '../../shared/map.ts';
 import { Batch, trs } from './batch.ts';
 import { lanternSpots } from './palace.ts';
-import { dotTexture, windowTextures, type WorldMaterials } from './textures.ts';
-
-export const HORIZON_COLOR = new THREE.Color('#f6cfae');
-export const SUN_DIRECTION = new THREE.Vector3(-0.82, 0.24, 0.42).normalize();
-
-export function createSky(): THREE.Mesh {
-  const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: {
-      horizon: { value: HORIZON_COLOR.clone() },
-      middle: { value: new THREE.Color('#f0a89c') },
-      high: { value: new THREE.Color('#8d9fd6') },
-      zenith: { value: new THREE.Color('#4b6cb0') },
-      sunDirection: { value: SUN_DIRECTION.clone() },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vDirection;
-      void main() {
-        vDirection = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 horizon;
-      uniform vec3 middle;
-      uniform vec3 high;
-      uniform vec3 zenith;
-      uniform vec3 sunDirection;
-      varying vec3 vDirection;
-      void main() {
-        float h = clamp(vDirection.y, -0.2, 1.0);
-        vec3 color = mix(horizon, middle, smoothstep(0.0, 0.16, h));
-        color = mix(color, high, smoothstep(0.1, 0.42, h));
-        color = mix(color, zenith, smoothstep(0.38, 0.95, h));
-        float sun = max(dot(normalize(vDirection), sunDirection), 0.0);
-        color += vec3(1.0, 0.62, 0.32) * pow(sun, 6.0) * 0.55;
-        color += vec3(1.0, 0.86, 0.62) * pow(sun, 90.0) * 0.9;
-        gl_FragColor = vec4(color, 1.0);
-      }
-    `,
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1900, 24, 14), material);
-  sky.name = 'sky';
-  sky.frustumCulled = false;
-  sky.renderOrder = -10;
-  return sky;
-}
+import { dotTexture, type WorldMaterials } from './textures.ts';
 
 type Hill = { x: number; z: number; radius: number; height: number; rock: number; seed: number };
 
@@ -123,63 +75,6 @@ export function createHills(): THREE.Object3D {
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.4, 60, 6), new THREE.MeshLambertMaterial({ color: '#e7e4e0' }));
   mast.position.set(80, 170 + 86, 1250);
   group.add(tower, deck, mast);
-  return group;
-}
-
-type Tower = { x: number; z: number; w: number; d: number; h: number; color: string };
-
-function cityTowers(): Tower[] {
-  const towers: Tower[] = [
-    // West of the square: the government complex and the long arts center.
-    { x: -84, z: 108, w: 54, d: 44, h: 62, color: '#c9cdd6' },
-    { x: -86, z: 202, w: 50, d: 96, h: 24, color: '#e2d6c2' },
-    { x: -84, z: 300, w: 46, d: 60, h: 46, color: '#bfc7cf' },
-    // East, across the avenue.
-    { x: 96, z: 98, w: 44, d: 30, h: 26, color: '#d9d2c6' },
-    { x: 98, z: 150, w: 46, d: 56, h: 22, color: '#cdd3d8' },
-    { x: 96, z: 222, w: 42, d: 50, h: 58, color: '#b9c4d2' },
-    { x: 98, z: 300, w: 46, d: 70, h: 84, color: '#a98a72' },
-  ];
-  const random = mulberry32(77);
-  // A skyline to the south and along both flanks, growing taller with distance.
-  for (let index = 0; index < 70; index++) {
-    const south = random() < 0.6;
-    const x = south ? (random() - 0.5) * 520 : (random() < 0.5 ? -1 : 1) * (150 + random() * 110);
-    const z = south ? 390 + random() * 330 : 80 + random() * 330;
-    if (south && Math.abs(x - 52) < 20) continue; // the avenue runs on south
-    const w = 26 + random() * 30;
-    const d = 26 + random() * 30;
-    const h = 30 + random() * (south ? 120 : 70) + (south ? (z - 390) * 0.12 : 0);
-    const tone = 150 + Math.floor(random() * 70);
-    towers.push({ x, z, w, d, h, color: `rgb(${tone},${tone + 6},${tone + 16})` });
-  }
-  // Low neighbourhoods east and west of the palace (Bukchon, Seochon): small tiled houses read as texture.
-  for (let index = 0; index < 90; index++) {
-    const side = random() < 0.5 ? -1 : 1;
-    towers.push({ x: side * (192 + random() * 46), z: -440 + random() * 420, w: 9 + random() * 8, d: 8 + random() * 8, h: 4 + random() * 5, color: side < 0 ? '#d8cfc0' : '#d2c8b6' });
-  }
-  return towers;
-}
-
-export function createCity(): THREE.Object3D {
-  const group = new THREE.Group();
-  group.name = 'city';
-  const windows = windowTextures(41, 0.3);
-  const windowMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, map: windows.map, emissive: new THREE.Color('#ffffff'), emissiveMap: windows.glow, emissiveIntensity: 0.85 });
-  const flatMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const batch = new Batch();
-  for (const tower of cityTowers()) {
-    if (tower.h < 12) {
-      // A house: plain walls, a dark tiled lid.
-      batch.box('flat', tower.x, tower.h / 2, tower.z, tower.w, tower.h, tower.d, tower.color, { skipBottom: true });
-      batch.box('flat', tower.x, tower.h + 0.5, tower.z, tower.w + 1.4, 1, tower.d + 1.4, '#565b66');
-      continue;
-    }
-    batch.box('wall', tower.x, tower.h / 2, tower.z, tower.w, tower.h, tower.d, tower.color, { tile: 24, tileV: 48, skipBottom: true });
-    batch.box('flat', tower.x, tower.h + 0.4, tower.z, tower.w + 0.6, 0.8, tower.d + 0.6, '#6a6e78');
-  }
-  const none = flatMaterial as THREE.Material;
-  for (const mesh of batch.build({ flat: flatMaterial, wall: windowMaterial, roof: none, stone: none, paving: none, door: none, dancheong: none, glow: none })) group.add(mesh);
   return group;
 }
 
@@ -272,7 +167,7 @@ export type Animated = { object: THREE.Object3D; update: (timeSec: number, dtSec
 export function createWater(materials: WorldMaterials): Animated {
   const group = new THREE.Group();
   group.name = 'water';
-  for (const area of [GYEONGHOERU_POND, HYANGWON_POND, STREAM]) {
+  for (const area of [GYEONGHOERU_POND, HYANGWON_POND, STREAM, HISTORY_STREAM]) {
     const width = area.x1 - area.x0;
     const depth = area.z1 - area.z0;
     const geometry = new THREE.PlaneGeometry(width, depth);
@@ -289,38 +184,6 @@ export function createWater(materials: WorldMaterials): Animated {
       materials.waterTexture.offset.set(timeSec * 0.012, timeSec * 0.02);
     },
   };
-}
-
-/** The square's ground fountain: rows of jets that rise and fall in turn. */
-export function createFountain(): Animated {
-  const columns = 7;
-  const rows = 5;
-  // Thin columns of water, a little wider where they leave the ground.
-  const geometry = new THREE.CylinderGeometry(0.03, 0.075, 1, 5, 1, true);
-  geometry.translate(0, 0.5, 0);
-  const material = new THREE.MeshBasicMaterial({ color: '#dff1ff', transparent: true, opacity: 0.42, depthWrite: false });
-  const mesh = new THREE.InstancedMesh(geometry, material, columns * rows);
-  mesh.name = 'fountain';
-  const matrix = new THREE.Matrix4();
-  const position = new THREE.Vector3();
-  const scale = new THREE.Vector3();
-  const quaternion = new THREE.Quaternion();
-  const update = (timeSec: number) => {
-    let index = 0;
-    for (let row = 0; row < rows; row++) {
-      for (let column = 0; column < columns; column++) {
-        position.set(FOUNTAIN.x0 + 1.5 + (column * (FOUNTAIN.x1 - FOUNTAIN.x0 - 3)) / (columns - 1), 0.03, FOUNTAIN.z0 + 1.5 + (row * (FOUNTAIN.z1 - FOUNTAIN.z0 - 3)) / (rows - 1));
-        const height = 0.25 + 1.5 * Math.max(0, Math.sin(timeSec * 1.5 - column * 0.55 - row * 0.3)) ** 2;
-        scale.set(1, height, 1);
-        matrix.compose(position, quaternion, scale);
-        mesh.setMatrixAt(index++, matrix);
-      }
-    }
-    mesh.instanceMatrix.needsUpdate = true;
-  };
-  update(0);
-  mesh.frustumCulled = false;
-  return { object: mesh, update };
 }
 
 /** Cherry petals drifting down around whoever is looking. */
@@ -373,7 +236,7 @@ export function createPetals(count: number): Animated {
 }
 
 /** A warm halo on every lantern. */
-export function createLanternGlow(heightAt: (x: number, z: number) => number): THREE.Object3D {
+export function createLanternGlow(heightAt: (x: number, z: number) => number): THREE.Points {
   const spots = lanternSpots();
   const positions = new Float32Array(spots.length * 3);
   spots.forEach((spot, index) => {
@@ -390,6 +253,7 @@ export function createLanternGlow(heightAt: (x: number, z: number) => number): T
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    opacity: 1,
   });
   const points = new THREE.Points(geometry, material);
   points.name = 'lantern-glow';
@@ -408,7 +272,11 @@ export function createTraffic(): Animated {
   const bodyMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   const lightMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
   const built = batch.build({ flat: bodyMaterial, glow: lightMaterial } as never);
-  const count = 14;
+  const count = 26;
+  // Seven lanes: three going south on the west side (Korea drives on the right), four going north.
+  const lanesX = [21.8, 25.3, 28.9, 32.8, 36.6, 40.5, 44.2];
+  const from = AVENUE.z0 + 4;
+  const to = AVENUE.z1 - 2;
   const group = new THREE.Group();
   group.name = 'traffic';
   const meshes = built.map((mesh) => {
@@ -420,8 +288,8 @@ export function createTraffic(): Animated {
   const random = mulberry32(8);
   const palette = ['#f2f2f2', '#2f3a4f', '#d9a441', '#c9d2dc', '#3f6fa8', '#b84a3f', '#e8e2d4'];
   const cars = Array.from({ length: count }, (_, index) => {
-    const lane = index % 4;
-    return { lane, z: 80 + random() * 330, speed: 8 + random() * 5, long: random() < 0.2 };
+    const lane = index % 7;
+    return { lane, z: from + random() * (to - from), speed: 8 + random() * 5, long: random() < 0.2 };
   });
   const tint = new THREE.Color();
   cars.forEach((car, index) => {
@@ -435,14 +303,11 @@ export function createTraffic(): Animated {
   const quaternion = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   const south = new THREE.Quaternion().setFromAxisAngle(up, Math.PI);
-  const lanesX = [41.5, 48.5, 55.5, 62.5];
-  const from = 76;
-  const to = 418;
   return {
     object: group,
     update: (_timeSec, dtSec) => {
       cars.forEach((car, index) => {
-        const northbound = car.lane < 2;
+        const northbound = car.lane >= 3;
         car.z += (northbound ? -1 : 1) * car.speed * dtSec;
         if (car.z < from) car.z = to;
         if (car.z > to) car.z = from;
@@ -460,50 +325,5 @@ export function createTraffic(): Animated {
 }
 
 const IDENTITY_QUATERNION = new THREE.Quaternion();
-
-/** A few long clouds catching the last light. */
-export function createClouds(): Animated {
-  const element = document.createElement('canvas');
-  element.width = 256;
-  element.height = 96;
-  const context = element.getContext('2d')!;
-  const random = mulberry32(31);
-  for (let index = 0; index < 26; index++) {
-    const x = 40 + random() * 176;
-    const y = 34 + random() * 30;
-    const radius = 16 + random() * 22;
-    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, 'rgba(255,236,218,0.55)');
-    gradient.addColorStop(1, 'rgba(255,214,196,0)');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 256, 96);
-  }
-  const texture = new THREE.CanvasTexture(element);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, fog: false, opacity: 0.9 });
-  const group = new THREE.Group();
-  group.name = 'clouds';
-  const sprites: THREE.Sprite[] = [];
-  for (let index = 0; index < 9; index++) {
-    const sprite = new THREE.Sprite(material);
-    const angle = Math.PI * (0.55 + random() * 1.3);
-    const distance = 1100 + random() * 400;
-    sprite.position.set(Math.sin(angle) * distance, 240 + random() * 260, Math.cos(angle) * distance);
-    const size = 420 + random() * 380;
-    sprite.scale.set(size, size * 0.34, 1);
-    sprite.renderOrder = -9;
-    sprites.push(sprite);
-    group.add(sprite);
-  }
-  return {
-    object: group,
-    update: (_timeSec, dtSec) => {
-      for (const sprite of sprites) {
-        sprite.position.x += 2.2 * dtSec;
-        if (sprite.position.x > 1600) sprite.position.x = -1600;
-      }
-    },
-  };
-}
 
 export { trs };

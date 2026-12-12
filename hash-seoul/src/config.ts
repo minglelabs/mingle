@@ -1,6 +1,8 @@
 // Where the client finds its servers, and the few names and links the whole
 // app shares. The service name lives here alone, so renaming it is one edit.
 
+import { WEATHER_KINDS, seoulTimeToday, type Weather, type WeatherKind } from '../shared/seoul.ts';
+
 export const SERVICE_NAME = 'Hash Seoul';
 export const PARENT_APP_NAME = 'HashChat';
 
@@ -50,7 +52,23 @@ export const config = {
   local,
   /** QA: skip the entry screen. */
   auto: local && query.get('auto') === '1',
+  /** Previews on a developer's machine: `?time=21:30` (Seoul), `?weather=rain`, `?season=xmas|none`. */
+  sky: skyPreview(),
 };
+
+function skyPreview(): { at?: number; weather?: Weather; christmas?: boolean } {
+  const preview: { at?: number; weather?: Weather; christmas?: boolean } = {};
+  const time = /^(\d{1,2}):(\d{2})$/.exec(override('time') ?? '');
+  if (time) preview.at = seoulTimeToday(Date.now(), Number(time[1]), Number(time[2]));
+  const kind = override('weather');
+  if (kind && WEATHER_KINDS.includes(kind as WeatherKind)) {
+    const wet = kind === 'rain' || kind === 'storm' || kind === 'sleet' || kind === 'snow';
+    preview.weather = { kind: kind as WeatherKind, cloud: kind === 'clear' ? 0.05 : kind === 'partly' ? 0.4 : 0.95, precip: wet ? 0.75 : 0, temp: kind === 'snow' ? -2 : 6, at: Date.now() };
+  }
+  const season = override('season');
+  if (season === 'xmas' || season === 'none') preview.christmas = season === 'xmas';
+  return preview;
+}
 
 export function serverHttpUrl(): string {
   return config.serverUrl.replace(/^ws/, 'http');

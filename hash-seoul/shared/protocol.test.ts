@@ -29,9 +29,12 @@ describe('protocol helpers', () => {
   });
 
   it('keeps an avatar look inside what exists', () => {
-    expect(sanitizeLook({ fur: 2, top: 7, bottom: 0, hat: 4 })).toEqual({ fur: 2, top: 7, bottom: 0, hat: 4 });
-    expect(sanitizeLook({ fur: 99, top: -1, bottom: 'x', hat: 2.9 })).toEqual({ fur: 0, top: 0, bottom: 0, hat: 2 });
-    expect(sanitizeLook(null)).toEqual({ fur: 0, top: 0, bottom: 0, hat: 0 });
+    expect(sanitizeLook({ fur: 2, top: 7, bottom: 0, hat: 4 })).toEqual({ fur: 2, top: 7, bottom: 0, hat: 4, suit: 0 });
+    expect(sanitizeLook({ fur: 99, top: -1, bottom: 'x', hat: 2.9 })).toEqual({ fur: 0, top: 0, bottom: 0, hat: 2, suit: 0 });
+    expect(sanitizeLook(null)).toEqual({ fur: 0, top: 0, bottom: 0, hat: 0, suit: 0 });
+    // Santa's cap and suit; nothing past them.
+    expect(sanitizeLook({ fur: 1, top: 1, bottom: 1, hat: 5, suit: 1 })).toEqual({ fur: 1, top: 1, bottom: 1, hat: 5, suit: 1 });
+    expect(sanitizeLook({ fur: 1, top: 1, bottom: 1, hat: 6, suit: 2 })).toEqual({ fur: 1, top: 1, bottom: 1, hat: 0, suit: 0 });
   });
 
   it('numbers the copies of the map from 01', () => {

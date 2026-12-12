@@ -10,7 +10,10 @@ export const FUR_COLORS = ['#f2b25a', '#f6e2bf', '#fbf7f0', '#b9b4af', '#a8724d'
 const BELLY_COLORS = ['#fff4de', '#fffaf0', '#ffffff', '#ecebea', '#ecd6c0', '#8d837b'];
 export const TOP_COLORS = ['#fdfbf5', '#f7b6c8', '#f8d568', '#9cc8ee', '#9fdcc0', '#d9483b', '#34406b', '#8d6cc0'];
 export const BOTTOM_COLORS = ['#d9483b', '#2f3f73', '#f29ab4', '#3f9b8a', '#7b5bb0', '#8c9099', '#f2c14e', '#2b2b33'];
-export const HAT_COUNT = 5;
+export const HAT_COUNT = 6;
+export const SANTA_HAT = 5;
+const SANTA_RED = '#d42a2a';
+const SANTA_FUR = '#fbf8f2';
 
 const SPHERE = new THREE.SphereGeometry(1, 16, 12);
 const SKIRT = new THREE.CylinderGeometry(0.3, 0.5, 1, 16, 1, false);
@@ -18,6 +21,7 @@ const JACKET = new THREE.CylinderGeometry(0.27, 0.36, 1, 16, 1, false);
 const TUBE = new THREE.CylinderGeometry(1, 1, 1, 16, 1, false);
 const CROWN = new THREE.CylinderGeometry(0.82, 1, 1, 16, 1, false);
 const BOX = new THREE.BoxGeometry(1, 1, 1);
+const CONE = new THREE.ConeGeometry(1, 1, 12);
 
 const MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true });
 const INK = '#2a2326';
@@ -33,6 +37,18 @@ function bodyGeometry(look: AvatarLook): THREE.BufferGeometry {
   const fur = FUR_COLORS[look.fur] ?? FUR_COLORS[0];
   const top = TOP_COLORS[look.top] ?? TOP_COLORS[0];
   const bottom = BOTTOM_COLORS[look.bottom] ?? BOTTOM_COLORS[0];
+  if (look.suit === 1) {
+    // Santa's suit: a red coat to the knees with white fur at the hem and down the front, a black belt.
+    batch.add('flat', SKIRT, trs(0, 0.36, 0, 0, 0, 0, 1, 0.52, 0.94), SANTA_RED);
+    batch.add('flat', TUBE, trs(0, 0.13, 0, 0, 0, 0, 0.51, 0.07, 0.48), SANTA_FUR);
+    batch.add('flat', JACKET, trs(0, 0.75, 0, 0, 0, 0, 1.06, 0.32, 0.98), SANTA_RED);
+    batch.add('flat', TUBE, trs(0, 0.6, 0, 0, 0, 0, 0.34, 0.07, 0.315), '#26232b');
+    batch.add('flat', BOX, trs(0, 0.6, -0.33, 0, 0, 0, 0.12, 0.09, 0.03), '#f2c14e');
+    batch.add('flat', BOX, trs(0, 0.42, -0.42, -0.2, 0, 0, 0.09, 0.5, 0.04), SANTA_FUR);
+    batch.add('flat', SPHERE, trs(0, 0.9, 0, 0, 0, 0, 0.29, 0.11, 0.27), SANTA_FUR);
+    batch.add('flat', SPHERE, trs(0, 0.3, 0.46, 0, 0, 0, 0.09, 0.09, 0.09), fur);
+    return batch.geometry('flat');
+  }
   // Skirt (or wide trousers: the same bell, they read alike at this size).
   batch.add('flat', SKIRT, trs(0, 0.36, 0, 0, 0, 0, 1, 0.52, 0.94), bottom);
   batch.add('flat', TUBE, trs(0, 0.115, 0, 0, 0, 0, 0.505, 0.03, 0.475), '#ffffff');
@@ -87,6 +103,12 @@ function headGeometry(look: AvatarLook): THREE.BufferGeometry {
       batch.add('flat', BOX, trs(0.05, 0.24, 0.43, 0.12, 0, -0.08, 0.08, 0.46, 0.025), '#c23a31');
       batch.add('flat', BOX, trs(-0.04, -0.06, 0.455, 0.12, 0, 0.06, 0.092, 0.04, 0.028), '#f2c14e');
       break;
+    case 5: // Santa's cap: a red cone flopping to one side, a white band and a pompom
+      batch.add('flat', TUBE, trs(0, 0.7, 0, 0, 0, 0, 0.43, 0.09, 0.4), SANTA_FUR);
+      batch.add('flat', CROWN, trs(0.02, 0.86, 0.02, 0.15, 0, -0.25, 0.37, 0.26, 0.35), SANTA_RED);
+      batch.add('flat', CONE, trs(0.14, 1.06, 0.06, 0.2, 0, -0.75, 0.2, 0.36, 0.2), SANTA_RED);
+      batch.add('flat', SPHERE, trs(0.34, 1.04, 0.1, 0, 0, 0, 0.075, 0.075, 0.075), SANTA_FUR);
+      break;
     case 4: // the king's cap, two wings standing at the back
       batch.add('flat', SPHERE, trs(0, 0.66, 0, 0, 0, 0, 0.34, 0.2, 0.32), '#3a2a52');
       batch.add('flat', SPHERE, trs(0, 0.76, 0.1, 0, 0, 0, 0.26, 0.2, 0.2), '#3a2a52');
@@ -103,8 +125,9 @@ function headGeometry(look: AvatarLook): THREE.BufferGeometry {
 function armGeometry(look: AvatarLook, side: number): THREE.BufferGeometry {
   const batch = new Batch();
   const fur = FUR_COLORS[look.fur] ?? FUR_COLORS[0];
-  const top = TOP_COLORS[look.top] ?? TOP_COLORS[0];
+  const top = look.suit === 1 ? SANTA_RED : (TOP_COLORS[look.top] ?? TOP_COLORS[0]);
   batch.add('flat', SPHERE, trs(side * 0.03, -0.12, 0, 0, 0, side * 0.25, 0.1, 0.19, 0.12), top);
+  if (look.suit === 1) batch.add('flat', SPHERE, trs(side * 0.06, -0.24, -0.005, 0, 0, side * 0.25, 0.085, 0.04, 0.095), SANTA_FUR);
   batch.add('flat', SPHERE, trs(side * 0.07, -0.29, -0.01, 0, 0, 0, 0.065, 0.065, 0.065), fur);
   return batch.geometry('flat');
 }

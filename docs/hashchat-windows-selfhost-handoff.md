@@ -7,6 +7,7 @@ DB는 그대로 prod(싱가포르 슈파베이스)를 쓴다. 즉 **prod 데이�
 | --- | --- | --- |
 | 앱 서버 (웹 + API + 메시징 + STT 중계 + 보이스톡 통역) | `https://hashchat-win.minglelabs.app` | 8080 |
 | 해시러시 게임 서버 | `wss://hashrush-win.minglelabs.app` | 8090 |
+| 해시 서울 (월드 서버 + 페이지, 운영) | `https://hashseoul-win.minglelabs.app` | 8100 |
 | LiveKit (이미 있음) | `wss://voice.minglelabs.app` | 그대로 |
 
 해시러시 페이지는 GitHub Pages(`https://minglelabs.github.io/hash-rush/`) 그대로 쓴다.
@@ -138,6 +139,8 @@ ingress:
     service: http://127.0.0.1:8080
   - hostname: hashrush-win.minglelabs.app
     service: http://127.0.0.1:8090
+  - hostname: hashseoul-win.minglelabs.app
+    service: http://127.0.0.1:8100
   - hostname: ssh-win.minglelabs.app
     service: ssh://127.0.0.1:22
   - service: http_status:404
@@ -153,11 +156,35 @@ ingress:
 cloudflared tunnel --config ~/hashchat/cloudflared.yml run --token "$(cat ~/hashchat/tunnel.token)"
 ```
 
+## 5-1. 해시 서울 (12-12부터)
+
+해시 서울은 2.5.0 테스트용이 아니라 **운영**이다. 입장권과 번역·보이스는 Railway 운영 앱(`mingle-2-0-0`)이 맡는다.
+이 PC는 월드 서버 하나만 돌리고, 그 서버가 페이지도 함께 내보낸다.
+
+- 컨테이너 `hash-seoul`(이미지 `hash-seoul:main`, 롤백용 `hash-seoul:prev`), `127.0.0.1:8100`, `--restart unless-stopped`
+- 설정 `~/hashchat/seoul.env`(권한 600): `PORT`, `HASHCHAT_API_URL`(Railway 운영 앱), `ALLOWED_ORIGINS`, `SEOUL_DATA_DIR=/data`,
+  `SEOUL_STATIC_DIR=/app/dist`, `SEOUL_TICKET_SECRET`, `SEOUL_INTERNAL_SECRET`
+- 두 시크릿은 Railway `mingle-2-0-0`의 같은 이름 변수와 **같은 값**이어야 한다. 바꿀 때는 두 곳을 같이 바꾼다.
+  Railway에는 `SEOUL_WEB_ORIGINS=https://hashseoul-win.minglelabs.app`도 있다(입장권을 요청해도 되는 페이지 주소).
+- 데이터(방명록, 게스트가 쓴 무료 시간) `~/hashchat/seoul-data` → 컨테이너 `/data`
+- 코드는 `~/src/hash-seoul-deploy`(`~/src/mingle`의 detached worktree)에서 빌드한다. 앱 체크아웃과 브랜치는 건드리지 않는다.
+- 날씨: 월드 서버가 MET Norway에서 서울 날씨를 10분마다 읽는다(`SEOUL_WEATHER`, `SEOUL_WEATHER_UA`; 기본값으로 동작).
+
+업데이트(빌드 → 교체 → `/health` 확인 → 실패하면 이전 이미지로 되돌림):
+
+```bash
+~/hashchat/seoul-deploy.sh            # main
+~/hashchat/seoul-deploy.sh <브랜치>    # 미리 보기
+```
+
+교체하는 몇 초 동안 안에 있던 사람은 끊겼다가 페이지가 알아서 다시 붙는다. 기록은 `~/hashchat/seoul-deploy-<시각>.log`에 남는다.
+
 ## 6. 확인 (모두 밖에서 접속해 확인)
 
 - `curl https://hashchat-win.minglelabs.app/railway/health` → 200
 - `curl -X POST https://hashchat-win.minglelabs.app/api/ios/v2.5.0/client/version-policy -H 'content-type: application/json' -d '{}'` → 200
 - `curl https://hashrush-win.minglelabs.app/health` → `{"ok":true,...}`
+- `curl https://hashseoul-win.minglelabs.app/health` → `{"ok":true,...}`, 그리고 `docker logs hash-seoul`에 `[backend] voice=true ai=true`
 - `wss://hashchat-win.minglelabs.app/stt`와 `/conversation-events`에 웹소켓 업그레이드가 되는지 확인한다.
 
 ## 7. 업데이트할 때

@@ -116,11 +116,11 @@ async function startCoreStack(): Promise<void> {
     stdio: 'inherit',
     env: { ...process.env, VITE_HASHCHAT_API: `http://localhost:${PORTS.backend}`, VITE_SEOUL_SERVER: `ws://localhost:${PORTS.world}` },
   });
-  const shared = { SEOUL_TICKET_SECRET: TICKET_SECRET, SEOUL_INTERNAL_SECRET: INTERNAL_SECRET, HASHCHAT_API_URL: `http://127.0.0.1:${PORTS.backend}`, SEOUL_DEBUG: '1' };
+  const shared = { SEOUL_TICKET_SECRET: TICKET_SECRET, SEOUL_INTERNAL_SECRET: INTERNAL_SECRET, HASHCHAT_API_URL: `http://127.0.0.1:${PORTS.backend}`, SEOUL_DEBUG: '1', SEOUL_WEATHER: 'off' };
   start('backend', bin('tsx'), ['qa/fake-backend.ts'], { PORT: String(PORTS.backend), SEOUL_TICKET_SECRET: TICKET_SECRET, SEOUL_INTERNAL_SECRET: INTERNAL_SECRET });
   start('world', bin('tsx'), ['server/index.ts'], { ...shared, PORT: String(PORTS.world), SEOUL_BOTS: '0', SEOUL_GUEST_AI_LIMIT_SEC: String(AI_LIMIT_SEC), SEOUL_DATA_DIR: join(out, 'data') });
   // A second world with the demo visitors in it, to meet one.
-  start('world-bots', bin('tsx'), ['server/index.ts'], { ...shared, PORT: String(PORTS.botWorld), SEOUL_BOTS: '6', SEOUL_DATA_DIR: '' });
+  start('world-bots', bin('tsx'), ['server/index.ts'], { ...shared, PORT: String(PORTS.botWorld), SEOUL_BOTS: '6', SEOUL_DATA_DIR: '', SEOUL_WEATHER: 'snow' });
   start('web', bin('vite'), ['preview', '--outDir', join(out, 'dist'), '--port', String(PORTS.web), '--strictPort']);
   await waitHttp(`http://127.0.0.1:${PORTS.backend}/calls`, 20_000);
   await waitHttp(`${WORLD}/health`, 20_000);
@@ -522,7 +522,8 @@ async function debug(port = PORTS.world): Promise<{ instances: Array<{ index: nu
 const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** An open stretch of the square between the two statues, away from where newcomers arrive. */
-const MEET = { x: 0, z: 292 };
+// Open paving between the Lights of Gratitude and the monument axis' east edge: 30 m of room toward the east.
+const MEET = { x: -12, z: 292 };
 
 async function coreChecks(): Promise<void> {
   const a = await Visitor.open('A');
@@ -733,7 +734,8 @@ async function coreChecks(): Promise<void> {
   }, [b]);
 
   await check('somebody arriving is announced, and one tap walks over to them', async () => {
-    await a.place(MEET.x, MEET.z, 0);
+    // South of where newcomers appear (by Sejong's statue), far enough not to be next to them.
+    await a.place(0, 440, 0);
     await b.enter('Emma', 'en');
     const announced = await a.until((seen) => seen.arrival?.name === 'Emma', 'the arrival to be announced', 5000);
     assert.equal(announced.arrival?.near, false, 'the newcomer is across the square, not next to A');
@@ -1425,7 +1427,7 @@ async function coreChecks(): Promise<void> {
     await a.lookAt(LAWN);
     await a.shot('14-spot-talk');
     // Out of the ring and away: the talk ends, the place counts one.
-    await b.place(LAWN.x - SPOT_RADIUS - 24, LAWN.z, 0);
+    await b.place(LAWN.x + SPOT_RADIUS + 10, LAWN.z, 0);
     await a.until((seen) => seen.talk === null, 'the talk to end');
     await b.until((seen) => seen.talk === null && seen.spot === null, 'the talk to end');
     await a.until((seen) => seen.spotCounts[LAWN.id] === 1, 'one person counted in the place');
@@ -1445,7 +1447,7 @@ async function coreChecks(): Promise<void> {
     await sleep(500);
     assert.ok(distance(await b.pose(), SPOT_ARRIVALS[LAWN.id]) < 0.5, 'the chip should bring one to the place');
     assert.equal((await b.seen()).spot, null, 'outside its ring: the last steps are one\'s own');
-    await b.place(LAWN.x - SPOT_RADIUS - 24, LAWN.z, 0);
+    await b.place(LAWN.x + SPOT_RADIUS + 10, LAWN.z, 0);
   }, [a, b]);
 
   await check('the map lists the places with who is there now; a tap goes to one', async () => {
@@ -1666,6 +1668,50 @@ async function coreChecks(): Promise<void> {
     await a.until((state) => state.phase === 'error', 'the error screen', 25_000);
     assert.ok((await a.page.getByTestId('error-text').innerText()).trim().length > 0);
     await a.shot('13-bad-ticket');
+  }, [a]);
+
+  console.log("\nSeoul's sky");
+  await check("the sky follows Seoul's clock: a clear noon with the Christmas tree, a rainy night, a snowy morning", async () => {
+    type Sky = { at: number; altitude: number; night: number; weather: { kind: string; precip: number }; christmas: boolean };
+    const sky = () => a.page.evaluate(() => window.__seoul.session.engine.skyNow() as Sky);
+    const tree = { x: 7, z: 205 };
+    await a.goto('/?time=12:30&weather=clear&season=xmas&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering at noon', 20_000);
+    let now = await sky();
+    assert.ok(now.altitude > 20 && now.night < 0.05, `noon: sun ${now.altitude.toFixed(1)}°, night ${now.night}`);
+    assert.equal(now.christmas, true, 'the tree is a Christmas tree in season');
+    await a.place(tree.x + 1, tree.z + 19, 0);
+    await a.lookAt(tree);
+    await a.shot('15-sky-noon-tree');
+    await a.goto('/?time=21:30&weather=rain&season=xmas&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering at night', 20_000);
+    now = await sky();
+    assert.ok(now.night > 0.9, `night: ${now.night}`);
+    assert.equal(now.weather.kind, 'rain');
+    await a.place(tree.x + 1, tree.z + 19, 0);
+    await a.lookAt(tree);
+    await a.shot('15-sky-night-rain-tree');
+    await a.place(MEET.x, 330, Math.PI);
+    await a.lookAt({ x: 4, z: 420 });
+    await a.shot('15-sky-night-rain-square');
+    await a.page.getByTestId('open-map').tap();
+    await a.page.getByTestId('sky-now').waitFor();
+    assert.match(await a.page.getByTestId('sky-now').innerText(), /21:30/);
+    await a.page.getByTestId('sheet-close').tap();
+    await a.goto('/?time=08:40&weather=snow&season=none&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering on a snowy morning', 20_000);
+    now = await sky();
+    assert.equal(now.christmas, false, 'out of season the big tree is a zelkova');
+    assert.equal(now.weather.kind, 'snow');
+    await a.place(MEET.x, 120, Math.PI);
+    await a.lookAt({ x: 0, z: 10 });
+    await a.shot('15-sky-snow-gate');
+  }, [a]);
+
+  await check("the world server hands everybody Seoul's weather", async () => {
+    await a.goto(`/?server=${encodeURIComponent(`ws://localhost:${PORTS.botWorld}`)}&auto=1`);
+    await a.until((seen) => seen.phase === 'world', 'entering the world that reports snow', 20_000);
+    await a.page.waitForFunction(() => window.__seoul.session.engine.skyNow().weather.kind === 'snow', undefined, { timeout: 5000 });
   }, [a]);
 
   console.log('\nThe demo visitors');
