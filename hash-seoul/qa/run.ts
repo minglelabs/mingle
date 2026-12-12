@@ -1060,7 +1060,15 @@ async function coreChecks(): Promise<void> {
     await sleep(1500);
     assert.equal((await a.seen()).talk, null, 'a talk started with somebody whose auto voice is off');
     assert.equal((await b.seen()).talk, null);
-    await a.page.locator(`.tag[data-player="${bId}"] .tag-quiet`).waitFor({ state: 'visible', timeout: 4000 });
+    // A turns to B: 🔇 by B's name.
+    const quietMark = () => a.page.evaluate((id) => {
+      const tag = document.querySelector(`.tag[data-player="${id}"]`);
+      const mark = tag?.querySelector('.tag-quiet') as HTMLElement | null;
+      return !!tag && tag.classList.contains('quiet') && !!mark && !mark.hidden;
+    }, bId);
+    await a.lookAt({ x: MEET.x + 4, z: MEET.z });
+    await a.page.waitForFunction((id) => !!document.querySelector(`.tag.quiet[data-player="${id}"]`), bId, { timeout: 4000 });
+    assert.ok(await quietMark(), 'no 🔇 by the name of somebody whose auto voice is off');
     assert.ok((await b.page.getByTestId('quiet-chip').innerText()).includes(en['quiet.chip']));
     // Typed chat still reaches.
     assert.ok(await a.page.getByTestId('chat-input').isEnabled(), 'chat should stay open with somebody whose voice is off');
@@ -1069,7 +1077,7 @@ async function coreChecks(): Promise<void> {
     await b.page.getByTestId('quiet-chip').tap();
     await a.until((seen) => seen.talk?.members.length === 2, 'a talk once auto voice is back on');
     await b.until((seen) => seen.talk?.members.length === 2, 'a talk once auto voice is back on');
-    assert.equal(await a.page.locator(`.tag[data-player="${bId}"] .tag-quiet`).isVisible(), false);
+    assert.equal(await quietMark(), false, 'the 🔇 stayed after auto voice came back on');
     assert.equal(await b.page.getByTestId('quiet-chip').count(), 0);
     await b.place(MEET.x + 12, MEET.z, 0);
     await a.until((seen) => seen.talk === null, 'the talk to end');
