@@ -1673,6 +1673,13 @@ interface LivePhoneDemoProps {
   // it open right now, and its menu has share / minimize / leave, host
   // settings, report and the other rooms to move to.
   initialIsPublicRoom?: boolean
+  // From the room's summary (the chat list's data): a voice room shows its
+  // stage, and the hidden room of a 1:1 voice talk its call screen, however it
+  // was opened (the floating call card, a notification, a link), not only from
+  // the voice-room tab or once the room menu was opened (seen 2026-12-12: from
+  // the call card, a voice room came up as a chat room's voice talk panel).
+  initialIsVoiceRoom?: boolean
+  initialIsDuoCall?: boolean
   // The lounge (owner, 2026-12-08): its voice talk is always on, so the room
   // joins it however it was opened (the tab, the chat list, a link).
   alwaysInVoiceTalk?: boolean
@@ -2207,6 +2214,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   onOpenProfile,
   isBlockedCounterpart = false,
   initialIsPublicRoom = false,
+  initialIsVoiceRoom = false,
+  initialIsDuoCall = false,
   alwaysInVoiceTalk = false,
   onOpenOtherRoom,
   initialUnreadMessageCount = 0,
@@ -2533,17 +2542,23 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // Public: listed with its name in the search tab and joinable by anyone.
   const [isPublicRoom, setIsPublicRoom] = useState(initialIsPublicRoom)
   // A voice room (owner, 2026-11-25): an open room of the voice-room kind. Known
-  // from the room's own record, or at once when it was opened from the voice-room tab.
-  const [voiceRoomId, setVoiceRoomId] = useState<string | null>(null)
+  // from the room's summary or its own record, or at once when it was opened
+  // from the voice-room tab.
+  const [voiceRoomId, setVoiceRoomId] = useState<string | null>(initialIsVoiceRoom && conversationId ? conversationId : null)
+  useEffect(() => {
+    if (initialIsVoiceRoom && conversationId) setVoiceRoomId(conversationId)
+  }, [conversationId, initialIsVoiceRoom])
   const isVoiceRoom = !!conversationId && voiceRoomId === conversationId
   // The hidden room of a 1:1 voice talk from a post (owner, 2026-11-25;
   // src/server/post-calls.ts): this screen is then the call screen. Known from
   // the room's own record, or at once when the call was just asked for or answered.
-  const [duoCallRoomId, setDuoCallRoomId] = useState<string | null>(null)
+  const [duoCallRoomId, setDuoCallRoomId] = useState<string | null>(initialIsDuoCall && conversationId ? conversationId : null)
   const isDuoCall = !!conversationId && duoCallRoomId === conversationId
   useEffect(() => {
-    if (conversationId && takePostCallEntry(conversationId)) setDuoCallRoomId(conversationId)
-  }, [conversationId])
+    if (!conversationId) return
+    // takePostCallEntry uses the mark up either way.
+    if (takePostCallEntry(conversationId) || initialIsDuoCall) setDuoCallRoomId(conversationId)
+  }, [conversationId, initialIsDuoCall])
   // The viewer is speaking into that call (their face in the bottom bar ripples).
   const [duoSelfSpeaking, setDuoSelfSpeaking] = useState(false)
   const [isTogglingPublic, setIsTogglingPublic] = useState(false)

@@ -145,6 +145,10 @@ type MingleHomeProps = {
   isBlockedCounterpart?: boolean;
   /** An open room (public, listed under Explore). */
   initialIsPublicRoom?: boolean;
+  /** A voice room (shows its stage), from the room's summary. */
+  initialIsVoiceRoom?: boolean;
+  /** The hidden room of a 1:1 voice talk (shows the call screen), from the room's summary. */
+  initialIsDuoCall?: boolean;
   /** The lounge: its voice talk is always on, so opening the room joins it. */
   alwaysInVoiceTalk?: boolean;
   onOpenOtherRoom?: (conversationId: string, joined?: ConversationChannelSummary) => void;
@@ -2283,6 +2287,8 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
           onOpenProfile={props.onOpenProfile}
           isBlockedCounterpart={props.isBlockedCounterpart}
           initialIsPublicRoom={props.initialIsPublicRoom}
+          initialIsVoiceRoom={props.initialIsVoiceRoom}
+          initialIsDuoCall={props.initialIsDuoCall}
           alwaysInVoiceTalk={props.alwaysInVoiceTalk}
           onOpenOtherRoom={props.onOpenOtherRoom}
           initialUnreadMessageCount={props.initialUnreadMessageCount}

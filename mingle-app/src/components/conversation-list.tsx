@@ -6355,6 +6355,8 @@ export default function ConversationList({
                         conversationTitle={displayRoomTitle(conversation.title, locale)}
                         isBlockedCounterpart={conversation.isBlockedCounterpart}
                         initialIsPublicRoom={conversation.isPublic === true}
+                        initialIsVoiceRoom={conversation.isPublic === true && conversation.isVoiceRoom === true}
+                        initialIsDuoCall={conversation.isDuoCall === true}
                         alwaysInVoiceTalk={conversation.title === VOICE_LOUNGE_TITLE}
                         onOpenOtherRoom={openOtherRoom}
                         initialUnreadMessageCount={entryUnreadMessageCountByConversationId[conversation.id] ?? 0}

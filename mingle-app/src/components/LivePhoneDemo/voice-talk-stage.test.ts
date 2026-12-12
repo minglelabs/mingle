@@ -134,3 +134,25 @@ describe('the stage starts unfolded each time the room is opened (owner, 2026-12
     expect(demoSource).toContain('screenVisible={isVisible}')
   })
 })
+
+describe('a voice room shows its stage however it was opened (2026-12-12)', () => {
+  // From the floating call card, a voice room came up as a chat room's voice
+  // talk panel: the room knew it was a voice room only from the voice-room tab
+  // or once its menu was opened. The chat list's summary already says so.
+  const demoSource = readFileSync(new URL('./LivePhoneDemo.tsx', import.meta.url), 'utf8')
+  const homeSource = readFileSync(new URL('../mingle-home.tsx', import.meta.url), 'utf8')
+  const listSource = readFileSync(new URL('../conversation-list.tsx', import.meta.url), 'utf8')
+
+  it('passes the summary from the chat list through to the room screen', () => {
+    expect(listSource).toContain('initialIsVoiceRoom={conversation.isPublic === true && conversation.isVoiceRoom === true}')
+    expect(listSource).toContain('initialIsDuoCall={conversation.isDuoCall === true}')
+    expect(homeSource).toContain('initialIsVoiceRoom={props.initialIsVoiceRoom}')
+    expect(homeSource).toContain('initialIsDuoCall={props.initialIsDuoCall}')
+  })
+
+  it('starts the room as a voice room (or a 1:1 call) from its first render', () => {
+    expect(demoSource).toContain('useState<string | null>(initialIsVoiceRoom && conversationId ? conversationId : null)')
+    expect(demoSource).toContain('useState<string | null>(initialIsDuoCall && conversationId ? conversationId : null)')
+    expect(demoSource).toContain('if (initialIsVoiceRoom && conversationId) setVoiceRoomId(conversationId)')
+  })
+})
