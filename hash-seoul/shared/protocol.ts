@@ -137,6 +137,8 @@ export type ClientMessage =
   | { t: 'note_add'; place: string; text: string }
   | { t: 'note_del'; id: string }
   | { t: 'note_report'; id: string }
+  /** Adds the visitor's heart at a giving berry (once a Seoul day). */
+  | { t: 'heart' }
   | { t: 'ping'; ts: number };
 
 // ---- server -> client ----
@@ -159,6 +161,8 @@ export type ServerMessage =
       notes?: Record<string, number>;
       /** Seoul's weather now, for the sky. */
       weather?: Weather;
+      /** The square's hearts so far, and whether the receiver added theirs today. */
+      hearts?: { n: number; given: boolean };
     }
   | { t: 'join'; p: PlayerInfo }
   | { t: 'leave'; id: number }
@@ -193,6 +197,8 @@ export type ServerMessage =
   | { t: 'nope'; code: 'full' | 'ticket' | 'version' | 'kicked' | 'rate' }
   /** Seoul's weather changed. */
   | { t: 'weather'; w: Weather }
+  /** The square's hearts went up (to everybody); `given` tells the receiver theirs is in today. */
+  | { t: 'hearts'; n: number; given?: boolean }
   | { t: 'pong'; ts: number };
 
 export type InstanceInfo = { index: number; people: number; capacity: number };

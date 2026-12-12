@@ -24,6 +24,8 @@ import {
 } from '../shared/protocol.ts';
 import { NOTE_BOARD_BY_PLACE, PLACES, SPOT_ARRIVALS, freePointNear, pointAround } from '../shared/map.ts';
 import { christmasSeason, parseWeather } from '../shared/seoul.ts';
+import { FireworkSound } from './sound/fireworks.ts';
+import type { ShellKind } from './world/fireworks.ts';
 import { config } from './config.ts';
 import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
 import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
@@ -130,6 +132,8 @@ export const store = createStore<AppState>({
   spotCounts: {},
   spotsSeen: readFlag(SPOTS_KEY),
   notes: null,
+  hearts: null,
+  berry: null,
 });
 
 function joinNames(names: string[]): string {
@@ -141,6 +145,7 @@ class Session {
   engine: Engine | null = null;
   private readonly client: WorldClient;
   private readonly voice: Voice;
+  private readonly fireworkSound = new FireworkSound();
   private readonly players = new Map<number, PlayerInfo>();
   private readonly byVid = new Map<string, number>();
   private speaking: number[] = [];
@@ -227,14 +232,14 @@ class Session {
     }
   }
 
-  onNearby(nearby: { chat: number; nearest: number; board: string | null; spot: string | null; seated: boolean }): void {
+  onNearby(nearby: { chat: number; nearest: number; board: string | null; spot: string | null; seated: boolean; berry: string | null }): void {
     // The first time in a gathering spot: what its circle means.
     if (nearby.spot && !store.get().spot && !this.spotExplained) {
       this.spotExplained = true;
       this.toast('spot.entered');
       this.spotsKnown();
     }
-    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board, spot: nearby.spot, seated: nearby.seated });
+    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board, spot: nearby.spot, seated: nearby.seated, berry: nearby.berry });
   }
 
   private spotExplained = false;
@@ -305,6 +310,7 @@ class Session {
     const saved = this.saveProfile();
     store.set({ phase: 'connecting', errorCode: null, micOn: withMic, micDenied: false, lines: [], sheet: null });
     this.unlockSound();
+    this.fireworkSound.unlock();
     if (withMic) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -333,7 +339,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.clearSelf();
     this.engine?.setTalk([], []);
-    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, arrival: null, board: null, notes: null, spot: null, seated: false, spotCounts: {} });
+    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, arrival: null, board: null, notes: null, spot: null, seated: false, spotCounts: {}, berry: null });
     if (config.embed) this.tellHost('close');
   }
 
@@ -384,6 +390,7 @@ class Session {
       case 'welcome': {
         const weather = parseWeather(message.weather);
         if (weather) engine?.setWeather(weather);
+        if (message.hearts) store.set({ hearts: { n: Number(message.hearts.n) || 0, given: message.hearts.given === true } });
         this.players.clear();
         this.byVid.clear();
         engine?.clearPlayers();
@@ -521,6 +528,11 @@ class Session {
       case 'note_count':
         this.setNoteCount(message.place, message.n);
         return;
+      case 'hearts': {
+        const before = store.get().hearts;
+        store.set({ hearts: { n: Math.max(Number(message.n) || 0, before?.n ?? 0), given: message.given ?? before?.given ?? false } });
+        return;
+      }
       case 'nope':
         if (message.code === 'rate') this.toast('toast.rate');
         return;
@@ -674,12 +686,21 @@ class Session {
     const next = !store.get().soundOn;
     store.set({ soundOn: next, soundBlocked: false });
     this.voice.setSound(next);
-    if (next) this.voice.unblock();
+    if (next) {
+      this.voice.unblock();
+      this.fireworkSound.unlock();
+    }
   }
 
   unblockSound(): void {
     this.voice.unblock();
+    this.fireworkSound.unlock();
     store.set({ soundBlocked: false });
+  }
+
+  /** A firework burst over the palace: now and then its boom, if the page's sound is on. */
+  onFirework(distance: number, kind: ShellKind): void {
+    this.fireworkSound.burst(distance, kind, store.get().soundOn && store.get().phase === 'world');
   }
 
   /** Jumps to a landmark picked on the map. */
@@ -740,6 +761,17 @@ class Session {
   // ------------------------------------------------------------ the guestbook
 
   /** Opens the guestbook of a place: the one the visitor stands next to, unless another is named. */
+  /** The giving berry's sheet: the square's hearts, and (soon) a real donation. */
+  openGive(): void {
+    store.set({ sheet: 'give' });
+  }
+
+  /** Adds the visitor's heart for today; the server answers with the new count. */
+  giveHeart(): void {
+    if (store.get().hearts?.given) return;
+    this.client.send({ t: 'heart' });
+  }
+
   openNotes(place: string | null = store.get().board): void {
     if (!place || !NOTE_BOARD_BY_PLACE[place]) return;
     const previous = store.get().notes;

@@ -166,7 +166,7 @@ cloudflared tunnel --config ~/hashchat/cloudflared.yml run --token "$(cat ~/hash
   `SEOUL_STATIC_DIR=/app/dist`, `SEOUL_TICKET_SECRET`, `SEOUL_INTERNAL_SECRET`
 - 두 시크릿은 Railway `mingle-2-0-0`의 같은 이름 변수와 **같은 값**이어야 한다. 바꿀 때는 두 곳을 같이 바꾼다.
   Railway에는 `SEOUL_WEB_ORIGINS=https://hashseoul-win.minglelabs.app`도 있다(입장권을 요청해도 되는 페이지 주소).
-- 데이터(방명록, 게스트가 쓴 무료 시간) `~/hashchat/seoul-data` → 컨테이너 `/data`
+- 데이터(방명록, 게스트가 쓴 무료 시간, 나눔 열매 마음 수 `hearts.json`) `~/hashchat/seoul-data` → 컨테이너 `/data`
 - 코드는 `~/src/hash-seoul-deploy`(`~/src/mingle`의 detached worktree)에서 빌드한다. 앱 체크아웃과 브랜치는 건드리지 않는다.
 - 날씨: 월드 서버가 MET Norway에서 서울 날씨를 10분마다 읽는다(`SEOUL_WEATHER`, `SEOUL_WEATHER_UA`; 기본값으로 동작).
 

@@ -62,6 +62,20 @@ describe('weather', () => {
     expect(snow.cloud).toBeGreaterThanOrEqual(0.8);
   });
 
+  it('keeps the royal guard hours: watch 09:30 to 16:30, the changing at 10:00 and 14:00, nothing on Tuesdays', async () => {
+    const { guardDuty } = await import('./seoul.ts');
+    // 2026-12-12 is a Saturday; Seoul is UTC+9.
+    const seoul = (day: number, hour: number, minute: number, second = 0) => Date.UTC(2026, 11, day, hour - 9, minute, second);
+    expect(guardDuty(seoul(12, 9, 0))).toEqual({ watch: false, ceremony: null, next: 10 });
+    expect(guardDuty(seoul(12, 9, 45))).toEqual({ watch: true, ceremony: null, next: 10 });
+    expect(guardDuty(seoul(12, 10, 5, 30))).toEqual({ watch: true, ceremony: 330, next: 14 });
+    expect(guardDuty(seoul(12, 10, 20))).toEqual({ watch: true, ceremony: null, next: 14 });
+    expect(guardDuty(seoul(12, 14, 19, 59)).ceremony).toBe(1199);
+    expect(guardDuty(seoul(12, 17, 0))).toEqual({ watch: false, ceremony: null, next: null });
+    // Tuesday the 15th: the palace is closed.
+    expect(guardDuty(seoul(15, 10, 5))).toEqual({ watch: false, ceremony: null, next: null });
+  });
+
   it('checks what comes over the network', () => {
     expect(parseWeather({ kind: 'rain', cloud: 0.9, precip: 0.5, temp: 3, at: 1 })).toEqual({ kind: 'rain', cloud: 0.9, precip: 0.5, temp: 3, at: 1 });
     expect(parseWeather({ kind: 'hail', cloud: 0.9, precip: 0.5, temp: 3, at: 1 })).toBeNull();

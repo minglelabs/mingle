@@ -13,6 +13,9 @@
 // It must stay one replica: instances live in memory.
 
 import { SeoulWeather } from './weather.ts';
+import { Hearts } from './hearts.ts';
+import { openMarket } from '../shared/map.ts';
+import { christmasSeason } from '../shared/seoul.ts';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import { WebSocketServer } from 'ws';
@@ -34,7 +37,15 @@ weather.onChange = (reading) => {
   for (const instance of instances) instance.weatherChanged(reading);
 };
 weather.start();
-const instances: Instance[] = [new Instance(0, { config, backend, budget, notes, weather })];
+// The Christmas market's stalls stand in the season (newcomers and the demo visitors walk round them).
+const marketSeason = () => openMarket(christmasSeason(Date.now()));
+marketSeason();
+setInterval(marketSeason, 10 * 60_000).unref();
+const hearts = new Hearts(config.dataDir);
+const instances: Instance[] = [new Instance(0, { config, backend, budget, notes, weather, hearts })];
+hearts.onChange = (total) => {
+  for (const instance of instances) instance.heartsChanged(total);
+};
 // The guestbook is one for every copy of the map.
 notes.onCount = (place, count) => {
   for (const instance of instances) instance.noteCount(place, count);
@@ -55,13 +66,13 @@ function pickInstance(wanted: string | null): Instance | null {
   if (wanted && wanted !== 'auto') {
     const index = Number(wanted);
     if (!Number.isInteger(index) || index < 0 || index >= config.maxInstances) return null;
-    while (instances.length <= index) instances.push(new Instance(instances.length, { config, backend, budget, notes, weather }));
+    while (instances.length <= index) instances.push(new Instance(instances.length, { config, backend, budget, notes, weather, hearts }));
     return instances[index].people < config.capacity ? instances[index] : null;
   }
   const open = instances.filter((instance) => instance.people < config.capacity).sort((a, b) => b.people - a.people || a.index - b.index);
   if (open.length) return open[0];
   if (instances.length >= config.maxInstances) return null;
-  const created = new Instance(instances.length, { config, backend, budget, notes, weather });
+  const created = new Instance(instances.length, { config, backend, budget, notes, weather, hearts });
   instances.push(created);
   return created;
 }
@@ -173,6 +184,7 @@ const timers = [
   setInterval(() => {
     budget.flush();
     notes.flush();
+    hearts.flush();
   }, 15_000),
 ];
 
@@ -182,6 +194,7 @@ function shutdown(signal: string): void {
   backend.stop();
   budget.flush();
   notes.flush();
+  hearts.flush();
   for (const client of wss.clients) client.close(1001, 'server closing');
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();

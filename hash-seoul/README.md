@@ -49,8 +49,26 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
 - **Sky** (`shared/seoul.ts`, `src/world/sky.ts`, `server/weather.ts`): the sun stands where it stands over
   Gwanghwamun now (day, dusk, the blue hour, night with stars, lit windows and lamps); the world server reads
   Seoul's weather from MET Norway every ten minutes and hands it to every page (cloud, fog, rain, sleet, snow;
-  never a sound). The big tree on the axis is a Christmas tree from 11-25 to 01-06 (`src/world/xmas.ts`).
-  On a developer's machine `?time=21:30`, `?weather=rain|snow|...` and `?season=xmas|none` preview them.
+  never a sound). On a developer's machine `?time=21:30`, `?weather=rain|snow|...` and `?season=xmas|none`
+  preview them.
+- **Christmas** (11-25 to 01-06, Seoul's calendar; `src/world/xmas.ts`): a golden tree of lights in front of
+  King Sejong (the `tree` spot, where newcomers arrive), the market's red-roofed stalls on four rays south of it
+  (`MARKET_STALLS`; they block walking only in the season, `openMarket`), strings of bulbs, lit square trees, a
+  blue tree by the Sejong Center, wreaths on the lamps, a "Merry Christmas" arch and three swaying inflatable
+  Santas (one on Kyobo's roof). Newcomers and the demo visitors wear Santa's suit and cap (`look.suit`,
+  `hat: 5`); the look picker has a 🎅 suit button.
+- **Fireworks** (`src/world/fireworks.ts`, `src/sound/fireworks.ts`): over the palace from 19:00 to 01:00 on
+  nights without rain, sleet or fog. About one burst in three is heard as a distant boom (made with Web Audio,
+  late by the distance at the speed of sound), only while the page's sound is on and after a tap.
+- **Royal guard** (`shared/seoul.ts` `guardDuty`, `src/world/guards.ts`): four guards keep watch at the gate
+  09:30 to 16:30; at 10:00 and 14:00 (20 minutes) the guard changes on the forecourt (captains, a drummer, four
+  flags, spearmen). Not on Tuesdays. The map sheet says when, and leads there while it is on. `?time=10:05`
+  previews it.
+- **Giving berries** (`shared/giving.ts`, `server/hearts.ts`, `src/world/giving.ts`): five red berries on the
+  square. Next to one a chip opens its sheet: everybody's hearts so far and "add my heart" (once a Seoul day per
+  visitor, a ceiling per network address; kept in `SEOUL_DATA_DIR/hearts.json`, shared by every copy of the map).
+  "Donate" is there but off until payments are wired (`GIVING.paymentsOpen`). The berry's name is ours
+  ("나눔 열매"); a charity's name goes in `GIVING.name` only with its permission.
 - **Talk** (`server/proximity.ts`): within 6 m two people join one talk, up to 8; it ends for someone 9.5 m away.
   Each talk is a LiveKit room `voice-seoul-<instance>-<group>`. The world server asks HashChat for each person's
   join token; the page never chooses a room.
@@ -192,9 +210,10 @@ with touch input: entry (and its count of people inside), walking, walls, the ar
 talk radius, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
 store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
 operator's requests, deleting), the gathering spots (arriving at each, the ring, sitting down and getting up,
-one talk and one chat across a spot, the counts, the chips that lead there, the map's list), map, servers, settings, reconnecting, embed mode, tickets, bots,
+one talk and one chat across a spot, the counts, the chips that lead there, the map's list), the sky, the Christmas
+market and fireworks, the royal guard, the giving berries, map, servers, settings, reconnecting, embed mode, tickets, bots,
 other screen sizes and eight languages. It writes `qa/out/report.md`, screenshots in `qa/out/shots/` and logs in
-`qa/out/logs/`. `--only=<word>` runs matching checks, `--headed` shows the browser.
+`qa/out/logs/`. `--only=<word>` (or `a|b`) runs matching checks, `--headed` shows the browser.
 
 `pnpm qa:voice` starts `dev:stack` on its own ports (4410–4421, LiveKit 7990) and gives each visitor a
 microphone made from a recorded sentence (macOS `say`), so no real microphone or speaker is used. It calls the
@@ -210,5 +229,7 @@ real speech and translation providers for about two minutes.
 - The guestbook lives in a file on the world server, like the used seconds; nobody is told when a note is
   reported, and the operator has HTTP requests only, no screen. Notes are not checked for abusive words: links
   and contacts are refused, the rest is left to reports and the operator.
+- Donations: the "Donate" button is off; card or in-app payment and where the money goes are not wired. Hearts
+  are a count only.
 - Seats are first come and picked by each page: two people tapping "sit" in the same instant can land on one
   cushion. The demo visitors do not use the gathering spots.

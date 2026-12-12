@@ -7,7 +7,7 @@
 //   pnpm qa:voice       the real stack (local LiveKit + HashChat + the interpreter):
 //                       two visitors talk, one of them through a spoken recording
 //   --headed            watch it happen
-//   --only=<word>       only the checks whose name contains the word
+//   --only=<word>       only the checks whose name contains the word (or one of a|b|c)
 //
 // Nothing is played through the speakers: Chrome runs muted, and the
 // "microphone" is a file.
@@ -497,7 +497,7 @@ type Result = { name: string; ok: boolean; ms: number; error?: string };
 const results: Result[] = [];
 
 async function check(name: string, run: () => Promise<void>, visitors: Visitor[] = []): Promise<boolean> {
-  if (ONLY && !name.toLowerCase().includes(ONLY.toLowerCase())) return true;
+  if (ONLY && !ONLY.toLowerCase().split('|').some((word) => name.toLowerCase().includes(word))) return true;
   const startedAt = Date.now();
   try {
     for (const visitor of visitors) await visitor.tidy();
@@ -1674,7 +1674,7 @@ async function coreChecks(): Promise<void> {
   await check("the sky follows Seoul's clock: a clear noon with the Christmas tree, a rainy night, a snowy morning", async () => {
     type Sky = { at: number; altitude: number; night: number; weather: { kind: string; precip: number }; christmas: boolean };
     const sky = () => a.page.evaluate(() => window.__seoul.session.engine.skyNow() as Sky);
-    const tree = { x: 7, z: 205 };
+    const tree = { x: -10, z: 395 };
     await a.goto('/?time=12:30&weather=clear&season=xmas&auto=1');
     await a.until((seen) => seen.phase === 'world', 'entering at noon', 20_000);
     let now = await sky();
@@ -1707,6 +1707,96 @@ async function coreChecks(): Promise<void> {
     await a.lookAt({ x: 0, z: 10 });
     await a.shot('15-sky-snow-gate');
   }, [a]);
+
+  console.log('\nChristmas, fireworks and the royal guard');
+  await check('the Christmas market stands round the golden tree, the stalls block the way, fireworks go up at night', async () => {
+    type Sky = { night: number; christmas: boolean; fireworks: boolean };
+    await a.goto('/?time=21:10&weather=clear&season=xmas&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering on a Christmas night', 20_000);
+    const now = await a.page.evaluate(() => window.__seoul.session.engine.skyNow() as Sky);
+    assert.equal(now.christmas, true);
+    assert.equal(now.fireworks, true, 'fireworks on a dry night after 19:00');
+    // A stall in the market's first row east of south: nobody can stand inside it.
+    const blocked = await a.page.evaluate(() => window.__seoul.session.engine.canStand(-10 + Math.sin(Math.PI / 6) * 10.5, 395 + Math.cos(Math.PI / 6) * 10.5));
+    assert.equal(blocked, false, 'the stalls block the way');
+    await a.place(0, 442, 0);
+    await a.lookAt({ x: -10, z: 395 });
+    await sleep(1500);
+    await a.shot('16-xmas-market-night');
+    await a.place(4, 150, 0);
+    await a.lookAt({ x: 0, z: 0 });
+    // Wait for a few shells to burst over the palace.
+    await sleep(6000);
+    await a.shot('16-fireworks-gate');
+    await a.goto('/?time=12:10&weather=clear&season=xmas&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering at noon', 20_000);
+    assert.equal(await a.page.evaluate(() => window.__seoul.session.engine.skyNow().fireworks), false, 'no fireworks by day');
+    await a.place(-14, 444, 0);
+    await a.lookAt({ x: -10, z: 395 });
+    await a.shot('16-xmas-market-day');
+  }, [a]);
+
+  await check('the royal guard changes at the gate at 10:00 and keeps the watch till 16:30 (not on Tuesdays)', async () => {
+    type Guards = { watch: boolean; ceremony: number | null; shown: number };
+    const guards = () => a.page.evaluate(() => window.__seoul.session.engine.skyNow().guards as Guards);
+    const tuesday = new Date(Date.now() + 9 * 3600_000).getUTCDay() === 2;
+    await a.goto('/?time=10:05&weather=clear&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering at 10:05', 20_000);
+    await sleep(800);
+    let now = await guards();
+    if (tuesday) {
+      assert.equal(now.shown, 0, 'the palace and its guard rest on Tuesdays');
+      return;
+    }
+    assert.ok(now.ceremony !== null && Math.abs(now.ceremony - 300) < 15, `ceremony second ${now.ceremony}`);
+    assert.equal(now.shown, 19, 'both guards are out on the forecourt');
+    await a.place(6, 58, 0);
+    await a.lookAt({ x: 0, z: 24 });
+    await a.shot('16-guards-ceremony');
+    await a.goto('/?time=12:00&weather=clear&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering at noon', 20_000);
+    await sleep(800);
+    now = await guards();
+    assert.equal(now.ceremony, null);
+    assert.equal(now.shown, 4, 'four guards keep the watch between changes');
+    await a.goto('/?time=18:00&weather=clear&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering at 18:00', 20_000);
+    await sleep(800);
+    assert.equal((await guards()).shown, 0, 'the gate is closed in the evening');
+  }, [a]);
+
+  await check('a giving berry takes one heart a day, and everybody sees the count go up', async () => {
+    type Hearts = { n: number; given: boolean } | null;
+    const hearts = (visitor: Visitor) => visitor.page.evaluate(() => window.__seoul.store.get().hearts as Hearts);
+    await a.goto('/?time=12:10&weather=clear&season=xmas&auto=1');
+    await a.until((seen) => seen.phase === 'world', 'A entering', 20_000);
+    await b.goto('/?auto=1');
+    await b.until((seen) => seen.phase === 'world', 'B entering', 20_000);
+    await a.page.waitForFunction(() => window.__seoul.store.get().hearts !== null, undefined, { timeout: 5000 });
+    const before = (await hearts(a))!;
+    assert.equal(before.given, false, 'a fresh visitor has not added a heart yet');
+    // Up to the berry by the Christmas market.
+    await a.place(14, 421, 0);
+    await a.lookAt({ x: 14, z: 418 });
+    const chip = a.page.getByTestId('give-chip');
+    await chip.waitFor({ timeout: 4000 });
+    await a.shot('17-give-berry');
+    await chip.tap();
+    await a.page.getByTestId('sheet-give').waitFor();
+    await a.still();
+    await a.shot('17-give-sheet');
+    await a.page.getByTestId('give-add').tap();
+    await a.page.getByTestId('give-done').waitFor({ timeout: 4000 });
+    assert.match(await a.page.getByTestId('give-count').innerText(), new RegExp(String(before.n + 1)));
+    assert.equal(await a.page.getByTestId('give-pay').isDisabled(), true, 'payments are not open yet');
+    await b.page.waitForFunction((n) => window.__seoul.store.get().hearts?.n === n, before.n + 1, { timeout: 4000 });
+    // Once a day: asking again changes nothing.
+    await a.page.evaluate(() => window.__seoul.session.giveHeart());
+    await a.page.evaluate(() => (window.__seoul.session as unknown as { client: { send: (message: unknown) => void } }).client.send({ t: 'heart' }));
+    await sleep(600);
+    assert.equal((await hearts(b))!.n, before.n + 1, 'a second heart the same day is not counted');
+    await a.page.getByTestId('sheet-close').tap();
+  }, [a, b]);
 
   await check("the world server hands everybody Seoul's weather", async () => {
     await a.goto(`/?server=${encodeURIComponent(`ws://localhost:${PORTS.botWorld}`)}&auto=1`);
