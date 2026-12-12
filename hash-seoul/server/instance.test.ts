@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import type { WebSocket } from 'ws';
 import { NOTE_BOARD_BY_PLACE, SPOTS, SPOT_RADIUS } from '../shared/map.ts';
-import { CHAT_TRANSLATION_COST_SEC, PROTOCOL_VERSION, languageBase, type ClientMessage, type ServerMessage } from '../shared/protocol.ts';
+import { CHAT_TRANSLATION_COST_SEC, MAX_PARTY, PROTOCOL_VERSION, languageBase, type ClientMessage, type ServerMessage } from '../shared/protocol.ts';
 import { AiBudget } from './ai-budget.ts';
 import type { Backend, BackendStatus } from './backend.ts';
 import type { ServerConfig } from './config.ts';
@@ -75,12 +75,12 @@ function world(limitSec = 600) {
   const instance = new Instance(0, { config, backend: backend as unknown as Backend, budget, notes });
   notes.onCount = (place, count) => instance.noteCount(place, count);
   let guests = 0;
-  const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string } = {}) => {
+  const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string; auto?: boolean } = {}) => {
     const socket = new FakeSocket();
     const kind = options.kind ?? 'guest';
     const sub = options.sub ?? `${kind}-${String(++guests).padStart(8, '0')}`;
     instance.accept(socket as unknown as WebSocket, { sub, kind, name: kind === 'member' ? (options.name ?? '') : '', exp: 0 }, '');
-    socket.say({ t: 'hello', v: PROTOCOL_VERSION, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 } });
+    socket.say({ t: 'hello', v: PROTOCOL_VERSION, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }) });
     const welcome = socket.last('welcome')!;
     const at = (x: number, z: number) => socket.say({ t: 'pos', x, z, r: 0, m: 0 });
     const joined = () => socket.say({ t: 'voice', state: 'joined', room: socket.last('talk')?.talk?.room ?? '' });
@@ -247,6 +247,110 @@ describe('talking to people nearby', () => {
     expect(a.socket.last('talk')?.talk?.members.length).toBe(2);
     expect(a.socket.of('talk').some((message) => message.grant)).toBe(false);
     expect(backend.tokens).toEqual([]);
+  });
+});
+
+describe('auto voice off (quiet)', () => {
+  it('keeps somebody who turned it off out of every talk, shows it to the others, and still carries their chat', async () => {
+    const { enter, settle } = world();
+    const a = enter('ko', { auto: false });
+    const b = enter('en');
+    expect(b.welcome.players[0].quiet).toBe(true);
+    a.at(0, 300);
+    b.at(3, 300);
+    await settle();
+    expect(a.socket.last('talk')).toBeUndefined();
+    expect(b.socket.last('talk')).toBeUndefined();
+    // Typed chat still reaches whoever stands near.
+    a.socket.say({ t: 'chat', text: '안녕하세요' });
+    await settle();
+    expect(b.socket.last('chat')?.m.text).toBe('안녕하세요');
+    // On again: a talk with whoever is near.
+    a.socket.say({ t: 'voice_auto', on: true });
+    await settle();
+    expect(b.socket.last('quiet')).toEqual({ t: 'quiet', id: a.id, quiet: false });
+    expect(a.socket.last('talk')?.talk?.members.sort()).toEqual([a.id, b.id].sort());
+    // Off in the middle of a talk: out of it at once, for both.
+    a.socket.say({ t: 'voice_auto', on: false });
+    expect(a.socket.last('talk')?.talk).toBeNull();
+    expect(b.socket.last('talk')?.talk).toBeNull();
+    expect(b.socket.last('quiet')?.quiet).toBe(true);
+    const c = enter('ja');
+    expect(c.welcome.players.find((player) => player.id === a.id)?.quiet).toBe(true);
+    expect(c.welcome.players.find((player) => player.id === b.id)?.quiet).toBeUndefined();
+  });
+});
+
+describe('a pinned voice talk (a party)', () => {
+  it('stays one talk however far apart its people walk, lets strangers join, and ends when one is left', async () => {
+    const { enter, settle } = world();
+    const a = enter('ko');
+    const b = enter('en');
+    const c = enter('ja');
+    a.at(0, 300);
+    b.at(3, 300);
+    c.at(100, 300);
+    await settle();
+    const room = a.socket.last('talk')!.talk!.room;
+    // Nothing to pin alone.
+    c.socket.say({ t: 'pin' });
+    expect(c.socket.last('talk')).toBeUndefined();
+    a.socket.say({ t: 'pin' });
+    await settle();
+    expect(a.socket.last('talk')?.talk?.party).toEqual([a.id, b.id]);
+    expect(b.socket.last('talk')?.talk?.party).toEqual([a.id, b.id]);
+    // Far apart: the same talk, the same room.
+    b.at(200, 300);
+    await settle();
+    expect(b.socket.last('talk')?.talk?.room).toBe(room);
+    expect(a.socket.last('talk')?.talk?.members.sort()).toEqual([a.id, b.id].sort());
+    // A stranger who walks up to one of them joins the talk, not the party.
+    c.at(203, 300);
+    await settle();
+    expect(c.socket.last('talk')?.talk?.room).toBe(room);
+    expect(c.socket.last('talk')?.talk?.party).toBeUndefined();
+    expect(a.socket.last('talk')?.talk?.members.length).toBe(3);
+    // b leaves the party: alone in it, a's ends too; b and c stay a talk where they stand, a is alone.
+    b.socket.say({ t: 'unpin' });
+    await settle();
+    expect(a.socket.last('talk')?.talk).toBeNull();
+    expect(b.socket.last('talk')?.talk?.members.sort()).toEqual([b.id, c.id].sort());
+    expect(b.socket.last('talk')?.talk?.party).toBeUndefined();
+  });
+
+  it('ends for whoever leaves the world or turns auto voice off, and holds up to its limit', async () => {
+    const { enter, settle } = world();
+    const spot = SPOTS[0];
+    const people = Array.from({ length: MAX_PARTY + 2 }, (_, index) => enter(index % 2 ? 'en' : 'ko'));
+    people.forEach((person, index) => person.at(spot.x + (index % 5) - 2, spot.z + Math.floor(index / 5) - 0.5));
+    await settle();
+    expect(people[0].socket.last('talk')?.talk?.members.length).toBe(MAX_PARTY + 2);
+    const pinner = people[9];
+    pinner.socket.say({ t: 'pin' });
+    await settle();
+    const party = pinner.socket.last('talk')!.talk!.party!;
+    expect(party.length).toBe(MAX_PARTY);
+    expect(party[0]).toBe(pinner.id);
+    const outside = people.find((person) => !party.includes(person.id))!;
+    expect(outside.socket.last('talk')?.talk?.party).toBeUndefined();
+    // Everybody but two walks off the spot and away: the party holds, the rest is alone.
+    const [first, second] = party.map((id) => people.find((person) => person.id === id)!);
+    people.forEach((person, index) => {
+      if (person !== first && person !== second) person.at(-150 + index * 20, 100);
+    });
+    await settle();
+    expect(first.socket.last('talk')?.talk?.members.length).toBe(MAX_PARTY);
+    // Turning auto voice off takes you out of the party; leaving the world too.
+    const party2 = party.slice(2).map((id) => people.find((person) => person.id === id)!);
+    party2[0].socket.say({ t: 'voice_auto', on: false });
+    expect(party2[0].socket.last('talk')?.talk).toBeNull();
+    expect(first.socket.last('talk')?.talk?.party).not.toContain(party2[0].id);
+    for (const person of party2.slice(1)) person.socket.close();
+    await settle();
+    expect(first.socket.last('talk')?.talk?.party?.sort()).toEqual([first.id, second.id].sort());
+    second.socket.close();
+    await settle();
+    expect(first.socket.last('talk')?.talk).toBeNull();
   });
 });
 

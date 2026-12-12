@@ -49,8 +49,15 @@ function clock(seconds: number): string {
 
 // ---------------------------------------------------------------- map
 
+/**
+ * The map first (scrolled so the visitor's own dot is in the middle), and
+ * under it the gathering spots. Opened from the spots chip, it starts at the
+ * list instead.
+ */
 function MapSheet({ onClose }: { onClose: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [dots, setDots] = useState<Array<{ id: number; x: number; z: number; mine: boolean }>>([]);
   const spotCounts = useStore(store, (state) => state.spotCounts);
 
@@ -65,7 +72,23 @@ function MapSheet({ onClose }: { onClose: () => void }) {
     const update = () => setDots(session.engine?.people() ?? []);
     update();
     const timer = window.setInterval(update, 600);
-    return () => window.clearInterval(timer);
+    // Where the map starts: around the visitor, or (from the spots chip) at the list.
+    const focus = session.takeMapFocus();
+    const frame = window.requestAnimationFrame(() => {
+      if (focus === 'spots') {
+        listRef.current?.scrollIntoView({ block: 'start' });
+        return;
+      }
+      const scroll = scrollRef.current;
+      const me = session.engine?.self();
+      if (!scroll || !me) return;
+      const at = ((me.z - MAP_VIEW.z0) / (MAP_VIEW.z1 - MAP_VIEW.z0)) * scroll.scrollHeight;
+      scroll.scrollTop = Math.max(0, at - scroll.clientHeight / 2);
+    });
+    return () => {
+      window.clearInterval(timer);
+      window.cancelAnimationFrame(frame);
+    };
   }, []);
 
   const left = (x: number) => `${((x - MAP_VIEW.x0) / (MAP_VIEW.x1 - MAP_VIEW.x0)) * 100}%`;
@@ -74,21 +97,8 @@ function MapSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title={t('map.title')} onClose={onClose} testId="sheet-map" tall>
       <SkyNow />
-      <h3 className="spots-title">{t('spots.title')}</h3>
-      <p className="sheet-note">{t('spots.hint')}</p>
-      <div className="spots" data-testid="spot-list">
-        {SPOTS.map((spot) => {
-          const count = spotCounts[spot.id] ?? 0;
-          return (
-            <button key={spot.id} type="button" className={count > 0 ? 'spot-card live' : 'spot-card'} style={{ '--spot': SPOT_COLORS[spot.id] } as CSSProperties} data-testid={`spot-${spot.id}`} onClick={() => session.goToSpot(spot.id)}>
-              <span className="spot-name">{t(`spot.${spot.id}` as CopyKey)}</span>
-              <span className="spot-count">{count > 0 ? t('spots.people', { n: count }) : t('spots.empty')}</span>
-            </button>
-          );
-        })}
-      </div>
       <p className="sheet-note">{t('map.hint')}</p>
-      <div className="map-scroll">
+      <div className="map-scroll" ref={scrollRef} data-testid="map-scroll">
         <div className="map">
           <canvas ref={canvasRef} />
           {SPOTS.map((spot) => (
@@ -110,6 +120,21 @@ function MapSheet({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+      </div>
+      <h3 className="spots-title" ref={listRef}>
+        {t('spots.title')}
+      </h3>
+      <p className="sheet-note">{t('spots.hint')}</p>
+      <div className="spots" data-testid="spot-list">
+        {SPOTS.map((spot) => {
+          const count = spotCounts[spot.id] ?? 0;
+          return (
+            <button key={spot.id} type="button" className={count > 0 ? 'spot-card live' : 'spot-card'} style={{ '--spot': SPOT_COLORS[spot.id] } as CSSProperties} data-testid={`spot-${spot.id}`} onClick={() => session.goToSpot(spot.id)}>
+              <span className="spot-name">{t(`spot.${spot.id}` as CopyKey)}</span>
+              <span className="spot-count">{count > 0 ? t('spots.people', { n: count }) : t('spots.empty')}</span>
+            </button>
+          );
+        })}
       </div>
       <p className="sheet-note sky-credit">{t('sky.credit')}</p>
     </Sheet>
@@ -344,10 +369,17 @@ function ServerSheet({ onClose }: { onClose: () => void }) {
 
 // ---------------------------------------------------------------- settings
 
-function Toggle({ label, on, onChange, testId }: { label: string; on: boolean; onChange: () => void; testId: string }) {
+function Toggle({ label, sub, on, onChange, testId }: { label: string; sub?: string; on: boolean; onChange: () => void; testId: string }) {
   return (
     <button type="button" className="toggle-row" role="switch" aria-checked={on} data-testid={testId} onClick={onChange}>
-      <span>{label}</span>
+      {sub ? (
+        <span className="toggle-label">
+          {label}
+          <small>{sub}</small>
+        </span>
+      ) : (
+        <span>{label}</span>
+      )}
       <span className={on ? 'switch on' : 'switch'}>
         <i />
       </span>
@@ -382,6 +414,7 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
   const soundOn = useStore(store, (state) => state.soundOn);
   const micOn = useStore(store, (state) => state.micOn);
   const voiceOffered = useStore(store, (state) => state.voiceOffered);
+  const autoVoice = useStore(store, (state) => state.autoVoice);
   const close = () => {
     // Whatever was changed is told to the server once, when the sheet closes.
     session.applyProfile();
@@ -392,6 +425,7 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
       <div className="sheet-body">
         <Toggle label={t('settings.sound')} on={soundOn} onChange={() => session.toggleSound()} testId="setting-sound" />
         {voiceOffered && <Toggle label={t('settings.mic')} on={micOn} onChange={() => session.toggleMic()} testId="setting-mic" />}
+        <Toggle label={t('settings.autoVoice')} sub={t('settings.autoVoiceSub')} on={autoVoice} onChange={() => session.setAutoVoice(!autoVoice)} testId="setting-auto-voice" />
         <QualityPicker />
         <h3>{t('settings.profile')}</h3>
         <LookPicker look={profile.look} onChange={(look) => session.setProfile({ look })} />

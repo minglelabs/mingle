@@ -7,6 +7,7 @@ import {
   CHAT_RADIUS,
   CHAT_TRANSLATION_COST_SEC,
   EMOTES,
+  MAX_PARTY,
   MAX_TALK_GROUP,
   NOTE_REACH,
   PROTOCOL_VERSION,
@@ -69,6 +70,10 @@ export type Player = {
   voiceState: 'none' | 'joined' | 'failed';
   /** When the last join token was sent (0: none since): how long joining took goes in the log. */
   grantAt: number;
+  /** Turned off joining voice talks with whoever is near: in no talk, heard by nobody. */
+  quiet: boolean;
+  /** The pinned talk ("party") they are in: its people stay one talk however far apart they walk. */
+  party: string | null;
   bot: BotBrain | null;
 };
 
@@ -97,6 +102,9 @@ export class Instance {
   private readonly noteJobsWaiting: Array<() => void> = [];
   /** Fresh per process, so a talk's room name is never reused after a restart. */
   private readonly roomTag = Math.random().toString(36).slice(2, 7);
+  /** Pinned talks: who is in each, in the order they were pinned. */
+  private readonly parties = new Map<string, Set<number>>();
+  private partySeq = 0;
 
   constructor(index: number, deps: InstanceDeps) {
     this.index = index;
@@ -108,6 +116,10 @@ export class Instance {
       maxSize: MAX_TALK_GROUP,
       zoneMaxSize: SPOT_TALK_MAX,
       newId: () => `${this.roomTag}${(++groupSeq).toString(36)}`,
+      linked: (a, b) => {
+        const party = this.players.get(a)?.party;
+        return !!party && party === this.players.get(b)?.party;
+      },
     });
     for (const bot of makeBots(deps.config.bots, index)) {
       const id = this.nextId++;
@@ -134,6 +146,8 @@ export class Instance {
         grantSeq: 0,
         voiceState: 'none',
         grantAt: 0,
+        quiet: false,
+        party: null,
         bot,
       });
     }
@@ -163,6 +177,7 @@ export class Instance {
       z: round2(player.z),
       r: round2(player.r),
       m: player.m,
+      ...(player.quiet ? { quiet: true } : {}),
     };
   }
 
@@ -227,6 +242,7 @@ export class Instance {
     ws.on('close', () => {
       clearTimeout(helloTimer);
       if (!player) return;
+      this.unpin(player);
       this.players.delete(player.id);
       this.broadcast({ t: 'leave', id: player.id });
       console.log(`[seoul ${this.index}] - ${player.name} (${player.kind}), ${this.people} here`);
@@ -262,6 +278,8 @@ export class Instance {
       grantSeq: 0,
       voiceState: 'none',
       grantAt: 0,
+      quiet: hello.auto === false,
+      party: null,
       bot: null,
     };
     const status = this.deps.backend.current;
@@ -336,6 +354,22 @@ export class Instance {
         player.voiceState = state;
         return;
       }
+      case 'voice_auto': {
+        const quiet = message.on === false;
+        if (quiet === player.quiet) return;
+        player.quiet = quiet;
+        // Out of every talk at once (and out of a pinned one), or back to whoever is near.
+        if (quiet) this.unpin(player);
+        this.broadcast({ t: 'quiet', id: player.id, quiet });
+        this.proximity();
+        return;
+      }
+      case 'pin':
+        this.pin(player);
+        return;
+      case 'unpin':
+        this.unpin(player);
+        return;
       case 'notes':
         this.onNotes(player, typeof message.place === 'string' ? message.place : '');
         return;
@@ -602,7 +636,8 @@ export class Instance {
   proximity(): void {
     const points = [];
     for (const player of this.players.values()) {
-      if (player.kind === 'bot') continue;
+      // Bots talk in the chat; a quiet visitor is in no voice talk at all.
+      if (player.kind === 'bot' || player.quiet) continue;
       player.spot = spotAt(player.x, player.z, player.spot);
       points.push({ id: player.id, x: player.x, z: player.z, zone: player.spot });
     }
@@ -622,7 +657,75 @@ export class Instance {
 
   private talkState(player: Player): TalkState | null {
     const groupId = this.groups.groupIdOf(player.id);
-    return groupId ? { id: groupId, room: this.roomName(groupId), members: this.groups.membersOf(groupId) } : null;
+    if (!groupId) return null;
+    const party = player.party ? this.parties.get(player.party) : undefined;
+    return { id: groupId, room: this.roomName(groupId), members: this.groups.membersOf(groupId), ...(party ? { party: [...party] } : {}) };
+  }
+
+  /**
+   * Pins the talk this person is in: its people (and any pinned talk one of
+   * them is already in) become one party, up to MAX_PARTY, who stay one talk
+   * however far apart they walk. Anybody in it can leave it on their own.
+   */
+  private pin(player: Player): void {
+    const groupId = this.groups.groupIdOf(player.id);
+    if (player.quiet || !groupId) return;
+    const ids = [player.id];
+    const take = (id: number) => {
+      const other = this.players.get(id);
+      if (other && !other.quiet && other.kind !== 'bot' && !ids.includes(id)) ids.push(id);
+    };
+    if (player.party) for (const id of this.parties.get(player.party) ?? []) take(id);
+    const members = this.groups.membersOf(groupId);
+    for (const id of members) take(id);
+    for (const id of members) {
+      const party = this.players.get(id)?.party;
+      if (party) for (const other of this.parties.get(party) ?? []) take(other);
+    }
+    if (ids.length < 2) return;
+    const affected = new Set<number>(ids);
+    for (const id of ids) {
+      const party = this.players.get(id)!.party;
+      if (!party) continue;
+      for (const other of this.parties.get(party) ?? []) affected.add(other);
+      this.parties.delete(party);
+    }
+    for (const id of affected) this.players.get(id)!.party = null;
+    const partyId = `p${++this.partySeq}`;
+    const kept = ids.slice(0, MAX_PARTY);
+    this.parties.set(partyId, new Set(kept));
+    for (const id of kept) this.players.get(id)!.party = partyId;
+    this.afterParty(affected);
+  }
+
+  /** Leaves the pinned talk: one person left alone in it ends it. */
+  private unpin(player: Player): void {
+    const partyId = player.party;
+    if (!partyId) return;
+    player.party = null;
+    const party = this.parties.get(partyId);
+    const affected = new Set<number>([player.id]);
+    if (party) {
+      party.delete(player.id);
+      for (const id of party) affected.add(id);
+      if (party.size < 2) {
+        for (const id of party) {
+          const other = this.players.get(id);
+          if (other) other.party = null;
+        }
+        this.parties.delete(partyId);
+      }
+    }
+    this.afterParty(affected);
+  }
+
+  /** Who is in which talk may change with a party, and everybody it touched gets their new state. */
+  private afterParty(affected: Set<number>): void {
+    this.proximity();
+    for (const id of affected) {
+      const player = this.players.get(id);
+      if (player && this.groups.groupIdOf(id)) this.sendTalk(player, false);
+    }
   }
 
   /**

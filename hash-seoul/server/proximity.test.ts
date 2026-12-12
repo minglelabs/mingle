@@ -42,7 +42,8 @@ describe('TalkGroups', () => {
     expect(new Set([groups.groupIdOf(1), groups.groupIdOf(2), groups.groupIdOf(3)]).size).toBe(1);
     // The middle person leaves: the two ends are 10 m apart, out of each other's reach.
     const update = groups.update([{ id: 1, x: 0, z: 0 }, { id: 3, x: 10, z: 0 }]);
-    expect(update.moved.sort()).toEqual([1, 3]);
+    // The one who left counts as moved too: their talk ended.
+    expect(update.moved.sort()).toEqual([1, 2, 3]);
     expect(groups.groupIdOf(1)).toBeNull();
     expect(groups.groupIdOf(3)).toBeNull();
   });
@@ -161,5 +162,37 @@ describe('TalkGroups with zones (the gathering spots)', () => {
     expect(groups.groupIdOf(2)).toBeNull();
     expect(groups.groupIdOf(1)).toBe(talk);
     expect(groups.groupIdOf(3)).toBe(talk);
+  });
+});
+
+describe('TalkGroups with linked people (a pinned talk)', () => {
+  const pinned = (pairs: Array<[number, number]>) => (a: number, b: number) => pairs.some(([p, q]) => (p === a && q === b) || (p === b && q === a));
+
+  it('keeps linked people one talk however far apart, and starts one for them at any distance', () => {
+    const groups = new TalkGroups({ joinRadius: 6, leaveRadius: 9.5, maxSize: 8, linked: pinned([[1, 2]]) });
+    groups.update([{ id: 1, x: 0, z: 0 }, { id: 2, x: 300, z: 0 }]);
+    expect(groups.groupIdOf(1)).not.toBeNull();
+    expect(groups.groupIdOf(1)).toBe(groups.groupIdOf(2));
+  });
+
+  it('lets a stranger who walks up to one of them join, and puts the linked pair first when the talk is full', () => {
+    const groups = new TalkGroups({ joinRadius: 6, leaveRadius: 9.5, maxSize: 3, linked: pinned([[1, 2]]) });
+    groups.update([{ id: 1, x: 0, z: 0 }, { id: 2, x: 300, z: 0 }, { id: 3, x: 2, z: 0 }]);
+    const talk = groups.groupIdOf(1);
+    expect(groups.membersOf(talk!).sort()).toEqual([1, 2, 3]);
+    // A fourth walks up to the far one: the talk is full, the pair stays together.
+    groups.update([{ id: 1, x: 0, z: 0 }, { id: 2, x: 300, z: 0 }, { id: 3, x: 2, z: 0 }, { id: 4, x: 301, z: 0 }]);
+    expect(groups.groupIdOf(2)).toBe(talk);
+    expect(groups.groupIdOf(4)).toBeNull();
+  });
+
+  it('breaks the talk apart once they are no longer linked', () => {
+    let pairs: Array<[number, number]> = [[1, 2]];
+    const groups = new TalkGroups({ joinRadius: 6, leaveRadius: 9.5, maxSize: 8, linked: (a, b) => pinned(pairs)(a, b) });
+    groups.update([{ id: 1, x: 0, z: 0 }, { id: 2, x: 300, z: 0 }]);
+    pairs = [];
+    const update = groups.update([{ id: 1, x: 0, z: 0 }, { id: 2, x: 300, z: 0 }]);
+    expect(update.moved.sort()).toEqual([1, 2]);
+    expect(groups.groupIds()).toEqual([]);
   });
 });

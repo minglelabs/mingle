@@ -122,6 +122,8 @@ type Actor = {
   tm: MoveState;
   tag: HTMLDivElement;
   nameEl: HTMLSpanElement;
+  /** 🔇 by the name: this person's voice talk is off. */
+  quietEl: HTMLSpanElement;
   bubbleEl: HTMLDivElement;
   emoteEl: HTMLDivElement;
   bubbleTimer: number;
@@ -424,6 +426,15 @@ export class Engine {
     const actor = this.makeActor(info.id, info.name, info.look, info.x, info.z, info.r, info.m, false);
     actor.bot = info.kind === 'bot';
     this.actors.set(info.id, actor);
+    if (info.quiet) this.setQuiet(info.id, true);
+  }
+
+  /** Somebody (the visitor too) turned joining voice talks with whoever is near off: a muted mark by their name. */
+  setQuiet(id: number, quiet: boolean): void {
+    const actor = this.me && this.me.id === id ? this.me : this.actors.get(id);
+    if (!actor) return;
+    actor.tag.classList.toggle('quiet', quiet);
+    actor.quietEl.hidden = !quiet;
   }
 
   removePlayer(id: number): void {
@@ -525,11 +536,15 @@ export class Engine {
     wave.className = 'tag-wave';
     const nameEl = document.createElement('span');
     nameEl.textContent = name;
-    row.append(wave, nameEl);
+    const quietEl = document.createElement('span');
+    quietEl.className = 'tag-quiet';
+    quietEl.textContent = '🔇';
+    quietEl.hidden = true;
+    row.append(wave, nameEl, quietEl);
     tag.append(emoteEl, bubbleEl, row);
     tag.style.visibility = 'hidden';
     this.overlay.append(tag);
-    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false };
+    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, quietEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false };
     if (this.talkMembers.has(id)) tag.classList.add('in-talk');
     return actor;
   }

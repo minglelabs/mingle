@@ -146,3 +146,11 @@ export const HeartIcon = ({ size = 22 }: { size?: number }) => (
     <path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" />
   </Icon>
 );
+
+/** A push pin: a voice talk kept however far apart its people walk. */
+export const PinIcon = () => (
+  <Icon size={13}>
+    <path d="M9 4h6l-1 6 3 3H7l3-3-1-6z" />
+    <path d="M12 13v7" />
+  </Icon>
+);

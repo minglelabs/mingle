@@ -220,7 +220,7 @@ type Seen = {
   me: { id: number; kind: string; instance: number } | null;
   people: number;
   ai: { available: boolean; limitSec: number | null; usedSec: number; exhausted: boolean };
-  talk: { room: string; members: number[]; names: string[] } | null;
+  talk: { room: string; members: number[]; names: string[]; party?: number[] } | null;
   voice: string;
   voiceOffered: boolean;
   interpreting: boolean;
@@ -860,6 +860,10 @@ async function coreChecks(): Promise<void> {
     await chip.tap();
     await a.page.getByTestId('sheet-map').waitFor();
     assert.equal(await a.page.getByTestId('spot-list').locator('button').count(), SPOTS.length);
+    // From this chip the sheet starts at the list (the map sits above it).
+    await sleep(300);
+    const list = await a.box('spot-list');
+    assert.ok(list.y >= 0 && list.y < 812 - 100, `the spot list is not in view: ${JSON.stringify(list)}`);
     await a.page.getByTestId('sheet-close').tap();
     await a.until((state) => state.sheet === null, 'the map to close');
     // Looked at once, it does not come back.
@@ -1013,6 +1017,62 @@ async function coreChecks(): Promise<void> {
     await a.until((seen) => seen.talk === null, 'the talk to end');
     await b.until((seen) => seen.talk === null, 'the talk to end');
     assert.ok(await b.page.getByTestId('chat-input').isEnabled(), `12 m is still within the ${CHAT_RADIUS} m chat reach`);
+  }, [a, b]);
+
+  await check('a pinned talk holds however far apart its people walk, and lets go on a tap', async () => {
+    await b.place(MEET.x + 4, MEET.z, 0);
+    const room = (await a.until((seen) => seen.talk?.members.length === 2, 'a talk of two')).talk!.room;
+    await b.until((seen) => seen.talk?.members.length === 2, 'a talk of two');
+    const pin = a.page.getByTestId('pin-button');
+    assert.equal((await pin.innerText()).trim(), ko['talk.pin']);
+    const box = await a.box('talk-chip');
+    assert.ok(box.x >= 0 && box.x + box.width <= 375, `the talk chip with its pin sticks out: ${JSON.stringify(box)}`);
+    await pin.tap();
+    await a.until((seen) => seen.talk?.party?.length === 2, 'the talk to be pinned');
+    await b.until((seen) => seen.talk?.party?.length === 2, 'the talk to be pinned for the other too');
+    assert.equal((await pin.innerText()).trim(), ko['talk.unpin']);
+    assert.ok((await b.page.getByTestId('toast').innerText()).includes(en['toast.pinnedBy'].replace('{name}', '하늘')), 'the other is not told who pinned it');
+    await a.shot('03-talk-pinned');
+    // 40 m apart, far beyond the leave radius: the same talk.
+    await b.place(MEET.x, MEET.z + 40, 0);
+    await sleep(1200);
+    const far = await a.seen();
+    assert.equal(far.talk?.room, room, 'the pinned talk broke up with distance');
+    assert.equal((await b.seen()).talk?.room, room);
+    await b.shot('03-talk-pinned-far');
+    // Let go: apart as they are, the talk ends.
+    await pin.tap();
+    await a.until((seen) => seen.talk === null, 'the talk to end once unpinned');
+    await b.until((seen) => seen.talk === null, 'the talk to end once unpinned');
+    assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.unpinned']));
+  }, [a, b]);
+
+  await check('auto voice off keeps one out of talks, shows 🔇 to the others, and one tap turns it back on', async () => {
+    await b.page.getByTestId('open-settings').tap();
+    await b.page.getByTestId('setting-auto-voice').tap();
+    assert.equal(await b.page.getByTestId('setting-auto-voice').getAttribute('aria-checked'), 'false');
+    await b.page.getByTestId('sheet-close').tap();
+    await b.until((seen) => seen.sheet === null, 'settings to close');
+    const bId = (await b.seen()).me!.id;
+    // Remembered on the device.
+    assert.equal(await b.page.evaluate(() => localStorage.getItem('hash-seoul:auto-voice')), '0');
+    await b.place(MEET.x + 4, MEET.z, 0);
+    await sleep(1500);
+    assert.equal((await a.seen()).talk, null, 'a talk started with somebody whose auto voice is off');
+    assert.equal((await b.seen()).talk, null);
+    await a.page.locator(`.tag[data-player="${bId}"] .tag-quiet`).waitFor({ state: 'visible', timeout: 4000 });
+    assert.ok((await b.page.getByTestId('quiet-chip').innerText()).includes(en['quiet.chip']));
+    // Typed chat still reaches.
+    assert.ok(await a.page.getByTestId('chat-input').isEnabled(), 'chat should stay open with somebody whose voice is off');
+    await a.shot('03-quiet-tag');
+    await b.shot('03-quiet-chip');
+    await b.page.getByTestId('quiet-chip').tap();
+    await a.until((seen) => seen.talk?.members.length === 2, 'a talk once auto voice is back on');
+    await b.until((seen) => seen.talk?.members.length === 2, 'a talk once auto voice is back on');
+    assert.equal(await a.page.locator(`.tag[data-player="${bId}"] .tag-quiet`).isVisible(), false);
+    assert.equal(await b.page.getByTestId('quiet-chip').count(), 0);
+    await b.place(MEET.x + 12, MEET.z, 0);
+    await a.until((seen) => seen.talk === null, 'the talk to end');
   }, [a, b]);
 
   console.log('\nChat and translation');
@@ -1748,6 +1808,11 @@ async function coreChecks(): Promise<void> {
     assert.equal((await a.page.getByTestId('place-geunjeongjeon').innerText()).trim(), ko['place.geunjeongjeon']);
     await a.page.locator('.map-dot.mine').waitFor({ state: 'attached', timeout: 3000 });
     await a.still();
+    // The map comes first, scrolled so the visitor's own dot is in view; the spot list is under it.
+    const [map, spots] = [await a.box('map-scroll'), await a.box('spot-list')];
+    assert.ok(map.y < spots.y && map.y < 812 / 2, `the map is not on top: map ${JSON.stringify(map)}, list ${JSON.stringify(spots)}`);
+    const dot = await a.page.locator('.map-dot.mine').boundingBox();
+    assert.ok(dot && dot.y >= map.y && dot.y + dot.height <= map.y + map.height, `the visitor's dot is out of the map's view: ${JSON.stringify(dot)} in ${JSON.stringify(map)}`);
     await a.shot('08-map');
     const target = PLACES.find((place) => place.id === 'geunjeongjeon')!;
     await a.page.getByTestId('place-geunjeongjeon').tap();

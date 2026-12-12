@@ -84,6 +84,7 @@ function loadProfile(): Profile {
 }
 
 const QUALITY_KEY = 'hash-seoul:quality';
+const AUTO_VOICE_KEY = 'hash-seoul:auto-voice';
 
 function readQuality(): QualitySetting {
   try {
@@ -91,6 +92,14 @@ function readQuality(): QualitySetting {
     return saved && QUALITY_SETTINGS.includes(saved) ? saved : 'auto';
   } catch {
     return 'auto';
+  }
+}
+
+function readAutoVoice(): boolean {
+  try {
+    return localStorage.getItem(AUTO_VOICE_KEY) !== '0';
+  } catch {
+    return true;
   }
 }
 
@@ -123,6 +132,7 @@ export const store = createStore<AppState>({
   ai: { available: false, limitSec: GUEST_AI_LIMIT_SEC, usedSec: 0, exhausted: false },
   voiceOffered: false,
   talk: null,
+  autoVoice: readAutoVoice(),
   voice: 'off',
   micOn: false,
   micDenied: false,
@@ -172,6 +182,8 @@ class Session {
   private toastSeq = 0;
   private toastTimer = 0;
   private arrivalSeq = 0;
+  /** Where the map sheet starts next time it opens. */
+  private mapFocus: 'map' | 'spots' = 'map';
   private secondTimer = 0;
   private wasInside = false;
   /** Where this visit began, until the visitor has left that spot. */
@@ -273,7 +285,15 @@ class Session {
   /** The list of gathering spots (on top of the map). */
   openSpots(): void {
     this.spotsKnown();
+    this.mapFocus = 'spots';
     this.openSheet('map');
+  }
+
+  /** Where the map sheet starts this time (the map around the visitor, or the spot list); back to the map after. */
+  takeMapFocus(): 'map' | 'spots' {
+    const focus = this.mapFocus;
+    this.mapFocus = 'map';
+    return focus;
   }
 
   private spotsKnown(): void {
@@ -343,13 +363,13 @@ class Session {
       }
     }
     this.voice.setMic(store.get().micOn);
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, auto: store.get().autoVoice }, config.instance ?? 'auto');
   }
 
   retry(): void {
     const saved = store.get().profile;
     store.set({ phase: 'connecting', errorCode: null });
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, auto: store.get().autoVoice }, config.instance ?? 'auto');
   }
 
   leave(): void {
@@ -379,7 +399,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.setTalk([], []);
     store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, feed: [], notes: null });
-    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look }, index);
+    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look, auto: state.autoVoice }, index);
   }
 
   /** A silent blip inside the tap, so voices may play later without another touch. */
@@ -424,6 +444,7 @@ class Session {
           store.set({ moved: false });
         }
         engine?.setSelf(message.id, message.name, current.look, pose);
+        engine?.setQuiet(message.id, !store.get().autoVoice);
         if (this.wasInside) this.client.send({ t: 'pos', x: pose.x, z: pose.z, r: pose.r, m: 0 });
         for (const player of message.players) this.addPlayer(player);
         this.wasInside = true;
@@ -514,6 +535,12 @@ class Session {
       case 'emote':
         engine?.emote(message.id, message.e);
         return;
+      case 'quiet': {
+        const player = this.players.get(message.id);
+        if (player) player.quiet = message.quiet;
+        engine?.setQuiet(message.id, message.quiet);
+        return;
+      }
       case 'talk':
         this.onTalk(message.talk, message.grant);
         if (message.talk && message.interpret !== undefined) store.set({ interpreting: message.interpret });
@@ -625,7 +652,9 @@ class Session {
     const previous = store.get().talk;
     if (!talk) {
       this.voice.leave();
-      if (previous && store.get().voiceOffered) this.toast('toast.talkLeft');
+      // Turning auto voice off ends the talk on purpose: nothing to say.
+      if (previous?.party && store.get().autoVoice) this.toast('toast.unpinned');
+      else if (previous && store.get().voiceOffered && store.get().autoVoice) this.toast('toast.talkLeft');
       store.set({ talk: null, interpreting: false, voice: 'off', selfSpeaking: false });
       this.speaking = [];
       this.engine?.setTalk([], []);
@@ -633,7 +662,16 @@ class Session {
     }
     const names = this.talkNames(talk.members);
     const changedRoom = !previous || previous.room !== talk.room;
-    store.set({ talk: { room: talk.room, members: talk.members, names } });
+    const party = talk.party && talk.party.length > 1 ? talk.party : undefined;
+    store.set({ talk: { room: talk.room, members: talk.members, names, ...(party ? { party } : {}) } });
+    const me = store.get().me;
+    if (party && !previous?.party) {
+      const pinner = party[0] === me?.id ? null : this.players.get(party[0]);
+      if (pinner) this.toast('toast.pinnedBy', { name: pinner.name });
+      else this.toast('toast.pinned');
+    } else if (!party && previous?.party) {
+      this.toast('toast.unpinned');
+    }
     if (changedRoom && !grant) {
       // Walked from one group into another: the old room goes now, the new one comes with its grant.
       this.voice.leave();
@@ -741,6 +779,29 @@ class Session {
     const next = !store.get().micOn;
     store.set({ micOn: next, micDenied: false });
     this.voice.setMic(next);
+  }
+
+  /** Joining voice talks with whoever is near, on or off (remembered on this device). */
+  setAutoVoice(on: boolean): void {
+    if (store.get().autoVoice === on) return;
+    store.set({ autoVoice: on });
+    try {
+      localStorage.setItem(AUTO_VOICE_KEY, on ? '1' : '0');
+    } catch {
+      // fine without
+    }
+    this.client.setAuto(on);
+    if (this.client.connected) this.client.send({ t: 'voice_auto', on });
+    const me = store.get().me;
+    if (me) this.engine?.setQuiet(me.id, !on);
+    this.toast(on ? 'toast.autoVoiceOn' : 'toast.autoVoiceOff');
+  }
+
+  /** Keeps the visitor's talk together however far apart its people walk, or leaves the pinned talk. */
+  togglePin(): void {
+    const talk = store.get().talk;
+    if (!talk || !this.client.connected) return;
+    this.client.send({ t: talk.party ? 'unpin' : 'pin' });
   }
 
   toggleSound(): void {
@@ -931,6 +992,11 @@ class Session {
       for (const id of state.talk.members) {
         const player = this.players.get(id);
         if (!player) continue;
+        // Somebody of the visitor's pinned talk is heard in full wherever they are.
+        if (state.talk.party?.includes(id)) {
+          this.voice.setVolume(player.vid, 1);
+          continue;
+        }
         const distance = engine.distanceTo(id);
         this.voice.setVolume(player.vid, Math.max(0.35, Math.min(1, 1.2 - (distance / TALK_LEAVE_RADIUS) * 0.8)));
       }

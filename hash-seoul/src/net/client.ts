@@ -5,7 +5,8 @@
 import { PROTOCOL_VERSION, type AvatarLook, type ClientMessage, type InstanceInfo, type ServerMessage } from '../../shared/protocol.ts';
 import { config, deviceId, serverHttpUrl } from '../config.ts';
 
-export type Hello = { name: string; lang: string; look: AvatarLook };
+/** `auto`: false when the visitor turned off joining voice talks with whoever is near. */
+export type Hello = { name: string; lang: string; look: AvatarLook; auto?: boolean };
 
 export type ClientHandlers = {
   onMessage: (message: ServerMessage) => void;
@@ -58,6 +59,11 @@ export class WorldClient {
     return this.ticket;
   }
 
+  /** Auto voice on or off for the hellos still to come (after a dropped connection too). */
+  setAuto(on: boolean): void {
+    if (this.hello) this.hello = { ...this.hello, auto: on };
+  }
+
   connect(hello: Hello, instance: string | number = 'auto'): void {
     this.hello = hello;
     this.instance = String(instance);
@@ -89,7 +95,7 @@ export class WorldClient {
     this.welcomed = false;
     let refused: 'full' | 'ticket' | 'version' | null = null;
     socket.onopen = () => {
-      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: hello.name, lang: hello.lang, look: hello.look });
+      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: hello.name, lang: hello.lang, look: hello.look, ...(hello.auto === false ? { auto: false } : {}) });
     };
     socket.onmessage = (event) => {
       let message: ServerMessage;
