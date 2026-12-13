@@ -76,12 +76,12 @@ function world(limitSec = 600) {
   const instance = new Instance(0, { config, backend: backend as unknown as Backend, budget, notes });
   notes.onCount = (place, count) => instance.noteCount(place, count);
   let guests = 0;
-  const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string; auto?: boolean } = {}) => {
+  const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string; auto?: boolean; fall?: number } = {}) => {
     const socket = new FakeSocket();
     const kind = options.kind ?? 'guest';
     const sub = options.sub ?? `${kind}-${String(++guests).padStart(8, '0')}`;
     instance.accept(socket as unknown as WebSocket, { sub, kind, name: kind === 'member' ? (options.name ?? '') : '', exp: 0 }, '');
-    socket.say({ t: 'hello', v: PROTOCOL_VERSION, interpret:true, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }) });
+    socket.say({ t: 'hello', v: PROTOCOL_VERSION, interpret:true, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }), ...(options.fall === undefined ? {} : { fall: options.fall }) });
     const welcome = socket.last('welcome')!;
     const at = (x: number, z: number) => socket.say({ t: 'pos', x, z, r: 0, m: 0 });
     const joined = () => socket.say({ t: 'voice', state: 'joined', room: socket.last('talk')?.talk?.room ?? '' });
@@ -107,6 +107,36 @@ describe('a copy of the map', () => {
     expect(a.socket.last('join')?.p.name).toBe('Emma');
     b.socket.close();
     expect(a.socket.last('leave')?.id).toBe(b.id);
+  });
+
+  it('tells who is still on the way down out of the sky, and for how long, so that those who walk in together fall together', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_000_000);
+      const { enter } = world();
+      const old = enter('ko', { name: '하늘' });
+      // A dive that began 0.4 s before the connection was up.
+      const first = enter('en', { name: 'Emma', fall: 0.4 });
+      expect(old.socket.last('join')?.p.air).toBe(400);
+      vi.setSystemTime(1_001_500);
+      const second = enter('ja', { name: 'ハル', fall: 99 });
+      const there = Object.fromEntries(second.welcome.players.map((player) => [player.name, player.air]));
+      // Emma is 1.9 s into her dive; whoever did not dive in is not in the air.
+      expect(there).toEqual({ 하늘: undefined, Emma: 1900 });
+      // However long the page says it waited, a dive holds in the clouds at 2.3 s.
+      expect(first.socket.last('join')?.p.air).toBe(2300);
+      vi.setSystemTime(1_003_500);
+      const third = enter('en', { name: 'Third' });
+      expect(Object.fromEntries(third.welcome.players.map((player) => [player.name, player.air]))).toEqual({ 하늘: undefined, Emma: 3900, ハル: 4300 });
+      // Whoever came in without diving (less motion asked for, or back after a dropped connection) is not in the air.
+      expect(first.socket.last('join')?.p.air).toBeUndefined();
+      // Five seconds after it began, a dive is over.
+      vi.setSystemTime(1_004_700);
+      const late = enter('en', { name: 'Late' });
+      expect(late.welcome.players.map((player) => player.air)).toEqual([undefined, undefined, undefined, undefined]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('gives a member their HashChat name and no limit', () => {

@@ -164,9 +164,16 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   land, the dive waits inside the clouds, however long that takes (a word about it after a while). Everybody
   falls in the same plain clothes and is in their own half a second after landing, with a puff of sparks. The
   buttons show and the visitor walks from the landing on. Everybody already inside sees a comet come down
-  over the palace for each newcomer, low enough to be in the picture. Not when coming back after a dropped
-  connection, and not when the device asks for less motion (then the loading screen shows, as before). On a
-  developer's machine `?intro=0` has newcomers simply stand there (QA uses it).
+  over the palace for each newcomer, low enough to be in the picture. Whoever walks in at the same time falls
+  together: the page tells the server it is diving (`hello.fall`), the server tells everybody who is still in
+  the air and for how long (`PlayerInfo.air`, for the five seconds of a dive), and on each diver's screen the
+  others slide in beside them from over one shoulder, in the air where the falling camera sees them (up to
+  six; their names over them), come down with them, and land each on their own spot. Each screen shows this
+  on its own clock: somebody who tapped a second or two earlier or later is beside the visitor all the same.
+  With less than a second and a half of the dive to go, a newcomer comes down the usual way instead. Not when
+  coming back after a dropped connection, and not when the device asks for less motion (then the loading
+  screen shows, as before). On a developer's machine `?intro=0` has newcomers simply stand there (QA uses
+  it).
 - **Finding people** (`session.goToPerson`, `shared/map.ts` `pointAround`): the entry screen says how many
   people are inside (`/instances`, shown only when somebody is). Inside, a chip announces whoever arrives, with
   a "go" button; far from everybody (60 m or more) a chip gives the distance to the nearest person instead.
@@ -298,7 +305,7 @@ pnpm qa:voice     # the same with the real local stack: two visitors talk, capti
 ```
 
 `pnpm qa` builds the page, starts its own servers (ports 4410–4421; `QA_PORT_BASE=4510` moves them, for a second worktree's QA at the same time) and drives a headless Chrome at 375×812
-with touch input: entry (and its count of people inside), the dive a newcomer comes in with (at once on the tap, waiting in the clouds for a slow server, their own clothes after landing), walking, walls, the arrival and nearest-person chips,
+with touch input: entry (and its count of people inside), the dive a newcomer comes in with (at once on the tap, waiting in the clouds for a slow server, their own clothes after landing; two who walk in a second apart falling beside each other), walking, walls, the arrival and nearest-person chips,
 talk radius, forming a party (its colour, the speaker list) and turning auto voice off, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
 store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
 operator's requests, deleting), the gathering spots (arriving at each, the ring, sitting down and getting up,

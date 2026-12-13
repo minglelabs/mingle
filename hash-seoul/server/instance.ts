@@ -11,6 +11,8 @@ import {
   MAX_TALK_GROUP,
   NOTE_REACH,
   PHOTO_COUNTDOWN_MS,
+  DIVE_HOLD_SEC,
+  DIVE_SEC,
   PHOTO_EVERY_MS,
   PHOTO_NOTE_MS,
   PHOTO_RADIUS,
@@ -52,6 +54,8 @@ import { HORSES, REACH, ridePose } from '../shared/carousel.ts';
 import { christmasSeason } from '../shared/seoul.ts';
 
 export type Player = {
+  /** When their dive out of the sky began (server clock, ms), if they came in diving. */
+  diveAt?: number;
   ride?: { slot: number; x: number; z: number };
   id: number;
   sub: string;
@@ -199,7 +203,15 @@ export class Instance {
       r: round2(player.r),
       m: player.m,
       ...(player.quiet ? { quiet: true } : {}),
+      ...this.air(player),
     };
+  }
+
+  /** Whoever is still on the way down out of the sky: everybody diving in at the same time falls together. */
+  private air(player: Player): { air?: number } {
+    if (player.diveAt === undefined) return {};
+    const air = Date.now() - player.diveAt;
+    return air >= 0 && air < DIVE_SEC * 1000 ? { air } : {};
   }
 
   private send(player: Player, message: ServerMessage): void {
@@ -306,6 +318,7 @@ export class Instance {
       grantAt: 0,
       translating:hello.interpret===true,
       quiet: hello.auto === false,
+      ...(typeof hello.fall === 'number' && Number.isFinite(hello.fall) ? { diveAt: Date.now() - Math.max(0, Math.min(DIVE_HOLD_SEC, hello.fall)) * 1000 } : {}),
       party: null,
       bot: null,
     };

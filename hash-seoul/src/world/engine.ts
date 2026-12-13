@@ -9,7 +9,7 @@ import { BREAD_STALL, HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH,
 import { REACH, ridePose } from '../../shared/carousel.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows, lookColor } from './avatar.ts';
-import { ARRIVAL_LOOK, DRESS_SEC, FALL_SEC, STAND_UP_SEC, WATCHED_FROM, arrivalFov, arrivalView, createComets, placeArrived, placeArriving, type ArrivalPose, type Comets } from './arrival.ts';
+import { ARRIVAL_LOOK, BODY_CENTER, DRESS_SEC, FALL_SEC, STAND_UP_SEC, WATCHED_FROM, arrivalFov, arrivalView, createComets, placeArrived, placeArriving, type ArrivalPose, type Comets } from './arrival.ts';
 import { createDiveSky, type DiveSky } from './divesky.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
 import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } from './noteboards.ts';
@@ -294,6 +294,10 @@ export class Engine {
   private readonly resizeObserver: ResizeObserver;
   private readonly coarse: boolean;
   private readonly projected = new THREE.Vector3();
+  /** The camera's own up, for a name over somebody who is flat on the air. */
+  private readonly tagUp = new THREE.Vector3();
+  /** Somebody is falling beside the visitor: the names show (theirs only), though the visitor's buttons do not yet. */
+  private tagsTogether = false;
   private readonly raycaster = new THREE.Raycaster();
   private readonly disposers: Array<() => void> = [];
   /** Frames drawn, for the QA harness. */
@@ -538,6 +542,17 @@ export class Engine {
     return this.comets.pose(id) !== null;
   }
 
+  /** How many seconds into their own dive out of the sky the visitor is, or null when they are not in the air. */
+  diveClock(): number | null {
+    const dive = this.ownDive();
+    return dive && dive.pose.falling ? dive.pose.t : null;
+  }
+
+  /** Whether somebody is falling beside the visitor, in the visitor's own dive. */
+  fallingBeside(id: number): boolean {
+    return this.comets.beside(id);
+  }
+
   /** The visitor's own dive as it is now (also before they have an id), or null. */
   private ownDive(): { pose: ArrivalPose; land: { x: number; y: number; z: number } } | null {
     if (!this.comets.count) return null;
@@ -573,6 +588,8 @@ export class Engine {
     // On their feet: arms up, a hop.
     actor.avatar.fly(false);
     actor.avatar.play('cheer');
+    // Those who came down beside the visitor land in the same moment: one thud for all of them, the visitor's own.
+    if (actor !== this.me && this.comets.beside(id)) return;
     this.options.onLanding?.(actor === this.me, this.camera.position.distanceTo(actor.avatar.root.position));
   }
 
@@ -604,7 +621,11 @@ export class Engine {
     if (arriving) {
       // Seen from the ground they come in from ahead of where they will stand, over the palace: most people in the
       // square look that way (the newcomer's own dive comes from behind them, so that they see the palace too).
-      this.comets.launch(info.id, { x: actor.x, y: actor.y, z: actor.z }, info.r + Math.PI, info.id % 2 === 0 ? 1 : -1, actor.tint, { from: WATCHED_FROM });
+      // While the visitor is in the air themself, the newcomer falls beside them instead: everybody who walks in
+      // at the same time comes down together.
+      const own = this.ownDive() ? (this.me ? this.me.id : DIVER) : undefined;
+      const air = typeof info.air === 'number' && Number.isFinite(info.air) ? info.air / 1000 : 0;
+      this.comets.launch(info.id, { x: actor.x, y: actor.y, z: actor.z }, info.r + Math.PI, info.id % 2 === 0 ? 1 : -1, actor.tint, { from: Math.max(WATCHED_FROM, air), beside: own });
       this.undress(actor);
     }
   }
@@ -1382,6 +1403,9 @@ export class Engine {
     const place = (actor: Actor) => {
       const pose = this.comets.pose(actor.id);
       if (!pose) return;
+      // Beside the visitor's own dive they land when the visitor does, wherever they are by then (their own landing
+      // may have been a moment earlier, and they may have walked on).
+      if (pose.falling && actor !== this.me && this.comets.beside(actor.id)) this.comets.aim(actor.id, { x: actor.x, y: actor.y, z: actor.z });
       // In the air: toward where the comet comes down. Landed: where they are (they may walk off before the bounce is over).
       const land = pose.falling ? (this.comets.at(actor.id) ?? actor) : actor;
       placeArriving(actor.avatar.root, pose, land.x, land.y, land.z, actor.r);
@@ -1516,6 +1540,14 @@ export class Engine {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
     const falling = this.comets.count > 0;
+    // The visitor's own dive with somebody beside them: their names show over them in the air, and no others.
+    const own = falling ? this.ownDive() : null;
+    const together = !!own && own.pose.falling && this.comets.together(this.me ? this.me.id : DIVER) > 0;
+    if (together !== this.tagsTogether) {
+      this.tagsTogether = together;
+      this.overlay.classList.toggle('together', together);
+    }
+    if (together) this.tagUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
     const place = (actor: Actor) => {
       if (actor.bubbleTimer > 0) {
         actor.bubbleTimer -= dt;
@@ -1528,11 +1560,21 @@ export class Engine {
         actor.emoteTimer -= dt;
         if (actor.emoteTimer <= 0) actor.emoteEl.hidden = true;
       }
-      this.projected.set(actor.x, actor.y + 1.98, actor.z).project(this.camera);
-      const distance = this.camera.position.distanceTo(actor.avatar.root.position);
       // No name over an empty spot while its owner is still up in the sky.
-      const inTheSky = falling && this.comets.pose(actor.id)?.falling === true;
-      const visible = !inTheSky && this.projected.z < 1 && this.projected.z > -1 && distance < 85 && Math.abs(this.projected.x) < 1.25 && Math.abs(this.projected.y) < 1.3;
+      const pose = falling ? this.comets.pose(actor.id) : null;
+      const inTheSky = pose?.falling === true;
+      const at = together && pose && inTheSky && this.comets.beside(actor.id) ? this.comets.at(actor.id) : null;
+      let distance: number;
+      if (pose && at) {
+        // Beside the visitor in the air: over them as the camera sees them (they lie flat on the air).
+        this.projected.set(at.x + pose.x, at.y + pose.y + BODY_CENTER, at.z + pose.z);
+        distance = this.camera.position.distanceTo(this.projected);
+        this.projected.addScaledVector(this.tagUp, 0.95).project(this.camera);
+      } else {
+        this.projected.set(actor.x, actor.y + 1.98, actor.z).project(this.camera);
+        distance = this.camera.position.distanceTo(actor.avatar.root.position);
+      }
+      const visible = (at ? true : !inTheSky && !together) && this.projected.z < 1 && this.projected.z > -1 && distance < 85 && Math.abs(this.projected.x) < 1.25 && Math.abs(this.projected.y) < 1.3;
       if (!visible) {
         if (actor.visible) {
           actor.tag.style.visibility = 'hidden';
@@ -1564,7 +1606,7 @@ export class Engine {
     for (const spot of this.spotTags) {
       const distance = Math.hypot(this.camera.position.x - spot.x, this.camera.position.z - spot.z);
       // Not the one the visitor is in: there the chip on top says it.
-      let visible = distance < 130 && spot.id !== this.mySpot;
+      let visible = !together && distance < 130 && spot.id !== this.mySpot;
       if (visible) {
         this.projected.set(spot.x, spot.y, spot.z).project(this.camera);
         visible = this.projected.z < 1 && this.projected.z > -1 && Math.abs(this.projected.x) < 1.2 && Math.abs(this.projected.y) < 1.2;
@@ -1590,7 +1632,7 @@ export class Engine {
     // The guestbook labels: only the ones close enough to walk up to.
     for (const board of this.boardTags) {
       const distance = Math.hypot(this.camera.position.x - board.x, this.camera.position.z - board.z);
-      let visible = distance < 46;
+      let visible = !together && distance < 46;
       if (visible) {
         this.projected.set(board.x, board.y, board.z).project(this.camera);
         visible = this.projected.z < 1 && this.projected.z > -1 && Math.abs(this.projected.x) < 1.2 && Math.abs(this.projected.y) < 1.2;

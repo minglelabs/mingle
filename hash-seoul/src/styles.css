@@ -1356,6 +1356,11 @@ html.kb .hud {
   opacity: 0;
 }
 
+/* Somebody is falling beside the visitor: their names show over them in the air (the page shows no other then). */
+.app[data-arriving='1'] .tags.together {
+  opacity: 1;
+}
+
 .app[data-arriving='1'] .hud * {
   pointer-events: none !important;
 }
