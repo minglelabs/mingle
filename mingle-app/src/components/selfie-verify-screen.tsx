@@ -386,6 +386,10 @@ export default function SelfieVerifyScreen({
         </button>
         <span className="text-[1rem] font-bold">{copy.title}</span>
       </div>
+      {/* The check starts by itself (owner, 2026-11-25), so the intro below is never
+          read: the promise stays here in every phase, above the camera, where the
+          system's camera question does not cover it (QA 12-12). */}
+      <p data-qa="selfie-verify-privacy" className="mx-auto w-full max-w-[400px] px-6 text-center text-[0.8rem] leading-snug text-gray-500">{copy.privacy}</p>
 
       <div className="relative mx-auto mt-2 aspect-square w-[min(84vw,360px)] overflow-hidden rounded-full bg-gray-100">
         <video
@@ -412,10 +416,7 @@ export default function SelfieVerifyScreen({
 
       <div className="mx-auto mt-6 w-full max-w-[400px] flex-1 px-6 text-center">
         {phase === "intro" ? (
-          <>
-            <p className="text-[0.95rem] leading-relaxed text-gray-700">{copy.body}</p>
-            <p className="mt-3 text-[0.8rem] text-gray-500">{copy.privacy}</p>
-          </>
+          <p className="text-[0.95rem] leading-relaxed text-gray-700">{copy.body}</p>
         ) : phase === "camera" ? (
           <p data-qa="selfie-verify-hint" data-hint={hint} className="text-[1.15rem] font-bold">{hintText(copy, hint)}</p>
         ) : phase === "loading" ? (

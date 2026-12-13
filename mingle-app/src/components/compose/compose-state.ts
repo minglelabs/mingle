@@ -79,6 +79,16 @@ export function draftImageField(
   return {}
 }
 
+/**
+ * What the write screen says once the draft is saved. A draft keeps one photo
+ * (its row has one image column), so with more on screen the line says so
+ * instead of letting the 2nd to 10th go missing unannounced when the draft is
+ * opened again (QA 12-12).
+ */
+export function draftSavedLabel(saved: string, firstPhotoOnly: string, photoCount: number): string {
+  return photoCount > 1 ? `${saved} · ${firstPhotoOnly}` : saved
+}
+
 /** Append a page of drafts, skipping any id already listed. */
 export function appendDraftPage(current: ComposeDraft[], page: ComposeDraft[]): ComposeDraft[] {
   const seen = new Set(current.map((d) => d.id))

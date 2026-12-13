@@ -2,7 +2,7 @@
 
 import { Clock, Phone } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { shouldBlockBodyTouchMove } from "@/lib/feed-gesture";
+import { createInnerListTouchGuard, INNER_LIST_EDGE_SETTLE_MS, restsAtScrollEdge } from "@/lib/feed-gesture";
 import FlagEmoji from "@/components/flag-emoji";
 import PostCallButton from "@/components/feed/post-call-button";
 import { resolvePostCategoryCopy } from "@/i18n/post-category-copy";
@@ -113,8 +113,11 @@ export default function PostCategoryStrip({
 
 /**
  * The self-introduction as a short list, one part per row. Taller than the box:
- * it scrolls on its own, and a swipe inside it never pages the feed until it
- * has reached its end (the same guard as an expanded post body).
+ * it scrolls on its own. A swipe that scrolls it never pages the feed; one that
+ * starts with the list already at that end does, like a swipe anywhere else on
+ * the card (`createInnerListTouchGuard`). The browser only hands the swipe on
+ * when the list lets it, so `overscroll-behavior` is `contain` while the list
+ * moves and `auto` once it lies still at an edge.
  */
 function IntroRows({ rows }: { rows: { key: string; icon: string; label: string; values: string[] }[] }) {
   const boxRef = useRef<HTMLDListElement | null>(null);
@@ -129,28 +132,39 @@ function IntroRows({ rows }: { rows: { key: string; icon: string; label: string;
     ro.observe(el);
     return () => ro.disconnect();
   }, [rows]);
+  const [restsAtEdge, setRestsAtEdge] = useState(true);
   useEffect(() => {
     const el = boxRef.current;
     if (!el || !scrolls) return;
-    let lastY: number | null = null;
-    const onStart = (event: TouchEvent) => { lastY = event.touches[0]?.clientY ?? null; };
+    const guard = createInnerListTouchGuard();
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const onStart = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (touch) guard.start(touch.clientY);
+    };
     const onMove = (event: TouchEvent) => {
       const touch = event.touches[0];
       if (!touch) return;
-      const prevY = lastY ?? touch.clientY;
-      lastY = touch.clientY;
-      if (shouldBlockBodyTouchMove(prevY, touch.clientY, el) && event.cancelable) event.preventDefault();
+      if (guard.move(touch.clientY, el) && event.cancelable) event.preventDefault();
     };
-    const onEnd = () => { lastY = null; };
+    const onEnd = () => guard.end();
+    const onScroll = () => {
+      clearTimeout(settle);
+      setRestsAtEdge(false);
+      settle = setTimeout(() => setRestsAtEdge(restsAtScrollEdge(el)), INNER_LIST_EDGE_SETTLE_MS);
+    };
     el.addEventListener("touchstart", onStart, { passive: true });
     el.addEventListener("touchmove", onMove, { passive: false });
     el.addEventListener("touchend", onEnd, { passive: true });
     el.addEventListener("touchcancel", onEnd, { passive: true });
+    el.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      clearTimeout(settle);
       el.removeEventListener("touchstart", onStart);
       el.removeEventListener("touchmove", onMove);
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
+      el.removeEventListener("scroll", onScroll);
     };
   }, [scrolls]);
   return (
@@ -158,7 +172,7 @@ function IntroRows({ rows }: { rows: { key: string; icon: string; label: string;
       ref={boxRef}
       data-qa="post-intro-rows"
       className={`max-h-[152px] rounded-2xl bg-white/90 px-3 py-1.5 text-[13px] leading-snug text-slate-800 shadow-[0_1px_4px_rgba(15,23,42,0.16)] ${scrolls ? "overflow-y-auto" : "overflow-hidden"}`}
-      style={scrolls ? { overscrollBehavior: "contain", touchAction: "pan-y", WebkitOverflowScrolling: "touch" } : undefined}
+      style={scrolls ? { overscrollBehavior: restsAtEdge ? "auto" : "contain", touchAction: "pan-y", WebkitOverflowScrolling: "touch" } : undefined}
     >
       {rows.map((row) => (
         <div key={row.key} data-qa={`post-intro-${row.key}`} className="flex gap-2 border-b border-slate-200/70 py-1.5 last:border-b-0">

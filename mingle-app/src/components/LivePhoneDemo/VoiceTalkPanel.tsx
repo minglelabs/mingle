@@ -290,6 +290,8 @@ export type VoiceTalkPanelProps = {
   onParticipantsChange?: (participants: VoiceTalkParticipantChip[]) => void
   /** Bumped by the room's voice talk button outside a call: asks whether to start (or join) one. */
   openSignal?: number
+  /** The start (or join) question was closed without starting; called inside the tap, so the room can raise its keyboard again. */
+  onStartPromptCancel?: () => void
   /** The room screen is the one on screen. Each time it is opened, a voice room's stage starts unfolded. */
   screenVisible?: boolean
   /** Bumped by the room's voice talk button during a call: asks whether to leave. */
@@ -544,6 +546,11 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     if (openSignal && !joined && !incomingOffered) setStartPrompt(true)
   }
   if (startPrompt && joined) setStartPrompt(false)
+  const onStartPromptCancel = props.onStartPromptCancel
+  const cancelStartPrompt = useCallback(() => {
+    setStartPrompt(false)
+    onStartPromptCancel?.()
+  }, [onStartPromptCancel])
 
   // The button pressed during a call: a confirmation, never a silent leave.
   const [confirmLeave, setConfirmLeave] = useState(false)
@@ -801,7 +808,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     <div
       className="pointer-events-auto fixed inset-0 z-[60] flex items-end justify-center bg-black/35 px-5 pb-[calc(env(safe-area-inset-bottom,0px)+96px)]"
       data-qa="voice-talk-start-confirm"
-      onClick={() => setStartPrompt(false)}
+      onClick={cancelStartPrompt}
     >
       <div
         role="dialog"
@@ -816,7 +823,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
           <button
             type="button"
             data-qa="voice-talk-start-cancel"
-            onClick={() => setStartPrompt(false)}
+            onClick={cancelStartPrompt}
             className="h-12 rounded-xl bg-gray-100 text-[0.95rem] font-semibold text-gray-700 active:bg-gray-200"
           >
             {copy.cancel}

@@ -287,6 +287,28 @@ export function buildHydratedAccountPreferences(
   }
 }
 
+/**
+ * The app's own API (the versioned one) keeps no input mode, speaker or echo
+ * choice; only the web's does. Its answer leaves them out, and reading that as
+ * "the default" wrote voice mode over the keyboard mode this phone had chosen,
+ * so every room opened in voice mode again (QA 12-12, iPhone and Galaxy). What
+ * an answer does not carry stays as this device has it.
+ */
+export function keepDeviceAccountPreferences(
+  hydrated: LivePhoneDemoAccountPreferences,
+  body: AccountPreferencesResponse | null | undefined,
+  device: Partial<Pick<LivePhoneDemoAccountPreferences, 'inputMode' | 'speakerEnabled' | 'echoAllowed'>> | null | undefined,
+): LivePhoneDemoAccountPreferences {
+  if (!device) return hydrated
+  const deviceInputMode = normalizeLivePhoneDemoInputMode(device.inputMode)
+  return {
+    ...hydrated,
+    ...(body?.inputMode === undefined && deviceInputMode ? { inputMode: deviceInputMode } : {}),
+    ...(body?.speakerEnabled === undefined && typeof device.speakerEnabled === 'boolean' ? { speakerEnabled: device.speakerEnabled } : {}),
+    ...(body?.echoAllowed === undefined && typeof device.echoAllowed === 'boolean' ? { echoAllowed: device.echoAllowed } : {}),
+  }
+}
+
 function buildAccountPreferencesCacheKey(identity: AccountPreferencesCacheIdentity): string {
   const namespace = identity.apiNamespace.trim() || 'default'
   const userId = identity.userId?.trim()

@@ -1,12 +1,7 @@
 "use client";
 
 import type { FeedPostDto } from "@/lib/feed-post-dto";
-import ProfileNationalityBadge from "@/components/profile-nationality-badge";
-import { resolveNationalityCountry } from "@/lib/nationality";
 import type { FeedCopy } from "@/i18n/feed-copy";
-import AccountBadge from "@/components/posts/account-badge";
-import { CompactLanguageLevels } from "@/components/profile-language-levels";
-import { sanitizeInterestLanguages } from "@/lib/interest-languages";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { feedEvents, trackFeedEvent, type FeedPostContext } from "@/lib/feed-analytics";
 import { moderationCopy } from "@/i18n/moderation-copy";
@@ -20,11 +15,11 @@ import {
 import { postForegroundTone } from "@/lib/post-backgrounds";
 import {
   foregroundTokens,
-  formatPostTime,
   imageAspectRatio,
   resolveCardTexts,
   shouldShowExpand,
 } from "@/components/feed/feed-card-format";
+import { FeedAuthorRow, FeedCardAction } from "@/components/feed/feed-card-parts";
 import FeedPostView from "@/components/feed/feed-post-view";
 import HeartBurst from "@/components/feed/heart-burst";
 import PostLanguageChips, { ORIGINAL_CHIP } from "@/components/feed/post-language-chips";
@@ -48,9 +43,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Heart,
-  MessageCircle,
-  MoreHorizontal,
   Plus,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -633,9 +625,6 @@ export default function FeedPostCard({
 
   const iconStyle = fg.iconFilter ? { filter: fg.iconFilter } : undefined;
 
-  // Feed-sized account badge: the shared chip is tuned for dense lists.
-  const feedBadgeClass = "!px-2 !py-1 !text-[13px] [&>svg]:!h-3.5 [&>svg]:!w-3.5";
-
   // Staff only: the server answers only staff/admin viewers (or the operator
   // account itself), and only for operator posts. Everyone else gets null.
   const operatorStats = useOperatorPostStats(post.id, viewerId);
@@ -654,64 +643,17 @@ export default function FeedPostCard({
   const authorSlot = (
     <>
     {callInvite}
-    <div className="relative mb-3 flex items-center gap-3">
-      <button
-        type="button"
-        data-feed-action
-        onClick={() => onOpenAuthor(post.author.id)}
-        className="flex min-w-0 items-center gap-3 rounded-full transition active:opacity-70"
-        aria-label={authorLabel}
-      >
-        {/* The author's languages as flags at the bottom-left, as on profiles. */}
-        <span className="relative shrink-0">
-          {post.author.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={post.author.imageUrl}
-              alt=""
-              className="h-12 w-12 shrink-0 rounded-full object-cover"
-              draggable={false}
-              loading={eagerImage ? "eager" : "lazy"}
-              decoding="async"
-            />
-          ) : (
-            <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-bold ${fg.chipClass}`}>
-              {displayName.charAt(0).toUpperCase()}
-            </span>
-          )}
-          <ProfileNationalityBadge
-            country={resolveNationalityCountry(post.author.nationality, post.author.languages?.primary)}
-            size={48}
-            badgeSize={20}
-          />
-        </span>
-        <span className="flex min-w-0 flex-col items-start gap-1">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className={`max-w-[10rem] truncate text-[17px] font-bold ${fg.textClass}`}>
-              {displayName}
-            </span>
-            {/* The official chip is plain content of the profile button (a tap on
-                it opens the profile, as before). */}
-            {authorBadge === "official" ? (
-              <AccountBadge kind={authorBadge} locale={locale} tone={tone} className={feedBadgeClass} />
-            ) : null}
-          </span>
-          {post.author.languages ? (
-            <CompactLanguageLevels
-              primaryLanguages={post.author.languages.primary}
-              interestLanguages={sanitizeInterestLanguages(post.author.languages.interest)}
-              locale={locale}
-              textClass={fg.textClass}
-              mutedClass={fg.mutedTextClass}
-            />
-          ) : null}
-        </span>
-      </button>
-
-      <time className={`shrink-0 text-sm font-medium ${fg.mutedTextClass}`} dateTime={post.publishedAt}>
-        {formatPostTime(post.publishedAt, locale)}
-      </time>
-
+    <FeedAuthorRow
+      author={post.author}
+      displayName={displayName}
+      publishedAt={post.publishedAt}
+      locale={locale}
+      fg={fg}
+      tone={tone}
+      badge={authorBadge}
+      eagerImage={eagerImage}
+      button={{ onClick: () => onOpenAuthor(post.author.id), "aria-label": authorLabel }}
+    >
       {/* Follow: a "+" badge on the avatar's lower-right corner. It is a
           sibling of the profile button (never nested), positioned over it. */}
       {followState === "idle" || followState === "pending" ? (
@@ -735,7 +677,7 @@ export default function FeedPostCard({
           <Check size={14} strokeWidth={3} aria-hidden="true" />
         </span>
       ) : null}
-    </div>
+    </FeedAuthorRow>
     </>
   );
 
@@ -799,58 +741,30 @@ export default function FeedPostCard({
 
   const actionSlot = (
     <>
-      <div className="flex flex-col items-center">
-        <button
-          type="button"
-          data-feed-action
-          onClick={toggleLike}
-          disabled={readOnly}
-          aria-pressed={likeState.likedByMe}
-          className="flex h-11 min-w-11 items-center justify-center transition active:scale-95 disabled:opacity-40"
+      <FeedCardAction
+        kind="like"
+        fg={fg}
+        liked={likeState.likedByMe}
+        count={likeState.likeCount}
+        button={{
+          onClick: toggleLike,
+          disabled: readOnly,
+          "aria-pressed": likeState.likedByMe,
           // Fixed name; the pressed state alone announces liked/unliked.
-          aria-label={`${copy.like}${likeState.likeCount > 0 ? `, ${likeState.likeCount}` : ""}`}
-        >
-          <Heart
-            size={34}
-            fill={likeState.likedByMe ? "#ef4444" : "none"}
-            stroke={likeState.likedByMe ? "#ef4444" : fg.iconColor}
-            strokeWidth={1.8}
-            style={iconStyle}
-            aria-hidden="true"
-          />
-        </button>
-        {/* Count sits under the button in its own always-reserved line, so it
-            never overlaps the icon and a first like never moves anything. */}
-        <span className={`h-5 text-sm font-semibold leading-5 tabular-nums ${fg.textClass}`} aria-hidden="true">
-          {likeState.likeCount > 0 ? likeState.likeCount : ""}
-        </span>
-      </div>
-
-      <div className="flex flex-col items-center">
-        <button
-          type="button"
-          data-feed-action
-          onClick={() => onOpenComments(post.id)}
-          disabled={readOnly}
-          className="flex h-11 min-w-11 items-center justify-center transition active:scale-95 disabled:opacity-40"
-          aria-label={`${copy.comment}${post.commentCount > 0 ? `, ${post.commentCount}` : ""}`}
-        >
-          <MessageCircle size={34} stroke={fg.iconColor} strokeWidth={1.8} style={iconStyle} aria-hidden="true" />
-        </button>
-        <span className={`h-5 text-sm font-semibold leading-5 tabular-nums ${fg.textClass}`} aria-hidden="true">
-          {post.commentCount > 0 ? post.commentCount : ""}
-        </span>
-      </div>
-
-      <button
-        type="button"
-        data-feed-action
-        onClick={() => onOpenActions(post.id)}
-        className="flex min-h-11 min-w-11 items-center justify-center transition active:scale-95"
-        aria-label={copy.more}
-      >
-        <MoreHorizontal size={34} stroke={fg.iconColor} strokeWidth={1.8} style={iconStyle} aria-hidden="true" />
-      </button>
+          "aria-label": `${copy.like}${likeState.likeCount > 0 ? `, ${likeState.likeCount}` : ""}`,
+        }}
+      />
+      <FeedCardAction
+        kind="comment"
+        fg={fg}
+        count={post.commentCount}
+        button={{
+          onClick: () => onOpenComments(post.id),
+          disabled: readOnly,
+          "aria-label": `${copy.comment}${post.commentCount > 0 ? `, ${post.commentCount}` : ""}`,
+        }}
+      />
+      <FeedCardAction kind="more" fg={fg} button={{ onClick: () => onOpenActions(post.id), "aria-label": copy.more }} />
 
       {/* Accessibility: explicit next / previous beyond the swipe gesture.
           Hidden until focused (keyboard / switch access). */}

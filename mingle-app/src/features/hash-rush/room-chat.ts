@@ -20,7 +20,8 @@ import type { HashRushSeat } from './protocol'
 // into their language once it has landed, else the original. When the
 // translation lands, the same id comes again with new words.
 //
-// The game hears the last few messages when it starts, then every new one.
+// The game hears the last few messages when it starts (over the hamsters
+// only, they do not float), then every new one.
 // History the room loads later (scrolling up) and messages that were already
 // there are never heard.
 // ---------------------------------------------------------------------------
@@ -198,9 +199,11 @@ export function createChatBubbles(bubbles: Map<number, HashRushBubble>, life = l
 // lingers faint as long again: still there to be touched, to read the whole
 // conversation back without the keyboard, and soon out of the way of what it
 // covers (UIUX-ISSUES #188, #196, #198). New words for a line (its
-// translation) give it its crisp seconds again. When the composer goes down,
-// or the game comes back into sight, the last three float up again. A tap
-// anywhere else while they float puts them away at once.
+// translation) give it its crisp seconds again. When the composer goes down
+// or the conversation folds, the last three float up again. Nothing floats
+// when the game opens or comes back into sight (old lines, just read in the
+// room), nor over the joining cover. A tap anywhere else while they float
+// puts them away at once.
 // ---------------------------------------------------------------------------
 
 export const FLOAT_CRISP_MS = 2000
@@ -238,7 +241,7 @@ export function floatLines(lines: readonly FloatingLine[], posts: readonly Pick<
   return next.slice(-FLOAT_MAX)
 }
 
-/** The last three lines, crisp again: the composer went down, or the game came back into sight. */
+/** The last three lines, crisp again: the composer went down, or the conversation folded. */
 export function refloatLines(entries: readonly HashRushChatEntry[], now: number, count = FLOAT_CRISP_MAX): FloatingLine[] {
   return entries
     .filter((entry) => !entry.pending && entry.text)

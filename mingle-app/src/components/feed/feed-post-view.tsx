@@ -46,7 +46,7 @@ export type FeedPostViewProps = {
   expanded: boolean;
   /** Author row content — author identity + follow button (interactive layer). */
   authorSlot: ReactNode;
-  /** Right-hand action column (like / comment / more). Null in preview. */
+  /** Right-hand action column (like / comment / more). The preview draws it as a picture. */
   actionSlot?: ReactNode;
   /** Expand / collapse / translate controls under the body. Null in preview. */
   controlSlot?: ReactNode;

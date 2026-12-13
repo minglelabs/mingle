@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Search, X } from "lucide-react";
+import { ChevronLeft, Loader2, Search, X } from "lucide-react";
 import type { AppLocale } from "@/i18n";
 import { buildClientApiPath, clientSupportsPostingFeed } from "@/lib/api-contract";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
@@ -88,6 +88,8 @@ export type UnifiedSearchProps = {
   query?: string;
   onQueryChange?: (query: string) => void;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
+  /** Leave the search screen. Given when it was opened over another screen: a back button is drawn before the field. */
+  onBack?: () => void;
 };
 
 export default function UnifiedSearch({
@@ -103,6 +105,7 @@ export default function UnifiedSearch({
   query: controlledQuery,
   onQueryChange: controlledOnQueryChange,
   scrollContainerRef,
+  onBack,
 }: UnifiedSearchProps) {
   const copy = searchCopy(locale);
   const roomsCopy = openRoomsCopy(locale);
@@ -351,12 +354,23 @@ export default function UnifiedSearch({
   return (
     <div className="unified-search flex h-full min-h-0 flex-col">
       <div
-        className="shrink-0 px-4 pb-3"
+        className="flex shrink-0 items-center px-4 pb-3"
         style={{ paddingTop: "calc(env(safe-area-inset-top, 44px) + 12px)" }}
       >
+        {onBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            className="me-1 flex h-11 w-10 shrink-0 items-center justify-center rounded-full transition active:bg-gray-100"
+            aria-label={copy.back}
+            data-qa="search-back"
+          >
+            <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
+          </button>
+        ) : null}
         <form
           role="search"
-          className="relative block"
+          className="relative block min-w-0 flex-1"
           onSubmit={(event) => {
             event.preventDefault();
             controller.flush();

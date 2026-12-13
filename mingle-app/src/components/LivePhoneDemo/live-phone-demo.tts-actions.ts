@@ -55,7 +55,7 @@ const TTS_ACTION_COPY_BY_LOCALE = {
   },
   pt: {
     playPronunciationLabel: 'Ouvir',
-    playbackFailedLabel: 'Nao foi possivel reproduzir o audio desta mensagem.',
+    playbackFailedLabel: 'Não foi possível reproduzir o áudio desta mensagem.',
     preparingIndicatorLabel: 'Preparando áudio',
   },
   it: {
@@ -85,7 +85,7 @@ const TTS_ACTION_COPY_BY_LOCALE = {
   },
   vi: {
     playPronunciationLabel: 'Nghe',
-    playbackFailedLabel: 'Khong the phat am thanh cho tin nhan nay.',
+    playbackFailedLabel: 'Không thể phát âm thanh cho tin nhắn này.',
     preparingIndicatorLabel: 'Đang chuẩn bị âm thanh',
   },
 } satisfies Record<LegalDocumentLocale, LivePhoneDemoTtsActionCopy>
