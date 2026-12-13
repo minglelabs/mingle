@@ -1,14 +1,14 @@
 // Christmas on the square, the way Gwanghwamun dresses for it (late November to
-// the first week of January, Seoul's calendar): a tall golden tree of lights in
-// front of King Sejong with a star on top, a market of red-roofed stalls fanned
-// out south of it under strings of big warm bulbs, the square's trees wrapped
-// in lights, a blue tree of lights by the Sejong Center, wreaths on the lamps,
-// a "Merry Christmas" arch and inflatable Santas. The rest of the year the big
+// the first week of January, Seoul's calendar): a tall blue tree of lights in
+// front of King Sejong with a star on top, a market of red-roofed stalls lined up
+// south of it under strings of big warm bulbs, the square's trees wrapped
+// in lights, a trio of warm trees by the Sejong Center, wreaths on the lamps,
+// a clock gate and inflatable Santas. The rest of the year the big
 // tree is a broad zelkova and none of the rest is up.
 
 import * as THREE from 'three';
-import { addFair } from './winterFair.ts';
-import { FAIR_SIGNS, PARK_SHOPS, MARKET_RAYS, MARKET_STALLS, SPOT_BY_ID, STALL, TREES, TREE_PLANTER, mulberry32, type TreeKind } from '../../shared/map.ts';
+import { addFair, fieldDecor } from './winterFair.ts';
+import { FAIR_SIGNS, PARK_SHOPS, MARKET_STALLS, SPOT_BY_ID, STALL, TREES, TREE_PLANTER, mulberry32, type TreeKind } from '../../shared/map.ts';
 import { Batch, trs } from './batch.ts';
 import type { Animated } from './scenery.ts';
 import { BUILDINGS } from './city.ts';
@@ -25,6 +25,7 @@ const BOX = new THREE.BoxGeometry(1, 1, 1);
 
 export type Christmas = Animated & {
   readonly christmas: boolean;
+  spin?: (ms: number) => void;
   setNight: (night: number) => void;
   /** Drawing-buffer height, so the bulbs keep their size on any screen. */
   setViewport: (height: number) => void;
@@ -89,7 +90,7 @@ class Bulbs {
   }
 }
 
-const GOLD = new THREE.Color('#ffc65a');
+const ICE = new THREE.Color('#8adfff');
 const WARM = new THREE.Color('#ffe2a8');
 const BLUE = new THREE.Color('#8fc4ff');
 const WHITE = new THREE.Color('#f4f8ff');
@@ -216,6 +217,9 @@ export function createChristmas(christmas: boolean): Christmas {
   group.name = christmas ? 'christmas' : 'big-tree';
   const base = TREE_PLANTER.h;
   const flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  if(christmas) flat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(.47,.38,.31);\n#include <opaque_fragment>');
+  };
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   const batch = new Batch();
   const random = mulberry32(1225);
@@ -230,37 +234,23 @@ export function createChristmas(christmas: boolean): Christmas {
   }
 
   const bulbs = new Bulbs();
-  // ---- The golden tree: a dark cone wrapped in rings of gold bulbs, garlands, ornaments and a star.
+  // The icy tree and its illuminated ornaments.
   const bottom = base + 1.2;
   const radiusAt = (y: number) => 3.6 * (1 - (y - bottom) / (TREE_HEIGHT - 1.2));
   batch.add('flat', TRUNK, trs(spot.x, base + 0.8, spot.z, 0, 0, 0, 0.5, 1.6, 0.5), '#4a3426');
   batch.add('flat', CONE, trs(spot.x, bottom + (TREE_HEIGHT - 1.2) / 2, spot.z, 0, 0, 0, 3.45, TREE_HEIGHT - 1.2, 3.45), '#2b4a32');
-  // Dense rings of gold bulbs, so at night the whole cone reads as a tree of light.
-  for (let y = bottom + 0.3; y < base + TREE_HEIGHT - 0.5; y += 0.3) {
-    const radius = radiusAt(y) + 0.06;
-    const count = Math.max(6, Math.round(radius * 7));
-    for (let index = 0; index < count; index++) {
-      const angle = (index / count) * Math.PI * 2 + y * 0.7;
-      bulbs.add(spot.x + Math.cos(angle) * radius, y, spot.z + Math.sin(angle) * radius, random() < 0.82 ? GOLD : WARM, 0.15);
-    }
+  for(let tier=0;tier<13;tier++){
+    const y=bottom+tier*.78, r=radiusAt(y);
+    batch.add('flat',CONE,trs(spot.x,y+1,spot.z,0,tier,0,r,2,r),tier%2?'#104742':'#163f42');
   }
-  // A white spiral of light winding up it.
-  for (let k = 0; k < 260; k++) {
-    const t = k / 260;
-    const y = bottom + 0.4 + t * (TREE_HEIGHT - 2);
-    const angle = t * Math.PI * 2 * 5.5;
-    const radius = radiusAt(y) + 0.14;
-    bulbs.add(spot.x + Math.cos(angle) * radius, y, spot.z + Math.sin(angle) * radius, WHITE, 0.17);
+  for(let i=0;i<2400;i++){
+    const y=bottom+(1-Math.sqrt(random()))*(TREE_HEIGHT-1.2);
+    const a=random()*Math.PI*2,r=radiusAt(y)+random()*.12;
+    bulbs.add(spot.x+r*Math.sin(a),y,spot.z+r*Math.cos(a),random()<.6?ICE:WHITE,.08+random()*.065);
   }
-  for (let y = bottom + 1.6; y < base + TREE_HEIGHT - 2; y += 2.6) {
-    const radius = radiusAt(y) + 0.12;
-    batch.add('glow', TORUS, trs(spot.x, y, spot.z, Math.PI / 2, 0, 0, radius, radius, 1), '#e6b54a');
-  }
-  for (let index = 0; index < 90; index++) {
-    const y = bottom + 0.8 + random() * (TREE_HEIGHT - 4);
-    const radius = radiusAt(y) + 0.18;
-    const angle = random() * Math.PI * 2;
-    batch.add('flat', BEAD, trs(spot.x + Math.cos(angle) * radius, y, spot.z + Math.sin(angle) * radius, 0, 0, 0, 0.3, 0.3, 0.3), random() < 0.5 ? '#c8202e' : '#e8c060');
+  for(let i=0;i<58;i++){
+    const y=bottom+.6+i*.16,a=i*2.4,r=radiusAt(y)+.19;
+    batch.add('glow',BEAD,trs(spot.x+Math.sin(a)*r,y,spot.z+Math.cos(a)*r,0,0,0,.19),i%4?'#fff2ce':'#fa2338');
   }
   const top = base + TREE_HEIGHT + 0.8;
   batch.add('glow', new THREE.OctahedronGeometry(1, 0), trs(spot.x, top, spot.z, 0, 0.4, 0, 1, 1.4, 0.35), '#fff2b0');
@@ -273,43 +263,13 @@ export function createChristmas(christmas: boolean): Christmas {
     batch.box('flat', spot.x + Math.cos(angle) * r, base + size / 2, spot.z + Math.sin(angle) * r, size, size, size, colors[index % colors.length], { rotY: angle });
   }
 
-  // ---- The market: red-roofed stalls on rays south of the tree, strings of bulbs from the tree's shoulders to them.
+  fieldDecor(group,batch,spot.x,spot.z);
   const spin = addFair(group, batch, glow);
   [...MARKET_STALLS, ...PARK_SHOPS].forEach((stall, index) => addStall(batch, bulbs, stall.x, stall.z, stall.turn, index));
-  const shoulder = base + TREE_HEIGHT * 0.55;
-  const rays = MARKET_RAYS.map(([degrees]) => degrees);
-  const between = rays.slice(1).map((degrees, index) => (degrees + rays[index]) / 2);
-  for (const degrees of [...rays, ...between, 70, 120, 160, 200, 240]) {
-    const angle = (degrees * Math.PI) / 180;
-    const reach = degrees > 60 ? 15 : 24;
-    const from = new THREE.Vector3(spot.x + Math.sin(angle) * 2.4, shoulder, spot.z + Math.cos(angle) * 2.4);
-    const to = new THREE.Vector3(spot.x + Math.sin(angle) * reach, 3.6, spot.z + Math.cos(angle) * reach);
-    lightString(bulbs, from, to, 1.2, 0.55, WARM, 0.2);
+  for(const stall of MARKET_STALLS.slice(0,24)){
+    if(stall.z<=416) lightString(bulbs,new THREE.Vector3(spot.x,11,spot.z),new THREE.Vector3(stall.x,3.5,stall.z),1.25,.46,WARM,.18);
+    if(stall.turn===0) lightString(bulbs,new THREE.Vector3(stall.x,3.65,stall.z),new THREE.Vector3(stall.x+8,3.65,stall.z),.5,.45,WARM,.16);
   }
-  // Strings across the walks between the rays, low and big, like a market street.
-  for (let r = 12; r <= 22; r += 5) {
-    for (const [a, b] of rays.slice(1).map((degrees, index) => [rays[index], degrees])) {
-      const from = new THREE.Vector3(spot.x + Math.sin((a * Math.PI) / 180) * r, 3.4, spot.z + Math.cos((a * Math.PI) / 180) * r);
-      const to = new THREE.Vector3(spot.x + Math.sin((b * Math.PI) / 180) * r, 3.4, spot.z + Math.cos((b * Math.PI) / 180) * r);
-      lightString(bulbs, from, to, 0.6, 0.9, WARM, 0.24);
-    }
-  }
-
-  // ---- "Merry Christmas" arch over the walk south of the market.
-  {
-    const z = 432;
-    const x0 = -12;
-    const x1 = 8;
-    for (const x of [x0, x1]) batch.box('flat', x, 3, z, 0.35, 6, 0.35, '#e6e0d4');
-    for (let index = 0; index <= 30; index++) {
-      const t = index / 30;
-      bulbs.add(x0 + (x1 - x0) * t, 6 + Math.sin(t * Math.PI) * 1.6, z, index % 2 ? GOLD : WHITE, 0.2);
-    }
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), new THREE.MeshBasicMaterial({ map: signTexture(['GWANGHWAMUN MARKET', '시간이 멈춘 산타마을']), transparent: true, side: THREE.DoubleSide, toneMapped: false }));
-    plate.position.set((x0 + x1) / 2, 6.3, z);
-    group.add(plate);
-  }
-
   for (const {x,z,title,en} of FAIR_SIGNS) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(6,1.45),new THREE.MeshBasicMaterial({map:signTexture([title,en]),transparent:true}));
     sign.position.set(x,4.72,z+.14);
@@ -338,13 +298,13 @@ export function createChristmas(christmas: boolean): Christmas {
     const x = -44;
     const z = 348;
     const height = 11;
-    batch.add('flat', CONE, trs(x, height / 2 + 0.2, z, 0, 0, 0, 3, height, 3), '#1c2c48');
+    batch.add('flat', CONE, trs(x, height / 2 + 0.2, z, 0, 0, 0, 3, height, 3), '#154639');
     for (let y = 0.6; y < height; y += 0.38) {
       const radius = 3.05 * (1 - y / height);
       const count = Math.max(5, Math.round(radius * 5));
       for (let index = 0; index < count; index++) {
         const angle = (index / count) * Math.PI * 2 + y;
-        bulbs.add(x + Math.cos(angle) * radius, y, z + Math.sin(angle) * radius, random() < 0.85 ? BLUE : WHITE, 0.11);
+        bulbs.add(x + Math.cos(angle) * radius, y, z + Math.sin(angle) * radius, random() < 0.85 ? WARM : WHITE, 0.11);
       }
     }
     batch.add('glow', new THREE.OctahedronGeometry(1, 0), trs(x, height + 0.6, z, 0, 0.4, 0, 0.6, 0.85, 0.25), '#dff0ff');
@@ -359,7 +319,7 @@ export function createChristmas(christmas: boolean): Christmas {
 
   // ---- Inflatable Santas, swaying in the wind: by the market, beside the gate's forecourt, waving from Kyobo's roof.
   const santas: THREE.Group[] = [];
-  for (const [x, y, z, height, turn] of [[-36, 0, 372, 10, -1.75], [21, 0, 46, 8, 2.6], [86, KYOBO_ROOF, 548, 11, Math.PI / 2 - 0.15]] as const) {
+  for (const [x, y, z, height, turn] of [[-42, 0, 369, 10, -1.75], [21, 0, 46, 8, 2.6], [86, KYOBO_ROOF, 548, 11, Math.PI / 2 - 0.15]] as const) {
     const santa = santaBalloon({ flat, glow });
     santa.position.set(x, y, z);
     santa.rotation.y = turn;
@@ -372,8 +332,8 @@ export function createChristmas(christmas: boolean): Christmas {
   for (const mesh of batch.build({ flat, glow } as never)) group.add(mesh);
   group.add(bulbs.build('christmas-lights'));
 
-  // At night a golden glow fills the cone, so it reads as a tree made of light.
-  const shellMaterial = new THREE.MeshBasicMaterial({ color: '#ffb23e', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+  // At night a blue glow fills the cone, so it reads as a tree made of light.
+  const shellMaterial = new THREE.MeshBasicMaterial({ color: '#339aff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
   const shell = new THREE.Mesh(CONE, shellMaterial);
   shell.position.set(spot.x, bottom + (TREE_HEIGHT - 1.2) / 2, spot.z);
   shell.scale.set(3.62, TREE_HEIGHT - 1.2, 3.62);
@@ -381,7 +341,7 @@ export function createChristmas(christmas: boolean): Christmas {
   group.add(shell);
 
   // At night the tree glows from within, so it reads from across the square.
-  const haloMaterial = new THREE.SpriteMaterial({ map: dotTexture('rgba(255,206,120,0.55)', 'rgba(255,180,90,0)', 128), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  const haloMaterial = new THREE.SpriteMaterial({ map: dotTexture('rgba(80,175,255,0.55)', 'rgba(70,160,255,0)', 128), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
   const halo = new THREE.Sprite(haloMaterial);
   halo.position.set(spot.x, base + TREE_HEIGHT * 0.45, spot.z);
   halo.scale.set(18, 26, 1);
@@ -390,8 +350,8 @@ export function createChristmas(christmas: boolean): Christmas {
   return {
     object: group,
     christmas,
+    spin,
     update: (time) => {
-      spin(time);
       bulbs.uniforms.time.value = time;
       for (const santa of santas) {
         const phase = time * 0.9 + santa.userData.phase;

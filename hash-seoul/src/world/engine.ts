@@ -5,7 +5,8 @@
 
 import * as THREE from 'three';
 import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
-import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
+import { CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
+import { REACH, ridePose } from '../../shared/carousel.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows, lookColor } from './avatar.ts';
 import { ARRIVAL_LOOK, DRESS_SEC, FALL_SEC, STAND_UP_SEC, WATCHED_FROM, arrivalFov, arrivalView, createComets, placeArrived, placeArriving, type ArrivalPose, type Comets } from './arrival.ts';
@@ -48,6 +49,7 @@ export type Nearby = {
   /** The gathering spot the visitor is in, if any, and whether they sit there. */
   spot: string | null;
   seated: boolean;
+  carousel: 'near' | 'riding' | null;
   /** The giving berry the visitor stands next to, if any. */
   berry: string | null;
 };
@@ -274,6 +276,9 @@ export class Engine {
   private time = 0;
   private lastPoseAt = 0;
   private lastPose: Pose = { x: 0, z: 0, r: 0, m: 0 };
+  private rides = new Map<number, { slot: number; x: number; z: number }>();
+  private rideClock = 0;
+  private clockOffset = 0;
   private lastNearbyAt = 0;
   private lastNearbyKey = '';
   private talkMembers = new Set<number>();
@@ -583,6 +588,7 @@ export class Engine {
   }
 
   removePlayer(id: number): void {
+    this.rides.delete(id);
     const actor = this.actors.get(id);
     if (!actor) return;
     this.dropActor(actor);
@@ -590,6 +596,12 @@ export class Engine {
   }
 
   clearPlayers(): void {
+    if (this.me) {
+      const ride = this.rides.get(this.me.id);
+      if (ride) this.teleport(ride.x, ride.z, this.me.r);
+    }
+    this.rides.clear();
+    this.lastNearbyKey = '';
     for (const actor of this.actors.values()) this.dropActor(actor);
     this.actors.clear();
   }
@@ -858,7 +870,7 @@ export class Engine {
   }
 
   walkTo(x: number, z: number): void {
-    if (!this.me) return;
+    if (!this.me || this.rides.has(this.me.id)) return;
     const distance = Math.hypot(x - this.me.x, z - this.me.z);
     // Round the stalls, trees and walls between, corner by corner.
     const path = findPath(this.me.x, this.me.z, x, z);
@@ -1053,6 +1065,8 @@ export class Engine {
   /** One frame. Public so the QA harness can drive time itself when the tab is hidden. */
   step(dt: number, now: number): void {
     this.time += dt;
+    this.rideClock = Date.now() + this.clockOffset;
+    this.christmas.spin?.(this.rideClock);
     this.moveSelf(dt);
     this.watchTraffic(dt);
     this.moveOthers(dt);
@@ -1114,9 +1128,40 @@ export class Engine {
     return { walk: signal.walk, left: signal.left, hits: this.hitCount, down: this.knock !== null };
   }
 
+  setRide(id: number, slot: number | null, ts: number, x: number, z: number): void {
+    const actor = this.me?.id === id ? this.me : this.actors.get(id);
+    if (!actor) return;
+    this.clockOffset = ts - Date.now();
+    if (actor === this.me) {
+      this.walkTarget = null;
+      this.walkPath = [];
+      this.seat = null;
+      this.marker.visible = false;
+      this.markerLife = 0;
+      this.lastNearbyAt = 0;
+      this.lastNearbyKey = '';
+    }
+    if (slot !== null) this.rides.set(id, { slot, x, z });
+    else {
+      this.rides.delete(id);
+      Object.assign(actor, { x, z, tx: x, tz: z, y: heightAt(x, z), m: 0, tm: 0 });
+    }
+  }
+
+  private moveRider(actor: Actor, dt: number): boolean {
+    const ride = this.rides.get(actor.id);
+    if (!ride) return false;
+    Object.assign(actor, ridePose(ride.slot, this.rideClock));
+    actor.avatar.root.position.set(actor.x, actor.y, actor.z);
+    actor.avatar.root.rotation.y = actor.r;
+    actor.avatar.update(dt, 3);
+    return true;
+  }
+
   private moveSelf(dt: number): void {
     const me = this.me;
     if (!me) return;
+    if (this.moveRider(me, dt)) return;
     // While knocked over nobody walks; nor on the way down out of the sky, until they are up from the landing;
     // nor while framing a picture (the drags there turn the camera).
     const arrival = this.comets.count ? this.comets.pose(me.id) : null;
@@ -1224,6 +1269,7 @@ export class Engine {
   private moveOthers(dt: number): void {
     const ease = 1 - Math.exp(-dt * 11);
     for (const actor of this.actors.values()) {
+      if (this.moveRider(actor, dt)) continue;
       const dx = actor.tx - actor.x;
       const dz = actor.tz - actor.z;
       if (dx * dx + dz * dz > 14 * 14) {
@@ -1271,6 +1317,15 @@ export class Engine {
     const me = this.me;
     // Before anybody has entered: a slow turn around the statue, as a backdrop for the entry screen.
     if (!me && this.pointers.size === 0) this.yaw += dt * 0.045;
+    if (me && this.rides.has(me.id)) {
+      // Keep the camera outside the canopy and follow the same horse around.
+      const angle = me.r + Math.PI / 2 + .36;
+      const d = Math.min(11, Math.max(7, this.distance));
+      this.camera.position.set(CAROUSEL.x + Math.sin(angle)*d, 3.35, CAROUSEL.z + Math.cos(angle)*d);
+      this.lookAt.set(me.x, me.y + .66, me.z);
+      this.camera.lookAt(this.lookAt);
+      return;
+    }
     const focusX = me ? me.x : 0;
     const focusY = me ? me.y : 0;
     const focusZ = me ? me.z : 236;
@@ -1486,7 +1541,7 @@ export class Engine {
   private report(now: number): void {
     const me = this.me;
     if (!me) return;
-    if (now - this.lastPoseAt >= 100) {
+    if (!this.rides.has(me.id) && now - this.lastPoseAt >= 100) {
       const last = this.lastPose;
       if (Math.abs(me.x - last.x) > 0.01 || Math.abs(me.z - last.z) > 0.01 || Math.abs(angleDelta(me.r, last.r)) > 0.03 || me.m !== last.m) {
         this.lastPose = { x: me.x, z: me.z, r: me.r, m: me.m };
@@ -1541,10 +1596,12 @@ export class Engine {
         this.options.onSpots?.(counts);
       }
       const seated = this.seat !== null;
-      const key = `${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}:${spot ?? ''}:${seated ? 1 : 0}:${berry ?? ''}`;
+      const carousel = this.rides.has(me.id) ? 'riding' : this.christmas.christmas &&
+        Math.hypot(me.x - CAROUSEL.x, me.z - CAROUSEL.z) <= REACH ? 'near' : null;
+      const key = `${carousel}:${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}:${spot ?? ''}:${seated ? 1 : 0}:${berry ?? ''}`;
       if (key !== this.lastNearbyKey) {
         this.lastNearbyKey = key;
-        this.options.onNearby?.({ chat, talk, nearest, board, spot, seated, berry });
+        this.options.onNearby?.({ chat, talk, nearest, board, spot, seated, berry, carousel });
       }
     }
   }

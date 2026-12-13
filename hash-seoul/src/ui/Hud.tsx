@@ -81,6 +81,7 @@ function Status() {
   const hearts = useStore(store, (state) => state.hearts);
   const moved = useStore(store, (state) => state.moved);
   const spot = useStore(store, (state) => state.spot);
+  const carousel = useStore(store, (state) => state.carousel);
   const seated = useStore(store, (state) => state.seated);
   const spotPeople = useStore(store, (state) => (state.spot ? (state.spotCounts[state.spot] ?? 1) : 0));
   const spotsSeen = useStore(store, (state) => state.spotsSeen);
@@ -98,7 +99,7 @@ function Status() {
     return best ? `${best}:${most}` : '';
   });
   const [gatherId, gatherPeople] = gathered.split(':');
-  const free = !talk && !spot && hintSeen;
+  const free = !carousel && !talk && !spot && hintSeen;
   const boardNotes = useStore(store, (state) => (state.board ? (state.noteCounts[state.board] ?? 0) : 0));
   // A picture somebody near took with the visitor in it, not looked at yet.
   const photoBy = useStore(store, (state) => (state.photo && !state.photo.seen && !state.photo.mine ? state.photo.by : ''));
@@ -110,6 +111,13 @@ function Status() {
   return (
     <div className="status">
       <ArrivalFeed inTalk={!!talk} />
+      {carousel && !reconnecting && (
+        <button type="button" className="chip find spot" data-testid="ride-chip" onClick={() => session.toggleRide()}>
+          <span aria-hidden="true">🎠</span>
+          <span className="find-text">{t('ride.name')}</span>
+          <span className="find-go">{t(carousel === 'riding' ? 'ride.off' : 'ride.on')}</span>
+        </button>
+      )}
       {reconnecting && <div className="chip warn">{t('toast.reconnecting')}</div>}
       {talk && (
         <div className={`chip talk${voice === 'on' ? ' live' : ''}${talk.party ? ' pinned' : ''}`} data-testid="talk-chip">
@@ -161,8 +169,8 @@ function Status() {
           {t('hud.sound')}
         </button>
       )}
-      {!talk && !hintSeen && <div className="chip hint">{t('hint.move')}</div>}
-      {!talk && hintSeen && people > 1 && nearest > 14 && nearest < IN_SIGHT && <div className="chip hint">{t('hint.approach')}</div>}
+      {!carousel && !talk && !hintSeen && <div className="chip hint">{t('hint.move')}</div>}
+      {!carousel && !talk && hintSeen && people > 1 && nearest > 14 && nearest < IN_SIGHT && <div className="chip hint">{t('hint.approach')}</div>}
       {/* People sitting together somewhere: that is where to go, rather than to the nearest person. */}
       {free && gatherId && (
         <button type="button" className="chip find" data-testid="gather-chip" onClick={() => session.goToSpot(gatherId)}>
@@ -179,7 +187,7 @@ function Status() {
           <span className="find-go">{t('spots.view')}</span>
         </button>
       )}
-      {!talk && hintSeen && !(gatherId && !spot) && people > 1 && nearest >= IN_SIGHT && nearest < Infinity && (
+      {!carousel && !talk && hintSeen && !(gatherId && !spot) && people > 1 && nearest >= IN_SIGHT && nearest < Infinity && (
         <button type="button" className="chip find" data-testid="find-chip" onClick={() => session.goToPerson()}>
           <PeopleIcon />
           <span className="find-text">{t('find.nearest', { m: Math.round(nearest / 10) * 10 })}</span>

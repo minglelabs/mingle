@@ -37,7 +37,7 @@ import { WorldClient, fetchInstances } from './net/client.ts';
 import { createStore, lineLanguages, type AppState, type Line, type Profile, type SheetName } from './store.ts';
 import { composePhoto, photoFileName, photoLine } from './world/photo.ts';
 import { Voice, type Caption } from './voice/voice.ts';
-import type { Engine } from './world/engine.ts';
+import type { Engine, Nearby } from './world/engine.ts';
 import { QUALITY_SETTINGS, type QualitySetting, type Tier } from './world/quality.ts';
 
 const PROFILE_KEY = 'hash-seoul:profile';
@@ -163,6 +163,7 @@ export const store = createStore<AppState>({
   moved: false,
   spot: null,
   seated: false,
+  carousel: null,
   spotCounts: {},
   spotsSeen: readFlag(SPOTS_KEY),
   notes: null,
@@ -283,14 +284,14 @@ class Session {
     }
   }
 
-  onNearby(nearby: { chat: number; nearest: number; board: string | null; spot: string | null; seated: boolean; berry: string | null }): void {
+  onNearby(nearby: Nearby): void {
     // The first time in a gathering spot: what its circle means.
     if (nearby.spot && !store.get().spot && !this.spotExplained) {
       this.spotExplained = true;
       this.toast('spot.entered');
       this.spotsKnown();
     }
-    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board, spot: nearby.spot, seated: nearby.seated, berry: nearby.berry });
+    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board, spot: nearby.spot, seated: nearby.seated, carousel: nearby.carousel, berry: nearby.berry });
   }
 
   private spotExplained = false;
@@ -323,6 +324,16 @@ class Session {
     }
   }
 
+  toggleRide(): void {
+    const state = store.get().carousel;
+    if (!state || !this.engine) return;
+    if (state === 'near') {
+      const pose = this.engine.self();
+      if (pose) this.client.send({ t: 'pos', ...pose });
+    }
+    this.client.send({ t: 'ride', board: state === 'near' });
+  }
+
   /** Sits down in the gathering spot the visitor is in, or gets up again. */
   sitOrStand(): void {
     if (!this.engine) return;
@@ -332,6 +343,7 @@ class Session {
 
   /** Jumps to a gathering spot picked on the map: a few steps outside its circle, looking in. */
   goToSpot(id: string): void {
+    if (store.get().carousel === 'riding') return this.toast('ride.first');
     const arrival = SPOT_ARRIVALS[id];
     if (!arrival || !this.engine) return;
     this.engine.teleport(arrival.x, arrival.z, arrival.r);
@@ -401,7 +413,7 @@ class Session {
     this.dropPhotoTimers();
     this.engine?.setPhotoMode(false);
     store.set({ camera: false, shutter: null });
-    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, feed: [], board: null, notes: null, spot: null, seated: false, spotCounts: {}, berry: null, hit: false, arriving: false });
+    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, feed: [], board: null, notes: null, spot: null, seated: false, carousel: null, spotCounts: {}, berry: null, hit: false, arriving: false });
     if (config.embed) this.tellHost('close');
   }
 
@@ -485,6 +497,7 @@ class Session {
         store.set({
           phase: 'world',
           arriving,
+          carousel: null,
           me: { id: message.id, kind: message.kind, instance: message.instance },
           nameLocked: message.kind === 'member',
           profile: { ...current, name: message.name, lang: message.lang },
@@ -514,6 +527,13 @@ class Session {
         store.set({ people: this.players.size + 1, ...(feed.some((entry) => entry.id === message.id) ? { feed: feed.filter((entry) => entry.id !== message.id) } : {}) });
         return;
       }
+      case 'ride':
+        engine?.setRide(message.id, message.slot, message.ts, message.x, message.z);
+        if (message.id === store.get().me?.id) store.set({ carousel: message.slot === null ? 'near' : 'riding' });
+        return;
+      case 'ride_error':
+        this.toast(message.reason === 'full' ? 'ride.full' : 'ride.away');
+        return;
       case 'state':
         engine?.applyState(message.p);
         return;
@@ -914,6 +934,7 @@ class Session {
 
   /** Jumps to a landmark picked on the map. */
   goTo(placeId: string): void {
+    if (store.get().carousel === 'riding') return this.toast('ride.first');
     const place = PLACES.find((entry) => entry.id === placeId);
     if (!place || !this.engine) return;
     const spot = freePointNear(place.x, place.z, 2.5);
@@ -929,6 +950,7 @@ class Session {
    * the start of a talk, stay their own choice.
    */
   goToPerson(id?: number): void {
+    if (store.get().carousel === 'riding') return this.toast('ride.first');
     const engine = this.engine;
     const me = engine?.self();
     if (id !== undefined) store.set({ feed: store.get().feed.filter((entry) => entry.id !== id) });

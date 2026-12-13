@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { CAROUSEL, openMarket } from '../shared/map.ts';
 import { describe, expect, it, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 import { NOTE_BOARD_BY_PLACE, SPOTS, SPOT_RADIUS } from '../shared/map.ts';
@@ -869,5 +870,54 @@ describe('the guestbook under load', () => {
     await flush();
     await flush();
     expect(second.socket.last('note_tr')?.text).toBe('[en] 다녀갑니다');
+  });
+});
+
+describe('reindeer carousel', () => {
+  it('assigns exclusive seats, follows the ride, syncs new arrivals and frees seats on exit', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-24T11:00:00Z'));
+    openMarket(true);
+    try {
+      const { enter, instance } = world();
+      const riders = Array.from({length:9}, () => enter('ko'));
+      const first = riders[0];
+      const board = { t:'ride', board:true } as const;
+      first.socket.say(board);
+      expect(first.socket.last('ride_error')?.reason).toBe('away');
+      for (const visitor of riders) {
+        visitor.at(CAROUSEL.x+7, CAROUSEL.z);
+        visitor.socket.say(board);
+      }
+      const late = enter('en');
+      const seats = late.socket.of('ride');
+      expect(seats).toHaveLength(8);
+      expect(new Set(seats.map(s => s.slot)).size).toBe(8);
+      expect(riders[8].socket.last('ride_error')?.reason).toBe('full');
+      first.at(0,0);
+      instance.tick(.1);
+      const player = instance.players.get(first.id)!;
+      const x = player.x;
+      expect(Math.hypot(player.x-CAROUSEL.x,player.z-CAROUSEL.z)).toBeCloseTo(3.35);
+      vi.setSystemTime(Date.now()+3000);
+      instance.tick(.1);
+      expect(player.x).not.toBeCloseTo(x);
+      first.socket.say({t:'ride',board:false});
+      expect(player.x).toBe(CAROUSEL.x+7);
+      expect(late.socket.last('ride')?.slot).toBeNull();
+      riders[8].socket.say(board);
+      expect(instance.players.get(riders[8].id)?.ride).toBeDefined();
+      riders[1].socket.close();
+      first.socket.say(board);
+      expect(player.ride).toBeDefined();
+      vi.setSystemTime(new Date('2027-02-01T00:00:00Z'));
+      instance.tick(.1);
+      expect(player.ride).toBeUndefined();
+      first.socket.say(board);
+      expect(first.socket.last('ride_error')?.reason).toBe('away');
+    } finally {
+      openMarket(false);
+      vi.useRealTimers();
+    }
   });
 });

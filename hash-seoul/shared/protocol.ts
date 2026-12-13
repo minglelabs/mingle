@@ -150,6 +150,7 @@ export type NoteAllowance = 'ok' | 'limit' | 'place';
 export type ClientMessage =
   /** `auto`: false when the visitor turned off joining voice talks with whoever is near (default on). */
   | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean }
+  | { t: 'ride'; board: boolean }
   | { t: 'pos'; x: number; z: number; r: number; m: MoveState }
   | { t: 'chat'; text: string; cid: string }
   | { t: 'emote'; e: Emote }
@@ -175,6 +176,8 @@ export type ClientMessage =
 // ---- server -> client ----
 
 export type ServerMessage =
+  | { t: 'ride'; id: number; slot: number | null; ts: number; x: number; z: number }
+  | { t: 'ride_error'; reason: 'full' | 'away' }
   | {
       t: 'welcome';
       v: number;

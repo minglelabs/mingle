@@ -46,7 +46,12 @@ import type { Hearts } from './hearts.ts';
 import type { Notes, StoredNote } from './notes.ts';
 import { TalkGroups } from './proximity.ts';
 
+import { CAROUSEL, isFree } from '../shared/map.ts';
+import { HORSES, REACH, ridePose } from '../shared/carousel.ts';
+import { christmasSeason } from '../shared/seoul.ts';
+
 export type Player = {
+  ride?: { slot: number; x: number; z: number };
   id: number;
   sub: string;
   /** The network address they came from (the daily AI ceiling per address). */
@@ -312,15 +317,52 @@ export class Instance {
       weather: this.deps.weather?.current,
       hearts: this.deps.hearts ? { n: this.deps.hearts.total, given: this.deps.hearts.given(player.sub) } : undefined,
     });
+    for (const other of this.players.values()) {
+      if (other.ride) this.send(player, { t: 'ride', id: other.id, ts: Date.now(), ...other.ride });
+    }
     this.players.set(id, player);
     this.broadcast({ t: 'join', p: this.info(player) }, player);
     console.log(`[seoul ${this.index}] + ${player.name} (${player.kind}, ${player.lang}), ${this.people} here`);
     return player;
   }
 
+  private ride(player: Player, board: boolean, now: number): void {
+    if (board === !!player.ride) return;
+    if (!board && player.ride) {
+      const { x, z } = player.ride;
+      delete player.ride;
+      Object.assign(player, { x, z, m: 0, dirty: true });
+      this.broadcast({ t: 'ride', id: player.id, slot: null, ts: now, x, z });
+      return;
+    }
+    const { x, z } = player;
+    if (!christmasSeason(now) || Math.hypot(x - CAROUSEL.x, z - CAROUSEL.z) > REACH + .5 || !isFree(x, z)) {
+      this.send(player, { t: 'ride_error', reason: 'away' });
+      return;
+    }
+    const occupied = new Set([...this.players.values()].map(p => p.ride?.slot));
+    let slot = -1, best = Infinity;
+    for (let i = 0; i < HORSES; i++) {
+      if (occupied.has(i)) continue;
+      const pose = ridePose(i, now);
+      const distance = Math.hypot(pose.x - x, pose.z - z);
+      if (distance < best) { best = distance; slot = i; }
+    }
+    if (slot < 0) {
+      this.send(player, { t: 'ride_error', reason: 'full' });
+      return;
+    }
+    player.ride = { slot, x, z };
+    this.broadcast({ t: 'ride', id: player.id, ts: now, ...player.ride });
+  }
+
   private onMessage(player: Player, message: ClientMessage, now: number): void {
     switch (message.t) {
+      case 'ride':
+        if (typeof message.board === 'boolean') this.ride(player, message.board, now);
+        return;
       case 'pos': {
+        if (player.ride) return;
         const x = Number(message.x);
         const z = Number(message.z);
         const r = Number(message.r);
@@ -665,6 +707,13 @@ export class Instance {
     this.tickCount++;
     const now = Date.now();
     for (const player of this.players.values()) {
+      if (player.ride) {
+        if (!christmasSeason(now)) this.ride(player, false, now);
+        else {
+          const { x, z, r, m } = ridePose(player.ride.slot, now);
+          Object.assign(player, { x, z, r, m, dirty: true });
+        }
+      }
       if (!player.bot) continue;
       const step = player.bot.step(dtSec, now, player, this.players.values());
       if (step.say) this.say(player, step.say);

@@ -134,6 +134,7 @@ export type AppState = {
   /** The gathering spot the visitor is in, whether they sit there, and how many people each spot holds now. */
   spot: string | null;
   seated: boolean;
+  carousel: 'near' | 'riding' | null;
   spotCounts: Record<string, number>;
   /** The visitor has opened the list of gathering spots, or been in one (remembered): the chip that points at them is not needed. */
   spotsSeen: boolean;

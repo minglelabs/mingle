@@ -599,6 +599,16 @@ function throneScreen(): THREE.Mesh {
 
 export function addPalaceSigns(scene: THREE.Scene): void {
   scene.add(throneScreen());
+  const name=document.createElement('canvas');
+  name.width=768;name.height=160;
+  const pen=name.getContext('2d')!;
+  pen.fillStyle='#f5e8cc';pen.fillRect(0,0,768,160);
+  pen.font='bold 102px Batang, serif';pen.fillStyle='#292527';pen.textAlign='center';
+  [...'세종대왕'].forEach((ch,i)=>pen.fillText(ch,120+176*i,116));
+  const stone=new THREE.CanvasTexture(name);stone.colorSpace=THREE.SRGBColorSpace;
+  const plaque=new THREE.Mesh(new THREE.PlaneGeometry(8.98,1.9),new THREE.MeshBasicMaterial({map:stone}));
+  plaque.position.set(SEJONG_STATUE.x,3.2,SEJONG_STATUE.z+3.58);
+  scene.add(plaque);
   for(const [id,title] of Object.entries({gwanghwamun:'門化光',heungnyemun:'門禮興',geunjeongmun:'門政勤',geunjeongjeon:'殿政勤',sajeongjeon:'殿政思',gangnyeongjeon:'殿寧康',gyotaejeon:'殿泰交',gyeonghoeru:'樓會慶'})){
     const spec=HALL_BY_ID[id];
     const canvas=document.createElement('canvas');
