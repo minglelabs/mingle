@@ -20,7 +20,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
-RUN mkdir -p /data && chown node:node /data
+RUN chmod -R a+rX /app/dist && mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 8100
 CMD ["node", "dist-server/server/index.js"]
