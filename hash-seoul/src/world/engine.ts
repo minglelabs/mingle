@@ -1246,7 +1246,8 @@ export class Engine {
     const place = (actor: Actor) => {
       const pose = this.comets.pose(actor.id);
       if (!pose) return;
-      const land = this.comets.at(actor.id) ?? actor;
+      // In the air: toward where the comet comes down. Landed: where they are (they may walk off before the bounce is over).
+      const land = pose.falling ? (this.comets.at(actor.id) ?? actor) : actor;
       placeArriving(actor.avatar.root, pose, land.x, land.y, land.z, actor.r);
       if (pose.t >= FALL_SEC + DRESS_SEC) this.dress(actor, true);
     };
