@@ -174,6 +174,15 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   coming back after a dropped connection, and not when the device asks for less motion (then the loading
   screen shows, as before). On a developer's machine `?intro=0` has newcomers simply stand there (QA uses
   it).
+  - Its sound (`src/sound/rush.ts`, made with Web Audio, no files): a cool rush of air that follows the picture
+    frame by frame. Three layers of one noise (the wind's body, the hiss of fast air over it, two whistles) that
+    grow louder, higher and brighter as the ground comes up; heard from the tap on; muffled inside the clouds
+    and wide open the moment the dive is through them; one swoosh from ear to ear with the roll; a flutter over
+    all of it. A dive that waits in the clouds keeps blowing softly there. The landing cuts it off with the thump.
+    It starts on the first frame on which the page may play sound, and stops when frames stop (the page behind
+    another) or the sound is turned off. People on the ground hear a newcomer's comet over its last two seconds
+    when it lands within 70 m, softer the farther, at most one every 2.5 seconds. `FireworkSound.sample()` draws
+    the whole arrival as samples without playing it: the checks measure that, and save it as a WAV.
 - **Finding people** (`session.goToPerson`, `shared/map.ts` `pointAround`): the entry screen says how many
   people are inside (`/instances`, shown only when somebody is). Inside, a chip announces whoever arrives, with
   a "go" button; far from everybody (60 m or more) a chip gives the distance to the nearest person instead.

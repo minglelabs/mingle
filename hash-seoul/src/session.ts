@@ -28,7 +28,8 @@ import {
 import { NOTE_BOARD_BY_PLACE, PLACES, SPOT_ARRIVALS, freePointNear, pointAround } from '../shared/map.ts';
 import { christmasSeason, parseWeather } from '../shared/seoul.ts';
 import { FireworkSound } from './sound/fireworks.ts';
-import { ARRIVAL_SEC, FALL_SEC } from './world/arrival.ts';
+import { ARRIVAL_SEC } from './world/arrival.ts';
+import { rushMix } from './sound/rush.ts';
 import type { ShellKind } from './world/fireworks.ts';
 import { config } from './config.ts';
 import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
@@ -479,14 +480,11 @@ class Session {
           this.arrivedAt = { x: pose.x, z: pose.z };
           store.set({ moved: false });
         }
-        // The dive that began with the tap on the way in has been waiting in the clouds for this.
-        const diving = engine?.arriving() === true;
         engine?.setSelf(message.id, message.name, current.look, pose);
         // Walking in (not coming back after a dropped connection): down out of the sky like a comet.
         const arriving = !this.wasInside && !!engine && this.cometsOn();
         if (arriving) {
           // With no dive on yet (after an error, or moving to another copy of the map), it starts now.
-          if (!diving) this.fireworkSound.whoosh(FALL_SEC, store.get().soundOn);
           engine?.arrive();
           // Whatever happens to the 3D view, the buttons come back.
           window.clearTimeout(this.arrivalTimer);
@@ -710,10 +708,7 @@ class Session {
    */
   private startDive(): boolean {
     if (this.wasInside || !this.engine || !this.cometsOn() || !this.engine.dive(store.get().profile.look)) return false;
-    // The sound is unlocked by this same tap: a moment for it to start running.
-    window.setTimeout(() => {
-      if (store.get().arriving) this.fireworkSound.whoosh(FALL_SEC - 0.15, store.get().soundOn);
-    }, 150);
+    // Its sound follows the picture (onDive), from the moment this same tap has let the page play sound.
     if (store.get().autoVoice) this.voice.preload();
     return true;
   }
@@ -733,11 +728,23 @@ class Session {
     return !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
+  /** The visitor's own dive, every frame: the rush of air goes with it (how far in, how much cloud, the roll). Null: it is over. */
+  onDive(dive: { t: number; cloud: number; twirl: number } | null): void {
+    if (dive) this.fireworkSound.dive(rushMix(dive.t, dive.cloud, dive.twirl), store.get().soundOn);
+    else this.fireworkSound.diveEnd();
+  }
+
+  /** Somebody else's comet starts down, to land `distance` m from the camera in `seconds`: heard coming by those near. */
+  onIncoming(distance: number, seconds: number): void {
+    this.fireworkSound.incoming(distance, seconds, store.get().soundOn && store.get().phase === 'world');
+  }
+
   /** Somebody's comet has landed (`mine`: the visitor's own, so the buttons show), `distance` m from the camera. */
   onLanding(mine: boolean, distance: number): void {
     if (mine) {
       window.clearTimeout(this.arrivalTimer);
       store.set({ arriving: false });
+      this.fireworkSound.diveEnd();
     }
     this.fireworkSound.landing(distance, store.get().soundOn && store.get().phase === 'world');
   }
@@ -925,6 +932,7 @@ class Session {
   toggleSound(): void {
     const next = !store.get().soundOn;
     store.set({ soundOn: next, soundBlocked: false });
+    if (!next) this.fireworkSound.diveEnd();
     this.voice.setSound(next);
     if (next) {
       this.voice.unblock();
