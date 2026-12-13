@@ -2170,15 +2170,15 @@ async function coreChecks(): Promise<void> {
     await a.shot('16-xmas-market-day');
   }, [a]);
 
-  await check('the Lights of Gratitude: 23 flags in order, thanks in English and Korean in front, beams meeting in one point from 19:00 to 07:00', async () => {
+  await check('the Lights of Gratitude: 23 flags in order and big toward the square, thanks in English and Korean in front, beams meeting in one point from 19:00 to 07:00', async () => {
     const lights = () =>
       a.page.evaluate(() => {
         const engine = window.__seoul.session.engine as unknown as { scene: { getObjectByName: (name: string) => { visible: boolean } | undefined } };
-        return { lit: engine.scene.getObjectByName('gratitude-lights')?.visible ?? false, flags: !!engine.scene.getObjectByName('gratitude-flags'), plaque: !!engine.scene.getObjectByName('gratitude-plaque') };
+        return { lit: engine.scene.getObjectByName('gratitude-lights')?.visible ?? false, flags: !!engine.scene.getObjectByName('gratitude-flags'), cloth: !!engine.scene.getObjectByName('gratitude-cloth'), plaque: !!engine.scene.getObjectByName('gratitude-plaque') };
       });
     await a.goto('/?time=21:30&weather=clear&auto=1');
     await a.until((seen) => seen.phase === 'world', 'entering at 21:30', 20_000);
-    assert.deepEqual(await lights(), { lit: true, flags: true, plaque: true });
+    assert.deepEqual(await lights(), { lit: true, flags: true, cloth: true, plaque: true });
     // From the square: the plaque in front, the stones and their beams behind it.
     await a.place(-13, 312, 0);
     await a.lookAt({ x: -24, z: 306 });
@@ -2193,6 +2193,11 @@ async function coreChecks(): Promise<void> {
     await a.goto('/?time=12:30&weather=clear&auto=1');
     await a.until((seen) => seen.phase === 'world', 'entering at noon', 20_000);
     assert.equal((await lights()).lit, false, 'no beams by day');
+    // From out on the square, facing the row: every stone's flag can be told from here.
+    await a.place(0, 311.5, 0);
+    await a.lookAt({ x: -26, z: 307 });
+    await sleep(400);
+    await a.shot('17-gratitude-square');
     // The plaque read from in front, then the flags down the row from its south end.
     await a.place(-16.8, 307, 0);
     await a.lookAt({ x: -20.2, z: 307 });
