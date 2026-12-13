@@ -71,7 +71,14 @@ export type PlayerInfo = {
   m: MoveState;
   /** Turned off joining voice talks with whoever is near: nobody hears them, they hear nobody. */
   quiet?: boolean;
+  /** Still on their way down out of the sky (see DIVE_SEC): how long ago their dive began, in ms. */
+  air?: number;
 };
+
+/** Walking in: a dive out of the sky that takes this long (the page shows it; the server tells who else is in the air). */
+export const DIVE_SEC = 5;
+/** Where a dive waits (seconds in) while the page is still connecting. */
+export const DIVE_HOLD_SEC = 2.3;
 
 export type AiState = {
   /** false when the HashChat backend is not reachable: no translation at all. */
@@ -150,7 +157,8 @@ export type NoteAllowance = 'ok' | 'limit' | 'place';
 
 export type ClientMessage =
   /** `auto`: false when the visitor turned off joining voice talks with whoever is near (default on). */
-  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean; interpret?: boolean }
+  /** `fall`: they are diving in out of the sky (it began on the tap, before the connection), this many seconds so far. */
+  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean; interpret?: boolean; fall?: number }
   | { t: 'ride'; board: boolean }
   | { t: 'pos'; x: number; z: number; r: number; m: MoveState }
   | { t: 'chat'; text: string; cid: string }

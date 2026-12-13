@@ -396,13 +396,13 @@ class Session {
       }
     }
     this.voice.setMic(store.get().micOn);
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock }, config.instance ?? 'auto');
   }
 
   retry(): void {
     const saved = store.get().profile;
     store.set({ phase: 'connecting', errorCode: null, arriving: this.startDive() });
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock }, config.instance ?? 'auto');
   }
 
   leave(): void {
@@ -435,7 +435,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.setTalk([], []);
     store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, feed: [], notes: null });
-    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look, interpret:state.translating,auto: state.autoVoice }, index);
+    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look, interpret:state.translating,auto: state.autoVoice, fall: this.diveClock }, index);
   }
 
   /** A silent blip inside the tap, so voices may play later without another touch. */
@@ -494,7 +494,9 @@ class Session {
         }
         engine?.setQuiet(message.id, !store.get().autoVoice);
         if (this.wasInside) this.client.send({ t: 'pos', x: pose.x, z: pose.z, r: pose.r, m: 0 });
-        for (const player of message.players) this.addPlayer(player);
+        // Whoever is still on their way down out of the sky comes down on this screen too: beside the visitor, when
+        // the visitor is in the air themself (everybody who walks in at the same time falls together).
+        for (const player of message.players) this.addPlayer(player, typeof player.air === 'number' && this.cometsOn());
         this.wasInside = true;
         store.set({
           phase: 'world',
@@ -710,6 +712,15 @@ class Session {
     if (store.get().autoVoice) this.voice.preload();
     return true;
   }
+
+  /**
+   * What the hello tells the server: how far into their dive out of the sky the visitor is (null: not diving in).
+   * Walking in with no dive on yet (to another copy of the map), it starts with the welcome: 0.
+   */
+  private readonly diveClock = (): number | null => {
+    if (!this.engine) return null;
+    return this.engine.diveClock() ?? (!this.wasInside && this.cometsOn() ? 0 : null);
+  };
 
   /** Newcomers come down out of the sky, unless the visitor's device asks for less motion. */
   private cometsOn(): boolean {

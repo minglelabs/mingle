@@ -85,6 +85,8 @@ process.on('SIGINT', () => {
 });
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** After a landing: the bounce, the clothes, the camera at rest. */
+const ARRIVAL_SETTLE_MS = 2200;
 
 async function waitHttp(url: string, timeoutMs: number, init?: RequestInit): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -2100,6 +2102,76 @@ async function coreChecks(): Promise<void> {
     } finally {
       await comer.context.browser()?.close();
       await watcher.context.browser()?.close();
+    }
+  });
+
+  await check('walking in at the same time is falling together: each sees the other beside them in the air with their name over them, and both come down on their own spots', async () => {
+    const one = await Visitor.open('E');
+    const two = await Visitor.open('F');
+    try {
+      for (const [visitor, name] of [[one, 'Hana'], [two, 'Duri']] as const) {
+        await visitor.goto('/?intro=1');
+        await visitor.page.locator('.entry').waitFor({ timeout: 15_000 });
+        await visitor.page.locator('.entry select[name="language"]').selectOption('en');
+        await visitor.page.locator('.entry input[name="nickname"]').fill(name);
+      }
+      // One taps, the other a second later: the first is well into their dive when the second comes in.
+      await one.page.getByTestId('enter-nomic').tap();
+      await sleep(1000);
+      await two.page.getByTestId('enter-nomic').tap();
+      await two.until((seen) => seen.phase === 'world', 'the second to be inside', 20_000);
+      await one.until((seen) => seen.phase === 'world', 'the first to be inside', 20_000);
+      // The other one has slid in beside them.
+      await sleep(1000);
+      const look = (visitor: Visitor, name: string) =>
+        visitor.page.evaluate((name) => {
+          const engine = window.__seoul.session.engine;
+          const other = [...engine.actors.values()].find((actor: { nameEl: HTMLElement }) => actor.nameEl.textContent === name);
+          if (!other || !engine.me) return null;
+          const tag = other.tag.getBoundingClientRect();
+          return {
+            clock: engine.diveClock() as number | null,
+            beside: engine.fallingBeside(other.id) as boolean,
+            gap: engine.me.avatar.root.position.distanceTo(other.avatar.root.position) as number,
+            up: other.avatar.root.position.y as number,
+            plain: other.plain as boolean,
+            name: String(other.nameEl.textContent),
+            tag: other.tag.style.visibility === 'visible',
+            tags: Number(getComputedStyle(document.querySelector('.tags')!).opacity),
+            x: (tag.left + tag.width / 2) / innerWidth,
+            y: tag.top / innerHeight,
+            hud: Number(getComputedStyle(document.querySelector('.hud')!).opacity),
+          };
+        }, name);
+      for (const [visitor, who, other] of [[one, 'the first', 'Duri'], [two, 'the second', 'Hana']] as const) {
+        const air = await look(visitor, other);
+        assert.ok(air && air.clock !== null, `${who} is not in the air any more: ${JSON.stringify(air)}`);
+        assert.ok(air.beside && air.name === other, `${who} does not see ${other} falling beside them: ${JSON.stringify(air)}`);
+        assert.ok(air.up > 15 && air.gap > 1.5 && air.gap < 16, `${other} is ${air.gap.toFixed(1)} m from ${who}, ${air.up.toFixed(0)} m up: not beside them in the air`);
+        assert.ok(air.plain, `${other} falls in their own clothes on the screen of ${who}, not the plain ones`);
+        assert.ok(air.tag && air.tags > 0.9 && air.x > 0.02 && air.x < 0.98 && air.y > 0 && air.y < 0.95, `${who} does not see the name of ${other} over them in the air: ${JSON.stringify(air)}`);
+        assert.ok(air.hud < 0.2, `the buttons of ${who} show (opacity ${air.hud}) while they are in the air`);
+      }
+      await one.shot('10-together');
+      await two.shot('10-together-2');
+      // Down, both: on their own spots (each screen has the other where they really stand), dressed, names as always.
+      for (const visitor of [one, two]) await visitor.page.waitForFunction(() => !window.__seoul.store.get().arriving && !window.__seoul.session.engine.arriving(), undefined, { timeout: 20_000 });
+      await sleep(ARRIVAL_SETTLE_MS);
+      const spots = { one: await one.pose(), two: await two.pose() };
+      for (const [visitor, who, there, name] of [[one, 'the first', spots.two, 'Duri'], [two, 'the second', spots.one, 'Hana']] as const) {
+        const down = await visitor.page.evaluate((name) => {
+          const engine = window.__seoul.session.engine;
+          const other = [...engine.actors.values()].find((actor: { nameEl: HTMLElement }) => actor.nameEl.textContent === name);
+          const root = other.avatar.root;
+          return { arriving: engine.arriving(other.id) as boolean, beside: engine.fallingBeside(other.id) as boolean, plain: other.plain as boolean, x: root.position.x as number, z: root.position.z as number, up: root.position.y as number, tall: root.scale.y as number, together: document.querySelector('.tags')!.classList.contains('together'), tags: Number(getComputedStyle(document.querySelector('.tags')!).opacity) };
+        }, name);
+        assert.ok(!down.arriving && !down.beside && !down.plain, `on the screen of ${who} the other one is still coming down, or in the plain clothes: ${JSON.stringify(down)}`);
+        assert.ok(Math.hypot(down.x - there.x, down.z - there.z) < 0.8 && Math.abs(down.up) < 0.5 && Math.abs(down.tall - 1) < 0.01, `on the screen of ${who} the other one did not come down where they stand (${there.x.toFixed(1)}, ${there.z.toFixed(1)}): ${JSON.stringify(down)}`);
+        assert.ok(!down.together && down.tags > 0.95, `the names of ${who} did not come back as always: ${JSON.stringify(down)}`);
+      }
+    } finally {
+      await two.context.browser()?.close();
+      await one.context.browser()?.close();
     }
   });
 

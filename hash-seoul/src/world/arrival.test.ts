@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   ARRIVAL_LOOK,
   ARRIVAL_SEC,
+  BESIDE_LATEST,
+  BESIDE_MAX,
+  BODY_CENTER,
   CLOUDS,
   DRESS_SEC,
   FALL_SEC,
@@ -12,6 +15,7 @@ import {
   arrivalFov,
   arrivalPose,
   arrivalView,
+  besidePlace,
   cloudiness,
   createComets,
   placeArrived,
@@ -279,6 +283,135 @@ describe('the comets', () => {
     expect(points.geometry.drawRange.count).toBeGreaterThan(15);
     for (let t = 0; t < 3; t += 1 / 30) comets.update(1 / 30);
     expect(points.visible).toBe(false);
+  });
+});
+
+describe('walking in at the same time: falling together', () => {
+  const land = { x: 8, y: 0, z: 394 };
+  const camera = new THREE.PerspectiveCamera(80, 9 / 19.5, 0.3, 2600);
+  /** Where somebody `x, y, z` m from the visitor's body shows in the falling camera's picture (-1..1 both ways). */
+  const seen = (t: number, offset: { x: number; y: number; z: number }) => {
+    const pose = arrivalPose(t, 0, 1);
+    const target = new THREE.Vector3();
+    arrivalView(pose, land, camera.position, target, 0);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    return new THREE.Vector3(land.x + pose.x + offset.x, land.y + pose.y + BODY_CENTER + offset.y, land.z + pose.z + offset.z).project(camera);
+  };
+
+  it('has a place beside the visitor for each of six, all inside a narrow phone’s picture, none behind the visitor or each other', () => {
+    expect(BESIDE_MAX).toBe(6);
+    for (const t of [0.4, 1.5, 2.4, 3.3]) {
+      const me = seen(t, { x: 0, y: 0, z: 0 });
+      const spots: THREE.Vector3[] = [];
+      for (let slot = 0; slot < BESIDE_MAX; slot++) {
+        const at = seen(t, besidePlace(arrivalPose(t, 0, 1), slot, 5, { x: 20, y: 0, z: 0 }, 0));
+        expect(Math.abs(at.x)).toBeLessThan(0.92);
+        expect(Math.abs(at.y)).toBeLessThan(0.92);
+        expect(at.z).toBeLessThan(1);
+        // In front of the camera, further than the visitor, and not on top of them in the picture.
+        expect(Math.hypot((at.x - me.x) * 0.46, at.y - me.y)).toBeGreaterThan(0.09);
+        for (const other of spots) expect(Math.hypot((at.x - other.x) * 0.46, at.y - other.y)).toBeGreaterThan(0.05);
+        spots.push(at);
+      }
+      // One to each side first.
+      expect(spots[0].x).toBeGreaterThan(me.x + 0.3);
+      expect(spots[1].x).toBeLessThan(me.x - 0.3);
+    }
+  });
+
+  it('slides in from behind the camera, stays in place, and ends on their own landing spot', () => {
+    const apart = { x: -9, y: 0.2, z: 6 };
+    const pose = arrivalPose(2, 0, 1);
+    const first = besidePlace(pose, 0, 0, apart, 0);
+    const there = besidePlace(pose, 0, 2, apart, 0);
+    // Behind the camera at first (out of the picture), then a few steps off, in it.
+    expect(seen(2, first).z).toBeGreaterThan(1);
+    expect(seen(2, there).z).toBeLessThan(1);
+    expect(Math.hypot(there.x, there.y, there.z)).toBeLessThan(5);
+    expect(Math.hypot(there.x, there.y, there.z)).toBeGreaterThan(2);
+    // No jump on the way in.
+    let last = first;
+    for (let since = 0; since <= 1.2; since += 1 / 60) {
+      const now = besidePlace(pose, 0, since, apart, 0);
+      expect(Math.hypot(now.x - last.x, now.y - last.y, now.z - last.z)).toBeLessThan(1.2);
+      last = now;
+    }
+    // Their own spot when the visitor lands.
+    const end = besidePlace(arrivalPose(FALL_SEC - 0.05, 0, 1), 0, 4, apart, 0);
+    expect(end.x).toBeCloseTo(apart.x, 5);
+    expect(end.y).toBeCloseTo(apart.y, 5);
+    expect(end.z).toBeCloseTo(apart.z, 5);
+  });
+
+  it('puts whoever comes in during the visitor’s dive beside it, at its time, and lands them together, each on their own spot', () => {
+    const landed: number[] = [];
+    const done: number[] = [];
+    const comets = createComets(true, { onLand: (id) => landed.push(id), onDone: (id) => done.push(id) });
+    comets.launch(-2, land, 0, 1, '#d94c4c', { chase: true, hold: true });
+    for (let t = 0; t < 0.6; t += 1 / 60) comets.update(1 / 60);
+    // The server answers: the visitor has an id, and somebody already in the air is in the welcome.
+    comets.rename(-2, 7);
+    comets.release(7);
+    comets.launch(9, { x: 14, y: 0, z: 390 }, Math.PI, -1, '#3aa0c8', { from: 2.1, beside: 7 });
+    expect(comets.beside(9)).toBe(true);
+    expect(comets.beside(7)).toBe(false);
+    expect(comets.together(7)).toBe(1);
+    expect(comets.pose(9)!.t).toBeCloseTo(comets.pose(7)!.t, 5);
+    for (let t = 0; t < 1.5; t += 1 / 60) comets.update(1 / 60);
+    // Somebody else walks in a moment later.
+    comets.launch(11, { x: 2, y: 0, z: 399 }, Math.PI, 1, '#6bbf59', { from: 0.5, beside: 7 });
+    expect(comets.together(7)).toBe(2);
+    for (let t = 0; t < 1; t += 1 / 60) comets.update(1 / 60);
+    const me = comets.pose(7)!;
+    const mine = comets.at(7)!;
+    for (const id of [9, 11]) {
+      const pose = comets.pose(id)!;
+      const at = comets.at(id)!;
+      // On the visitor's own path and clock, a few steps away.
+      expect(pose.t).toBeCloseTo(me.t, 5);
+      expect(pose.y).toBeCloseTo(me.y, 5);
+      const gap = Math.hypot(at.x - mine.x, at.y - mine.y, at.z - mine.z);
+      expect(gap).toBeGreaterThan(2);
+      expect(gap).toBeLessThan(6);
+    }
+    // The server moved one of them (or they walked on after their own landing): they come down there.
+    comets.aim(9, { x: 18, y: 0, z: 386 });
+    for (let t = 0; t < 2.2 && landed.length < 3; t += 1 / 60) comets.update(1 / 60);
+    expect([...landed].sort((a, b) => a - b)).toEqual([7, 9, 11]);
+    expect(comets.at(9)).toEqual({ x: 18, y: 0, z: 386 });
+    expect(comets.at(11)).toEqual({ x: 2, y: 0, z: 399 });
+    for (let t = 0; t < ARRIVAL_SEC; t += 1 / 30) comets.update(1 / 30);
+    expect([...done].sort((a, b) => a - b)).toEqual([7, 9, 11]);
+    expect(comets.count).toBe(0);
+  });
+
+  it('lets nobody in beside a dive that is nearly over, a seventh, or a comet seen from the ground: they come down the usual way', () => {
+    const comets = createComets(true);
+    comets.launch(1, land, 0, 1, '#d94c4c', { chase: true });
+    for (let slot = 0; slot < BESIDE_MAX; slot++) comets.launch(10 + slot, land, Math.PI, 1, '#3aa0c8', { from: 0.5, beside: 1 });
+    expect(comets.together(1)).toBe(BESIDE_MAX);
+    comets.launch(20, land, Math.PI, 1, '#3aa0c8', { from: 0.5, beside: 1 });
+    expect(comets.beside(20)).toBe(false);
+    expect(comets.pose(20)!.t).toBe(0.5);
+    // Somebody beside the dive leaves: there is room again, in their place.
+    comets.cancel(12);
+    comets.launch(21, land, Math.PI, 1, '#3aa0c8', { from: 0.5, beside: 1 });
+    expect(comets.beside(21)).toBe(true);
+    for (let t = 0; t < FALL_SEC - BESIDE_LATEST + 0.1; t += 1 / 60) comets.update(1 / 60);
+    comets.cancel(13);
+    comets.launch(22, land, Math.PI, 1, '#3aa0c8', { from: 0.5, beside: 1 });
+    expect(comets.beside(22)).toBe(false);
+    // Nobody falls beside a newcomer seen from the ground, or beside nobody.
+    comets.launch(23, land, Math.PI, 1, '#3aa0c8', { from: 0.5, beside: 22 });
+    comets.launch(24, land, Math.PI, 1, '#3aa0c8', { from: 0.5, beside: 99 });
+    expect(comets.beside(23)).toBe(false);
+    expect(comets.beside(24)).toBe(false);
+    // The visitor's own dive ends early (they left): the others come down on their own.
+    comets.cancel(1);
+    expect(comets.beside(10)).toBe(false);
+    for (let t = 0; t < ARRIVAL_SEC; t += 1 / 30) comets.update(1 / 30);
+    expect(comets.count).toBe(0);
   });
 });
 
