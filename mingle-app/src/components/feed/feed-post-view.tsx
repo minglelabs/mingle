@@ -264,8 +264,13 @@ function ImageBodyText({
 }
 
 const EXPANDED_BODY_EDGE_PADDING = "calc(56px + env(safe-area-inset-top, 44px) + 40px)";
-/** Bottom inset of the expanded text body: clears the author row, its chips and the tab bar. */
-const EXPANDED_BODY_BOTTOM_PADDING = "calc(150px + var(--feed-bottom-inset, 0px))";
+/** Bottom inset of the expanded text body: clears the author row, its chips and the tab bar,
+ * and a taller bottom section (an About me post's rows) once it is measured. */
+const EXPANDED_BODY_BOTTOM_PADDING = "max(calc(150px + var(--feed-bottom-inset, 0px)), var(--feed-bottom-section-h, 0px))";
+/** Set on the card from the bottom section's measured height. */
+const BOTTOM_SECTION_HEIGHT_VAR = "--feed-bottom-section-h";
+/** Where the collapsed text-only preview must end: a little above the bottom section. */
+const PREVIEW_BOTTOM_CLEARANCE = `calc(var(${BOTTOM_SECTION_HEIGHT_VAR}, 0px) + 16px)`;
 
 /**
  * Presentational, layout-only rendering of a post card. Both the interactive
@@ -312,9 +317,31 @@ export default function FeedPostView({
     [backgroundKey, imageUrl],
   );
   const decodeRef = useDecodeAheadRef(decodeImage);
+  const articleRef = useRef<HTMLElement | null>(null);
+  const bottomSectionRef = useRef<HTMLDivElement | null>(null);
+  // The text-only preview is centred on the card, but the bottom section grows
+  // up from the bottom: an About me post's rows made it tall enough that the
+  // big text sat on the author row (Galaxy S9, QA 12-12). Its height goes on the
+  // card as a CSS variable (no state), so the preview stays above it.
+  useLayoutEffect(() => {
+    const article = articleRef.current;
+    const section = bottomSectionRef.current;
+    if (!article || !section) return;
+    // Layout pixels: the page canvas is scaled on narrow phones, so the
+    // on-screen (getBoundingClientRect) height would come out short.
+    const measure = () => {
+      article.style.setProperty(BOTTOM_SECTION_HEIGHT_VAR, `${section.offsetHeight}px`);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <article
+      ref={articleRef}
       className="relative flex w-full shrink-0 snap-start snap-always flex-col overflow-hidden"
       style={{ height: cardHeight, background: colors.background }}
       aria-label={ariaLabel}
@@ -385,11 +412,19 @@ export default function FeedPostView({
         )
       ) : null}
 
-      {/* Centre preview (text-only, collapsed) */}
+      {/* Centre preview (text-only, collapsed). It ends where the bottom section
+          starts; the spacer, as tall as that section, keeps the text centred on
+          the whole card while there is room and gives way (to the text sitting
+          right above the section) when there is not. Text taller than the room
+          left is clipped there rather than drawn over the author. */}
       {!imageUrl && !expanded ? (
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-8">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center justify-center overflow-hidden px-8"
+          style={{ bottom: PREVIEW_BOTTOM_CLEARANCE }}
+        >
+          <div aria-hidden className="w-full" style={{ flex: `0 1 ${PREVIEW_BOTTOM_CLEARANCE}` }} />
           <p
-            className="max-w-full break-words text-center text-[1.5rem] font-bold leading-[1.45]"
+            className="max-w-full shrink-0 break-words text-center text-[1.5rem] font-bold leading-[1.45]"
             style={{
               color: colors.textColor,
               textShadow: colors.textShadow,
@@ -448,6 +483,7 @@ export default function FeedPostView({
 
       {/* Bottom section: author + (image body) + actions */}
       <div
+        ref={bottomSectionRef}
         // The row is as tall as the action column, so its empty left part lies over the
         // centre of a text post: it takes no taps itself (QA 2026-11-29: "See more" under it was dead).
         className="pointer-events-none relative z-10 mt-auto flex items-end gap-3 px-4"

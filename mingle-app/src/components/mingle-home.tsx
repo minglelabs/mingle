@@ -843,6 +843,32 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
       }
       postNativeAuthAck(detail);
 
+      const pendingRequestId = pendingNativeRequestIdRef.current;
+      if (
+        detail.type === "error"
+        && pendingRequestId
+        && (detail.message || "").trim().toLowerCase() === "native_auth_cancelled"
+      ) {
+        // The app reports a cancel when the person comes back from the browser
+        // without the sign-in link (Android). The sign-in may still have finished
+        // there with the link blocked, so ask the server once before calling it
+        // off; a finished sign-in goes on from that answer.
+        clearNativeAuthPoller();
+        void pollNativeAuthResult(pendingRequestId, pendingProvider)
+          .catch(() => {
+            // no-op: reset below
+          })
+          .finally(() => {
+            if (pendingNativeRequestIdRef.current !== pendingRequestId) return;
+            clearNativeAuthAttempt();
+            pendingNativeRequestIdRef.current = null;
+            pendingNativeProviderRef.current = null;
+            setIsSigningIn(false);
+            setSigningInProvider(null);
+          });
+        return;
+      }
+
       if (detail.type === "error") {
         clearNativeAuthPoller();
         clearNativeAuthAttempt();
@@ -912,6 +938,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
     callbackUrl,
     clearNativeAuthPoller,
     clearNativeAuthTimeout,
+    pollNativeAuthResult,
   ]);
 
   const handleSocialSignIn = useCallback(

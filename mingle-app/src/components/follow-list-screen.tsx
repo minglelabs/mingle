@@ -126,17 +126,24 @@ export default function FollowListScreen({
     navigateBack();
   }, [navigateBack]);
 
+  // My page keeps this screen mounted while it is closed. Taking Android back
+  // then too swallowed every press on My page and on what opens over it (Edit
+  // profile stayed open; QA 12-12), so only an open list takes it.
   useEffect(() => {
+    if (!open) return;
     postNativeAndroidBackCapability(true);
     return () => {
       postNativeAndroidBackCapability(false);
     };
-  }, []);
+  }, [open]);
 
-  useEffect(() => registerNativeBackHandler(() => {
-    void handleBack();
-    return true;
-  }, 20), [handleBack]);
+  useEffect(() => {
+    if (!open) return;
+    return registerNativeBackHandler(() => {
+      void handleBack();
+      return true;
+    }, 20);
+  }, [handleBack, open]);
 
   const handleTouchStart = useCallback((event: ReactTouchEvent<HTMLElement>) => {
     const touch = event.touches[0];

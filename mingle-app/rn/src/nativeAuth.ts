@@ -27,6 +27,10 @@ const AUTH_CALLBACK_SCHEME = 'mingleauth:';
 const AUTH_CALLBACK_HOST = 'auth';
 const DEFAULT_CALLBACK_URL = '/';
 const DEFAULT_TIMEOUT_MS = 180_000;
+// Back in the app from the browser with no callback link: the person cancelled
+// (closed Google's chooser). Wait this long first, so a link that is on its way
+// still wins.
+const RETURN_WITHOUT_CALLBACK_CANCEL_MS = 2_000;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{12,128}$/;
 
 type NativeAuthModuleType = {
@@ -187,10 +191,31 @@ async function startNativeAuthSessionWithLinking(args: {
     const urlSubscription = Linking.addEventListener('url', event => {
       handleIncomingUrl(event.url);
     });
+    // Android opens the sign-in page in the browser app. Backing out of Google's
+    // chooser just brings this app back with no callback link, which used to
+    // leave the login screen spinning until the 3-minute timeout and then call
+    // it a failure (Galaxy S9, QA 12-12). Once the app has been left for the
+    // browser, coming back without a link within a short grace is a cancel. The
+    // web page still checks the server once before giving up, in case the
+    // sign-in finished but the browser did not hand the link over.
+    let leftApp = false;
+    let returnCancelHandle: ReturnType<typeof setTimeout> | null = null;
     // AppState 변경 시 getInitialURL로 폴백 처리.
     // requestId 체크(expectedRequestId)가 있어 이전 세션의 stale deeplink는 필터링됨.
     const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'background') {
+        leftApp = true;
+        if (returnCancelHandle) clearTimeout(returnCancelHandle);
+        returnCancelHandle = null;
+        return;
+      }
       if (nextState !== 'active') return;
+      if (leftApp) {
+        if (returnCancelHandle) clearTimeout(returnCancelHandle);
+        returnCancelHandle = setTimeout(() => {
+          settleError('native_auth_cancelled');
+        }, RETURN_WITHOUT_CALLBACK_CANCEL_MS);
+      }
       void Linking.getInitialURL()
         .then((initialUrl) => {
           if (!initialUrl) return;
@@ -217,6 +242,7 @@ async function startNativeAuthSessionWithLinking(args: {
       urlSubscription.remove();
       appStateSubscription.remove();
       clearTimeout(timeoutHandle);
+      if (returnCancelHandle) clearTimeout(returnCancelHandle);
     };
 
     void Linking.openURL(args.startUrl).catch((error: unknown) => {

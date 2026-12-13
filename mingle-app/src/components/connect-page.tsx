@@ -21,7 +21,7 @@ import UnifiedSearch from "@/components/search/unified-search";
 import SearchPeopleScreen from "@/components/search/search-people-screen";
 import { useReducedMotion } from "@/components/feed/use-reduced-motion";
 import { searchCopy } from "@/i18n/search-copy";
-import { feedHref, postViewerHref } from "@/lib/feed-routes";
+import { postViewerHref } from "@/lib/feed-routes";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -199,7 +199,10 @@ export default function ConnectPage({ dictionary, locale }: ConnectPageProps) {
             onOpenPerson={(userId) => openConnectProfile(userId)}
             onOpenSearchPost={(postQuery, postId) =>
               router.push(postViewerHref(locale, { kind: "search", query: postQuery }, postId))}
-            onOpenBrowsePost={(postId) => router.push(feedHref(locale, { postId }))}
+            // The viewer, not the Feed tab: the Feed tab is a tab root, which iOS
+            // gives no swipe back, so a post opened here could not be left and
+            // the grid's place was lost (iPhone, QA 12-12).
+            onOpenBrowsePost={(postId) => router.push(postViewerHref(locale, { kind: "explore" }, postId))}
             onSeeAllPeople={openConnectPeople}
             onOpenLiveRoom={authenticatedUserId
               ? (conversationId) => void startDirectConversationFromConnectProfile({ id: conversationId } as ConversationChannelSummary)

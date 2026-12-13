@@ -9,6 +9,9 @@
 /** Where a full-screen vertical post list takes its posts from. */
 export type FeedSource =
   | { kind: 'home' }
+  // Explore's post grid: the home feed's posts, opened in the viewer (a pushed
+  // page with a way back) instead of the Feed tab.
+  | { kind: 'explore' }
   | { kind: 'author'; authorId: string }
   | { kind: 'search'; query: string }
 
@@ -36,9 +39,14 @@ export function postViewerHref(
   source: Exclude<FeedSource, { kind: 'home' }>,
   startPostId: string,
 ): string {
-  return source.kind === 'author'
-    ? withQuery(`/${locale}/posts/viewer`, { kind: 'author', authorId: source.authorId, postId: startPostId })
-    : withQuery(`/${locale}/posts/viewer`, { kind: 'search', q: source.query, postId: startPostId })
+  switch (source.kind) {
+    case 'author':
+      return withQuery(`/${locale}/posts/viewer`, { kind: 'author', authorId: source.authorId, postId: startPostId })
+    case 'search':
+      return withQuery(`/${locale}/posts/viewer`, { kind: 'search', q: source.query, postId: startPostId })
+    case 'explore':
+      return withQuery(`/${locale}/posts/viewer`, { kind: 'explore', postId: startPostId })
+  }
 }
 
 /** Compose entry: "new post" + the account's drafts. With `draftId`, that draft opens in the editor. */
@@ -96,6 +104,7 @@ export function feedSourceEndpoint(
   }
   switch (source.kind) {
     case 'home':
+    case 'explore':
       return withQuery('/feed', shared) as `/${string}`
     case 'author':
       return withQuery(`/users/${encodeURIComponent(source.authorId)}/posts`, shared) as `/${string}`
