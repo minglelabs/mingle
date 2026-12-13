@@ -51,6 +51,8 @@ const ALLOWED_EVENT_TYPES = new Set([
   'stt_session_stopped',
   'stt_turn_started',
   'stt_turn_finalized',
+  // One per reconnect after a drop, with its outcome (stt-auto-reconnect.ts).
+  'stt_auto_reconnect',
   'conversation_hydration_order_preserved',
   // Temporary field diagnostics, see src/lib/ui-diagnostics.ts.
   'ui_diagnostic',
