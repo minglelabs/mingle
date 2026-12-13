@@ -4,6 +4,8 @@
 // the visitor as late as sound would (343 m/s) and softer the farther the
 // burst. Only some bursts make a sound, only while the page's sound is on and
 // the page is in front, and only after a tap has let the page play sound.
+// The same thump, close by, is the landing of a newcomer who comes down out of
+// the sky (whoosh, landing).
 
 import type { ShellKind } from '../world/fireworks.ts';
 
@@ -53,6 +55,38 @@ export class FireworkSound {
     const loud = Math.max(0.25, Math.min(1, 160 / Math.max(1, distance)));
     this.boom(context, this.master, this.noise, at, loud);
     if (kind === 'crackle') this.crackle(context, this.master, this.noise, at + 0.35, loud);
+  }
+
+  /** A newcomer's comet on its way down (see ../world/arrival.ts): a rush of air that rises for `seconds`, cut off by the landing. */
+  whoosh(seconds: number, enabled: boolean): void {
+    const context = this.context;
+    if (!enabled || !context || !this.noise || !this.master || context.state !== 'running') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const at = context.currentTime;
+    const source = context.createBufferSource();
+    source.buffer = this.noise;
+    source.loop = true;
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.9;
+    filter.frequency.setValueAtTime(260, at);
+    filter.frequency.exponentialRampToValueAtTime(1900, at + seconds);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.42, at + seconds);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds + 0.09);
+    source.connect(filter).connect(gain).connect(this.master);
+    source.start(at);
+    source.stop(at + seconds + 0.12);
+  }
+
+  /** The comet's landing, `distance` m from the camera: a thump, softer the farther, unheard from across the square. */
+  landing(distance: number, enabled: boolean): void {
+    const context = this.context;
+    if (!enabled || !context || !this.noise || !this.master || context.state !== 'running') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (distance > 70) return;
+    this.boom(context, this.master, this.noise, context.currentTime, Math.max(0.12, Math.min(0.85, 9 / Math.max(1, distance))));
   }
 
   private boom(context: AudioContext, out: AudioNode, noise: AudioBuffer, at: number, loud: number): void {

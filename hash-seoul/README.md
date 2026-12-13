@@ -154,6 +154,13 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
     Lawn", "Go") in place of the nearest person. Somebody alone on the map is pointed at the list once.
 - **Chat**: reaches people within 14 m and everybody of the spot one is in, translated into each reader's
   language.
+- **Walking in** (`src/world/arrival.ts`): after the loading screen a newcomer comes down out of the sky over
+  the palace like a comet, seen in third person from the ground behind the landing spot: a light that grows
+  and drags a tail in the color of their jacket, a dive, a landing with a flash, a ring over the paving and
+  sparks (a rush of air and a thump when sound is on), then the view comes round behind them. About 2.6 s in
+  the air; the buttons show and the visitor walks from the landing on. Everybody already inside sees the same
+  comet for each newcomer. Not when coming back after a dropped connection, and not when the device asks for
+  less motion. On a developer's machine `?intro=0` has newcomers simply stand there (QA uses it).
 - **Finding people** (`session.goToPerson`, `shared/map.ts` `pointAround`): the entry screen says how many
   people are inside (`/instances`, shown only when somebody is). Inside, a chip announces whoever arrives, with
   a "go" button; far from everybody (60 m or more) a chip gives the distance to the nearest person instead.
@@ -285,7 +292,7 @@ pnpm qa:voice     # the same with the real local stack: two visitors talk, capti
 ```
 
 `pnpm qa` builds the page, starts its own servers (ports 4410–4421; `QA_PORT_BASE=4510` moves them, for a second worktree's QA at the same time) and drives a headless Chrome at 375×812
-with touch input: entry (and its count of people inside), walking, walls, the arrival and nearest-person chips,
+with touch input: entry (and its count of people inside), the comet a newcomer comes down as, walking, walls, the arrival and nearest-person chips,
 talk radius, forming a party (its colour, the speaker list) and turning auto voice off, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
 store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
 operator's requests, deleting), the gathering spots (arriving at each, the ring, sitting down and getting up,

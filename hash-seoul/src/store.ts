@@ -120,6 +120,8 @@ export type AppState = {
   feed: FeedEntry[];
   /** A car has just hit the visitor: the screen goes dark until they are back on the sidewalk. */
   hit: boolean;
+  /** The visitor is coming down out of the sky: nothing shows over the picture until they have landed. */
+  arriving: boolean;
   /** The day's question was asked or closed today (remembered for the day), or somebody has just asked it (for this visit). */
   dailyDone: boolean;
   /** How many notes each place's guestbook holds. */

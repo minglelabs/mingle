@@ -28,6 +28,7 @@ import {
 import { NOTE_BOARD_BY_PLACE, PLACES, SPOT_ARRIVALS, freePointNear, pointAround } from '../shared/map.ts';
 import { christmasSeason, parseWeather } from '../shared/seoul.ts';
 import { FireworkSound } from './sound/fireworks.ts';
+import { ARRIVAL_SEC, FALL_SEC } from './world/arrival.ts';
 import type { ShellKind } from './world/fireworks.ts';
 import { config } from './config.ts';
 import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
@@ -155,6 +156,7 @@ export const store = createStore<AppState>({
   hintSeen: readFlag(HINT_KEY),
   feed: [],
   hit: false,
+  arriving: false,
   dailyDone: readDailyDone(),
   noteCounts: {},
   board: null,
@@ -196,6 +198,7 @@ class Session {
   private wasInside = false;
   /** Where this visit began, until the visitor has left that spot. */
   private arrivedAt: { x: number; z: number } | null = null;
+  private arrivalTimer = 0;
   private pendingTranslation = new Map<string, number>();
   /** The timers of pictures about to be taken (the turn to the camera, the pose, the picture). */
   private photoTimers: number[] = [];
@@ -395,7 +398,7 @@ class Session {
     this.dropPhotoTimers();
     this.engine?.setPhotoMode(false);
     store.set({ camera: false, shutter: null });
-    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, feed: [], board: null, notes: null, spot: null, seated: false, spotCounts: {}, berry: null, hit: false });
+    store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, feed: [], board: null, notes: null, spot: null, seated: false, spotCounts: {}, berry: null, hit: false, arriving: false });
     if (config.embed) this.tellHost('close');
   }
 
@@ -458,12 +461,22 @@ class Session {
           store.set({ moved: false });
         }
         engine?.setSelf(message.id, message.name, current.look, pose);
+        // Walking in (not coming back after a dropped connection): down out of the sky like a comet.
+        const arriving = !this.wasInside && !!engine && this.cometsOn();
+        if (arriving) {
+          engine?.arrive();
+          this.fireworkSound.whoosh(FALL_SEC, store.get().soundOn);
+          // Whatever happens to the 3D view, the buttons come back.
+          window.clearTimeout(this.arrivalTimer);
+          this.arrivalTimer = window.setTimeout(() => store.set({ arriving: false }), (ARRIVAL_SEC + 2) * 1000);
+        }
         engine?.setQuiet(message.id, !store.get().autoVoice);
         if (this.wasInside) this.client.send({ t: 'pos', x: pose.x, z: pose.z, r: pose.r, m: 0 });
         for (const player of message.players) this.addPlayer(player);
         this.wasInside = true;
         store.set({
           phase: 'world',
+          arriving,
           me: { id: message.id, kind: message.kind, instance: message.instance },
           nameLocked: message.kind === 'member',
           profile: { ...current, name: message.name, lang: message.lang },
@@ -480,7 +493,7 @@ class Session {
         return;
       }
       case 'join':
-        this.addPlayer(message.p);
+        this.addPlayer(message.p, this.cometsOn());
         store.set({ people: this.players.size + 1 });
         this.announceArrival(message.p);
         return;
@@ -631,10 +644,25 @@ class Session {
     this.engine?.setSpotLabels((id) => t(`spot.${id}` as CopyKey));
   }
 
-  private addPlayer(player: PlayerInfo): void {
+  private addPlayer(player: PlayerInfo, arriving = false): void {
     this.players.set(player.id, player);
     this.byVid.set(player.vid, player.id);
-    this.engine?.addPlayer(player);
+    this.engine?.addPlayer(player, arriving);
+  }
+
+  /** Newcomers come down out of the sky, unless the visitor's device asks for less motion. */
+  private cometsOn(): boolean {
+    if (!config.intro) return false;
+    return !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  /** Somebody's comet has landed (`mine`: the visitor's own, so the buttons show), `distance` m from the camera. */
+  onLanding(mine: boolean, distance: number): void {
+    if (mine) {
+      window.clearTimeout(this.arrivalTimer);
+      store.set({ arriving: false });
+    }
+    this.fireworkSound.landing(distance, store.get().soundOn && store.get().phase === 'world');
   }
 
   /** Somebody walked in: a line in the corner feed for a few seconds (a tap on it goes to meet them), then it fades. */

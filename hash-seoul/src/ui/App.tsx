@@ -18,6 +18,7 @@ export function App() {
   const tagsRef = useRef<HTMLDivElement>(null);
   const [noWebGL, setNoWebGL] = useState(false);
   const phase = useStore(store, (state) => state.phase);
+  const arriving = useStore(store, (state) => state.arriving);
   // The whole interface follows the visitor's language.
   const lang = useStore(store, (state) => state.profile.lang);
   // Framing a picture: the camera screen stands in for the walking controls.
@@ -38,6 +39,7 @@ export function App() {
         sky: config.sky,
         onFirework: (distance, kind) => session.onFirework(distance, kind),
         onHit: (down) => store.set({ hit: down }),
+        onLanding: (mine, distance) => session.onLanding(mine, distance),
         quality: store.get().quality,
         onQuality: (tier) => session.onQuality(tier),
         // The GPU took the 3D view away and did not give it back (short of memory): load again, on the lowest tier.
@@ -82,7 +84,7 @@ export function App() {
   }, []);
 
   return (
-    <div className="app" data-phase={phase} data-lang={lang} data-embed={config.embed ? '1' : undefined}>
+    <div className="app" data-phase={phase} data-lang={lang} data-embed={config.embed ? '1' : undefined} data-arriving={phase === 'world' && arriving ? '1' : undefined}>
       <div className="stage">
         <canvas ref={canvasRef} className="world" data-testid="world" />
       </div>
@@ -94,6 +96,7 @@ export function App() {
       {phase === 'world' && (camera ? <CameraScreen /> : <Hud />)}
       {phase === 'world' && <Shutter />}
       {phase === 'world' && <HitCover />}
+      {phase === 'world' && arriving && <div className="arrive-veil" aria-hidden="true" />}
       {phase === 'world' && <Flash />}
       <Sheets />
       <Toast />

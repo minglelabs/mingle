@@ -1287,6 +1287,39 @@ html.kb .hud {
   animation: none;
 }
 
+/* Walking in: the loading screen clears to the sky the visitor comes down out
+   of, and the buttons wait until they have landed. */
+.arrive-veil {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 253, 247, 0.9);
+  pointer-events: none;
+  animation: veil-out 0.7s ease-out forwards;
+}
+
+@keyframes veil-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.hud {
+  transition: opacity 0.5s ease;
+}
+
+.tags {
+  transition: opacity 0.5s ease;
+}
+
+.app[data-arriving='1'] .hud,
+.app[data-arriving='1'] .tags {
+  opacity: 0;
+}
+
+.app[data-arriving='1'] .hud * {
+  pointer-events: none !important;
+}
+
 /* ------------------------------------------------------------ sheets */
 
 .sheet-backdrop {
