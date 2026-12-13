@@ -15,6 +15,11 @@ export const SANTA_HAT = 5;
 const SANTA_RED = '#d42a2a';
 const SANTA_FUR = '#fbf8f2';
 
+/** The color somebody is known by from afar: their jacket (Santa's red in the suit). */
+export function lookColor(look: AvatarLook): string {
+  return look.suit === 1 ? SANTA_RED : (TOP_COLORS[look.top] ?? TOP_COLORS[0]);
+}
+
 const SPHERE = new THREE.SphereGeometry(1, 16, 12);
 const SKIRT = new THREE.CylinderGeometry(0.3, 0.5, 1, 16, 1, false);
 const JACKET = new THREE.CylinderGeometry(0.27, 0.36, 1, 16, 1, false);
