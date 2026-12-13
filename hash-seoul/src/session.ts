@@ -7,6 +7,7 @@ import {
   EMOTES,
   GUEST_AI_LIMIT_SEC,
   NOTE_MIN,
+  PHOTO_NOTE_MS,
   TALK_LEAVE_RADIUS,
   cleanNoteText,
   companionLanguage,
@@ -18,6 +19,7 @@ import {
   type AvatarLook,
   type Emote,
   type NoteRefusal,
+  type PhotoView,
   type PlayerInfo,
   type ServerMessage,
   type TalkState,
@@ -32,6 +34,7 @@ import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
 import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
 import { WorldClient, fetchInstances } from './net/client.ts';
 import { createStore, lineLanguages, type AppState, type Line, type Profile, type SheetName } from './store.ts';
+import { composePhoto, photoFileName, photoLine } from './world/photo.ts';
 import { Voice, type Caption } from './voice/voice.ts';
 import type { Engine } from './world/engine.ts';
 import { QUALITY_SETTINGS, type QualitySetting, type Tier } from './world/quality.ts';
@@ -163,6 +166,10 @@ export const store = createStore<AppState>({
   notes: null,
   hearts: null,
   berry: null,
+  camera: false,
+  shutter: null,
+  photo: null,
+  flash: 0,
   quality: config.quality ?? readQuality(),
   tier: 'high',
 });
@@ -190,6 +197,8 @@ class Session {
   /** Where this visit began, until the visitor has left that spot. */
   private arrivedAt: { x: number; z: number } | null = null;
   private pendingTranslation = new Map<string, number>();
+  /** The timers of pictures about to be taken (the turn to the camera, the pose, the picture). */
+  private photoTimers: number[] = [];
 
   constructor() {
     this.client = new WorldClient({
@@ -383,6 +392,9 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.clearSelf();
     this.engine?.setTalk([], []);
+    this.dropPhotoTimers();
+    this.engine?.setPhotoMode(false);
+    store.set({ camera: false, shutter: null });
     store.set({ phase: 'entry', me: null, talk: null, voice: 'off', sheet: null, lines: [], people: 0, interpreting: false, feed: [], board: null, notes: null, spot: null, seated: false, spotCounts: {}, berry: null, hit: false });
     if (config.embed) this.tellHost('close');
   }
@@ -595,6 +607,9 @@ class Session {
         store.set({ hearts: { n: Math.max(Number(message.n) || 0, before?.n ?? 0), given: message.given ?? before?.given ?? false } });
         return;
       }
+      case 'photo':
+        this.onPhoto(message);
+        return;
       case 'nope':
         if (message.code === 'rate') this.toast('toast.rate');
         return;
@@ -921,6 +936,143 @@ class Session {
     this.client.send({ t: 'notes', place });
   }
 
+  // ---- a picture together
+
+  /** The camera screen: the view turns to the visitor's face, with a frame to fit everybody in. */
+  openCamera(): void {
+    const engine = this.engine;
+    if (!engine || !store.get().me || store.get().camera) return;
+    store.set({ camera: true, sheet: null, typing: false });
+    engine.setPhotoMode(true);
+  }
+
+  closeCamera(): void {
+    if (!store.get().camera) return;
+    store.set({ camera: false });
+    this.engine?.setPhotoMode(false);
+  }
+
+  flipCamera(): void {
+    this.engine?.flipPhoto();
+  }
+
+  /** The shutter. The server answers with the countdown, to everybody near and to the visitor too. */
+  shoot(): void {
+    const engine = this.engine;
+    if (!engine || !store.get().camera || store.get().shutter || !this.client.connected) return;
+    this.client.send({ t: 'photo', ...engine.photoView() });
+  }
+
+  private dropPhotoTimers(): void {
+    for (const timer of this.photoTimers) window.clearTimeout(timer);
+    this.photoTimers = [];
+  }
+
+  /**
+   * Somebody near (or the visitor) pressed the shutter: the countdown shows, whoever stands still turns to
+   * the camera, everybody in it cheers, and at zero this page draws its own copy of the picture.
+   */
+  private onPhoto(message: Extract<ServerMessage, { t: 'photo' }>): void {
+    const engine = this.engine;
+    const me = store.get().me;
+    if (!engine || !me) return;
+    const mine = message.id === me.id;
+    const by = mine ? store.get().profile.name : (this.players.get(message.id)?.name ?? '');
+    const wait = Math.max(0, Math.min(10_000, Number(message.in) || 0));
+    const at = Date.now() + wait;
+    store.set({ shutter: { mine, name: by, at } });
+    const later = (delay: number, run: () => void) => {
+      this.photoTimers.push(window.setTimeout(run, Math.max(0, delay)));
+    };
+    later(wait - 1600, () => this.engine?.faceCamera(message.cam[0], message.cam[2]));
+    // Played here for everybody in it, so the pose is at its height on this page when this page's picture is taken.
+    later(wait - 420, () => {
+      for (const id of message.with) this.engine?.emote(id, 'cheer');
+    });
+    later(wait, () => {
+      if (store.get().shutter?.at === at) store.set({ shutter: null });
+      this.takePhoto(message, mine, by);
+    });
+  }
+
+  private takePhoto(message: Extract<ServerMessage, { t: 'photo' }>, mine: boolean, by: string): void {
+    const engine = this.engine;
+    const me = store.get().me;
+    if (!engine || !me || store.get().phase !== 'world') return;
+    // The photographer's own picture is what their frame shows now (they may have turned it during the countdown).
+    const view: PhotoView = mine && store.get().camera ? engine.photoView() : { cam: message.cam, look: message.look, fov: message.fov };
+    const shot = engine.snapshot(view);
+    if (mine) this.closeCamera();
+    if (!shot) {
+      if (mine) this.toast('photo.failed');
+      return;
+    }
+    store.set({ flash: store.get().flash + 1 });
+    const takenAt = Date.now();
+    const names = message.with.filter((id) => id !== me.id).map((id) => this.players.get(id)?.name ?? '').filter(Boolean);
+    const finished = composePhoto(shot.picture, shot.tags, { title: 'Hash Seoul', line: photoLine(engine.seoulNow(), t('photo.city')) });
+    finished.toBlob(
+      (blob) => {
+        if (!blob) {
+          if (mine) this.toast('photo.failed');
+          return;
+        }
+        const state = store.get();
+        // Somebody else's picture does not take the place of the one the visitor is looking at.
+        if (!mine && state.sheet === 'photo') return;
+        if (state.photo) URL.revokeObjectURL(state.photo.url);
+        store.set({ photo: { url: URL.createObjectURL(blob), blob, mine, by, names, place: message.place, takenAt, seen: false } });
+        if (mine) this.openPhoto();
+      },
+      'image/jpeg',
+      0.92,
+    );
+  }
+
+  /** The picture, with the guestbook of the place it was taken at under it: one line there says what the picture cannot. */
+  openPhoto(): void {
+    const photo = store.get().photo;
+    if (!photo) return;
+    const previous = store.get().notes;
+    const kept = previous && previous.place === photo.place ? previous : null;
+    store.set({
+      sheet: 'photo',
+      photo: { ...photo, seen: true },
+      notes: { place: photo.place, items: kept?.items ?? [], loading: true, sending: false, sent: kept?.sent ?? 0, canAdd: kept?.canAdd ?? 'ok' },
+    });
+    this.client.send({ t: 'notes', place: photo.place });
+  }
+
+  /** Whether the picture's people may still write in its guestbook from where they stand. */
+  photoNoteOpen(): boolean {
+    const photo = store.get().photo;
+    return !!photo && Date.now() - photo.takenAt < PHOTO_NOTE_MS;
+  }
+
+  /** To the phone's own share sheet (where "save image" is), or a download where there is none. */
+  async sharePhoto(): Promise<void> {
+    const photo = store.get().photo;
+    if (!photo) return;
+    const name = photoFileName(photo.takenAt);
+    try {
+      const file = new File([photo.blob], name, { type: 'image/jpeg' });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        return;
+      }
+    } catch (error) {
+      // Put away without choosing: nothing to say.
+      if ((error as Error | null)?.name === 'AbortError') return;
+    }
+    const link = document.createElement('a');
+    link.href = photo.url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    this.toast('photo.saved');
+  }
+
   /** Leaves a line at the open guestbook. The server has the last word; what it would refuse anyway is said at once. */
   leaveNote(text: string): void {
     const open = store.get().notes;
@@ -929,7 +1081,9 @@ class Session {
     if ([...cleaned].length < NOTE_MIN) return this.toast('notes.err.text');
     if (noteHasContact(cleaned)) return this.toast('notes.err.link');
     store.set({ notes: { ...open, sending: true } });
-    this.client.send({ t: 'note_add', place: open.place, text: cleaned });
+    // From the picture's sheet: its people need not walk up to the board.
+    const afterPhoto = store.get().sheet === 'photo' && store.get().photo?.place === open.place;
+    this.client.send({ t: 'note_add', place: open.place, text: cleaned, ...(afterPhoto ? { photo: true } : {}) });
     // No answer (the connection dropped on the way): let them try again.
     window.setTimeout(() => {
       const now = store.get().notes;

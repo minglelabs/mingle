@@ -1244,6 +1244,14 @@ function boardSpot(place: Place): NoteBoard {
 
 export const NOTE_BOARDS: NoteBoard[] = PLACES.map(boardSpot);
 export const NOTE_BOARD_BY_PLACE: Record<string, NoteBoard> = Object.fromEntries(NOTE_BOARDS.map((board) => [board.place, board]));
+/** The guestbook nearest to a point: where a picture taken there is written about. */
+export function nearestBoard(x: number, z: number): NoteBoard {
+  let best = NOTE_BOARDS[0];
+  for (const board of NOTE_BOARDS) {
+    if (Math.hypot(board.x - x, board.z - z) < Math.hypot(best.x - x, best.z - z)) best = board;
+  }
+  return best;
+}
 // Solid, like the statues: people walk around a board, not through it.
 for (const board of NOTE_BOARDS) blockCircles.push({ x: board.x, z: board.z, r: NOTE_BOARD_RADIUS });
 

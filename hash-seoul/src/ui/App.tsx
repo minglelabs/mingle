@@ -7,6 +7,7 @@ import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
 import { Engine } from '../world/engine.ts';
 import { Connecting, Entry, ErrorScreen } from './Entry.tsx';
+import { CameraScreen, Flash, Shutter } from './Camera.tsx';
 import { HitCover, Hud } from './Hud.tsx';
 import { Sheets, Toast } from './Sheets.tsx';
 
@@ -19,6 +20,8 @@ export function App() {
   const phase = useStore(store, (state) => state.phase);
   // The whole interface follows the visitor's language.
   const lang = useStore(store, (state) => state.profile.lang);
+  // Framing a picture: the camera screen stands in for the walking controls.
+  const camera = useStore(store, (state) => state.camera);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -88,8 +91,10 @@ export function App() {
       {phase === 'entry' && <Entry />}
       {phase === 'connecting' && <Connecting />}
       {phase === 'error' && <ErrorScreen />}
-      {phase === 'world' && <Hud />}
+      {phase === 'world' && (camera ? <CameraScreen /> : <Hud />)}
+      {phase === 'world' && <Shutter />}
       {phase === 'world' && <HitCover />}
+      {phase === 'world' && <Flash />}
       <Sheets />
       <Toast />
     </div>
