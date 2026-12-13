@@ -56,6 +56,7 @@ export type AvatarLook = {
 
 export type PlayerKind = 'guest' | 'member' | 'bot';
 
+export type HeartRow = { id:number; name:string; ts:number };
 export type PlayerInfo = {
   id: number;
   /** The LiveKit identity this person joins voice talks with; captions name their speaker by it. */
@@ -70,7 +71,14 @@ export type PlayerInfo = {
   m: MoveState;
   /** Turned off joining voice talks with whoever is near: nobody hears them, they hear nobody. */
   quiet?: boolean;
+  /** Still on their way down out of the sky (see DIVE_SEC): how long ago their dive began, in ms. */
+  air?: number;
 };
+
+/** Walking in: a dive out of the sky that takes this long (the page shows it; the server tells who else is in the air). */
+export const DIVE_SEC = 5;
+/** Where a dive waits (seconds in) while the page is still connecting. */
+export const DIVE_HOLD_SEC = 2.3;
 
 export type AiState = {
   /** false when the HashChat backend is not reachable: no translation at all. */
@@ -149,7 +157,9 @@ export type NoteAllowance = 'ok' | 'limit' | 'place';
 
 export type ClientMessage =
   /** `auto`: false when the visitor turned off joining voice talks with whoever is near (default on). */
-  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean }
+  /** `fall`: they are diving in out of the sky (it began on the tap, before the connection), this many seconds so far. */
+  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean; interpret?: boolean; fall?: number }
+  | { t: 'ride'; board: boolean }
   | { t: 'pos'; x: number; z: number; r: number; m: MoveState }
   | { t: 'chat'; text: string; cid: string }
   | { t: 'emote'; e: Emote }
@@ -167,7 +177,10 @@ export type ClientMessage =
   | { t: 'note_del'; id: string }
   | { t: 'note_report'; id: string }
   /** Adds the visitor's heart at a giving berry (once a Seoul day). */
-  | { t: 'heart' }
+  | { t: 'heart'; publish?: boolean }
+  | { t:'heart_page'; before?:number }
+  | { t:'interpret'; on:boolean }
+  | { t:'invite'|'accept'; id:number }
   /** The shutter: a picture of whoever is near, in PHOTO_COUNTDOWN_MS. */
   | ({ t: 'photo' } & PhotoView)
   | { t: 'ping'; ts: number };
@@ -175,6 +188,8 @@ export type ClientMessage =
 // ---- server -> client ----
 
 export type ServerMessage =
+  | { t: 'ride'; id: number; slot: number | null; ts: number; x: number; z: number }
+  | { t: 'ride_error'; reason: 'full' | 'away' }
   | {
       t: 'welcome';
       v: number;
@@ -246,6 +261,9 @@ export type ServerMessage =
    */
   | ({ t: 'photo'; id: number; in: number; with: number[]; place: string } & PhotoView)
   /** The square's hearts went up (to everybody); `given` tells the receiver theirs is in today. */
+  | { t:'heart_page'; rows:HeartRow[]; participants:number; more:boolean; before?:number }
+  | { t:'invited'; id:number }
+  | { t:'party_error' }
   | { t: 'hearts'; n: number; given?: boolean }
   | { t: 'pong'; ts: number };
 

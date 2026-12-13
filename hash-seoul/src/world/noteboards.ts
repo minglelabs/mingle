@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { NOTE_BOARDS, heightAt } from '../../shared/map.ts';
-import type { Batch } from './batch.ts';
+import { trs, type Batch } from './batch.ts';
 import type { Animated } from './scenery.ts';
 
 const POST_GAP = 2.1;
@@ -14,7 +14,7 @@ const ROPE_HEIGHTS = [1.98, 1.24];
 const SLOTS_PER_ROPE = 6;
 export const SLIPS_MAX = ROPE_HEIGHTS.length * SLOTS_PER_ROPE;
 /** Where a board's floating label sits, above the roof plank. */
-export const NOTE_BOARD_LABEL_HEIGHT = 2.72;
+export const NOTE_BOARD_LABEL_HEIGHT = 3.25;
 
 const WOOD = '#8a5a3c';
 const WOOD_DARK = '#5a3a2a';
@@ -28,6 +28,7 @@ const FILL_ORDER = [2, 9, 4, 7, 0, 11, 5, 6, 1, 10, 3, 8];
 
 /** The frames, into the batch of things that stand still. Local -z is the side a board faces. */
 export function addNoteBoardFrames(batch: Batch): void {
+  const bulb=new THREE.SphereGeometry(1,8,5);
   for (const board of NOTE_BOARDS) {
     const ground = heightAt(board.x, board.z);
     const cos = Math.cos(board.r);
@@ -39,7 +40,29 @@ export function addNoteBoardFrames(batch: Batch): void {
       box((side * POST_GAP) / 2, 0.09, 0, 0.36, 0.18, 0.36, FOOTING);
       box((side * POST_GAP) / 2, 1.27, 0, 0.14, 2.18, 0.14, WOOD);
     }
-    // A beam across the top, under a small plank roof.
+    const color=board.place==='yi'?'#255481':board.place==='sejong'?'#b52b32':'#17644f';
+    const dot=(u:number,h:number,v:number,r:number,c:string)=>{
+      batch.add('glow',bulb,trs(board.x+u*cos+v*sin,ground+h,board.z-u*sin+v*cos,0,0,0,r),c);
+    };
+    for(const side of [-1,1]){
+      for(let i=0;i<10;i++)box(side*1.05,.31+i*.21,0,.176,.21,.176,i%2?'#d82834':'#fff4e0');
+      box(side*.81,.39,0,.52,.59,.45,color);
+      box(side*.81,.39,0,.09,.61,.46,'#f2c24e');
+      box(side*.81,.49,0,.54,.09,.47,'#f2c24e');
+    }
+    for(let j=-12;j<=12;j++){
+      const u=j*.113,h=2.94-.34*Math.abs(u);
+      box(u,h,0,.123,.24,.62,color);
+      dot(u,h+.12,-.22,.103,'#fffbeb');
+      dot(u,h+.12,.22,.103,'#fffbeb');
+      if(j%2===0)for(const v of [-.34,.34])dot(u,h-.07,v,.052,j%4?'#ffbb56':'#fff5cc');
+    }
+    for(const v of [-.34,.34]){
+      dot(0,2.65,v,.226,'#fff8ec');
+      for(const side of [-1,1])dot(side*.07,2.67,v*1.61,.026,'#282036');
+      dot(0,2.6,v*1.65,.047,'#ff8b3c');
+      dot(0,2.86,v,.148,'#e42e41');dot(.13,2.94,v,.069,'#fffaf0');
+    }
     box(0, 2.4, 0, POST_GAP + 0.5, 0.12, 0.17, WOOD_DARK);
     box(0, 2.5, 0, POST_GAP + 0.76, 0.07, 0.32, ROOF);
     for (const y of ROPE_HEIGHTS) box(0, y, 0, POST_GAP, 0.05, 0.05, ROPE);

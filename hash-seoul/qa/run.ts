@@ -85,6 +85,8 @@ process.on('SIGINT', () => {
 });
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** After a landing: the bounce, the clothes, the camera at rest. */
+const ARRIVAL_SETTLE_MS = 2200;
 
 async function waitHttp(url: string, timeoutMs: number, init?: RequestInit): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -398,6 +400,8 @@ class Visitor {
     this.lastPath = path;
     const [beforeHash, hash = ''] = path.split('#');
     const address = /[?&]intro=/.test(beforeHash) ? path : `${beforeHash}${beforeHash.includes('?') ? '&' : '?'}intro=0${hash ? `#${hash}` : ''}`;
+    // The translation scenarios below opt in explicitly.
+    await this.page.addInitScript(()=>localStorage.setItem('seoul.interpret','1'));
     await this.page.goto(`${BASE}${address}`, { waitUntil: 'domcontentloaded' });
     await this.page.waitForFunction(() => !!window.__seoul, undefined, { timeout: 15_000 });
   }
@@ -706,8 +710,8 @@ async function coreChecks(): Promise<void> {
     assert.equal((await a.page.locator('.server-name').innerText()).trim(), ko['hud.server'].replace('{n}', '01'));
     assert.ok((await a.page.getByTestId('ai-chip').innerText()).includes('0:15'));
     for (const id of ['leave', 'open-map', 'open-servers', 'toggle-sound', 'open-settings', 'joystick', 'emote-toggle', 'chat-input', 'world']) await a.box(id);
-    assert.ok(await a.page.getByTestId('chat-input').isDisabled(), 'the message box should wait until somebody is near');
-    assert.equal(await a.page.getByTestId('chat-input').getAttribute('placeholder'), ko['chat.placeholderAlone']);
+    assert.ok(await a.page.getByTestId('chat-input').isEnabled());
+    assert.equal(await a.page.getByTestId('chat-input').getAttribute('placeholder'),ko['chat.placeholder']);
     const before = await a.camera();
     await sleep(1000);
     const after = await a.camera();
@@ -1038,9 +1042,10 @@ async function coreChecks(): Promise<void> {
     const box = await a.box('talk-chip');
     assert.ok(box.x >= 0 && box.x + box.width <= 375, `the talk chip with its pin sticks out: ${JSON.stringify(box)}`);
     await pin.tap();
+    await a.page.getByTestId('social-sheet').getByText(ko['party.form'],{exact:true}).tap();
     await a.until((seen) => seen.talk?.party?.length === 2, 'the talk to be pinned');
     await b.until((seen) => seen.talk?.party?.length === 2, 'the talk to be pinned for the other too');
-    assert.equal((await pin.innerText()).trim(), ko['party.leave']);
+    assert.equal(await pin.getAttribute('aria-pressed'),'true');
     assert.ok((await b.page.getByTestId('toast').innerText()).includes(en['toast.partyFormedBy'].replace('{name}', '하늘')), 'the other is not told who formed the party');
     assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.partyFormed']));
     // The party in violet: name tags (one's own too) and the other's lines.
@@ -1081,6 +1086,7 @@ async function coreChecks(): Promise<void> {
     await b.shot('03-talk-pinned-far');
     // Let go: apart as they are, the talk ends.
     await pin.tap();
+    await a.page.getByTestId('social-sheet').getByText(ko['party.leave'],{exact:true}).tap();
     await a.until((seen) => seen.talk === null, 'the talk to end once unpinned');
     await b.until((seen) => seen.talk === null, 'the talk to end once unpinned');
     assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.partyEnded']));
@@ -1161,11 +1167,7 @@ async function coreChecks(): Promise<void> {
     assert.equal((await own.locator('.line-sub').innerText()).trim(), '[en] 안녕하세요, 반가워요!');
     // And over the speaker's head: the reader's language big, the words small under it.
     await b.lookAt(MEET);
-    const bubble = await b.page.locator('.tag:not(.me) .tag-bubble:not([hidden])').last().evaluate((element) => ({
-      main: element.querySelector('.tag-bubble-main')?.textContent ?? '',
-      sub: element.querySelector('.tag-bubble-sub')?.textContent ?? '',
-    }));
-    assert.deepEqual(bubble, { main: '[en] 안녕하세요, 반가워요!', sub: '안녕하세요, 반가워요!' }, `the bubble over A's head on B's screen`);
+    assert.equal(await b.page.locator('.tag-bubble:not([hidden])').count(),0);
     const ai = (await b.seen()).ai;
     assert.equal(ai.usedSec, CHAT_TRANSLATION_COST_SEC, 'a translated message costs 3 s of the free allowance');
     assert.ok((await b.page.getByTestId('ai-chip').innerText()).includes('0:12'));
@@ -1291,15 +1293,14 @@ async function coreChecks(): Promise<void> {
     await b.shot('04-chat-second-language');
   }, [a, b]);
 
-  await check('a message does not reach somebody far away', async () => {
-    await b.place(MEET.x + CHAT_RADIUS + 6, MEET.z, 0);
-    await a.until((seen) => seen.nearbyChat === 0, 'nobody in chat reach');
-    assert.ok(await a.page.getByTestId('chat-input').isDisabled());
-    const before = (await b.seen()).lines.length;
-    await a.page.evaluate(() => window.__seoul.session.sendChat('아무도 못 듣는 말'));
-    await sleep(900);
-    assert.equal((await b.seen()).lines.length, before, 'B got a message from 20 m away');
-  }, [a, b]);
+  await check('a message reaches somebody far away without opening a voice talk',async()=>{
+    await b.place(MEET.x+CHAT_RADIUS+6,MEET.z,0);
+    await a.until(s=>s.nearbyChat===0,'nobody nearby');
+    assert.ok(await a.page.getByTestId('chat-input').isEnabled());
+    await a.page.evaluate(()=>window.__seoul.session.sendChat('광장 전체'));
+    await b.page.waitForFunction(()=>window.__seoul.store.get().lines.some((l:{text:string})=>l.text==='광장 전체'));
+    assert.equal((await b.seen()).talk,null);
+  },[a,b]);
 
   await check('a gesture shows over the avatar for the other person', async () => {
     await a.place(MEET.x, MEET.z, 0);
@@ -1499,8 +1500,7 @@ async function coreChecks(): Promise<void> {
     await a.until((seen) => seen.sheet === null, 'the sheet to close');
     // The board now carries a slip and a count, for A and for B across the square.
     assert.equal(left.noteCounts.sejong, 1);
-    const chip = (await a.page.getByTestId('notes-chip').innerText()).replace(/\s+/g, ' ').trim();
-    assert.ok(chip.includes(ko['notes.chip'].replace('{n}', '1')) && chip.includes(ko['notes.view']), `the chip says "${chip}"`);
+    assert.equal(await a.page.getByTestId('notes-chip').getAttribute('aria-label'),ko['notes.title']);
     assert.equal((await a.page.locator('.board-tag[data-board="sejong"] b').innerText()).trim(), '1');
     await b.until((seen) => seen.noteCounts.sejong === 1, "B's board to show the note");
     await a.page.getByTestId('toast').waitFor({ state: 'detached', timeout: 5000 });
@@ -1513,8 +1513,7 @@ async function coreChecks(): Promise<void> {
     await b.place(spot.x, spot.z, 0);
     const before = await b.until((seen) => seen.board === 'sejong', 'the board to be in reach');
     assert.equal(before.ai.exhausted, true, 'B has no free interpretation left');
-    const chip = (await b.page.getByTestId('notes-chip').innerText()).replace(/\s+/g, ' ').trim();
-    assert.ok(chip.includes(en['notes.chip'].replace('{n}', '1')) && chip.includes(en['notes.view']), `the chip says "${chip}"`);
+    assert.equal(await b.page.getByTestId('notes-chip').getAttribute('aria-label'),en['notes.title']);
     await b.page.getByTestId('notes-chip').tap();
     const read = await b.until((seen) => seen.notes?.items[0]?.tr === `[en] ${KOREAN_NOTE}`, 'the note in English');
     assert.deepEqual({ ...read.notes!.items[0], id: '' }, { id: '', name: '하늘', lang: 'ko', text: KOREAN_NOTE, tr: `[en] ${KOREAN_NOTE}`, mine: false });
@@ -1956,6 +1955,14 @@ async function coreChecks(): Promise<void> {
       });
       assert.ok(early.phase === 'connecting' && early.arriving && early.falling && !early.cover, `the dive should start on the tap, with no loading screen: ${JSON.stringify(early)}`);
       assert.ok(early.cam > 450 && early.white < 0.2, `the dive starts ${early.cam.toFixed(0)} m up (cloud ${early.white.toFixed(2)}), not in the clear sky over the clouds`);
+      // Its rush of air is blowing already (Chrome runs muted here: what was started is read, nothing is heard).
+      const windOf = (visitor: Visitor) =>
+        visitor.page.evaluate(() => {
+          const sound = window.__seoul.session.fireworkSound;
+          return { diving: sound.diving as boolean, heard: [...sound.heard] as string[], state: sound.context?.state as string | undefined };
+        });
+      const wind = await windOf(comer);
+      assert.ok(wind.diving && wind.heard.includes('rush'), `the dive should be heard from the tap on: ${JSON.stringify(wind)}`);
       // The server has still not answered: the dive waits inside the clouds, as high as it was a moment before.
       await sleep(1900);
       const waiting = await comer.page.evaluate(() => {
@@ -1966,6 +1973,7 @@ async function coreChecks(): Promise<void> {
       const still = await comer.page.evaluate(() => window.__seoul.session.engine.camera.position.y);
       assert.ok(waiting.phase === 'connecting' && waiting.white > 0.9 && waiting.word, `the dive should wait inside the clouds: ${JSON.stringify(waiting)}`);
       assert.ok(waiting.cam > 150 && Math.abs(still - waiting.cam) < 2, `the dive did not wait for the server (${waiting.cam.toFixed(0)} m, then ${still.toFixed(0)} m)`);
+      assert.ok((await windOf(comer)).diving, 'the wind should keep blowing while the dive waits in the clouds');
       await comer.shot('10-clouds');
       await comer.until((seen) => seen.phase === 'world', 'entering the world', 20_000);
       const air = await comer.page.evaluate(() => {
@@ -2003,6 +2011,81 @@ async function coreChecks(): Promise<void> {
       assert.ok(down.cam < 12 && Math.abs(down.fov - down.base) < 0.01 && !down.clouds, `the view did not come back to the usual one: ${JSON.stringify(down)}`);
       assert.ok(down.hud > 0.95, `the buttons did not come back (opacity ${down.hud})`);
       await comer.shot('10-landed');
+      // The landing cut the wind off with its thump; the watcher heard the comet coming, and its landing.
+      const landed = await windOf(comer);
+      assert.ok(!landed.diving && landed.heard.includes('land'), `the wind should end with the landing: ${JSON.stringify(landed)}`);
+      assert.equal(landed.heard.filter((what) => what === 'rush').length, 1, 'one dive is one rush of air, not one started over and over');
+      const below = await windOf(watcher);
+      assert.ok(below.heard.includes('pass') && below.heard.includes('land'), `the watcher should hear the newcomer come down: ${JSON.stringify(below)}`);
+      // The sound itself, drawn without playing it: there from the start, muffled in the clouds, loudest and brightest
+      // just over the ground, a thump, then silence, never too loud for a loudspeaker.
+      const sound = await watcher.page.evaluate(async () => {
+        const { rate, left, right } = (await window.__seoul.session.fireworkSound.sample()) as { rate: number; left: Float32Array; right: Float32Array };
+        const span = (from: number, to: number) => [Math.floor(from * rate), Math.floor(to * rate)] as const;
+        const loud = (from: number, to: number, side?: Float32Array) => {
+          const [first, last] = span(from, to);
+          let sum = 0;
+          for (let index = first; index < last; index++) sum += side ? side[index] ** 2 : (left[index] ** 2 + right[index] ** 2) / 2;
+          return Math.sqrt(sum / (last - first));
+        };
+        // How bright: how often the wave changes sign in a second (seldom through a filter that is shut).
+        const bright = (from: number, to: number) => {
+          const [first, last] = span(from, to);
+          let changes = 0;
+          for (let index = first + 1; index < last; index++) if (left[index] >= 0 !== left[index - 1] >= 0) changes++;
+          return changes / (to - from);
+        };
+        let peak = 0;
+        for (let index = 0; index < left.length; index++) peak = Math.max(peak, Math.abs(left[index]), Math.abs(right[index]));
+        // A 16 bit WAV, both ears.
+        const bytes = new Uint8Array(44 + left.length * 4);
+        const view = new DataView(bytes.buffer);
+        const tag = (at: number, text: string) => [...text].forEach((letter, index) => view.setUint8(at + index, letter.charCodeAt(0)));
+        tag(0, 'RIFF');
+        view.setUint32(4, bytes.length - 8, true);
+        tag(8, 'WAVEfmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 2, true);
+        view.setUint32(24, rate, true);
+        view.setUint32(28, rate * 4, true);
+        view.setUint16(32, 4, true);
+        view.setUint16(34, 16, true);
+        tag(36, 'data');
+        view.setUint32(40, left.length * 4, true);
+        for (let index = 0; index < left.length; index++) {
+          view.setInt16(44 + index * 4, Math.max(-1, Math.min(1, left[index])) * 32767, true);
+          view.setInt16(46 + index * 4, Math.max(-1, Math.min(1, right[index])) * 32767, true);
+        }
+        let binary = '';
+        for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+        return {
+          peak,
+          start: loud(0.15, 0.5),
+          early: loud(0.8, 1.6),
+          cloud: loud(2.2, 2.6),
+          late: loud(4.3, 4.95),
+          thump: loud(5.0, 5.4),
+          after: loud(6.7, 7),
+          brightEarly: bright(1.2, 1.6),
+          brightCloud: bright(2.25, 2.6),
+          brightLate: bright(4.4, 4.9),
+          rollLeft: Math.max(loud(2.75, 3.1, left), loud(3.1, 3.5, left)),
+          rollRight: Math.max(loud(2.75, 3.1, right), loud(3.1, 3.5, right)),
+          sides: [loud(2.8, 3.1, left) / loud(2.8, 3.1, right), loud(3.15, 3.45, left) / loud(3.15, 3.45, right)],
+          wav: btoa(binary),
+        };
+      });
+      const { wav, ...heard } = sound;
+      writeFileSync(join(shots, '10-dive-sound.wav'), Buffer.from(wav, 'base64'));
+      console.log(`      the dive's sound: ${JSON.stringify(Object.fromEntries(Object.entries(heard).map(([name, value]) => [name, Array.isArray(value) ? value.map((one) => Number(one.toFixed(2))) : Number(value.toFixed(4))])))}`);
+      assert.ok(heard.start > 0.03, `the dive is too quiet at its start (${heard.start.toFixed(4)})`);
+      assert.ok(heard.late > heard.early * 1.6 && heard.late > 0.12 && heard.start > 0.05, `the dive should be loudest over the ground (${heard.early.toFixed(4)} then ${heard.late.toFixed(4)})`);
+      assert.ok(heard.cloud > 0.015 && heard.brightCloud < heard.brightEarly * 0.6, `the clouds should muffle it, not silence it: ${JSON.stringify({ cloud: heard.cloud, early: heard.brightEarly, inCloud: heard.brightCloud })}`);
+      assert.ok(heard.brightLate > heard.brightEarly * 1.15, `it should grow brighter toward the ground (${heard.brightEarly.toFixed(0)} then ${heard.brightLate.toFixed(0)} sign changes a second)`);
+      assert.ok(heard.thump > 0.05 && heard.after < 0.004, `a thump, then silence: ${JSON.stringify({ thump: heard.thump, after: heard.after })}`);
+      assert.ok(heard.peak < 0.97, `too loud for a loudspeaker (peak ${heard.peak.toFixed(3)})`);
+      assert.ok(Math.max(...heard.sides) > 1.5 && Math.min(...heard.sides) < 0.67, `the roll should sweep from ear to ear: ${JSON.stringify(heard.sides)}`);
       const stick = await comer.box('joystick');
       const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 };
       const walk = async (push: number) => {
@@ -2019,6 +2102,76 @@ async function coreChecks(): Promise<void> {
     } finally {
       await comer.context.browser()?.close();
       await watcher.context.browser()?.close();
+    }
+  });
+
+  await check('walking in at the same time is falling together: each sees the other beside them in the air with their name over them, and both come down on their own spots', async () => {
+    const one = await Visitor.open('E');
+    const two = await Visitor.open('F');
+    try {
+      for (const [visitor, name] of [[one, 'Hana'], [two, 'Duri']] as const) {
+        await visitor.goto('/?intro=1');
+        await visitor.page.locator('.entry').waitFor({ timeout: 15_000 });
+        await visitor.page.locator('.entry select[name="language"]').selectOption('en');
+        await visitor.page.locator('.entry input[name="nickname"]').fill(name);
+      }
+      // One taps, the other a second later: the first is well into their dive when the second comes in.
+      await one.page.getByTestId('enter-nomic').tap();
+      await sleep(1000);
+      await two.page.getByTestId('enter-nomic').tap();
+      await two.until((seen) => seen.phase === 'world', 'the second to be inside', 20_000);
+      await one.until((seen) => seen.phase === 'world', 'the first to be inside', 20_000);
+      // The other one has slid in beside them.
+      await sleep(1000);
+      const look = (visitor: Visitor, name: string) =>
+        visitor.page.evaluate((name) => {
+          const engine = window.__seoul.session.engine;
+          const other = [...engine.actors.values()].find((actor: { nameEl: HTMLElement }) => actor.nameEl.textContent === name);
+          if (!other || !engine.me) return null;
+          const tag = other.tag.getBoundingClientRect();
+          return {
+            clock: engine.diveClock() as number | null,
+            beside: engine.fallingBeside(other.id) as boolean,
+            gap: engine.me.avatar.root.position.distanceTo(other.avatar.root.position) as number,
+            up: other.avatar.root.position.y as number,
+            plain: other.plain as boolean,
+            name: String(other.nameEl.textContent),
+            tag: other.tag.style.visibility === 'visible',
+            tags: Number(getComputedStyle(document.querySelector('.tags')!).opacity),
+            x: (tag.left + tag.width / 2) / innerWidth,
+            y: tag.top / innerHeight,
+            hud: Number(getComputedStyle(document.querySelector('.hud')!).opacity),
+          };
+        }, name);
+      for (const [visitor, who, other] of [[one, 'the first', 'Duri'], [two, 'the second', 'Hana']] as const) {
+        const air = await look(visitor, other);
+        assert.ok(air && air.clock !== null, `${who} is not in the air any more: ${JSON.stringify(air)}`);
+        assert.ok(air.beside && air.name === other, `${who} does not see ${other} falling beside them: ${JSON.stringify(air)}`);
+        assert.ok(air.up > 15 && air.gap > 1.5 && air.gap < 16, `${other} is ${air.gap.toFixed(1)} m from ${who}, ${air.up.toFixed(0)} m up: not beside them in the air`);
+        assert.ok(air.plain, `${other} falls in their own clothes on the screen of ${who}, not the plain ones`);
+        assert.ok(air.tag && air.tags > 0.9 && air.x > 0.02 && air.x < 0.98 && air.y > 0 && air.y < 0.95, `${who} does not see the name of ${other} over them in the air: ${JSON.stringify(air)}`);
+        assert.ok(air.hud < 0.2, `the buttons of ${who} show (opacity ${air.hud}) while they are in the air`);
+      }
+      await one.shot('10-together');
+      await two.shot('10-together-2');
+      // Down, both: on their own spots (each screen has the other where they really stand), dressed, names as always.
+      for (const visitor of [one, two]) await visitor.page.waitForFunction(() => !window.__seoul.store.get().arriving && !window.__seoul.session.engine.arriving(), undefined, { timeout: 20_000 });
+      await sleep(ARRIVAL_SETTLE_MS);
+      const spots = { one: await one.pose(), two: await two.pose() };
+      for (const [visitor, who, there, name] of [[one, 'the first', spots.two, 'Duri'], [two, 'the second', spots.one, 'Hana']] as const) {
+        const down = await visitor.page.evaluate((name) => {
+          const engine = window.__seoul.session.engine;
+          const other = [...engine.actors.values()].find((actor: { nameEl: HTMLElement }) => actor.nameEl.textContent === name);
+          const root = other.avatar.root;
+          return { arriving: engine.arriving(other.id) as boolean, beside: engine.fallingBeside(other.id) as boolean, plain: other.plain as boolean, x: root.position.x as number, z: root.position.z as number, up: root.position.y as number, tall: root.scale.y as number, together: document.querySelector('.tags')!.classList.contains('together'), tags: Number(getComputedStyle(document.querySelector('.tags')!).opacity) };
+        }, name);
+        assert.ok(!down.arriving && !down.beside && !down.plain, `on the screen of ${who} the other one is still coming down, or in the plain clothes: ${JSON.stringify(down)}`);
+        assert.ok(Math.hypot(down.x - there.x, down.z - there.z) < 0.8 && Math.abs(down.up) < 0.5 && Math.abs(down.tall - 1) < 0.01, `on the screen of ${who} the other one did not come down where they stand (${there.x.toFixed(1)}, ${there.z.toFixed(1)}): ${JSON.stringify(down)}`);
+        assert.ok(!down.together && down.tags > 0.95, `the names of ${who} did not come back as always: ${JSON.stringify(down)}`);
+      }
+    } finally {
+      await two.context.browser()?.close();
+      await one.context.browser()?.close();
     }
   });
 

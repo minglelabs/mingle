@@ -54,6 +54,15 @@ export function serveStatic(root: string, pathname: string, method: string | und
     'x-content-type-options': 'nosniff',
   });
   if (method === 'HEAD') response.end();
-  else createReadStream(file).pipe(response);
+  else {
+    const stream = createReadStream(file);
+    stream.on('error', () => {
+      if (response.headersSent) return response.destroy();
+      response.removeHeader('content-length');
+      response.writeHead(500, { 'cache-control': 'no-store', 'content-length': 0 });
+      response.end();
+    });
+    stream.pipe(response);
+  }
   return true;
 }

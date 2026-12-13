@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { CAROUSEL, openMarket } from '../shared/map.ts';
 import { describe, expect, it, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 import { NOTE_BOARD_BY_PLACE, SPOTS, SPOT_RADIUS } from '../shared/map.ts';
@@ -75,12 +76,12 @@ function world(limitSec = 600) {
   const instance = new Instance(0, { config, backend: backend as unknown as Backend, budget, notes });
   notes.onCount = (place, count) => instance.noteCount(place, count);
   let guests = 0;
-  const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string; auto?: boolean } = {}) => {
+  const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string; auto?: boolean; fall?: number } = {}) => {
     const socket = new FakeSocket();
     const kind = options.kind ?? 'guest';
     const sub = options.sub ?? `${kind}-${String(++guests).padStart(8, '0')}`;
     instance.accept(socket as unknown as WebSocket, { sub, kind, name: kind === 'member' ? (options.name ?? '') : '', exp: 0 }, '');
-    socket.say({ t: 'hello', v: PROTOCOL_VERSION, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }) });
+    socket.say({ t: 'hello', v: PROTOCOL_VERSION, interpret:true, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }), ...(options.fall === undefined ? {} : { fall: options.fall }) });
     const welcome = socket.last('welcome')!;
     const at = (x: number, z: number) => socket.say({ t: 'pos', x, z, r: 0, m: 0 });
     const joined = () => socket.say({ t: 'voice', state: 'joined', room: socket.last('talk')?.talk?.room ?? '' });
@@ -106,6 +107,36 @@ describe('a copy of the map', () => {
     expect(a.socket.last('join')?.p.name).toBe('Emma');
     b.socket.close();
     expect(a.socket.last('leave')?.id).toBe(b.id);
+  });
+
+  it('tells who is still on the way down out of the sky, and for how long, so that those who walk in together fall together', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_000_000);
+      const { enter } = world();
+      const old = enter('ko', { name: '하늘' });
+      // A dive that began 0.4 s before the connection was up.
+      const first = enter('en', { name: 'Emma', fall: 0.4 });
+      expect(old.socket.last('join')?.p.air).toBe(400);
+      vi.setSystemTime(1_001_500);
+      const second = enter('ja', { name: 'ハル', fall: 99 });
+      const there = Object.fromEntries(second.welcome.players.map((player) => [player.name, player.air]));
+      // Emma is 1.9 s into her dive; whoever did not dive in is not in the air.
+      expect(there).toEqual({ 하늘: undefined, Emma: 1900 });
+      // However long the page says it waited, a dive holds in the clouds at 2.3 s.
+      expect(first.socket.last('join')?.p.air).toBe(2300);
+      vi.setSystemTime(1_003_500);
+      const third = enter('en', { name: 'Third' });
+      expect(Object.fromEntries(third.welcome.players.map((player) => [player.name, player.air]))).toEqual({ 하늘: undefined, Emma: 3900, ハル: 4300 });
+      // Whoever came in without diving (less motion asked for, or back after a dropped connection) is not in the air.
+      expect(first.socket.last('join')?.p.air).toBeUndefined();
+      // Five seconds after it began, a dive is over.
+      vi.setSystemTime(1_004_700);
+      const late = enter('en', { name: 'Late' });
+      expect(late.welcome.players.map((player) => player.air)).toEqual([undefined, undefined, undefined, undefined]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('gives a member their HashChat name and no limit', () => {
@@ -372,12 +403,12 @@ describe('chat', () => {
     expect(own.cid).toBe('c1');
     expect(b.socket.last('chat')?.m).toMatchObject({ from: a.id, name: '하늘', lang: 'ko', text: '안녕하세요' });
     expect(b.socket.last('chat')?.cid).toBeUndefined();
-    expect(far.socket.last('chat')).toBeUndefined();
+    expect(far.socket.last('chat')?.m.text).toBe('안녕하세요');
     // One request covers every reader's language, and Korean and English.
     expect(backend.translations).toEqual([{ text: '안녕하세요', sourceLanguage: 'auto', targetLanguages: ['ko', 'en'] }]);
     // Korean: the English reader gets English, and so do the Korean readers (the sender too) as its second language.
     for (const reader of [a, b, c]) expect(reader.socket.last('chat_tr')).toMatchObject({ id: own.m.id, lang: 'en', text: '[en] 안녕하세요', src: 'ko' });
-    expect(far.socket.last('chat_tr')).toBeUndefined();
+    expect(far.socket.last('chat_tr')?.id).toBe(own.m.id);
     // Each reader is told what it cost of their free allowance; the sender's own is free.
     expect(b.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
     expect(c.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
@@ -499,6 +530,29 @@ describe("a guest's free AI minutes", () => {
     expect(b.socket.of('gate').length).toBe(1);
   });
 
+  it('keeps a remote invitation in one voice room and pauses guest usage independently', async()=>{
+    const {enter,instance,settle}=world(60);
+    const a=enter('ko'), b=enter('en');
+    a.at(0,300);b.at(12,596);await settle();
+    a.socket.say({t:'invite',id:b.id});
+    expect(b.socket.last('invited')?.id).toBe(a.id);
+    b.socket.say({t:'accept',id:a.id});await settle();
+    expect(a.socket.last('talk')?.talk?.party).toEqual([a.id,b.id]);
+    a.joined();b.joined();
+    const room=a.socket.last('talk')?.talk?.room;
+    instance.second();
+    a.socket.say({t:'interpret',on:false});await flush();
+    expect(a.socket.last('ai')?.ai.usedSec).toBe(1);
+    b.socket.say({t:'chat',text:'hello'});
+    a.at(14,493);await settle();
+    for(let i=0;i<6;i++)instance.second();
+    a.socket.say({t:'interpret',on:true});await flush();
+    expect(a.socket.last('ai')?.ai.usedSec).toBe(1);
+    expect(a.socket.last('talk')?.talk?.room).toBe(room);
+    instance.second();
+    a.socket.say({t:'interpret',on:false});await flush();
+    expect(a.socket.last('ai')?.ai.usedSec).toBe(2);
+  });
   it('counts a second for every second in an interpreted talk, then switches interpretation off', async () => {
     const { instance, enter, settle, backend } = world(5);
     const a = enter('ko');
@@ -790,7 +844,7 @@ describe('the gathering spots', () => {
     expect(a.socket.last('talk')!.talk!.members.sort()).toEqual([a.id, b.id].sort());
   });
 
-  it('carry chat from one end of a spot to the other, translated, and not to a passer-by outside', async () => {
+  it('carry chat from one end of a spot to the other, translated, and to a passer-by outside', async () => {
     const { enter, settle } = world();
     const a = enter('ko');
     const b = enter('en');
@@ -807,7 +861,7 @@ describe('the gathering spots', () => {
     await flush();
     expect(b.socket.last('chat')?.m.text).toBe('여기 앉으세요');
     expect(b.socket.last('chat_tr')?.text).toBe('[en] 여기 앉으세요');
-    expect(outside.socket.last('chat')).toBeUndefined();
+    expect(outside.socket.last('chat')?.m.text).toBe('여기 앉으세요');
   });
 
   it('show who sits: the sitting state reaches the others', async () => {
@@ -869,5 +923,54 @@ describe('the guestbook under load', () => {
     await flush();
     await flush();
     expect(second.socket.last('note_tr')?.text).toBe('[en] 다녀갑니다');
+  });
+});
+
+describe('reindeer carousel', () => {
+  it('assigns exclusive seats, follows the ride, syncs new arrivals and frees seats on exit', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-24T11:00:00Z'));
+    openMarket(true);
+    try {
+      const { enter, instance } = world();
+      const riders = Array.from({length:9}, () => enter('ko'));
+      const first = riders[0];
+      const board = { t:'ride', board:true } as const;
+      first.socket.say(board);
+      expect(first.socket.last('ride_error')?.reason).toBe('away');
+      for (const visitor of riders) {
+        visitor.at(CAROUSEL.x+7, CAROUSEL.z);
+        visitor.socket.say(board);
+      }
+      const late = enter('en');
+      const seats = late.socket.of('ride');
+      expect(seats).toHaveLength(8);
+      expect(new Set(seats.map(s => s.slot)).size).toBe(8);
+      expect(riders[8].socket.last('ride_error')?.reason).toBe('full');
+      first.at(0,0);
+      instance.tick(.1);
+      const player = instance.players.get(first.id)!;
+      const x = player.x;
+      expect(Math.hypot(player.x-CAROUSEL.x,player.z-CAROUSEL.z)).toBeCloseTo(3.35);
+      vi.setSystemTime(Date.now()+3000);
+      instance.tick(.1);
+      expect(player.x).not.toBeCloseTo(x);
+      first.socket.say({t:'ride',board:false});
+      expect(player.x).toBe(CAROUSEL.x+7);
+      expect(late.socket.last('ride')?.slot).toBeNull();
+      riders[8].socket.say(board);
+      expect(instance.players.get(riders[8].id)?.ride).toBeDefined();
+      riders[1].socket.close();
+      first.socket.say(board);
+      expect(player.ride).toBeDefined();
+      vi.setSystemTime(new Date('2027-02-01T00:00:00Z'));
+      instance.tick(.1);
+      expect(player.ride).toBeUndefined();
+      first.socket.say(board);
+      expect(first.socket.last('ride_error')?.reason).toBe('away');
+    } finally {
+      openMarket(false);
+      vi.useRealTimers();
+    }
   });
 });

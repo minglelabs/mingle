@@ -35,12 +35,24 @@ export function App() {
         canvas,
         overlay: tags,
         onPose: (pose) => session.onPose(pose),
+        onBoard: (place, automatic) => {
+          const state = store.get();
+          if (state.phase !== 'world' || state.arriving || state.camera || state.sheet || state.hit ||
+              state.reconnecting || (automatic && (state.typing || state.carousel === 'riding'))) return false;
+          session.openNotes(place);
+          return true;
+        },
+        onVisitor:id=>session.selectVisitor(id),
+        onBread:()=>session.openSheet('bread'),
+        onBerry:()=>session.openGive(),
         onNearby: (nearby) => session.onNearby(nearby),
         onSpots: (counts) => session.onSpots(counts),
         sky: config.sky,
         onFirework: (distance, kind) => session.onFirework(distance, kind),
         onHit: (down) => store.set({ hit: down }),
         onLanding: (mine, distance) => session.onLanding(mine, distance),
+        onDive: (dive) => session.onDive(dive),
+        onIncoming: (distance, seconds) => session.onIncoming(distance, seconds),
         quality: store.get().quality,
         onQuality: (tier) => session.onQuality(tier),
         // The GPU took the 3D view away and did not give it back (short of memory): load again, on the lowest tier.

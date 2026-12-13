@@ -13,6 +13,7 @@
 // It must stay one replica: instances live in memory.
 
 import { SeoulWeather } from './weather.ts';
+import { Attendance, attendanceCsv, seoulDate } from './attendance.ts';
 import { Hearts } from './hearts.ts';
 import { openMarket } from '../shared/map.ts';
 import { christmasSeason } from '../shared/seoul.ts';
@@ -42,7 +43,12 @@ const marketSeason = () => openMarket(christmasSeason(Date.now()));
 marketSeason();
 setInterval(marketSeason, 10 * 60_000).unref();
 const hearts = new Hearts(config.dataDir);
-const instances: Instance[] = [new Instance(0, { config, backend, budget, notes, weather, hearts })];
+let attendance: Attendance | undefined;
+if (config.dataDir && config.backendSecret) {
+  try { attendance = new Attendance(config.dataDir, config.backendSecret); }
+  catch { console.error('[attendance] unable to open persistent store'); }
+}
+const instances: Instance[] = [new Instance(0, { config, backend, budget, notes, weather, hearts, attendance })];
 hearts.onChange = (total) => {
   for (const instance of instances) instance.heartsChanged(total);
 };
@@ -66,13 +72,13 @@ function pickInstance(wanted: string | null): Instance | null {
   if (wanted && wanted !== 'auto') {
     const index = Number(wanted);
     if (!Number.isInteger(index) || index < 0 || index >= config.maxInstances) return null;
-    while (instances.length <= index) instances.push(new Instance(instances.length, { config, backend, budget, notes, weather, hearts }));
+    while (instances.length <= index) instances.push(new Instance(instances.length, { config, backend, budget, notes, weather, hearts, attendance }));
     return instances[index].people < config.capacity ? instances[index] : null;
   }
   const open = instances.filter((instance) => instance.people < config.capacity).sort((a, b) => b.people - a.people || a.index - b.index);
   if (open.length) return open[0];
   if (instances.length >= config.maxInstances) return null;
-  const created = new Instance(instances.length, { config, backend, budget, notes, weather, hearts });
+  const created = new Instance(instances.length, { config, backend, budget, notes, weather, hearts, attendance });
   instances.push(created);
   return created;
 }
@@ -117,7 +123,22 @@ const server = http.createServer((request, response) => {
     response.end();
     return;
   }
-  if (url.pathname === '/health') return json(200, { ok: true, v: PROTOCOL_VERSION, instances: instances.length, people: instances.reduce((sum, instance) => sum + instance.people, 0), weather: weather.current.kind });
+  if (url.pathname === '/internal/attendance') {
+    if (!isOperator(request)) return json(401, {error:'unauthorized'});
+    if (request.method !== 'GET') return json(405, {error:'method'});
+    if (!attendance) return json(503, {error:'unavailable'});
+    const instance=url.searchParams.get('instance');
+    if (instance!==null && !/^\d{1,5}$/.test(instance)) return json(400,{error:'instance'});
+    try {
+      const report=attendance.report(url.searchParams.get('date')??seoulDate(Date.now()),instance===null?undefined:Number(instance));
+      if (!report) return json(400,{error:'date'});
+      if (url.searchParams.get('format')!=='csv') return json(200,report);
+      response.writeHead(200,{'content-type':'text/csv; charset=utf-8','cache-control':'no-store',
+        'content-disposition':'attachment; filename="attendance-'+report.date+'.csv"'});
+      return response.end(attendanceCsv(report));
+    } catch { return json(503,{error:'unavailable'}); }
+  }
+  if (url.pathname === '/health') return json(200, { ok: true, attendance: attendance?.healthy ?? false, v: PROTOCOL_VERSION, instances: instances.length, people: instances.reduce((sum, instance) => sum + instance.people, 0), weather: weather.current.kind });
   if (url.pathname === '/instances') return json(200, { instances: instanceList(), backend: backend.current });
   if (url.pathname === '/debug' && debugEnabled) return json(200, { backend: backend.current, instances: instances.map((instance) => instance.debug()) });
   if (url.pathname.startsWith('/internal/notes')) {
@@ -185,6 +206,7 @@ const timers = [
     budget.flush();
     notes.flush();
     hearts.flush();
+    attendance?.pulse();
   }, 15_000),
 ];
 
@@ -195,6 +217,7 @@ function shutdown(signal: string): void {
   budget.flush();
   notes.flush();
   hearts.flush();
+  attendance?.shutdown();
   for (const client of wss.clients) client.close(1001, 'server closing');
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();

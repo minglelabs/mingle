@@ -1,5 +1,6 @@
+import { HORSES, TRACK, horseHeight, spinAngle } from '../../shared/carousel.ts';
 import * as THREE from 'three';
-import { CAROUSEL, TIME_WHEEL } from '../../shared/map.ts';
+import { CAROUSEL, TIME_WHEEL, GATE, GIVING_TOWER, LIGHT_SHEEP, LIGHT_PATH, LIGHT_POSTS, BREAD_STALL } from '../../shared/map.ts';
 import { Batch, trs } from './batch.ts';
 
 const gold = '#ffbe50', ruby = '#ba182a', cream = '#fff1ce', pine = '#185344';
@@ -10,16 +11,35 @@ const box = new THREE.BoxGeometry();
 const ring = new THREE.TorusGeometry(1, .018, 6, 64);
 const tau = Math.PI * 2;
 
-// The round clock motifs on the 2026 poster. Both hands are stopped at midnight.
-function clock(b: Batch, x: number, y: number, z: number, r: number) {
-  b.add('flat', drum, trs(x,y,z,Math.PI/2,0,0,r,.16,r),ruby);
-  b.add('glow', drum, trs(x,y,z+.09,Math.PI/2,0,0,r*.9,.05,r*.9),cream);
-  for (let i=0;i<12;i++) {
-    const a=tau*i/12;
-    b.add('flat', box, trs(x+Math.sin(a)*r*.72,y+Math.cos(a)*r*.72,z+.14,0,0,-a,.05,r*.16,.05),pine);
+function panel(group:THREE.Group,x:number,y:number,z:number,w:number,h:number,text:string,bg=ruby,ink=cream,turn=0){
+  const c=document.createElement('canvas');
+  c.width=512;c.height=Math.round(512*h/w);
+  const ctx=c.getContext('2d')!;
+  ctx.fillStyle=bg;ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='bold '+Math.floor(c.height*.69)+'px sans-serif';
+  ctx.fillText(text,256,c.height*.53,490);
+  const map=new THREE.CanvasTexture(c); map.colorSpace=THREE.SRGBColorSpace;
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map}));
+  mesh.position.set(x,y,z);mesh.rotation.y=turn; group.add(mesh);
+  return (label:string)=>{
+    ctx.fillStyle=bg;ctx.fillRect(0,0,c.width,c.height);
+    ctx.fillStyle=ink;ctx.fillText(label,256,c.height*.53,490);
+    map.needsUpdate=true;
+  };
+}
+function clock(b:Batch,x:number,y:number,z:number,r:number,wheel=false){
+  b.add('flat',drum,trs(x,y,z,Math.PI/2,0,0,r,.18,r),ruby);
+  b.add('glow',drum,trs(x,y,z+.11,Math.PI/2,0,0,r*.92,.05,r*.92),wheel?'#fff6df':'#dcf5ff');
+  for(let i=0;i<60;i++){
+    const a=tau*i/60;
+    b.add('flat',box,trs(x+Math.sin(a)*r*.77,y+Math.cos(a)*r*.77,z+.15,0,0,-a,.024,i%5?.04:.18,.035),ruby);
   }
-  b.box('flat',x,y+r*.29,z+.16,.07,r*.62,.05,pine);
-  b.add('flat',ball,trs(x,y,z+.2,0,0,0,.09),ruby);
+  for(const a of [0,wheel?tau*8/12:tau*5/12]){
+    const len=wheel?4.3:r*.63;
+    b.add(wheel?'glow':'flat',box,trs(x+Math.sin(a)*len/2,y+Math.cos(a)*len/2,z+.21,0,0,-a,.09,len,.06),wheel?'#91dcff':'#231c24');
+  }
+  b.add('flat',ball,trs(x,y,z+.26,0,0,0,.12),ruby);
 }
 
 export function addFair(group: THREE.Group, b: Batch, glow: THREE.Material) {
@@ -28,27 +48,27 @@ export function addFair(group: THREE.Group, b: Batch, glow: THREE.Material) {
   rotor.position.set(x,0,z);
   group.add(rotor);
   const ride = new Batch();
-  for (const [y,r,h,c] of [[.19,5,.38,ruby],[.4,4.92,.07,gold],[.48,4.8,.09,cream],[4.2,4.9,.5,ruby],[4.5,5,.14,gold]] as const)
+  for (const [y,r,h,c] of [[.19,5,.38,ruby],[.4,4.92,.07,gold],[.48,4.8,.09,cream],[5,4.9,.5,ruby],[5.3,5,.14,gold]] as const)
     ride.add('flat',drum,trs(0,y,0,0,0,0,r,h,r),c);
-  ride.add('flat',drum,trs(0,2.25,0,0,0,0,1,4,1),pine);
+  ride.add('flat',drum,trs(0,2.65,0,0,0,0,1,4.8,1),pine);
   for(let i=0;i<24;i++) {
     const a=i*tau/24;
     const wedge = new THREE.CylinderGeometry(.42,5,1.95,3,1,true,a,tau/24);
-    ride.add('flat',wedge,trs(0,5.5,0),i%2?ruby:cream);
+    ride.add('flat',wedge,trs(0,6.3,0),i%2?ruby:cream);
     wedge.dispose();
-    ride.add('glow',ball,trs(Math.sin(a)*4.92,4.2,Math.cos(a)*4.92,0,0,0,.12),gold);
+    ride.add('glow',ball,trs(Math.sin(a)*4.92,5,Math.cos(a)*4.92,0,0,0,.12),gold);
     const f=a+tau/48;
     ride.add('glow',ball,trs(Math.sin(f)*4.98,.21,Math.cos(f)*4.98,0,0,0,.07),cream);
   }
-  ride.add('glow',ball,trs(0,6.75,0,0,0,0,.4),gold);
+  ride.add('glow',ball,trs(0,7.55,0,0,0,0,.4),gold);
   // Reindeer travel tangentially with the turntable, in two alternating strides.
-  for(let i=0;i<8;i++){
-    const a=i*tau/8, y=1.6+.22*(i%2);
+  for(let i=0;i<HORSES;i++){
+    const a=i*tau/HORSES, y=horseHeight(i);
     const pose=new THREE.Matrix4().makeRotationY(a);
     const part=(geo:THREE.BufferGeometry,u:number,h:number,v:number,sx:number,sy:number,sz:number,color:string,tilt=0)=>{
-      ride.add(color===gold?'glow':'flat',geo,trs(u,h,3.35+v,0,0,tilt,sx,sy,sz).premultiply(pose),color);
+      ride.add(color===gold?'glow':'flat',geo,trs(u,h,TRACK+v,0,0,tilt,sx,sy,sz).premultiply(pose),color);
     };
-    part(rod,0,2.3,0,.05,3.6,.05,gold);
+    part(rod,-.73,2.7,0,.05,4.4,.05,gold);
     part(ball,0,y,0,.86,.42,.34,cream);
     part(ball,0,y+.26,0,.42,.22,.37,ruby);
     part(ball,.61,y+.41,0,.25,.64,.22,cream,-.46);
@@ -68,29 +88,218 @@ export function addFair(group: THREE.Group, b: Batch, glow: THREE.Material) {
       'outgoingLight += diffuseColor.rgb * vec3(0.58,0.41,0.28);\n#include <opaque_fragment>');
   };
   for(const mesh of ride.build({flat,glow} as never)) rotor.add(mesh);
-  const X=TIME_WHEEL.x, Z=TIME_WHEEL.z;
+  const {x:X,z:Z}=TIME_WHEEL;
   for(const side of [-1,1]){
-    b.add('flat',box,trs(X+side*1.65,3.3,Z,0,0,side*.465,.32,7.45,.42),pine);
-    b.add('glow',ring,trs(X,6.6,Z+side*.32,0,0,0,5.3),gold);
+    b.add('flat',ring,trs(X,6.6,Z+side*.42,0,0,0,5.3),ruby);
+    for(let i=0;i<128;i++){
+      const a=i*tau/128;
+      b.add('glow',rod,trs(X+5.3*Math.sin(a),6.6+5.3*Math.cos(a),Z+side*.52,Math.PI/2,0,0,.073,.06,.073),gold);
+    }
   }
-  for(let i=0;i<12;i++){
-    const a=i*tau/12, dx=Math.sin(a),dy=Math.cos(a);
+  for(let i=0;i<8;i++){
+    const a=i*tau/8,dx=Math.sin(a),dy=Math.cos(a);
     b.add('flat',box,trs(X+dx*2.6,6.6+dy*2.6,Z,0,0,-a,.12,5.3,.12),ruby);
+    for(let k=5;k<16;k++)b.add('glow',ball,trs(X+dx*k*.31,6.6+dy*k*.31,Z+.09,0,0,0,.064),gold);
     const u=X+dx*5.3,h=6.6+dy*5.3;
-    b.box('flat',u,h-.4,Z,1.12,.62,.94,i%2?pine:ruby);
-    b.box('glow',u,h+.09,Z,.91,.41,.81,cream);
-    b.box('flat',u,h+.36,Z,1.19,.14,1,gold);
+    b.box('flat',u,h-.24,Z,1.36,.34,.94,ruby);
+    for(const side of [-1,1]){
+      b.box('glow',u,h-.51,Z+side*.49,1.56,.07,.07,gold);
+      b.add('flat',box,trs(u+side*.68,h+.03,Z,0,0,-side*.4,.16,.78,1),gold);
+      b.add('glow',ball,trs(u+side*.85,h+.38,Z,0,0,0,.13),gold);
+    }
   }
-  clock(b,X,6.6,Z+.46,1.64);
-  clock(b,-2,8.55,432,1.12);
-  // The clock tower rises from the left entrance pier.
-  b.box('flat',-12,7,432,2.15,3.3,2.15,ruby);
-  for(const h of [5.36,8.68]) b.box('glow',-12,h,432,2.42,.15,2.42,gold);
-  for(const side of [-1,1]) b.box('glow',-12+side*.99,7,433.1,.08,3.2,.08,cream);
-  const roof = new THREE.ConeGeometry(1,1,4);
-  b.add('flat',roof,trs(-12,9.68,432,0,Math.PI/4,0,1.92,2,1.92),pine);
-  roof.dispose();
-  b.add('glow',ball,trs(-12,10.75,432,0,0,0,.21),gold);
-  clock(b,-12,7.1,433.14,.9);
-  return (seconds:number)=>{rotor.rotation.y=seconds*.27;};
+  b.add('flat',new THREE.CylinderGeometry(.32,1.7,6.6,4),trs(X,3.3,Z+.65,0,Math.PI/4),cream);
+  panel(group,X,1.7,Z+1.87,1.65,.43,'Gwanghwamun');
+  clock(b,X,6.6,Z+1,1.38,true);
+  return (ms:number)=>{rotor.rotation.y=spinAngle(ms);};
+}
+
+export function fieldDecor(group:THREE.Group,b:Batch,tx:number,tz:number){
+  const roof=new THREE.ConeGeometry(1,1,4);
+  const star=new THREE.OctahedronGeometry();
+  const orb=(x:number,y:number,z:number,r:number,color:string)=>b.add('glow',ball,trs(x,y,z,0,0,0,r),color);
+  const peak=(x:number,y:number,z:number,r:number)=>{
+    b.add('flat',roof,trs(x,y,z,0,Math.PI/4,0,r,r*.61,r),ruby);
+    orb(x,y+r*.32,z,.11,gold);
+  };
+  const sparkle=(x:number,y:number,z:number,r:number,c:string)=>{
+    for(let i=0;i<4;i++)b.add('glow',star,trs(x,y,z,0,0,i*Math.PI/4,.17*r,i%2?r*.68:r,.13*r),c);
+  };
+  // The central information window divides two walk-through portals.
+  const {x,z}=GATE;
+  b.box('flat',x,4,z,5,8,2.6,cream);
+  peak(x,9,z,4);
+  sparkle(x,10.85,z,.78,'#eeffff');
+  clock(b,x,6.52,z+1.36,1.18);
+  b.box('flat',x,2.23,z+1.31,4,2.7,.09,ruby);
+  b.box('glow',x,2.23,z+1.4,3.65,2.35,.1,'#ffce78');
+  for(let i=0;i<19;i++){
+    const u=x-1.8+i*.2;
+    const h=.52+.42*Math.cos(i*Math.PI/9);
+    b.box('flat',u,3.45-h/2,z+1.5,.21,h,.12,i%2?ruby:'#831327');
+    b.box('flat',u,4.52,z+1.65,.065,.95,.08,'#693328');
+    orb(u,5,z+1.65,.068,cream);
+  }
+  for(const h of [4,5,8])b.box('flat',x,h,z,5.4,.16,3.5,'#952d2e');
+  panel(group,x,.65,z+1.43,3.6,.61,'종합안내소');
+  panel(group,x,4.45,z+1.79,3,.65,'광화문 마켓');
+  for(const side of [-1,1]){
+    const u=x+side*9;
+    b.box('flat',u,2.8,z,2.5,5.6,2.6,cream);
+    for(let j=-1;j<=1;j++)b.box('flat',u+j*.94,5.83,z,.58,.5,2.6,cream);
+    b.box('flat',u,2.65,z+1.35,1.4,3.9,.11,ruby);
+    b.add('flat',ring,trs(u,3.6,z+1.5,0,0,0,.56),pine);
+    b.box('flat',x+side*5.12,4.95,z,5.32,1.08,2,cream);
+    for(let j=0;j<=32;j++){
+      const f=j/32,px=x+side*(2.45+f*5.35),py=4.43-1.62*(1-Math.sin(Math.PI*f));
+      b.box('flat',px,(py+4.5)/2,z,.18,4.52-py,2,cream);
+      orb(px,py,z+1.07,.081,gold);
+      const gy=5.53-.6*Math.sin(f*Math.PI);
+      b.add('flat',ball,trs(px,gy,z+1.15,0,0,0,.21),pine);
+      if(j%3===0)orb(px,gy-.13,z+1.33,.105,j%2?gold:ruby);
+    }
+  }
+  // Tree theatre fits inside the ring of seats.
+  clock(b,tx,8.4,tz+1.98,1.04);
+  for(const side of [-1,1]){
+    const u=tx+side*2.14;
+    b.box('flat',u,1.65,tz+2.89,1.05,3.3,1.12,cream);
+    peak(u,3.78,tz+2.89,1.15);
+    b.box('flat',u,1.8,tz+3.47,.66,1.85,.08,ruby);
+    for(let i=0;i<6;i++){
+      b.add('flat',ball,trs(tx+side*(1.62-i*.1),1.72,tz+3.74,0,0,-side*.08,.12,1.57,.18),i%2?'#9a0a24':ruby);
+    }
+    const wx=tx+side*1.68;
+    b.box('flat',wx,5.85,tz+2.2,1,1.45,.21,ruby);
+    b.add('flat',drum,trs(wx,6.55,tz+2.2,Math.PI/2,0,0,.5,.21,.5),ruby);
+    b.add('glow',drum,trs(wx,6.55,tz+2.23,Math.PI/2,0,0,.39,.22,.39),'#9befff');
+    for(const k of [-1,1])for(const j of [0,1])b.box('glow',wx+k*.21,5.53+j*.68,tz+2.34,.36,.61,.06,'#9befff');
+  }
+  b.box('flat',tx,.26,tz+3.33,4,.5,1.35,ruby);
+  b.box('flat',tx,1.77,tz+3.52,3,2.55,.12,'#225a84');
+  for(let i=-2;i<=2;i++){
+    b.add('flat',roof,trs(tx+i*.43,1.34,tz+3.66,0,0,0,.36,1.26-.22*Math.abs(i),.2),pine);
+    orb(tx+i*.43,2.11+.25*Math.sin(i*4),tz+3.70,.058,cream);
+  }
+  panel(group,tx,3.13,tz+4.02,3.89,.59,'Merry Christmas Theater','#811329');
+  for(let i=-13;i<=13;i++)orb(tx+i*.15,3.55-.0006*i*i,tz+4.05,.075,gold);
+  for(let i=0;i<12;i++){
+    const a=i*2.4,y=4+i*.64,r=3.97-(y-1.75)*.316;
+    sparkle(tx+Math.sin(a)*r,y,tz+Math.cos(a)*r,.34,'#ff233b');
+  }
+
+  panel(group,-44,3.4,351.3,3,.9,'J.Tree',pine,cream);
+  for(const side of [-1,1]){
+    const x=-44+side*4.1;
+    b.add('flat',new THREE.ConeGeometry(1.83,5.7,14),trs(x,2.88,349),pine);
+    sparkle(x,5.96,349,.48,cream);
+    for(let i=0;i<138;i++){
+      const r=1.89*(1-i/142),a=i*2.4;
+      orb(x+r*Math.cos(a),.14+i*.04,349+r*Math.sin(a),i%7?.047:.135,i%7?cream:i%2?gold:ruby);
+    }
+  }
+  // The game gauge fills over the first hundred hearts; the count remains uncapped.
+  const {x:gx,z:gz}=GIVING_TOWER;
+  const brick='#c4232d';
+  for(const side of [-1,1]){
+    b.box('flat',gx+side*2.25,1.7,gz,1.9,3.4,2,brick);
+    orb(gx+side*2.25,2.25,gz+1.14,.16,gold);
+  }
+  b.box('flat',gx,4,gz,6.4,1.3,2,brick);
+  b.box('flat',gx,8,gz,4.3,7,2,brick);
+  for(const h of [4.67,11.52])b.box('glow',gx,h,gz,h<5?6.7:4.62,.16,2.22,cream);
+  for(let j=0;j<21;j++){
+    b.box('flat',gx,4.88+j*.32,gz+1,4.3,.02,.03,'#6a1022');
+    for(let k=-2;k<=2;k++)b.box('flat',gx+k*.89+(j%2-.5)*.44,5.04+j*.32,gz+1,.02,.31,.03,'#6a1022');
+  }
+  for(let i=0;i<3;i++)orb(gx+.42*Math.sin(i*tau/3),12.61+.42*Math.cos(i*tau/3),gz,.38,'#ff1f27');
+  panel(group,gx,3.99,gz+1.05,5.98,.68,'기부로 바꾸는 행복한 내일');
+  const display=panel(group,gx,10.95,gz+1.06,3.45,.72,'나눔온도',cream,ruby);
+  b.box('glow',gx,7.83,gz+1.1,.71,5.35,.12,cream);
+  const fill=new THREE.Mesh(new THREE.BoxGeometry(.43,1,.08),new THREE.MeshBasicMaterial({color:'#ff9914'}));
+  group.add(fill);
+  for(let i=0;i<=10;i++)panel(group,gx+1.15,5.2+i*.5,gz+1.1,.45,.24,String(i*10),brick,cream);
+  for(const side of [-1,1]){
+    for(let k=0;k<12;k++){
+      const a=k*Math.PI/24;
+      b.add('flat',box,trs(gx+side*1.5*Math.cos(a),2.16+1.5*Math.sin(a),gz+1.02,0,0,side*a,.48,.2,.16),k%2?ruby:'#a62322');
+    }
+    for(let i=0;i<3;i++)b.add('glow',box,trs(gx+side*1.45,side>0?8.9:6,gz+1.14,0,0,i*Math.PI/3,.07,.79,.045),cream);
+    b.add('glow',box,trs(gx+side*.13,12.04,gz,0,0,-side*.42,.15,1.05,.15),'#20a56e');
+    for(let i=0;i<4;i++)b.box('flat',gx+side*(2.2+i*.12),4.96-i*.12,gz,.34,.25,2,brick);
+    for(let i=0;i<10;i++)b.box('flat',gx+side*2.25,.22+i*.32,gz+1.01,1.9,.023,.045,'#7e1924');
+  }
+  for(let i=-10;i<=10;i++)orb(gx+i*.22,11.56,gz+1.02,.145,cream);
+  orb(gx,5.24,gz+1.19,.36,'#ff1021');
+  for(let i=0;i<=20;i++){
+    b.box('glow',gx+.68,5.2+i*.25,gz+1.08,i%2?.19:.4,.025,.04,cream);
+    if(i%4===0)for(const s of [-1,1])orb(gx+s*1.81,5.2+i*.25,gz+1.15,.11,gold);
+  }
+  const {x:sx,z:sz}=LIGHT_SHEEP;
+  b.box('flat',sx,.62,sz,8,1.24,3,'#122443');
+  for(let i=0;i<22;i++){
+    const a=i*tau/22;
+    orb(sx+2*Math.sin(a),3.56+1.95*Math.cos(a),sz,.57,i%2?'#e880cf':'#ffb3ee');
+  }
+  b.add('glow',ball,trs(sx,3.78,sz+.54,0,0,0,1.96,1.74,1.06),'#ffe4ab');
+  for(const side of [-1,1]){
+    b.add('glow',ball,trs(sx+side*2.18,3.96,sz+.74,0,0,-side*.23,.9,.39,.29),'#ffcd9a');
+    orb(sx+side*.86,4.12,sz+1.48,.22,'#192339');
+    orb(sx+side*.81,4.18,sz+1.67,.054,cream);
+    orb(sx+side*1.14,3.56,sz+1.36,.23,'#ef8892');
+    for(let j=0;j<13;j++)orb(sx+side*(.26+.26*Math.cos(j*Math.PI/12)),3.54-.21*Math.sin(j*Math.PI/12),sz+1.61,.04,'#192339');
+  }
+  orb(sx,3.68,sz+1.58,.16,'#192339');
+  ['GWANGHWAMUN','SEOUL LIGHT','2026'].forEach((t,i)=>panel(group,sx,.55+i*.82,sz+1.72,[7.88,6,2.46][i],.83,t,'#132950','#97ebff'));
+  const {x:ax,z1}=LIGHT_PATH;
+  const ice=['#80cbff','#aba3ff','#f5ceff','#ff8fce','#6eefef'];
+  const glitter=new THREE.OctahedronGeometry();
+  for(const side of [-1,1]){
+    const px=ax+side*LIGHT_PATH.half;
+    for(const [i,v] of LIGHT_POSTS.entries()){
+      b.box('flat',px,.12,v,.68,.24,.65,pine);
+      for(let j=0;j<7;j++){
+        b.box('glow',px,.56+j*.74,v,.39,.72,.39,ice[(i+j)%5]);
+        b.box('glow',px-side*.18,.56+j*.74,v+.2,.035,.72,.04,cream);
+      }
+      orb(px,.29,v+.24,.16,cream);
+    }
+    b.box('glow',px,6.1,z1,.54,2.15,.87,'#afcaff');
+  }
+  for(let i=0;i<=60;i++){
+    const angle=(i/60-.5)*Math.PI;
+    const u=ax+4*Math.sin(angle),h=5.12+2.18*Math.cos(angle);
+    b.add('glow',box,trs(u,h,z1,0,0,-angle,.23,.33,.82),ice[Math.floor(i/6)%5]);
+    if(i%2===0)orb(u,h,z1+.44,.09,cream);
+  }
+  // One merged canopy, with fine strands and alternating pools of light.
+  for(let i=0;i<=100;i++){
+    const v=z1-i*.3;
+    for(let k=0;k<39;k++){
+      const dx=(k-19)*.205;
+      const h=.32+.28*(1+Math.cos(i*.45+k*.12))+.24*(1+Math.sin(i*1.4+k*11))+.45*(1-dx*dx/16);
+      const c=ice[Math.floor(2+1.85*Math.sin(i*.16+k*.09))];
+      b.box('glow',ax+dx,5.34-h/2,v,.026,h,.028,c);
+      if((k+i*3)%7===0)b.add('glow',glitter,trs(ax+dx,5.34-h,v,0,0,0,.058,.115,.058),cream);
+    }
+  }
+  for(let i=0;i<115;i++){
+    const u=ax+Math.sin(i*13)*3.15,v=LIGHT_PATH.z0-i*.24;
+    b.add('glow',ball,trs(u,.04,v,0,i,0,.16+.08*Math.sin(i),.009,.055),ice[i%5]);
+  }
+  const {x:bx,z:bz}=BREAD_STALL;
+  panel(group,bx+1.83,2.24,bz,3.65,.64,'붕어빵  ·  0원','#922e27','#fff1ae',Math.PI/2);
+  for(let i=-2;i<=2;i++){
+    const v=bz+i*.57;
+    b.add('flat',ball,trs(bx+1.73,1.36,v,0,0,0,.11,.175,.226),'#ffae3b');
+    b.add('flat',roof,trs(bx+1.73,1.36,v+.226,Math.PI/2,0,0,.13,.18,.13),'#db7823');
+    orb(bx+1.83,1.4,v-.09,.027,'#4b2419');
+  }
+  return (n:number)=>{
+    const level=Math.min(100,n);
+    fill.scale.y=level*.05;
+    fill.visible=level>0;
+    fill.position.set(gx,5.2+level*.025,gz+1.19);
+    display('나눔온도 '+level+'° · ♥ '+n);
+  };
 }

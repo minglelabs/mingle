@@ -5,10 +5,11 @@
 
 import * as THREE from 'three';
 import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
-import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
+import { BREAD_STALL, HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
+import { REACH, ridePose } from '../../shared/carousel.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows, lookColor } from './avatar.ts';
-import { ARRIVAL_LOOK, DRESS_SEC, FALL_SEC, STAND_UP_SEC, WATCHED_FROM, arrivalFov, arrivalView, createComets, placeArrived, placeArriving, type ArrivalPose, type Comets } from './arrival.ts';
+import { ARRIVAL_LOOK, BODY_CENTER, DRESS_SEC, FALL_SEC, STAND_UP_SEC, WATCHED_FROM, arrivalFov, arrivalView, createComets, placeArrived, placeArriving, type ArrivalPose, type Comets } from './arrival.ts';
 import { createDiveSky, type DiveSky } from './divesky.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
 import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } from './noteboards.ts';
@@ -48,7 +49,9 @@ export type Nearby = {
   /** The gathering spot the visitor is in, if any, and whether they sit there. */
   spot: string | null;
   seated: boolean;
+  carousel: 'near' | 'riding' | null;
   /** The giving berry the visitor stands next to, if any. */
+  bread:boolean;
   berry: string | null;
 };
 
@@ -57,6 +60,10 @@ export type EngineOptions = {
   /** Name tags and speech bubbles are appended here; it must cover the canvas. */
   overlay: HTMLElement;
   onPose?: (pose: Pose) => void;
+  onBoard?: (place: string, automatic: boolean) => boolean;
+  onVisitor?:(id:number)=>void;
+  onBread?:()=>void;
+  onBerry?:()=>void;
   onNearby?: (nearby: Nearby) => void;
   /** How many people (demo visitors aside) are in each gathering spot, whenever that changes. */
   onSpots?: (counts: Record<string, number>) => void;
@@ -68,6 +75,10 @@ export type EngineOptions = {
   onFirework?: (distance: number, kind: ShellKind) => void;
   /** Somebody who came down out of the sky has landed, this far from the camera (`mine`: the visitor themself). */
   onLanding?: (mine: boolean, distance: number) => void;
+  /** The visitor's own dive, every frame while they fall (for its sound): seconds in, how much of the picture is cloud, how far round the roll is. Null: it is over. */
+  onDive?: (dive: { t: number; cloud: number; twirl: number } | null) => void;
+  /** A newcomer's comet starts down: it lands `distance` m from the camera in `seconds`. */
+  onIncoming?: (distance: number, seconds: number) => void;
   /** The visitor's pick in the settings (else auto). */
   quality?: QualitySetting;
   /** The tier in use changed (auto stepped down, or the setting changed). */
@@ -212,6 +223,8 @@ export class Engine {
   /** The lens as the screen's shape asks, and how much wider the dive has it now (degrees). */
   private baseFov = 58;
   private diveFov = 0;
+  /** The dive's sound is on (the page was told how it goes): it is told when it is over. */
+  private diveHeard = false;
   private readonly traffic: Traffic;
   private knock: { t: number; moved: boolean; side: number } | null = null;
   private immuneUntil = 0;
@@ -237,6 +250,7 @@ export class Engine {
   private seat: Seat | null = null;
   private mySpot: string | null = null;
   private lastSpotsKey = '';
+  private openedBoard: string | null = null;
   private boardInReach: string | null = null;
   private readonly occluders = buildOccluders();
   private readonly actors = new Map<number, Actor>();
@@ -274,6 +288,9 @@ export class Engine {
   private time = 0;
   private lastPoseAt = 0;
   private lastPose: Pose = { x: 0, z: 0, r: 0, m: 0 };
+  private rides = new Map<number, { slot: number; x: number; z: number }>();
+  private rideClock = 0;
+  private clockOffset = 0;
   private lastNearbyAt = 0;
   private lastNearbyKey = '';
   private talkMembers = new Set<number>();
@@ -283,6 +300,10 @@ export class Engine {
   private readonly resizeObserver: ResizeObserver;
   private readonly coarse: boolean;
   private readonly projected = new THREE.Vector3();
+  /** The camera's own up, for a name over somebody who is flat on the air. */
+  private readonly tagUp = new THREE.Vector3();
+  /** Somebody is falling beside the visitor: the names show (theirs only), though the visitor's buttons do not yet. */
+  private tagsTogether = false;
   private readonly raycaster = new THREE.Raycaster();
   private readonly disposers: Array<() => void> = [];
   /** Frames drawn, for the QA harness. */
@@ -339,14 +360,26 @@ export class Engine {
     groundTexture.colorSpace = THREE.SRGBColorSpace;
     groundTexture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     const groundMaterial = new THREE.MeshLambertMaterial({ map: groundTexture });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_WIDTH, GROUND_DEPTH), groundMaterial);
+    // Split both terrain layers around the sunken court, retaining the original map UVs.
+    const plane=new THREE.PlaneGeometry(GROUND_WIDTH,GROUND_DEPTH,3,3);
+    const xs=[WORLD_BOUNDS.x0,HAECHI_RAMP.x0,HAECHI_RAMP.x1,WORLD_BOUNDS.x1];
+    const zs=[WORLD_BOUNDS.z0,HAECHI_RAMP.z0,HAECHI_RAMP.z1,WORLD_BOUNDS.z1];
+    for(let i=0;i<16;i++){
+      const u=(xs[i%4]-xs[0])/GROUND_WIDTH,v=(zs[Math.floor(i/4)]-zs[0])/GROUND_DEPTH;
+      plane.attributes.position.setXYZ(i,(u-.5)*GROUND_WIDTH,(.5-v)*GROUND_DEPTH,0);
+      plane.attributes.uv.setXY(i,u,1-v);
+    }
+    const indices=Array.from(plane.index!.array);
+    indices.splice(24,6);
+    plane.setIndex(indices);
+    const ground = new THREE.Mesh(plane, groundMaterial);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((WORLD_BOUNDS.x0 + WORLD_BOUNDS.x1) / 2, 0, (WORLD_BOUNDS.z0 + WORLD_BOUNDS.z1) / 2);
     ground.name = 'ground';
     this.scene.add(ground);
     const apron = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: '#a39f95' }));
     apron.rotation.x = -Math.PI / 2;
-    apron.position.y = -0.25;
+    apron.position.y = -4.2;
     this.scene.add(apron);
 
     addPalaceSigns(this.scene);
@@ -354,7 +387,7 @@ export class Engine {
     this.city = createCity();
     this.lanternGlow = createLanternGlow(heightAt);
     this.scene.add(createHills(), this.city.object, createTrees(), this.lanternGlow);
-    this.squareMotion = createSquareMotion();
+    this.squareMotion = createSquareMotion(options.sky?.christmas ?? christmasSeason(options.sky?.at ?? Date.now()));
     this.christmas = createChristmas(options.sky?.christmas ?? christmasSeason(options.sky?.at ?? Date.now()));
     // The market's stalls block walking while they stand.
     openMarket(this.christmas.christmas);
@@ -386,6 +419,18 @@ export class Engine {
       const tag = document.createElement('div');
       tag.className = 'board-tag';
       tag.dataset.board = board.place;
+      tag.setAttribute('role','button');
+      tag.tabIndex = 0;
+      tag.onclick = event => {
+        event.stopPropagation();
+        this.selectBoard(board.place, false);
+      };
+      tag.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          tag.click();
+        }
+      };
       const textEl = document.createElement('span');
       const countEl = document.createElement('b');
       countEl.hidden = true;
@@ -503,6 +548,17 @@ export class Engine {
     return this.comets.pose(id) !== null;
   }
 
+  /** How many seconds into their own dive out of the sky the visitor is, or null when they are not in the air. */
+  diveClock(): number | null {
+    const dive = this.ownDive();
+    return dive && dive.pose.falling ? dive.pose.t : null;
+  }
+
+  /** Whether somebody is falling beside the visitor, in the visitor's own dive. */
+  fallingBeside(id: number): boolean {
+    return this.comets.beside(id);
+  }
+
   /** The visitor's own dive as it is now (also before they have an id), or null. */
   private ownDive(): { pose: ArrivalPose; land: { x: number; y: number; z: number } } | null {
     if (!this.comets.count) return null;
@@ -538,6 +594,8 @@ export class Engine {
     // On their feet: arms up, a hop.
     actor.avatar.fly(false);
     actor.avatar.play('cheer');
+    // Those who came down beside the visitor land in the same moment: one thud for all of them, the visitor's own.
+    if (actor !== this.me && this.comets.beside(id)) return;
     this.options.onLanding?.(actor === this.me, this.camera.position.distanceTo(actor.avatar.root.position));
   }
 
@@ -569,8 +627,13 @@ export class Engine {
     if (arriving) {
       // Seen from the ground they come in from ahead of where they will stand, over the palace: most people in the
       // square look that way (the newcomer's own dive comes from behind them, so that they see the palace too).
-      this.comets.launch(info.id, { x: actor.x, y: actor.y, z: actor.z }, info.r + Math.PI, info.id % 2 === 0 ? 1 : -1, actor.tint, { from: WATCHED_FROM });
+      // While the visitor is in the air themself, the newcomer falls beside them instead: everybody who walks in
+      // at the same time comes down together.
+      const own = this.ownDive() ? (this.me ? this.me.id : DIVER) : undefined;
+      const air = typeof info.air === 'number' && Number.isFinite(info.air) ? info.air / 1000 : 0;
+      this.comets.launch(info.id, { x: actor.x, y: actor.y, z: actor.z }, info.r + Math.PI, info.id % 2 === 0 ? 1 : -1, actor.tint, { from: Math.max(WATCHED_FROM, air), beside: own });
       this.undress(actor);
+      this.options.onIncoming?.(Math.hypot(actor.x - this.camera.position.x, actor.y - this.camera.position.y, actor.z - this.camera.position.z), FALL_SEC - WATCHED_FROM);
     }
   }
 
@@ -583,6 +646,7 @@ export class Engine {
   }
 
   removePlayer(id: number): void {
+    this.rides.delete(id);
     const actor = this.actors.get(id);
     if (!actor) return;
     this.dropActor(actor);
@@ -590,6 +654,12 @@ export class Engine {
   }
 
   clearPlayers(): void {
+    if (this.me) {
+      const ride = this.rides.get(this.me.id);
+      if (ride) this.teleport(ride.x, ride.z, this.me.r);
+    }
+    this.rides.clear();
+    this.lastNearbyKey = '';
     for (const actor of this.actors.values()) this.dropActor(actor);
     this.actors.clear();
   }
@@ -696,6 +766,10 @@ export class Engine {
     quietEl.textContent = '🔇';
     quietEl.hidden = true;
     row.append(wave, nameEl, quietEl);
+    row.onclick=e=>{
+      e.stopPropagation();
+      if(!this.photoMode&&this.actors.has(id))this.options.onVisitor?.(id);
+    };
     tag.append(emoteEl, bubbleEl, row);
     tag.style.visibility = 'hidden';
     this.overlay.append(tag);
@@ -858,7 +932,7 @@ export class Engine {
   }
 
   walkTo(x: number, z: number): void {
-    if (!this.me) return;
+    if (!this.me || this.rides.has(this.me.id)) return;
     const distance = Math.hypot(x - this.me.x, z - this.me.z);
     // Round the stalls, trees and walls between, corner by corner.
     const path = findPath(this.me.x, this.me.z, x, z);
@@ -964,12 +1038,56 @@ export class Engine {
     this.distance = Math.max(4.6, Math.min(34, this.distance * factor));
   }
 
+  setHearts(total:number){this.christmas.setHearts?.(total)}
+
+  private selectBoard(place: string, automatic: boolean): void {
+    if (!this.me || this.photoMode || !this.options.onBoard?.(place, automatic)) return;
+    this.openedBoard = place;
+    this.walkTarget = null;
+    this.keys.clear();
+    this.setStick(0,0);
+  }
+
   private tap(clientX: number, clientY: number): void {
     if (!this.me || this.photoMode) return;
     const bounds = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - bounds.left) / bounds.width) * 2 - 1, -((clientY - bounds.top) / bounds.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
-    const { origin, direction } = this.raycaster.ray;
+    const ray=this.raycaster.ray;
+    const hit=new THREE.Vector3();
+    let nearest=60, visitor:number|undefined;
+    const box=new THREE.Box3();
+    for(const actor of this.actors.values()){
+      if(actor.bot||!actor.avatar.root.visible)continue;
+      const pos=actor.avatar.root.position;
+      box.min.set(pos.x-.54,pos.y,pos.z-.54);
+      box.max.set(pos.x+.54,pos.y+2.45,pos.z+.54);
+      if(ray.intersectBox(box,hit)&&ray.origin.distanceTo(hit)<nearest){
+        nearest=ray.origin.distanceTo(hit);visitor=actor.id;
+      }
+    }
+    if(visitor!==undefined)return this.options.onVisitor?.(visitor);
+    const touches=(x:number,z:number,w:number,d:number,h:number,base=0)=>{
+      box.min.set(x-w,base,z-d);box.max.set(x+w,base+h,z+d);
+      return ray.intersectBox(box,hit)&&hit.distanceTo(ray.origin)<60;
+    };
+    let boardHit: string | undefined;
+    for (const board of NOTE_BOARDS) {
+      const base = heightAt(board.x, board.z);
+      box.min.set(board.x-1.4, base, board.z-1.4);
+      box.max.set(board.x+1.4, base+NOTE_BOARD_LABEL_HEIGHT, board.z+1.4);
+      if (ray.intersectBox(box,hit) && ray.origin.distanceTo(hit)<nearest) {
+        nearest=ray.origin.distanceTo(hit);
+        boardHit=board.place;
+      }
+    }
+    if (boardHit) return this.selectBoard(boardHit,false);
+    if(this.christmas.christmas&&touches(BREAD_STALL.x,BREAD_STALL.z,1.85,2,3.5))return this.options.onBread?.();
+    const tower=GIVING_TOWER;
+    if(BERRIES.some(p=>touches(p.x,p.z,1,1,2.9))||this.christmas.christmas&&(
+      touches(tower.x,tower.z,2.35,1.3,9.5,3.35)||[-1,1].some(s=>touches(tower.x+s*2.25,tower.z,1,1.1,3.4))
+    ))return this.options.onBerry?.();
+    const { origin, direction } = ray;
     if (direction.y > -0.02) return; // the sky
     // The ground is flat except for terraces: meet the plane at the visitor's height, then settle on the real one.
     let height = this.me.y;
@@ -1053,6 +1171,8 @@ export class Engine {
   /** One frame. Public so the QA harness can drive time itself when the tab is hidden. */
   step(dt: number, now: number): void {
     this.time += dt;
+    this.rideClock = Date.now() + this.clockOffset;
+    this.christmas.spin?.(this.rideClock);
     this.moveSelf(dt);
     this.watchTraffic(dt);
     this.moveOthers(dt);
@@ -1114,9 +1234,40 @@ export class Engine {
     return { walk: signal.walk, left: signal.left, hits: this.hitCount, down: this.knock !== null };
   }
 
+  setRide(id: number, slot: number | null, ts: number, x: number, z: number): void {
+    const actor = this.me?.id === id ? this.me : this.actors.get(id);
+    if (!actor) return;
+    this.clockOffset = ts - Date.now();
+    if (actor === this.me) {
+      this.walkTarget = null;
+      this.walkPath = [];
+      this.seat = null;
+      this.marker.visible = false;
+      this.markerLife = 0;
+      this.lastNearbyAt = 0;
+      this.lastNearbyKey = '';
+    }
+    if (slot !== null) this.rides.set(id, { slot, x, z });
+    else {
+      this.rides.delete(id);
+      Object.assign(actor, { x, z, tx: x, tz: z, y: heightAt(x, z), m: 0, tm: 0 });
+    }
+  }
+
+  private moveRider(actor: Actor, dt: number): boolean {
+    const ride = this.rides.get(actor.id);
+    if (!ride) return false;
+    Object.assign(actor, ridePose(ride.slot, this.rideClock));
+    actor.avatar.root.position.set(actor.x, actor.y, actor.z);
+    actor.avatar.root.rotation.y = actor.r;
+    actor.avatar.update(dt, 3);
+    return true;
+  }
+
   private moveSelf(dt: number): void {
     const me = this.me;
     if (!me) return;
+    if (this.moveRider(me, dt)) return;
     // While knocked over nobody walks; nor on the way down out of the sky, until they are up from the landing;
     // nor while framing a picture (the drags there turn the camera).
     const arrival = this.comets.count ? this.comets.pose(me.id) : null;
@@ -1224,6 +1375,7 @@ export class Engine {
   private moveOthers(dt: number): void {
     const ease = 1 - Math.exp(-dt * 11);
     for (const actor of this.actors.values()) {
+      if (this.moveRider(actor, dt)) continue;
       const dx = actor.tx - actor.x;
       const dz = actor.tz - actor.z;
       if (dx * dx + dz * dz > 14 * 14) {
@@ -1258,6 +1410,9 @@ export class Engine {
     const place = (actor: Actor) => {
       const pose = this.comets.pose(actor.id);
       if (!pose) return;
+      // Beside the visitor's own dive they land when the visitor does, wherever they are by then (their own landing
+      // may have been a moment earlier, and they may have walked on).
+      if (pose.falling && actor !== this.me && this.comets.beside(actor.id)) this.comets.aim(actor.id, { x: actor.x, y: actor.y, z: actor.z });
       // In the air: toward where the comet comes down. Landed: where they are (they may walk off before the bounce is over).
       const land = pose.falling ? (this.comets.at(actor.id) ?? actor) : actor;
       placeArriving(actor.avatar.root, pose, land.x, land.y, land.z, actor.r);
@@ -1271,6 +1426,15 @@ export class Engine {
     const me = this.me;
     // Before anybody has entered: a slow turn around the statue, as a backdrop for the entry screen.
     if (!me && this.pointers.size === 0) this.yaw += dt * 0.045;
+    if (me && this.rides.has(me.id)) {
+      // Keep the camera outside the canopy and follow the same horse around.
+      const angle = me.r + Math.PI / 2 + .36;
+      const d = Math.min(11, Math.max(7, this.distance));
+      this.camera.position.set(CAROUSEL.x + Math.sin(angle)*d, 3.35, CAROUSEL.z + Math.cos(angle)*d);
+      this.lookAt.set(me.x, me.y + .66, me.z);
+      this.camera.lookAt(this.lookAt);
+      return;
+    }
     const focusX = me ? me.x : 0;
     const focusY = me ? me.y : 0;
     const focusZ = me ? me.z : 236;
@@ -1287,7 +1451,7 @@ export class Engine {
       const x = focusX + dirX * along;
       const y = headY + dirY * along;
       const z = focusZ + dirZ * along;
-      let hit = false;
+      let hit = focusY<0 && y<heightAt(x,z)+.35;
       for (const block of this.occluders) {
         if (y < block.h && x > block.x0 && x < block.x1 && z > block.z0 && z < block.z1) {
           hit = true;
@@ -1295,7 +1459,7 @@ export class Engine {
         }
       }
       if (hit) {
-        allowed = Math.max(2.8, along - 0.6);
+        allowed = Math.max(focusY<0 ? .65 : 2.8, along - 0.6);
         break;
       }
     }
@@ -1333,6 +1497,10 @@ export class Engine {
     }
     if (!dive || !dive.pose.falling) {
       this.diveSky.hide();
+      if (this.diveHeard) {
+        this.diveHeard = false;
+        this.options.onDive?.(null);
+      }
       return;
     }
     // Clouds in this hour's light: the sky's own color at the horizon, whitened (less so at night).
@@ -1341,6 +1509,8 @@ export class Engine {
     this.cloudShade.copy(this.cloudTone).lerp(haze, 0.35).multiply(CLOUD_SHADE);
     this.camera.updateMatrixWorld();
     this.diveSky.show(this.camera, { hx: dive.pose.hx, hy: dive.pose.hy, hz: dive.pose.hz, speed: dive.pose.speed, ground: dive.land.y, tone: this.cloudTone, shade: this.cloudShade }, dt);
+    this.diveHeard = true;
+    this.options.onDive?.({ t: dive.pose.t, cloud: this.diveSky.white, twirl: dive.pose.twirl });
   }
 
   private drawHelpers(dt: number): void {
@@ -1383,6 +1553,14 @@ export class Engine {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
     const falling = this.comets.count > 0;
+    // The visitor's own dive with somebody beside them: their names show over them in the air, and no others.
+    const own = falling ? this.ownDive() : null;
+    const together = !!own && own.pose.falling && this.comets.together(this.me ? this.me.id : DIVER) > 0;
+    if (together !== this.tagsTogether) {
+      this.tagsTogether = together;
+      this.overlay.classList.toggle('together', together);
+    }
+    if (together) this.tagUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
     const place = (actor: Actor) => {
       if (actor.bubbleTimer > 0) {
         actor.bubbleTimer -= dt;
@@ -1395,11 +1573,21 @@ export class Engine {
         actor.emoteTimer -= dt;
         if (actor.emoteTimer <= 0) actor.emoteEl.hidden = true;
       }
-      this.projected.set(actor.x, actor.y + 1.98, actor.z).project(this.camera);
-      const distance = this.camera.position.distanceTo(actor.avatar.root.position);
       // No name over an empty spot while its owner is still up in the sky.
-      const inTheSky = falling && this.comets.pose(actor.id)?.falling === true;
-      const visible = !inTheSky && this.projected.z < 1 && this.projected.z > -1 && distance < 85 && Math.abs(this.projected.x) < 1.25 && Math.abs(this.projected.y) < 1.3;
+      const pose = falling ? this.comets.pose(actor.id) : null;
+      const inTheSky = pose?.falling === true;
+      const at = together && pose && inTheSky && this.comets.beside(actor.id) ? this.comets.at(actor.id) : null;
+      let distance: number;
+      if (pose && at) {
+        // Beside the visitor in the air: over them as the camera sees them (they lie flat on the air).
+        this.projected.set(at.x + pose.x, at.y + pose.y + BODY_CENTER, at.z + pose.z);
+        distance = this.camera.position.distanceTo(this.projected);
+        this.projected.addScaledVector(this.tagUp, 0.95).project(this.camera);
+      } else {
+        this.projected.set(actor.x, actor.y + 1.98, actor.z).project(this.camera);
+        distance = this.camera.position.distanceTo(actor.avatar.root.position);
+      }
+      const visible = (at ? true : !inTheSky && !together) && this.projected.z < 1 && this.projected.z > -1 && distance < 85 && Math.abs(this.projected.x) < 1.25 && Math.abs(this.projected.y) < 1.3;
       if (!visible) {
         if (actor.visible) {
           actor.tag.style.visibility = 'hidden';
@@ -1431,7 +1619,7 @@ export class Engine {
     for (const spot of this.spotTags) {
       const distance = Math.hypot(this.camera.position.x - spot.x, this.camera.position.z - spot.z);
       // Not the one the visitor is in: there the chip on top says it.
-      let visible = distance < 130 && spot.id !== this.mySpot;
+      let visible = !together && distance < 130 && spot.id !== this.mySpot;
       if (visible) {
         this.projected.set(spot.x, spot.y, spot.z).project(this.camera);
         visible = this.projected.z < 1 && this.projected.z > -1 && Math.abs(this.projected.x) < 1.2 && Math.abs(this.projected.y) < 1.2;
@@ -1457,7 +1645,7 @@ export class Engine {
     // The guestbook labels: only the ones close enough to walk up to.
     for (const board of this.boardTags) {
       const distance = Math.hypot(this.camera.position.x - board.x, this.camera.position.z - board.z);
-      let visible = distance < 46;
+      let visible = !together && distance < 46;
       if (visible) {
         this.projected.set(board.x, board.y, board.z).project(this.camera);
         visible = this.projected.z < 1 && this.projected.z > -1 && Math.abs(this.projected.x) < 1.2 && Math.abs(this.projected.y) < 1.2;
@@ -1486,7 +1674,7 @@ export class Engine {
   private report(now: number): void {
     const me = this.me;
     if (!me) return;
-    if (now - this.lastPoseAt >= 100) {
+    if (!this.rides.has(me.id) && now - this.lastPoseAt >= 100) {
       const last = this.lastPose;
       if (Math.abs(me.x - last.x) > 0.01 || Math.abs(me.z - last.z) > 0.01 || Math.abs(angleDelta(me.r, last.r)) > 0.03 || me.m !== last.m) {
         this.lastPose = { x: me.x, z: me.z, r: me.r, m: me.m };
@@ -1518,6 +1706,14 @@ export class Engine {
           break;
         }
       }
+      // Re-arm only after leaving, so closing the sheet never opens it again in place.
+      if (!board) this.openedBoard = null;
+      else {
+        const sign = NOTE_BOARDS.find(item => item.place === board)!;
+        const distance = Math.hypot(sign.x-me.x,sign.z-me.z);
+        if (distance > 7) this.openedBoard = null;
+        else if (distance <= 4.5 && this.openedBoard !== board) this.selectBoard(board,true);
+      }
       let berry: string | null = null;
       for (const entry of BERRIES) {
         if (Math.hypot(entry.x - me.x, entry.z - me.z) <= BERRY_REACH) {
@@ -1541,10 +1737,13 @@ export class Engine {
         this.options.onSpots?.(counts);
       }
       const seated = this.seat !== null;
-      const key = `${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}:${spot ?? ''}:${seated ? 1 : 0}:${berry ?? ''}`;
+      const carousel = this.rides.has(me.id) ? 'riding' : this.christmas.christmas &&
+        Math.hypot(me.x - CAROUSEL.x, me.z - CAROUSEL.z) <= REACH ? 'near' : null;
+      const bread=this.christmas.christmas&&Math.hypot(me.x-BREAD_STALL.x,me.z-BREAD_STALL.z)<5.8;
+      const key = `${bread}:${carousel}:${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}:${spot ?? ''}:${seated ? 1 : 0}:${berry ?? ''}`;
       if (key !== this.lastNearbyKey) {
         this.lastNearbyKey = key;
-        this.options.onNearby?.({ chat, talk, nearest, board, spot, seated, berry });
+        this.options.onNearby?.({ chat, talk, nearest, board, spot, seated, berry, carousel, bread });
       }
     }
   }

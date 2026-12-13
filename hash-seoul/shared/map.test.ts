@@ -59,8 +59,8 @@ describe('walking round things', () => {
   it('finds a way round the market stalls, and walks straight when nothing is in the way', () => {
     openMarket(true);
     try {
-      // (The carousel stands south of the tree, so the walks start beside it.)
-      for (const [fx, fz, tx, tz] of [[4, 452, -3, 398], [5, 430, -14, 400], [-14, 444, 8, 400], [4, 452, -14, 420]]) {
+      // Start in the aisles or beyond the gate, clear of the counters.
+      for (const [fx, fz, tx, tz] of [[4, 452, -3, 398], [3, 430, -14, 400], [-14, 444, 8, 400], [4, 452, -14, 420]]) {
         expect(clearLine(fx, fz, tx, tz)).toBe(false);
         const path = findPath(fx, fz, tx, tz);
         expect(path.at(-1)).toEqual({ x: tx, z: tz });
@@ -377,7 +377,7 @@ describe('the Christmas market', () => {
       for (const each of MARKET_STALLS) {
         for (const spot of SPOTS) expect(Math.hypot(each.x - spot.x, each.z - spot.z)).toBeGreaterThan(SPOT_RADIUS + 1.5);
       }
-      // Gaps between neighbouring stalls on a ray are wide enough to walk through.
+      // Gaps between neighbouring stalls in a row are wide enough to walk through.
       const [a, b] = MARKET_STALLS;
       expect(isFree((a.x + b.x) / 2, (a.z + b.z) / 2)).toBe(true);
       const random = mulberry32(7);
@@ -408,6 +408,13 @@ describe('the giving berries', () => {
         });
         expect(reachable, berry.id).toBe(true);
       }
+  const {heightAt:level, isFree:free,clearLine:walk}=await import('./map.ts');
+  expect(walk(14,439,14,514)).toBe(true);
+  expect(walk(3.5,495,14,495)).toBe(true);
+  expect(level(14,460)).toBeCloseTo(-1.8);
+  expect(level(14,514)).toBeCloseTo(-3.6);
+  expect(free(7,492)).toBe(false);
+  expect(free(10.6,511)).toBe(false);
     } finally {
       openMarket(false);
     }
@@ -422,7 +429,10 @@ it('keeps winter scenery out of the arrival lane and releases the grounds after 
   try {
     for(const p of centers) expect(isFree(p.x,p.z)).toBe(false);
     for(let z=394;z<432;z++) expect(isFree(8,z)).toBe(true);
-    expect(isFree(4,441)).toBe(true);
+    for(const x of [-13,-3])for(let z=440;z<=444;z++)expect(isFree(x,z)).toBe(true);
+    expect(isFree(-8,442)).toBe(false);
+    expect(isFree(2,590)).toBe(true);
+    expect(isFree(4,590)).toBe(false);
   } finally { openMarket(false); }
   for(const p of centers) expect(isFree(p.x,p.z)).toBe(true);
 });

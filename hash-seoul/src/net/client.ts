@@ -6,7 +6,15 @@ import { PROTOCOL_VERSION, type AvatarLook, type ClientMessage, type InstanceInf
 import { config, deviceId, serverHttpUrl } from '../config.ts';
 
 /** `auto`: false when the visitor turned off joining voice talks with whoever is near. */
-export type Hello = { name: string; lang: string; look: AvatarLook; auto?: boolean };
+export type Hello = {
+  name: string;
+  lang: string;
+  look: AvatarLook;
+  interpret?: boolean;
+  auto?: boolean;
+  /** Asked each time a hello goes out: how many seconds into their dive out of the sky the visitor is, or null when they are not diving in. */
+  fall?: () => number | null;
+};
 
 export type ClientHandlers = {
   onMessage: (message: ServerMessage) => void;
@@ -60,6 +68,10 @@ export class WorldClient {
   }
 
   /** Auto voice on or off for the hellos still to come (after a dropped connection too). */
+  setInterpret(on:boolean){
+    if(this.hello)this.hello.interpret=on;
+    this.send({t:'interpret',on});
+  }
   setAuto(on: boolean): void {
     if (this.hello) this.hello = { ...this.hello, auto: on };
   }
@@ -95,7 +107,8 @@ export class WorldClient {
     this.welcomed = false;
     let refused: 'full' | 'ticket' | 'version' | null = null;
     socket.onopen = () => {
-      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: hello.name, lang: hello.lang, look: hello.look, ...(hello.auto === false ? { auto: false } : {}) });
+      const fall = hello.fall?.();
+      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: hello.name, lang: hello.lang, look: hello.look, interpret:hello.interpret, ...(hello.auto === false ? { auto: false } : {}), ...(typeof fall === 'number' ? { fall: Math.round(fall * 100) / 100 } : {}) });
     };
     socket.onmessage = (event) => {
       let message: ServerMessage;

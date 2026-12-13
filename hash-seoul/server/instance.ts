@@ -11,6 +11,8 @@ import {
   MAX_TALK_GROUP,
   NOTE_REACH,
   PHOTO_COUNTDOWN_MS,
+  DIVE_HOLD_SEC,
+  DIVE_SEC,
   PHOTO_EVERY_MS,
   PHOTO_NOTE_MS,
   PHOTO_RADIUS,
@@ -42,11 +44,19 @@ import type { AiBudget } from './ai-budget.ts';
 import type { Backend } from './backend.ts';
 import { BotBrain, makeBots } from './bots.ts';
 import type { ServerConfig } from './config.ts';
+import type { Attendance } from './attendance.ts';
 import type { Hearts } from './hearts.ts';
 import type { Notes, StoredNote } from './notes.ts';
 import { TalkGroups } from './proximity.ts';
 
+import { CAROUSEL, isFree } from '../shared/map.ts';
+import { HORSES, REACH, ridePose } from '../shared/carousel.ts';
+import { christmasSeason } from '../shared/seoul.ts';
+
 export type Player = {
+  /** When their dive out of the sky began (server clock, ms), if they came in diving. */
+  diveAt?: number;
+  ride?: { slot: number; x: number; z: number };
   id: number;
   sub: string;
   /** The network address they came from (the daily AI ceiling per address). */
@@ -76,6 +86,10 @@ export type Player = {
   /** When the last join token was sent (0: none since): how long joining took goes in the log. */
   grantAt: number;
   /** Turned off joining voice talks with whoever is near: in no talk, heard by nobody. */
+  translating?:boolean;
+  switching?:Promise<void>;
+  invitation?:{from:number;until:number};
+  lastInvite?:number;
   quiet: boolean;
   /** The pinned talk ("party") they are in: its people stay one talk however far apart they walk. */
   party: string | null;
@@ -86,7 +100,7 @@ export type Player = {
   bot: BotBrain | null;
 };
 
-export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts };
+export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts; attendance?: Attendance };
 
 /** A new note is put into these at once, in one request: what most readers use. Any other language is made when its first reader comes. */
 const NOTE_FIRST_LANGUAGES = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW'];
@@ -189,7 +203,15 @@ export class Instance {
       r: round2(player.r),
       m: player.m,
       ...(player.quiet ? { quiet: true } : {}),
+      ...this.air(player),
     };
+  }
+
+  /** Whoever is still on the way down out of the sky: everybody diving in at the same time falls together. */
+  private air(player: Player): { air?: number } {
+    if (player.diveAt === undefined) return {};
+    const air = Date.now() - player.diveAt;
+    return air >= 0 && air < DIVE_SEC * 1000 ? { air } : {};
   }
 
   private send(player: Player, message: ServerMessage): void {
@@ -211,6 +233,7 @@ export class Instance {
   /** A new connection: nothing is shown of them until their hello arrives. */
   accept(ws: WebSocket, ticket: SeoulTicket, ip = ''): void {
     let player: Player | null = null;
+    let leave: ((code:number)=>void)|undefined;
     let windowStart = Date.now();
     let windowCount = 0;
     const helloTimer = setTimeout(() => {
@@ -245,18 +268,20 @@ export class Instance {
         }
         clearTimeout(helloTimer);
         player = this.join(ws, ticket, ip, message);
+        leave = this.deps.attendance?.enter(ticket,this.index);
         return;
       }
       this.onMessage(player, message, now);
     });
 
-    ws.on('close', () => {
+    ws.on('close', (code) => {
+      leave?.(code);
       clearTimeout(helloTimer);
       if (!player) return;
       this.unpin(player);
       this.players.delete(player.id);
       this.broadcast({ t: 'leave', id: player.id });
-      console.log(`[seoul ${this.index}] - ${player.name} (${player.kind}), ${this.people} here`);
+      console.log(`[seoul ${this.index}] - (${player.kind}), ${this.people} here`);
     });
     ws.on('error', () => undefined);
   }
@@ -291,7 +316,9 @@ export class Instance {
       grantSeq: 0,
       voiceState: 'none',
       grantAt: 0,
+      translating:hello.interpret===true,
       quiet: hello.auto === false,
+      ...(typeof hello.fall === 'number' && Number.isFinite(hello.fall) ? { diveAt: Date.now() - Math.max(0, Math.min(DIVE_HOLD_SEC, hello.fall)) * 1000 } : {}),
       party: null,
       bot: null,
     };
@@ -312,15 +339,52 @@ export class Instance {
       weather: this.deps.weather?.current,
       hearts: this.deps.hearts ? { n: this.deps.hearts.total, given: this.deps.hearts.given(player.sub) } : undefined,
     });
+    for (const other of this.players.values()) {
+      if (other.ride) this.send(player, { t: 'ride', id: other.id, ts: Date.now(), ...other.ride });
+    }
     this.players.set(id, player);
     this.broadcast({ t: 'join', p: this.info(player) }, player);
-    console.log(`[seoul ${this.index}] + ${player.name} (${player.kind}, ${player.lang}), ${this.people} here`);
+    console.log(`[seoul ${this.index}] + (${player.kind}), ${this.people} here`);
     return player;
+  }
+
+  private ride(player: Player, board: boolean, now: number): void {
+    if (board === !!player.ride) return;
+    if (!board && player.ride) {
+      const { x, z } = player.ride;
+      delete player.ride;
+      Object.assign(player, { x, z, m: 0, dirty: true });
+      this.broadcast({ t: 'ride', id: player.id, slot: null, ts: now, x, z });
+      return;
+    }
+    const { x, z } = player;
+    if (!christmasSeason(now) || Math.hypot(x - CAROUSEL.x, z - CAROUSEL.z) > REACH + .5 || !isFree(x, z)) {
+      this.send(player, { t: 'ride_error', reason: 'away' });
+      return;
+    }
+    const occupied = new Set([...this.players.values()].map(p => p.ride?.slot));
+    let slot = -1, best = Infinity;
+    for (let i = 0; i < HORSES; i++) {
+      if (occupied.has(i)) continue;
+      const pose = ridePose(i, now);
+      const distance = Math.hypot(pose.x - x, pose.z - z);
+      if (distance < best) { best = distance; slot = i; }
+    }
+    if (slot < 0) {
+      this.send(player, { t: 'ride_error', reason: 'full' });
+      return;
+    }
+    player.ride = { slot, x, z };
+    this.broadcast({ t: 'ride', id: player.id, ts: now, ...player.ride });
   }
 
   private onMessage(player: Player, message: ClientMessage, now: number): void {
     switch (message.t) {
+      case 'ride':
+        if (typeof message.board === 'boolean') this.ride(player, message.board, now);
+        return;
       case 'pos': {
+        if (player.ride) return;
         const x = Number(message.x);
         const z = Number(message.z);
         const r = Number(message.r);
@@ -377,6 +441,44 @@ export class Instance {
         this.proximity();
         return;
       }
+      case 'heart_page': {
+        const h=this.deps.hearts;
+        if(h && (message.before===undefined || (Number.isSafeInteger(message.before)&&message.before>0&&message.before<=h.total)))this.send(player,{t:'heart_page',...h.page(message.before)});
+        return;
+      }
+      case 'interpret': {
+        player.translating=message.on===true;
+        if(this.talkState(player))this.sendTalk(player,false);
+        const {budget,backend}=this.deps;
+        this.send(player,{t:'ai',ai:budget.state(player.sub,player.kind,backend.current.ai,player.ip)});
+        return;
+      }
+      case 'invite':
+      case 'accept': {
+        const other=this.players.get(message.id);
+        const fail=()=>this.send(player,{t:'party_error'});
+        if(!other?.ws||other===player||other.quiet||player.quiet)return fail();
+        const host=message.t==='invite'?player:other;
+        const guest=host===player?other:player;
+        const team=host.party?this.parties.get(host.party):undefined;
+        if(guest.party || (team?.size??1)>=MAX_PARTY)return fail();
+        if(message.t==='invite'){
+          if(now-(host.lastInvite??-Infinity)<2000)return fail();
+          host.lastInvite=now;
+          guest.invitation={from:host.id,until:now+30000};
+          this.send(guest,{t:'invited',id:host.id});
+        }else{
+          if(guest.invitation?.from!==host.id||guest.invitation.until<now)return fail();
+          guest.invitation=undefined;
+          const id=host.party??('p'+(++this.partySeq));
+          const members=team??new Set([host.id]);
+          members.add(guest.id);
+          host.party=guest.party=id;
+          this.parties.set(id,members);
+          this.afterParty(members);
+        }
+        return;
+      }
       case 'pin':
         this.pin(player);
         return;
@@ -404,7 +506,7 @@ export class Instance {
         const hearts = this.deps.hearts;
         if (!hearts) return;
         // Everybody hears of the new count from onChange; the giver also learns theirs is in.
-        hearts.give(player.sub, player.ip);
+        hearts.give(player.sub, player.ip,message.publish===true?player.name:'');
         this.send(player, { t: 'hearts', n: hearts.total, given: hearts.given(player.sub) });
         return;
       }
@@ -592,10 +694,10 @@ export class Instance {
     };
     const readers: Player[] = [];
     for (const other of this.players.values()) {
-      if (!other.ws || !this.inChatReach(sender, other)) continue;
+      if (!other.ws || (sender.bot && !this.inChatReach(sender, other))) continue;
       this.send(other, { t: 'chat', m: message, ...(other === sender && cid ? { cid } : {}) });
       // The sender too: they read their own words in a second language as well.
-      readers.push(other);
+      if(other.translating) readers.push(other);
     }
     const { backend, budget } = this.deps;
     if (!backend.current.ai) return;
@@ -629,7 +731,7 @@ export class Instance {
     const src = source ?? sender.lang;
     const translations = reply.translations;
     for (const reader of readers) {
-      if (!this.players.has(reader.id)) continue;
+      if (!reader.translating || !this.players.has(reader.id)) continue;
       const lang = companionLanguage(src, reader.lang);
       const translated = translations[lang] ?? translations[languageBase(lang)];
       if (translated && translated.trim() !== text) {
@@ -665,6 +767,13 @@ export class Instance {
     this.tickCount++;
     const now = Date.now();
     for (const player of this.players.values()) {
+      if (player.ride) {
+        if (!christmasSeason(now)) this.ride(player, false, now);
+        else {
+          const { x, z, r, m } = ridePose(player.ride.slot, now);
+          Object.assign(player, { x, z, r, m, dirty: true });
+        }
+      }
       if (!player.bot) continue;
       const step = player.bot.step(dtSec, now, player, this.players.values());
       if (step.say) this.say(player, step.say);
@@ -789,7 +898,7 @@ export class Instance {
    */
   private wantsInterpret(player: Player, talk: TalkState): boolean {
     const { backend, budget } = this.deps;
-    if (!backend.current.ai || budget.exhausted(player.sub, player.kind, player.ip)) return false;
+    if (!player.translating || !backend.current.ai || budget.exhausted(player.sub, player.kind, player.ip)) return false;
     // Every line gets a second language, even in a talk of one language (Korean gets English, the rest Korean).
     return talk.members.some((id) => id !== player.id && this.players.has(id));
   }
@@ -841,14 +950,17 @@ export class Instance {
     const room = talk.room;
     player.interpretRoom = on ? room : null;
     const seq = player.grantSeq;
-    void this.deps.backend.setInterpret({ room, identity: player.vid, on }).then((ok) => {
+    const apply=async()=>{
+      if(seq!==player.grantSeq||this.talkState(player)?.room!==room)return;
+      const ok=await this.deps.backend.setInterpret({ room, identity: player.vid, on }).catch(()=>false);
       if (seq !== player.grantSeq || !this.players.has(player.id)) return;
       const current = this.talkState(player);
       if (!current || current.room !== room) return;
       if (ok) this.send(player, { t: 'talk', talk: current, interpret: on });
       // Not in the room yet (still joining): a new token carries the setting instead. Switching off needs no retry: nothing is charged.
-      else if (on) this.sendTalk(player, true);
-    });
+      else this.sendTalk(player, true);
+    };
+    player.switching=player.switching?player.switching.then(apply,apply):apply();
   }
 
   /** Once a second: count AI time for guests whose talk is being interpreted. */
@@ -856,7 +968,7 @@ export class Instance {
     this.secondCount++;
     const { backend, budget } = this.deps;
     for (const player of this.players.values()) {
-      if (player.kind !== 'guest' || !player.interpretRoom) continue;
+      if (!player.translating || player.kind !== 'guest' || !player.interpretRoom) continue;
       if (!this.groups.groupIdOf(player.id)) {
         player.interpretRoom = null;
         continue;

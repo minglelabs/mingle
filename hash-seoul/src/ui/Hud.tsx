@@ -77,10 +77,13 @@ function Status() {
   const dailyDone = useStore(store, (state) => state.dailyDone);
   const typing = useStore(store, (state) => state.typing);
   const board = useStore(store, (state) => state.board);
+  const bread=useStore(store,s=>s.bread);
+  const korean=useStore(store,s=>s.profile.lang==='ko');
   const berry = useStore(store, (state) => state.berry);
   const hearts = useStore(store, (state) => state.hearts);
   const moved = useStore(store, (state) => state.moved);
   const spot = useStore(store, (state) => state.spot);
+  const carousel = useStore(store, (state) => state.carousel);
   const seated = useStore(store, (state) => state.seated);
   const spotPeople = useStore(store, (state) => (state.spot ? (state.spotCounts[state.spot] ?? 1) : 0));
   const spotsSeen = useStore(store, (state) => state.spotsSeen);
@@ -98,8 +101,13 @@ function Status() {
     return best ? `${best}:${most}` : '';
   });
   const [gatherId, gatherPeople] = gathered.split(':');
-  const free = !talk && !spot && hintSeen;
-  const boardNotes = useStore(store, (state) => (state.board ? (state.noteCounts[state.board] ?? 0) : 0));
+  const free = !carousel && !talk && !spot && hintSeen;
+  const invite=useStore(store,s=>s.invite);
+  const inviteName=useStore(store,s=>s.visitors.find(p=>p.id===s.invite)?.name);
+  const translating=useStore(store,s=>s.translating);
+  const [shown,setShown]=useState(false);
+  const approach=!shown&&autoVoice&&!carousel&&!talk&&hintSeen&&people>1&&nearest>14&&nearest<IN_SIGHT;
+  useEffect(()=>{if(approach){const timer=setTimeout(()=>setShown(true),1800);return ()=>clearTimeout(timer)}},[approach]);
   // A picture somebody near took with the visitor in it, not looked at yet.
   const photoBy = useStore(store, (state) => (state.photo && !state.photo.seen && !state.photo.mine ? state.photo.by : ''));
 
@@ -110,28 +118,35 @@ function Status() {
   return (
     <div className="status">
       <ArrivalFeed inTalk={!!talk} />
+      {bread&&<button className="chip find" data-testid="bread-stall" onClick={()=>session.openSheet('bread')}>🐟 {korean?'붕어빵 한 마리 · 무료':'Fish pastry · Free'}</button>}
+      {carousel && !reconnecting && (
+        <button type="button" className="chip find spot" data-testid="ride-chip" onClick={() => session.toggleRide()}>
+          <span aria-hidden="true">🎠</span>
+          <span className="find-text">{t('ride.name')}</span>
+          <span className="find-go">{t(carousel === 'riding' ? 'ride.off' : 'ride.on')}</span>
+        </button>
+      )}
       {reconnecting && <div className="chip warn">{t('toast.reconnecting')}</div>}
       {talk && (
         <div className={`chip talk${voice === 'on' ? ' live' : ''}${talk.party ? ' pinned' : ''}`} data-testid="talk-chip">
           <span className="talk-dot" />
           <span className="talk-text">{!voiceOffered ? t('talk.textOnly', { names }) : voice === 'connecting' ? t('talk.connecting') : t('talk.with', { names })}</span>
           {voiceOffered && voice === 'on' && (
-            <span className={interpreting ? 'badge on' : 'badge'} data-testid="interpret-badge">
-              <TranslateIcon />
-              {interpreting ? t('talk.interpretOn') : t('talk.interpretOff')}
-            </span>
+            <button type="button" onClick={()=>session.toggleTranslation()} className={interpreting?'badge on':'badge'} data-testid="interpret-badge" aria-pressed={translating}>
+              <TranslateIcon/>{translating?t('talk.interpretOn'):t('talk.interpretOff')}
+            </button>
           )}
           {/* A party: the talk stays on however far apart its people walk (up to 8). */}
           <button
             type="button"
             className={talk.party ? 'talk-pin on' : 'talk-pin'}
             aria-pressed={!!talk.party}
-            aria-label={talk.party ? t('party.leave') : t('party.form')}
+            aria-label={t('party.join')}
             data-testid="pin-button"
-            onClick={() => session.togglePin()}
+            onClick={() => session.openSheet('party')}
           >
             <PartyIcon />
-            {talk.party ? t('party.leave') : t('party.join')}
+            {t('party.join')} {talk.party?.length}
           </button>
         </div>
       )}
@@ -161,8 +176,9 @@ function Status() {
           {t('hud.sound')}
         </button>
       )}
-      {!talk && !hintSeen && <div className="chip hint">{t('hint.move')}</div>}
-      {!talk && hintSeen && people > 1 && nearest > 14 && nearest < IN_SIGHT && <div className="chip hint">{t('hint.approach')}</div>}
+      {!carousel && !talk && !hintSeen && <div className="chip hint">{t('hint.move')}</div>}
+      {approach&&<div className="chip hint fleeting">{t('hint.approach')}</div>}
+      {invite!==null&&<button type="button" className="chip find" onClick={()=>session.openSheet('party')}>✉ {inviteName} · {t('party.join')}</button>}
       {/* People sitting together somewhere: that is where to go, rather than to the nearest person. */}
       {free && gatherId && (
         <button type="button" className="chip find" data-testid="gather-chip" onClick={() => session.goToSpot(gatherId)}>
@@ -179,21 +195,14 @@ function Status() {
           <span className="find-go">{t('spots.view')}</span>
         </button>
       )}
-      {!talk && hintSeen && !(gatherId && !spot) && people > 1 && nearest >= IN_SIGHT && nearest < Infinity && (
+      {!carousel && !talk && hintSeen && !(gatherId && !spot) && people > 1 && nearest >= IN_SIGHT && nearest < Infinity && (
         <button type="button" className="chip find" data-testid="find-chip" onClick={() => session.goToPerson()}>
           <PeopleIcon />
           <span className="find-text">{t('find.nearest', { m: Math.round(nearest / 10) * 10 })}</span>
           <span className="find-go">{t('find.go')}</span>
         </button>
       )}
-      {/* Not on the arrival screen, where the board by the statue may already be in reach: first the visitor looks around. */}
-      {board && moved && (
-        <button type="button" className="chip find notes" data-testid="notes-chip" aria-label={`${t(`place.${board}` as CopyKey)} · ${t('notes.title')}`} onClick={() => session.openNotes()}>
-          <NoteIcon />
-          <span className="find-text">{boardNotes > 0 ? t('notes.chip', { n: boardNotes }) : t('notes.chipEmpty')}</span>
-          <span className="find-go">{boardNotes > 0 ? t('notes.view') : t('notes.write')}</span>
-        </button>
-      )}
+      {board&&moved&&<button type="button" className="chip find notes" data-testid="notes-chip" aria-label={t('notes.title')} onClick={()=>session.openNotes()}><NoteIcon/></button>}
       {berry && moved && (
         <button type="button" className="chip find give" data-testid="give-chip" onClick={() => session.openGive()}>
           <HeartIcon />
@@ -248,10 +257,9 @@ function LineView({ line, faint }: { line: Line; faint?: boolean }) {
   const subClass = ['line-sub', sub === null ? 'waiting' : '', line.pending && !saidIsMain ? 'pending' : ''].filter(Boolean).join(' ');
   return (
     <div className={['line', line.mine ? 'mine' : '', party ? 'party' : '', faint ? 'faint' : ''].filter(Boolean).join(' ')} data-testid="chat-line" data-via={line.via}>
-      <span className="line-name">
-        {line.via === 'voice' && <MicIcon size={12} />}
-        {line.name}
-      </span>
+      <button type="button" disabled={line.mine} className="line-name" onClick={e=>{
+        if(e.currentTarget.closest('.expanded')){e.stopPropagation();session.goToPerson(line.from)}
+      }}>{line.via==='voice'&&<MicIcon size={12}/>}{line.name}</button>
       <span className={mainClass}>{main ?? t('chat.translating')}</span>
       {subText !== null && <span className={subClass}>{subText}</span>}
     </div>
@@ -306,23 +314,25 @@ function SpeakerList({ hidden }: { hidden: boolean }) {
 function ChatLog({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const lines = useStore(store, (state) => state.lines);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [now, setNow] = useState(() => Date.now());
-
-  // Old lines fade out of the small log; the full one keeps them.
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 2000);
-    return () => window.clearInterval(timer);
-  }, []);
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [lines, open]);
-
-  const visible = open ? lines : lines.filter((line) => now - line.ts < 22_000 || line.pending).slice(-3);
-  if (visible.length === 0) return null;
+  const latest=lines.at(-1)?.id;
+  const [recent,setRecent]=useState<string>();
+  const follow=useRef(true);
+  useEffect(()=>{
+    if(!latest)return;
+    setRecent(latest);
+    const timer=setTimeout(()=>setRecent(undefined),1800);
+    return ()=>clearTimeout(timer);
+  },[latest]);
+  useLayoutEffect(()=>{
+    if(!open)follow.current=true;
+    const el=scrollRef.current;
+    if(el&&follow.current)el.scrollTop=el.scrollHeight;
+  },[open,lines]);
+  const visible=open?lines:lines.filter(l=>l.id===recent).slice(-1);
+  if(!visible.length&&!open)return null;
   return (
-    <div ref={scrollRef} className={open ? 'log expanded' : 'log'} data-testid="chat-log" data-open={open ? '1' : undefined} onClick={open ? undefined : onOpen}>
-      {visible.map((line, index) => (
+    <div ref={scrollRef} onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.clientHeight-el.scrollTop<36}} className={open ? 'log expanded' : 'log'} data-testid="chat-log" data-open={open ? '1' : undefined} onClick={open ? undefined : onOpen}>
+      {!visible.length&&<span>{t('chat.placeholder')}</span>}{visible.map((line, index) => (
         <LineView key={line.id} line={line} faint={!open && index < visible.length - 1} />
       ))}
     </div>
@@ -330,14 +340,27 @@ function ChatLog({ open, onOpen }: { open: boolean; onOpen: () => void }) {
 }
 
 function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void }) {
-  const nearbyChat = useStore(store, (state) => state.nearbyChat);
+
   const micOn = useStore(store, (state) => state.micOn);
   const speaking = useStore(store, (state) => state.selfSpeaking && state.micOn && state.voice === 'on');
   const voiceOffered = useStore(store, (state) => state.voiceOffered);
   const inputRef = useRef<HTMLInputElement>(null);
   // The text is kept in the input itself, not in React state: re-rendering a field mid-composition breaks Korean and Japanese typing.
   const [hasText, setHasText] = useState(false);
-  const alone = nearbyChat === 0;
+  const composing=useRef(false);
+  useEffect(() => {
+    const focusChat = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.defaultPrevented || event.repeat || event.isComposing ||
+          event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (event.target instanceof Element && event.target.closest('input,textarea,select,button,a,[contenteditable],[role="button"]')) return;
+      const state = store.get();
+      if (state.sheet || state.arriving || state.reconnecting || state.camera || state.hit) return;
+      event.preventDefault();
+      inputRef.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener('keydown', focusChat);
+    return () => window.removeEventListener('keydown', focusChat);
+  }, []);
 
   const submit = () => {
     const input = inputRef.current;
@@ -354,7 +377,7 @@ function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void 
       className="chatbar"
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        if(!composing.current)submit();
       }}
     >
       {voiceOffered && (
@@ -376,8 +399,10 @@ function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void 
         data-testid="chat-input"
         name="message"
         maxLength={CHAT_MAX}
-        placeholder={alone ? t('chat.placeholderAlone') : t('chat.placeholder')}
-        disabled={alone}
+        placeholder={t('chat.placeholder')}
+        onCompositionStart={()=>{composing.current=true}}
+        onCompositionEnd={()=>{composing.current=false}}
+        onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.keyCode===229))e.preventDefault()}}
         autoComplete="off"
         autoCorrect="off"
         enterKeyHint="send"
@@ -385,7 +410,7 @@ function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void 
         onFocus={() => onFocusChange(true)}
         onBlur={() => onFocusChange(false)}
       />
-      <button type="submit" className="round send" aria-label={t('chat.send')} data-testid="chat-send" disabled={alone || !hasText} onPointerDown={(event) => event.preventDefault()}>
+      <button type="submit" className="round send" aria-label={t('chat.send')} data-testid="chat-send" disabled={!hasText} onPointerDown={(event) => event.preventDefault()}>
         <SendIcon />
       </button>
     </form>

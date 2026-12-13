@@ -294,8 +294,10 @@ export const MYEONGNYANG_FOUNTAIN = rect(2, 18.5, 563, 585);
 export const VICTORY_TABLETS: Rect[] = [rect(-2.6, -1.8, 563, 572), rect(-2.6, -1.8, 576, 585)];
 /** The tunnel fountain of the open yard: 77 jets arching over the west walk. */
 export const TUNNEL_FOUNTAIN = { x: -11, z0: 504, z1: 526, span: 7 };
-/** Haechi Madang: the long ramp down to Gwanghwamun station, with its media wall. Fenced, one looks into it. */
-export const HAECHI_RAMP = rect(6, 18.5, 440, 516);
+/** Haechi Madang: the long ramp down to Gwanghwamun station, with its media wall. The western stair joins the sloping floor. */
+export const HAECHI_RAMP = rect(4, 18.5, 440, 516);
+export const COURT_RAILS=[482,492,502,507];
+export function courtLevel(z:number){return -3.6*Math.min(1,Math.max(0,(z-440)/40))}
 /** The Six Ministries yard: the lawn at the square's north tip. */
 export const YUKJO_LAWN = rect(-17, 3, 128, 186);
 /** The excavated gate of the old Office of the Inspector-General, under a glass roof. */
@@ -366,7 +368,7 @@ blockCircles.push(...SEJONG_COLUMNS.map((column) => ({ ...column, r: 0.6 })));
 blockCircles.push({ x: YI_STATUE.x, z: YI_STATUE.z, r: 4.2 });
 blockRects.push(around(CLOCK_TOWER.x, CLOCK_TOWER.z, CLOCK_TOWER.half * 2, CLOCK_TOWER.half * 2));
 blockRects.push(around(YI_STATUE.x, YI_STATUE.z + 4.4, 3.6, 5.6));
-blockRects.push(...VICTORY_TABLETS, HAECHI_RAMP, SAHEONBU_PIT, SEJONG_STAIR);
+blockRects.push(rect(10.32,11.11,508.2,515.8),rect(17.18,17.98,508.2,515.8),rect(2.1,3,485,489),rect(2.1,3,497,501),...VICTORY_TABLETS,rect(18.22,18.6,440,516),rect(4,18.5,515.6,516.2), ...COURT_RAILS.map(z=>rect(4,10,z-.05,z+.05)), SAHEONBU_PIT, SEJONG_STAIR);
 // Each stone on its own: the gaps between them are wide enough to walk into.
 for (const stone of GRATITUDE_PILLARS) {
   blockRects.push(rect(stone.x - 0.05, stone.x + GRATITUDE_STONE.length + 0.05, stone.z - GRATITUDE_STONE.thick / 2 - 0.05, stone.z + GRATITUDE_STONE.thick / 2 + 0.05));
@@ -683,13 +685,14 @@ function spotDoor(spot: Spot): { x: number; z: number } {
 
 /** Trees that are not sown but planted where they stand: the zelkovas over the Gwanghwamun steps, the ginkgos along the avenue's far side. */
 const PLANTED: TreeSpec[] = [
-  ...[449, 459, 497, 507].map((z, index) => tree(-6.6, z, 'zelkova', 1.4, index * 1.7)),
+  ...[449, 459, 497, 507].map((z, index) => tree(z < 470 ? -17.5 : -6.6, z, 'zelkova', 1.4, index * 1.7)),
   ...Array.from({ length: 37 }, (_, index) => tree(48.5, 104 + index * 14, 'ginkgo', 1.05, index * 2.3)).filter((planted) => planted.z < 612),
 ];
 
 export const TREES: TreeSpec[] = [
   ...buildTrees().filter(
     (sown) =>
+      !(sown.z > 485 && sown.z < 514 && sown.x > -35 && sown.x < -20) &&
       !SPOTS.some((spot) => (sown.x - spot.x) ** 2 + (sown.z - spot.z) ** 2 < (SPOT_RADIUS + 1.2) ** 2) &&
       !SPOTS.some((spot) => {
         const door = spotDoor(spot);
@@ -739,38 +742,35 @@ function hitsTree(x: number, z: number, radius: number): boolean {
 // square's tree, as Gwanghwamun lays it out each December. The stalls stand
 // only in the season; the page and the server say when (openMarket).
 export type Stall = { x: number; z: number; turn: number };
-/**
- * Each ray: degrees from due south (east positive), and how many stalls stand on it. They fan out south-west
- * of the tree, so the walk south from where newcomers arrive (east of the tree) stays open.
- */
-export const MARKET_RAYS: ReadonlyArray<readonly [number, number]> = [[-65, 3], [-35, 3], [-5, 3], [25, 4]];
+// Two north–south shopping streets and the smaller international market to the west.
+export const GATE = {x:-8,z:442};
+export const GIVING_TOWER = {x:2,z:590};
+// The winter trail starts north of Sejong, looking toward the palace.
+export const LIGHT_PATH = {x:0,z0:280,z1:310,half:4};
+export const LIGHT_SHEEP = {x:LIGHT_PATH.x,z:247};
+export const LIGHT_POSTS = Array.from({length:11},(_,i)=>LIGHT_PATH.z0+i*3);
 export const STALL = { width: 2.6, length: 3.8, counter: 0.5, step: 5 };
 export const MARKET_STALLS: Stall[] = (() => {
-  const tree = SPOT_BY_ID.tree;
   const stalls: Stall[] = [];
-  for (const [degrees, count] of MARKET_RAYS) {
-    const turn = (degrees * Math.PI) / 180;
-    for (let index = 0; index < count; index++) {
-      const r = 10.5 + index * STALL.step;
-      stalls.push({ x: tree.x + Math.sin(turn) * r, z: tree.z + Math.cos(turn) * r, turn });
-    }
+  for(const x of [-14,-6,-2,6]){
+    for(const z of [406,411,416,423,428,433]) stalls.push({x,z,turn:x===-14||x===-2?0:Math.PI});
   }
-  // Three aisles north of the tree; keep the central avenue and arrival point open.
-  for (const [x, count, turn] of [[-41, 5, 0], [-29, 5, Math.PI], [-17, 5, 0], [-5, 4, Math.PI]]) {
-    for (let i = 0; i < count; i++) stalls.push({ x, z: 358 + i * 5, turn });
+  for(const x of [-37,-28]){
+    for(const z of [380,385,390,395]) stalls.push({x,z,turn:x===-37?0:Math.PI});
   }
   return stalls;
 })();
-export const CAROUSEL = { x: -3, z: 441, r: 5.1 };
-export const TIME_WHEEL = { x: -26, z: 440 };
+export const BREAD_STALL = MARKET_STALLS.find(s=>s.x===-14&&s.z===406)!;
+export const CAROUSEL = { x: -34, z: 419, r: 5.1 };
+export const TIME_WHEEL = { x: -28, z: 491 };
 export const PARK_SHOPS: Stall[] = [-90,-84,-78,-72,-66,-60].map(x => ({ x, z: 244, turn: -Math.PI / 2 }));
 const winterShops = [...MARKET_STALLS, ...PARK_SHOPS];
 export const FAIR_SIGNS = [
-  {x:-26,z:433,title:'시간의 광장',en:'TIME SQUARE'},
-  {x:-75,z:247,title:'세종로공원',en:'SEJONGNO PARK'},
-  {x:-23,z:354,title:'마켓 빌리지',en:'MARKET VILLAGE'},
+  {x:-24,z:467,title:'시간의 광장',en:'TIME SQUARE'},
+  {x:-75,z:247,title:'테이스트 가든',en:'TASTE GARDEN'},
+  {x:-32,z:400,title:'글로벌 마켓',en:'GLOBAL MARKET'},
 ];
-const signPoles = FAIR_SIGNS.flatMap(({x,z})=>[{x:x-3,z},{x:x+3,z}]).concat([{x:-12,z:432},{x:8,z:432}]);
+const signPoles = FAIR_SIGNS.flatMap(({x,z})=>[{x:x-3,z},{x:x+3,z}]);
 let marketOpen = false;
 /** Puts the market's stalls up (they block walking) or takes them down. */
 export function openMarket(open: boolean): void {
@@ -778,6 +778,14 @@ export function openMarket(open: boolean): void {
 }
 
 function hitsStall(x: number, z: number, radius: number): boolean {
+  const stage = SPOT_BY_ID.tree;
+  if(Math.abs(x-stage.x)<2.4+radius && Math.abs(z-stage.z-3)<.81+radius) return true;
+  const gate = Math.abs(x-GATE.x);
+  if (Math.abs(z-GATE.z)<1.3+radius && (gate<2.5+radius || Math.abs(gate-9)<1.25+radius)) return true;
+  if (Math.abs(z-GIVING_TOWER.z)<1+radius && Math.abs(Math.abs(x-GIVING_TOWER.x)-2.25)<.95+radius) return true;
+  if (Math.abs(Math.abs(x-LIGHT_PATH.x)-LIGHT_PATH.half)<.28+radius &&
+      LIGHT_POSTS.some(p=>Math.abs(z-p)<radius+(p===LIGHT_PATH.z1 ? .6 : .24))) return true;
+  if (Math.abs(z-LIGHT_SHEEP.z)<1.5+radius && Math.abs(x-LIGHT_SHEEP.x)<4+radius) return true;
   if (Math.hypot(x - CAROUSEL.x, z - CAROUSEL.z) < CAROUSEL.r + radius) return true;
   if (Math.abs(x - TIME_WHEEL.x) < 6 + radius && Math.abs(z - TIME_WHEEL.z) < 2 + radius) return true;
   for (const pole of signPoles) if ((x-pole.x)**2+(z-pole.z)**2 < (radius+.18)**2) return true;
@@ -833,6 +841,7 @@ heightZones.push({ kind: 'flat', area: HYANGWON_ISLAND, h: 0.3 });
 
 /** Ground height under (x, z): terraces, stairs and bridge humps; 0 elsewhere. */
 export function heightAt(x: number, z: number): number {
+  if(inRect(HAECHI_RAMP,x,z))return courtLevel(z)*Math.min(1,Math.max(0,Math.ceil((x-4)*3)/18));
   let height = 0;
   for (const zone of heightZones) {
     const area = zone.area;
@@ -1263,7 +1272,7 @@ export const BERRIES: Berry[] = [
   { id: 'gate', x: 14, z: 50 },
   { id: 'sejong', x: -30, z: 300 },
   { id: 'north', x: 8, z: 140 },
-  { id: 'haechi', x: -4, z: 530 },
+  { id: 'haechi', x: GIVING_TOWER.x-5, z: GIVING_TOWER.z+1 },
 ];
 export const BERRY_RADIUS = 0.9;
 /** Standing this close to a berry shows its chip. */

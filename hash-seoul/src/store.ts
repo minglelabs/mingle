@@ -6,7 +6,7 @@ import { languageBase, type AiState, type AvatarLook, type InstanceInfo, type No
 import type { QualitySetting, Tier } from './world/quality.ts';
 
 export type Phase = 'entry' | 'connecting' | 'world' | 'error';
-export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | 'give' | 'photo' | null;
+export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | 'give' | 'photo' | 'party' | 'visitor' | 'bread' | null;
 
 /** The guestbook that is open: a place's notes, newest first. */
 export type OpenNotes = {
@@ -81,6 +81,13 @@ export type Profile = { name: string; lang: string; look: AvatarLook };
 export type VoiceStatus = 'off' | 'connecting' | 'on' | 'failed';
 
 export type AppState = {
+  translating:boolean;
+  visitors:{id:number;name:string;quiet?:boolean}[];
+  visitor:number|null;
+  invite:number|null;
+  heartRows:import('../shared/protocol.ts').HeartRow[];
+  participants:number;
+  moreHearts:boolean;
   phase: Phase;
   errorCode: 'full' | 'connect' | 'ticket' | 'version' | null;
   profile: Profile;
@@ -134,12 +141,14 @@ export type AppState = {
   /** The gathering spot the visitor is in, whether they sit there, and how many people each spot holds now. */
   spot: string | null;
   seated: boolean;
+  carousel: 'near' | 'riding' | null;
   spotCounts: Record<string, number>;
   /** The visitor has opened the list of gathering spots, or been in one (remembered): the chip that points at them is not needed. */
   spotsSeen: boolean;
   /** The square's hearts so far (null until the server says), and whether the visitor added theirs today. */
   hearts: { n: number; given: boolean } | null;
   /** The giving berry the visitor stands next to. */
+  bread:boolean;
   berry: string | null;
   /** Framing a picture: the camera screen is up instead of the walking controls. */
   camera: boolean;

@@ -421,18 +421,53 @@ function addSejong(batch: Batch): void {
   batch.box('wall', x, 3, z, 9, 4, 7, GRANITE, { tile: 3, skipBottom: true });
   batch.box('flat', x, 3.2, z + 3.52, 5.4, 1.5, 0.08, '#2b2d33');
   const y = 5;
-  // Throne and robe.
-  batch.box('glow', x, y + 1.9, z - 1.4, 4.6, 3.8, 1.1, '#b58a2c');
-  batch.add('glow', SPHERE, trs(x, y + 1.5, z + 0.2, 0, 0, 0, 2.5, 1.7, 2.2), GOLD);
-  batch.add('glow', SPHERE, trs(x, y + 3.4, z - 0.2, 0, 0, 0, 1.75, 1.9, 1.35), GOLD);
-  batch.add('glow', SPHERE, trs(x, y + 5.45, z - 0.1, 0, 0, 0, 0.95, 1.05, 0.95), '#e3b548');
-  // The winged cap.
-  batch.add('glow', SPHERE, trs(x, y + 6.25, z - 0.2, 0, 0, 0, 0.9, 0.6, 0.85), '#b58a2c');
-  batch.box('glow', x, y + 6.55, z - 0.75, 2.6, 0.5, 0.14, '#b58a2c');
-  // Right hand raised, left hand holding an open book.
-  batch.add('glow', SPHERE, trs(x - 2.1, y + 3.7, z + 0.6, 0, 0, 0.5, 0.5, 1.2, 0.5), GOLD);
-  batch.add('glow', SPHERE, trs(x + 1.9, y + 2.6, z + 1.1, 0, 0, -0.3, 0.5, 1, 0.5), GOLD);
-  batch.box('glow', x + 2, y + 2.2, z + 1.9, 1.5, 0.12, 1.1, '#f0cf73');
+  const shade='#89521f',trim='#f9d471',deep='#563420';
+  const form=(u:number,h:number,v:number,w:number,d:number,r:number,c=GOLD,rz=0)=>
+    batch.add('flat',SPHERE,trs(x+u,y+h,z+v,0,0,rz,w,d,r),c);
+  const slab=(u:number,h:number,v:number,w:number,d:number,r:number,c:string,rz=0)=>
+    batch.add('flat',new THREE.BoxGeometry(),trs(x+u,y+h,z+v,0,0,rz,w,d,r),c);
+  slab(0,2,-1.52,4.2,4,.65,shade);
+  slab(0,1,0,4.5,1.6,3.4,'#bb812f');
+  for(const side of [-1,1]){
+    slab(side*2.13,2.09,.14,.42,.34,3.7,trim);
+    slab(side*2.1,1.15,1.65,.33,2,.4,shade);
+    slab(side*2.1,2.48,-1.46,.34,4.8,.44,GOLD);
+    form(side*2.1,4.98,-1.46,.25,.34,.24,trim);
+    form(side*1.18,1.34,1.04,1.01,1.33,1.53);
+    form(side*.92,.22,2.38,.65,.22,.58,shade);
+  }
+  batch.add('flat',new THREE.CylinderGeometry(1.34,1.91,2.74,28),trs(x,y+3.19,z,0,0,0,1,1,.78),GOLD);
+  for(let i=-6;i<=6;i++)form(i*.269,1.13,2.24-.077*Math.abs(i),.19,1.04,.24,i%3?GOLD:'#c08636',i*.042);
+  for(const side of [-1,1]){
+    form(side*1.45,3.58,.34,.73,1.24,.92,GOLD,side*.48);
+    slab(side*.46,4.28,1.12,1.44,.14,.18,trim,side*.51);
+    form(side*.77,5.55,-.03,.16,.34,.16);
+    form(side*.29,5.66,.683,.237,.066,.06,deep,side*.08);
+    form(side*.288,5.52,.709,.133,.046,.041,deep);
+    form(side*.42,5.29,.555,.235,.21,.138,'#dfa74a');
+    form(side*.196,5.095,.747,.235,.068,.079,shade,-side*.27);
+    slab(side*1.09,6.47,-.47,1.13,.31,.18,shade,side*.18);
+  }
+  form(0,5.42,0,.81,.95,.785,'#e7b451');
+  form(0,5.355,.768,.112,.206,.14,trim);
+  form(0,4.84,.595,.39,.36,.19,'#976128');
+  for(let i=-2;i<=2;i++)form(i*.112,4.78,.75,.068,.29,.07,'#aa7334',i*.1);
+  form(0,6.34,-.14,.87,.56,.84,shade);
+  form(0,6.1,-.02,.93,.14,.87,'#a97027');
+  slab(0,6.14,.83,.38,.23,.07,trim);
+  form(0,3.62,1.14,.56,.56,.09,shade);
+  for(let i=0;i<18;i++)form(.456*Math.sin(i*.349),3.62+.456*Math.cos(i*.349),1.23,.057,.057,.05,trim);
+  form(-2.03,3.68,1.16,.61,.98,.64,GOLD,.55);
+  form(-2.43,4.13,1.48,.34,.36,.32,trim);
+  form(-2.57,4.31,1.61,.335,.33,.195,trim,-.58);
+  for(let i=0;i<5;i++)form(-2.94+i*.117,4.57+i*.056,1.64,.079,i===4?.17:.272,.09,trim,.43);
+  form(1.88,2.88,1.08,.7,.68,.9);
+  form(1.71,2.64,1.98,.44,.22,.45,trim);
+  for(const side of [-1,1]){
+    slab(1.48+side*.51,2.89,2.12,1.05,.19,1.28,shade,side*.18);
+    slab(1.48+side*.51,3.01,2.12,1.03,.11,1.26,'#ffe19a',side*.18);
+    for(let k=0;k<4;k++)slab(1.48+side*.51,3.075,1.79+k*.18,.72,.012,.024,shade,side*.18);
+  }
   // Sundial, rain gauge and armillary sphere on the pavement in front.
   batch.add('stone', CYLINDER8, trs(x - 5, 0.5, z + 9, 0, 0, 0, 0.7, 1, 0.7), STONE_DARK);
   batch.add('flat', SPHERE, trs(x - 5, 1.2, z + 9, 0, 0, 0, 0.75, 0.3, 0.75), BRONZE);
@@ -450,17 +485,92 @@ function addAdmiralYi(batch: Batch): void {
   batch.box('wall', x, 6.4, z, 3.6, 10.6, 3.6, GRANITE, { tile: 3, skipBottom: true });
   batch.box('wall', x, 11.9, z, 4.4, 0.6, 4.4, STONE, { tile: 3 });
   const y = 12.2;
-  batch.add('flat', CYLINDER8, trs(x, y + 2.3, z, 0, 0, 0, 0.95, 4.6, 0.8), BRONZE);
-  batch.add('flat', CONE8, trs(x, y + 1.6, z, Math.PI, 0, 0, 1.5, 3.2, 1.2), '#55504a');
-  batch.add('flat', SPHERE, trs(x, y + 5.2, z, 0, 0, 0, 0.62, 0.7, 0.62), BRONZE);
-  batch.add('flat', CONE8, trs(x, y + 6.05, z, 0, 0, 0, 0.7, 0.9, 0.7), '#55504a');
-  // The long sword, point down, by his right side.
-  batch.box('flat', x - 1.25, y + 2.3, z + 0.5, 0.2, 4.4, 0.34, '#2f2c28');
-  batch.box('flat', x - 1.25, y + 4.3, z + 0.5, 0.7, 0.16, 0.5, '#2f2c28');
-  // Turtle ship.
-  batch.add('flat', SPHERE, trs(x, 1.9, z + 4.4, 0, 0, 0, 1.3, 0.8, 2.3), BRONZE);
-  batch.add('flat', SPHERE, trs(x, 2.5, z + 6.7, 0, 0, 0, 0.36, 0.36, 0.6), '#55504a');
-  batch.box('wall', x, 0.6, z + 4.4, 3.4, 1.2, 5.4, STONE, { tile: 3, skipBottom: true });
+  const dark='#574535',metal='#937449',edge='#c49e66',shadow='#302f29',patina='#52615a';
+  const bead=new THREE.SphereGeometry(1,10,7);
+  const oval=(u:number,h:number,v:number,w:number,d:number,r:number,c=metal,tilt=0)=>
+    batch.add('flat',bead,trs(x+u,y+h,z+v,0,0,tilt,w,d,r),c);
+  const band=(h:number,top:number,bottom:number,d:number,c:string)=>
+    batch.add('flat',new THREE.CylinderGeometry(top,bottom,d,24),trs(x,y+h,z,0,0,0,1,1,.76),c);
+  for(let i=1;i<12;i++)batch.box('wall',x,1.1+i*.87,z,3.61,.025,3.61,'#74716b');
+  // Silhouette of the monument's ceremonial sword, cast into the sculpture.
+  batch.add('flat',new THREE.BoxGeometry(),trs(x-1.23,y+2.11,z+1.04,0,0,.09,.238,4.16,.23),'#ae8853');
+  batch.add('flat',new THREE.BoxGeometry(),trs(x-1.23,y+2.11,z+1.16,0,0,.09,.06,4.16,.04),'#efd293');
+  batch.box('flat',x-1.4,y+3.31,z+1.07,.65,.13,.28,'#c69855');
+  batch.add('flat',CYLINDER8,trs(x-1.46,y+4.23,z+1.05,0,0,.09,.126,1.24,.126),'#94724a');
+  batch.add('flat',SPHERE,trs(x-1.51,y+4.84,z+1.05,0,0,0,.148),'#ebc782');
+  for(const side of [-1,1]){
+    oval(side*.71,.24,.18,.44,.25,.65,dark);
+    oval(side*.69,.77,0,.42,.69,.43,patina);
+    oval(side*.86,4.27,0,.61,.39,.62,metal);
+    for(let k=0;k<4;k++)oval(side*(1.05+.075*k),4.31-k*.14,0,.49,.185,.57,k%2?dark:metal,side*-.34);
+  }
+  band(1.82,.78,1.46,2.44,dark);
+  const plate=new THREE.IcosahedronGeometry(1);
+  for(let row=0;row<10;row++){
+    const r=1.46-.066*row;
+    for(let i=0;i<32;i++){
+      const a=(i+.5)*Math.PI/16;
+      if(row<6&&Math.cos(a)>.965)continue;
+      batch.add('flat',plate,trs(x+Math.sin(a)*r,y+.8+row*.23,z+Math.cos(a)*r*.76,0,a,0,.105*r,.195,.091),i%5===0?'#826b48':metal);
+    }
+  }
+  for(let i=-2;i<=2;i++)oval(.127*i,1.49,1.05,.083,.85,.08,i%2?dark:shadow,i*.065);
+  band(3.65,1.11,.76,1.42,metal);band(3.01,.93,.96,.27,shadow);
+  oval(0,3.02,.74,.34,.215,.095,edge);
+  for(let i=0;i<3;i++)band(4.3+i*.135,.84-i*.1,.96-i*.1,.15,i===1?dark:edge);
+  oval(-1.34,3.68,.14,.38,.64,.44,dark,-.25);
+  oval(-1.49,3.51,.56,.37,.39,.51,metal);
+  oval(1.5,3.83,.05,.34,.75,.4,dark,.55);
+  oval(1.48,3.25,.33,.35,.68,.36,metal,-.94);
+  for(const side of [-1,1]){
+    const u=side<0?-1.41:1.07,h=side<0?3.68:3.04,v=side<0?1:.54;
+    oval(u,h,v,.29,.29,.24,metal);
+    for(let k=0;k<4;k++)oval(u,h-.16+k*.105,v+.2,.22,.068,.08,edge,.1*side);
+    oval(side*.51,5.04,-.16,.22,.62,.54,dark,side*.18);
+  }
+  oval(0,5.17,.09,.546,.664,.538,metal);
+  for(const side of [-1,1]){
+    oval(side*.29,5.05,.498,.195,.159,.116,metal);
+    oval(side*.2,5.25,.58,.18,.046,.06,shadow,side*.22);
+    oval(side*.2,5.17,.59,.118,.025,.044,dark);
+    oval(side*.14,4.92,.63,.18,.049,.062,shadow,-side*.34);
+  }
+  oval(0,5.065,.624,.084,.17,.103,edge);
+  oval(0,4.69,.52,.26,.31,.15,dark);
+  oval(0,5.62,0,.662,.59,.662,metal);
+  oval(0,5.44,.1,.78,.093,.82,edge);
+  oval(0,5.78,.56,.051,.34,.094,edge);
+  for(const i of [-1,0,1])oval(i*.11,6.33,0,.063,.235,.065,edge,-i*.45);
+  // Raised ship, dragon prow and stern pennant.
+  const ship='#586672';
+  batch.box('wall',x,.82,z+4.4,3.5,1.64,5.45,STONE);
+  batch.box('flat',x,2.16,z+4.4,1.93,.89,4.85,ship);
+  oval(0,-9.61,4.4,1.04,.52,2.41,patina);
+  for(const side of [-1,1]){
+    for(let k=0;k<4;k++)batch.box('flat',x+side*.99,1.85+.08*k,z+4.4,.09,.043,4.92,shadow);
+    for(let i=0;i<12;i++){
+      const v=2.2+i*.401;
+      batch.box('flat',x+side*.99,2.39,z+v,.074,.42,.367,'#829095');
+      oval(side*1.04,-9.81,v,.049,.069,.069,shadow);
+      batch.add('flat',CYLINDER8,trs(x+side*1.32,1.89,z+v,0,0,side*.98,.026,.88,.026),ship);
+    }
+    for(let i=0;i<20;i++)batch.add('flat',CONE8,trs(x+side*.38,3.11-.055*Math.pow((i-10)/5,2),z+2.4+i*.2,0,0,0,.054,.19,.054),ship);
+  }
+  oval(0,-9.22,6.62,.211,.625,.227,ship);
+  oval(0,-8.65,6.86,.31,.246,.484,ship);
+  for(const side of [-1,1]){
+    oval(side*.21,-8.45,6.65,.059,.23,.066,ship,-side*.4);
+    oval(side*.26,-8.6,6.98,.046,.05,.06,edge);
+  }
+  oval(0,-8.77,7.24,.27,.13,.28,'#767e7d');
+  oval(0,-8.92,7.21,.22,.07,.25,shadow);
+  for(const side of [-1,1]){
+    oval(side*.115,-8.7,7.44,.061,.046,.07,shadow);
+    oval(side*.22,-8.56,7.11,.105,.081,.058,edge);
+    for(let k=0;k<4;k++)oval(side*(.25+k*.035),-8.74-k*.12,6.7,.085,.19,.15,patina,side*.36);
+  }
+  batch.box('flat',x,3.12,z+2.31,.055,1.51,.055,ship);
+  for(let i=0;i<10;i++)batch.box('flat',x+.09*Math.sin(i*.59),3.55-.018*i,z+2.3-i*.106,.044,.57,.118,patina);
 }
 
 function addHaetae(batch: Batch): void {
@@ -543,8 +653,8 @@ export function buildStaticWorld(): Batch {
   addBridges(batch);
   addWaterEdges(batch);
   addPagoda(batch);
-  addSejong(batch);
-  addAdmiralYi(batch);
+
+
   addHaetae(batch);
   addPavements(batch);
   addLanterns(batch);
@@ -598,7 +708,35 @@ function throneScreen(): THREE.Mesh {
 }
 
 export function addPalaceSigns(scene: THREE.Scene): void {
+  const monument=new Batch();
+  addAdmiralYi(monument);
+  addSejong(monument);
+  const bronze=new THREE.MeshPhongMaterial({vertexColors:true,shininess:18,specular:0x78654f});
+  bronze.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+      'vec3 localN=inverseTransformDirection(normal,viewMatrix); float wash=.24+.72*max(0.,dot(localN,normalize(vec3(.45,-.52,.86)))); outgoingLight+=diffuseColor.rgb*wash*vec3(1.38,1.04,.68);\n#include <opaque_fragment>');
+  };
+  for(const mesh of monument.build({flat:bronze,stone:bronze,wall:new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x544d42})} as never))scene.add(mesh);
+  const inscription=document.createElement('canvas');
+  inscription.width=128;inscription.height=1152;
+  const ink=inscription.getContext('2d')!;
+  ink.font='bold 99px "Batang",serif';ink.textAlign='center';
+  ink.fillStyle='#cdb075';ink.shadowColor='#16110b';ink.shadowBlur=4;ink.shadowOffsetY=4;
+  [...'忠武公李舜臣將軍像'].forEach((ch,i)=>ink.fillText(ch,64,105+i*126));
+  const letters=new THREE.CanvasTexture(inscription);letters.colorSpace=THREE.SRGBColorSpace;
+  const title=new THREE.Mesh(new THREE.PlaneGeometry(.91,8.19),new THREE.MeshBasicMaterial({map:letters,transparent:true}));
+  title.position.set(YI_STATUE.x,6.84,YI_STATUE.z+1.84);scene.add(title);
   scene.add(throneScreen());
+  const name=document.createElement('canvas');
+  name.width=768;name.height=160;
+  const pen=name.getContext('2d')!;
+  pen.fillStyle='#f5e8cc';pen.fillRect(0,0,768,160);
+  pen.font='bold 102px Batang, serif';pen.fillStyle='#292527';pen.textAlign='center';
+  [...'세종대왕'].forEach((ch,i)=>pen.fillText(ch,120+176*i,116));
+  const stone=new THREE.CanvasTexture(name);stone.colorSpace=THREE.SRGBColorSpace;
+  const plaque=new THREE.Mesh(new THREE.PlaneGeometry(8.98,1.9),new THREE.MeshBasicMaterial({map:stone}));
+  plaque.position.set(SEJONG_STATUE.x,3.2,SEJONG_STATUE.z+3.58);
+  scene.add(plaque);
   for(const [id,title] of Object.entries({gwanghwamun:'門化光',heungnyemun:'門禮興',geunjeongmun:'門政勤',geunjeongjeon:'殿政勤',sajeongjeon:'殿政思',gangnyeongjeon:'殿寧康',gyotaejeon:'殿泰交',gyeonghoeru:'樓會慶'})){
     const spec=HALL_BY_ID[id];
     const canvas=document.createElement('canvas');

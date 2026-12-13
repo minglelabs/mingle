@@ -29,6 +29,10 @@ const BOX = new THREE.BoxGeometry(1, 1, 1);
 const CONE = new THREE.ConeGeometry(1, 1, 12);
 
 const MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true });
+MATERIAL.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+    'outgoingLight += diffuseColor.rgb * max(vec3(0.),vec3(.34,.31,.29)-reflectedLight.indirectDiffuse*1.3);\n#include <opaque_fragment>');
+};
 const INK = '#2a2326';
 const BLUSH = '#f7a8a0';
 
