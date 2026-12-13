@@ -182,7 +182,7 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   language with the original under it, and a box to leave one line (2 to 80 characters).
   - Rules, enforced by the world server: no links, addresses, handles or phone numbers; per person three notes a
     Seoul day and one per place (deleting one does not give the turn back); per network address 12 a day; only
-    from beside the board. Guests may write.
+    from beside the board (or, for the people of a picture taken there, from where they stood: see below). Guests may write.
   - Moderation: the writer can delete their own note. Anybody else can report one: it leaves the reporter's list
     at once, and everybody's once three people reported it (it stays in the file). The operator lists, hides,
     shows and deletes notes over HTTP (below).
@@ -191,6 +191,23 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
     its first reader comes). Without the HashChat backend notes show as written.
   - Storage: `place-notes.json` in `SEOUL_DATA_DIR`, one guestbook for all copies of the map, the newest 300 notes
     per place, written every 15 seconds and at shutdown.
+- **A picture together** (`src/world/photo.ts`, `src/ui/Camera.tsx`, `Engine.snapshot`, `photo` in the protocol):
+  the camera button over the gestures opens the camera screen. The view swings round to the visitor's face, far
+  enough off that whoever stands with them fits; an upright 3:4 frame is marked in the middle of the screen; drags
+  and pinches turn and zoom it, a button looks over the shoulder instead, and nobody walks meanwhile.
+  - The shutter goes to the world server, which tells everybody within 14 m (`PHOTO_RADIUS`), the photographer
+    too: a 3 second countdown (theirs big in the frame, the others' in a line under the chips with whose picture
+    it is). Whoever stands still turns to the camera, everybody in it cheers, the screen flashes.
+  - No picture is uploaded. Every page in it draws its own copy from the photographer's view (`PhotoView`: where
+    from, at what, the frame's angle): the 3D view is drawn once at up to 1080 px across, the names are written
+    over the heads, a strip under it says "Hash Seoul" with the day and Seoul's time. A JPEG, 1080 × 1586.
+  - The photographer's opens by itself in a sheet: save or share (the phone's share sheet, which has "save
+    image"; a download where there is none; a long press on the picture works too) and retake. The others get a
+    chip, "A photo with …", that opens their copy.
+  - It leads to the guestbook: under the picture is the box of the guestbook nearest to where it was taken. For
+    10 minutes (`PHOTO_NOTE_MS`) the people of a picture may leave their line there from where they stand; the
+    other rules hold (one per place, three a day, no links). Such a note carries a small camera in the list.
+  - One picture per person every 5 seconds.
 - **Free AI** (`server/ai-budget.ts`): a guest has 10 minutes. An interpreted talk costs one second per second,
   a translated chat message 3 seconds for each reader (not for the sender). When it is used up: interpretation and translation stop (voice and chat
   go on), and a sheet asks to sign in, which opens the HashChat app download. A signed-in HashChat member has no

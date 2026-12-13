@@ -25,6 +25,7 @@ import { parseSttServerError } from '@/lib/stt-server-error'
 import { compareUtteranceOrder } from './utterance-order'
 import { reserveVoiceOrder, rememberLiveVoiceOrder, getVoiceOrderReceipt } from './voice-order-reservation'
 import { nativeStopIntent } from './native-stop-intent'
+import { createSttAutoReconnect } from './stt-auto-reconnect'
 import {
   canonicalizeUtteranceLanguages,
   LivePreviewSender,
@@ -3175,6 +3176,7 @@ interface ClientEventLogPayload {
     | 'stt_session_stopped'
     | 'stt_turn_started'
     | 'stt_turn_finalized'
+    | 'stt_auto_reconnect'
     | 'conversation_hydration_order_preserved'
   clientMessageId?: string
   sourceLanguage?: string
@@ -4700,6 +4702,67 @@ export default function useRealtimeSTT({
     }, CONNECTION_ERROR_RESET_DELAY_MS)
   }, [clearConnectionErrorResetTimer, resetToIdle])
 
+  // A session that dropped on its own starts again on its own, within the
+  // limits in stt-auto-reconnect.ts. The hook's own states are left as they
+  // are (error, then idle, then connecting); `isAutoReconnecting` covers the
+  // whole time from the drop to the result, so the room does not read the gap
+  // as a stop.
+  const [isAutoReconnecting, setIsAutoReconnecting] = useState(false)
+  const [autoReconnectPausedCount, setAutoReconnectPausedCount] = useState(0)
+  const resetToIdleRef = useRef(resetToIdle)
+  resetToIdleRef.current = resetToIdle
+  const startRecordingRef = useRef<() => Promise<void>>(async () => {})
+  const stopRecordingGracefullyRef = useRef<(
+    notifyLimitReached?: boolean,
+    stopReason?: string,
+    options?: { forceNativeStop?: boolean, keepAutoReconnect?: boolean },
+  ) => Promise<void>>(async () => {})
+  const [sttAutoReconnect] = useState(() => createSttAutoReconnect({
+    now: () => Date.now(),
+    random: () => Math.random(),
+    setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    canReconnectNow: () => isVisibleRef.current && typeof document !== 'undefined' && !document.hidden,
+    isOnline: () => typeof navigator === 'undefined' || navigator.onLine !== false,
+    isStopRequested: () => isStoppingRef.current
+      || nativeStopRequestedRef.current
+      || nativeStopIntent.isStopped(nativeStopIntentKeyRef.current),
+    getConnectionStatus: () => connectionStatusRef.current,
+    prepareStart: () => {
+      // The error state resets itself after a second; an attempt that begins
+      // under that timer would be reset by it.
+      if (connectionStatusRef.current === 'error') resetToIdleRef.current()
+    },
+    start: () => startRecordingRef.current(),
+    stopAttempt: (reason) => {
+      void stopRecordingGracefullyRef.current(false, reason, { forceNativeStop: true })
+    },
+    onCycleChange: setIsAutoReconnecting,
+    onOutcome: (outcome, info) => {
+      logSttDebug(`reconnect.${outcome}`, info)
+      console.warn('[MingleSTT] reconnect', outcome, info)
+      void logClientEventRef.current?.({
+        eventType: 'stt_auto_reconnect',
+        metadata: { outcome, ...info },
+        keepalive: true,
+      })
+      if (outcome === 'gave_up') setAutoReconnectPausedCount((count) => count + 1)
+    },
+  }))
+  useEffect(() => () => { sttAutoReconnect.cancel('unmount') }, [sttAutoReconnect])
+  useEffect(() => {
+    if (connectionStatus === 'ready') sttAutoReconnect.noteReady()
+  }, [connectionStatus, sttAutoReconnect])
+  useEffect(() => {
+    // Only a room on screen reconnects.
+    if (!isVisible) sttAutoReconnect.cancel('room_hidden')
+  }, [isVisible, sttAutoReconnect])
+  useEffect(() => {
+    const handleOnline = () => { sttAutoReconnect.noteOnline() }
+    window.addEventListener('online', handleOnline)
+    return () => { window.removeEventListener('online', handleOnline) }
+  }, [sttAutoReconnect])
+
   const resetVisiblePartialState = useCallback(() => {
     setPartialTranslations({})
     partialTranslationsRef.current = {}
@@ -5690,8 +5753,25 @@ export default function useRealtimeSTT({
   const stopRecordingGracefully = useCallback(async (
     notifyLimitReached = false,
     stopReason?: string,
-    options?: { forceNativeStop?: boolean, stopSource?: SttStopSource },
+    options?: { forceNativeStop?: boolean, stopSource?: SttStopSource, keepAutoReconnect?: boolean },
   ) => {
+    // Any stop ends a reconnect in progress, except the stops that are part
+    // of one (the browser went offline, a connect that timed out).
+    if (options?.keepAutoReconnect !== true) {
+      const betweenAttempts = sttAutoReconnect.isActive() && !sttAutoReconnect.isAttempting()
+      sttAutoReconnect.cancel(stopReason || 'stop')
+      // Between attempts nothing is running, so there is no session to stop
+      // (a native stop would wait five seconds for an answer that never comes).
+      if (
+        betweenAttempts
+        && options?.forceNativeStop !== true
+        && connectionStatusRef.current !== 'connecting'
+        && connectionStatusRef.current !== 'ready'
+      ) {
+        if (connectionStatusRef.current === 'error') resetToIdle()
+        return
+      }
+    }
     if (isStoppingRef.current || pendingNativeStopCompletionRef.current) {
       const deadline = Date.now() + NATIVE_STOP_ACK_TIMEOUT_MS + 250
       const pendingStop = pendingNativeStopCompletionRef.current
@@ -5895,8 +5975,11 @@ export default function useRealtimeSTT({
     clearSpeakerAvatarSession,
     conversationId,
     releaseCurrentNativeSttOwner,
+    resetToIdle,
     stopAudioPipeline,
+    sttAutoReconnect,
   ])
+  stopRecordingGracefullyRef.current = stopRecordingGracefully
 
   const stopRecordingWithOptions = useCallback(async (options?: StopRecordingOptions) => {
     if (options?.discardPendingFinalization) {
@@ -5945,7 +6028,14 @@ export default function useRealtimeSTT({
         },
         keepalive: true,
       })
-      void stopRecordingGracefully(false, 'native_connect_timeout', { forceNativeStop: true })
+      // During a reconnect this is one failed attempt, not the end of it.
+      const reconnectAttempt = sttAutoReconnect.isAttempting()
+      void stopRecordingGracefully(false, 'native_connect_timeout', {
+        forceNativeStop: true,
+        keepAutoReconnect: reconnectAttempt,
+      }).then(() => {
+        if (reconnectAttempt) sttAutoReconnect.noteAttemptAborted()
+      })
     }
 
     const timeout = window.setTimeout(() => {
@@ -5992,7 +6082,7 @@ export default function useRealtimeSTT({
         window.clearTimeout(reconcileTimeout)
       }
     }
-  }, [connectionStatus, conversationId, isCurrentNativeSttOwner, isVisible, logClientEvent, sendNativeSttCommand, stopRecordingGracefully])
+  }, [connectionStatus, conversationId, isCurrentNativeSttOwner, isVisible, logClientEvent, sendNativeSttCommand, stopRecordingGracefully, sttAutoReconnect])
 
   const visualize = useCallback(() => {
     if (analyserRef.current) {
@@ -6080,6 +6170,7 @@ export default function useRealtimeSTT({
     console.error('[MingleSTT] transport.error', details || {})
     const wasActiveSession = hasActiveSessionRef.current
     hasActiveSessionRef.current = false
+    sttAutoReconnect.noteDrop('error', details, wasActiveSession)
 
     const localFinalizeResults: LocalFinalizeResult[] = []
     for (const pendingTurn of getPendingTurnsForLocalFinalize()) {
@@ -6138,6 +6229,7 @@ export default function useRealtimeSTT({
     logClientEvent,
     releaseCurrentNativeSttOwner,
     scheduleConnectionErrorReset,
+    sttAutoReconnect,
   ])
 
   const handleSttTransportClose = useCallback((details?: Record<string, unknown>) => {
@@ -6150,6 +6242,7 @@ export default function useRealtimeSTT({
     hasActiveSessionRef.current = false
 
     if (!isStoppingRef.current) {
+      sttAutoReconnect.noteDrop('close', details, wasActiveSession)
       const localFinalizeResults: LocalFinalizeResult[] = []
       for (const pendingTurn of getPendingTurnsForLocalFinalize()) {
         const { options } = buildLocalFinalizeOptionsForSpeaker(pendingTurn.speaker, pendingTurn.language)
@@ -6193,6 +6286,7 @@ export default function useRealtimeSTT({
     getPendingTurnsForLocalFinalize,
     logClientEvent,
     resetToIdle,
+    sttAutoReconnect,
   ])
 
   const handleSttServerMessage = useCallback((message: Record<string, unknown>) => {
@@ -6767,9 +6861,9 @@ export default function useRealtimeSTT({
         handleSttTransportError({ native: false })
       }
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (socket !== socketRef.current) return
-        handleSttTransportClose({ native: false })
+        handleSttTransportClose({ native: false, code: event.code, reason: event.reason })
       }
     } catch (error) {
       logSttDebug('recording.start.failed', {
@@ -6798,6 +6892,7 @@ export default function useRealtimeSTT({
       scheduleConnectionErrorReset()
     }
   }, [bumpPendingTurnRenderVersion, claimCurrentNativeSttOwner, cleanup, clearAllPendingTurnTranslationRuntime, conversationId, enableAec, captureSource, earphoneMicrophone, ensureSessionKey, getCurrentTargetLanguages, handleSttServerMessage, handleSttTransportClose, handleSttTransportError, normalizedUsageLimitSec, releaseCurrentNativeSttOwner, scheduleConnectionErrorReset, sendNativeSttCommand, sonioxEndpointMaxDelayMs, sonioxEndpointTuningStep, sonioxManualFinalizeSilenceMs, sttSegmentationMode, usageSec])
+  startRecordingRef.current = startRecording
 
   // Keep the native listener stable while a session is active. Usage tracking
   // changes several callbacks on each tick, and re-subscribing here would
@@ -7690,7 +7785,12 @@ export default function useRealtimeSTT({
 
     const handleOffline = () => {
       if (!shouldStop()) return
-      void stopRecordingGracefully()
+      // Stopped for the network, not by the user: it starts again when the
+      // network is back in time.
+      const wasListening = connectionStatus === 'ready' || sttAutoReconnect.isActive()
+      void stopRecordingGracefully(false, 'offline', { keepAutoReconnect: true }).then(() => {
+        sttAutoReconnect.noteOffline(wasListening)
+      })
     }
 
     window.addEventListener('offline', handleOffline)
@@ -7698,7 +7798,7 @@ export default function useRealtimeSTT({
     return () => {
       window.removeEventListener('offline', handleOffline)
     }
-  }, [connectionStatus, stopRecordingGracefully])
+  }, [connectionStatus, stopRecordingGracefully, sttAutoReconnect])
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -7815,6 +7915,10 @@ export default function useRealtimeSTT({
     isReady: connectionStatus === 'ready',
     isConnecting: connectionStatus === 'connecting',
     isError: connectionStatus === 'error',
+    /** From a drop until speech recognition is back, or the room is paused. */
+    isAutoReconnecting,
+    /** Counts the reconnects that gave up and left the room paused. */
+    autoReconnectPausedCount,
     isNativeSttSessionOwner: useNativeSttRef.current ? isCurrentNativeSttOwner() : false,
     partialTranslations,
     partialLang,

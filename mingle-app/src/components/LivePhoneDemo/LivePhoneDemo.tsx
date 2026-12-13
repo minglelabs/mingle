@@ -396,6 +396,7 @@ import {
 } from './live-phone-demo.usage-format'
 import { resolveAnimatedLiveDemoMessageIds } from './live-phone-demo.message-animation'
 import { resolveLivePhoneDemoComposerCopy } from '@/i18n/live-phone-demo-composer-copy'
+import { resolveSttReconnectCopy } from '@/i18n/stt-reconnect-copy'
 import { registerNativeBackHandler } from '@/lib/native-back-handler'
 import { composerEnterAction, isTouchInput } from '@/components/comments/comment-state'
 import {
@@ -5494,6 +5495,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     isReady,
     isConnecting,
     isError,
+    isAutoReconnecting,
+    autoReconnectPausedCount,
     isNativeSttSessionOwner,
     usageSec,
     isLimitReached,
@@ -5552,9 +5555,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     ttsAgentText.interrupt()
     ttsAgentText.dispose()
   }, [ttsAgentText])
-  const isSttSessionRunning = isNativeAppRuntime
+  // A session that dropped and is coming back on its own still counts as
+  // running: the gap between the drop and the new session is not a stop.
+  const isSttSessionRunning = isAutoReconnecting || (isNativeAppRuntime
     ? (isNativeSttSessionOwner && (isConnecting || isReady || isActive))
-    : (isConnecting || isReady || isActive)
+    : (isConnecting || isReady || isActive))
   nativePipSttRunningRef.current = isSttSessionRunning
   // Speech recognition uses Hash while it runs: say so when it starts and stops.
   const coinRateSttRunningRef = useRef(isSttSessionRunning)
@@ -5572,6 +5577,26 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   useEffect(() => {
     onSttSessionRunningChangeRef.current?.(isSttSessionRunning)
   }, [isSttSessionRunning])
+
+  // While it was down the conversation list may have marked this room paused
+  // (native STT was off for a moment). Back up: say it is running again.
+  const wasAutoReconnectingRef = useRef(isAutoReconnecting)
+  useEffect(() => {
+    const wasAutoReconnecting = wasAutoReconnectingRef.current
+    wasAutoReconnectingRef.current = isAutoReconnecting
+    if (wasAutoReconnecting && !isAutoReconnecting && isSttSessionRunning) {
+      onSttSessionRunningChangeRef.current?.(true)
+    }
+  }, [isAutoReconnecting, isSttSessionRunning])
+
+  // It did not come back: the room is paused, and a toast says how to resume.
+  const sttReconnectCopy = useMemo(() => resolveSttReconnectCopy(uiLocale), [uiLocale])
+  const shownAutoReconnectPausedCountRef = useRef(autoReconnectPausedCount)
+  useEffect(() => {
+    if (shownAutoReconnectPausedCountRef.current === autoReconnectPausedCount) return
+    shownAutoReconnectPausedCountRef.current = autoReconnectPausedCount
+    toast(sttReconnectCopy.paused, { id: 'stt-reconnect-paused', duration: 4000 })
+  }, [autoReconnectPausedCount, sttReconnectCopy])
 
   const isSttListening = isSttSessionRunning && !isConnecting && (isReady || isActive)
   const onSttListeningChangeRef = useRef(onSttListeningChange)
@@ -6610,7 +6635,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   }, [enableAutoTTS, isActive, primeAudioPlayback])
 
   const [isPreparingStart, setIsPreparingStart] = useState(false)
-  const showConnectingOverlay = isPreparingStart || isConnecting
+  const showConnectingOverlay = isPreparingStart || isConnecting || isAutoReconnecting
 
   const handleStartRecording = useCallback(async () => {
     if (isLimitReached) {
@@ -9079,9 +9104,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         const chatScrollHeight = chatNode ? Math.round(chatNode.scrollHeight) : 0
         const chatScrollTop = chatNode ? Math.round(chatNode.scrollTop) : 0
         const bottomDelta = Math.max(0, chatScrollHeight - chatClientHeight - chatScrollTop)
-        const micVisualState: LivePhoneDemoQaSnapshot['micVisualState'] = isError
+        const micVisualState: LivePhoneDemoQaSnapshot['micVisualState'] = isError && !isAutoReconnecting
           ? 'error'
-          : isConnecting
+          : isConnecting || isAutoReconnecting
             ? 'connecting'
             : isReady
               ? 'running'
@@ -9277,6 +9302,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     effectiveNativeBottomBannerInsetPx,
     effectiveNativeBottomContentInsetPx,
     effectiveNativeTopInsetPx,
+    isAutoReconnecting,
     isComposerOpen,
     isConnecting,
     isError,
@@ -11545,7 +11571,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                     <div className="flex items-center gap-2 rounded-full bg-white/92 px-4 py-2.5 shadow-[0_6px_20px_rgba(15,23,42,0.14)]">
                       <Loader2 size={18} className="animate-spin text-amber-500" />
                       {/* The speak trial shows no words but its card (owner, 2026-11-25). */}
-                      {trialSpeechLength ? null : <p className="text-sm font-medium text-slate-700">{connectingLabel}</p>}
+                      {trialSpeechLength ? null : (
+                        <p className="text-sm font-medium text-slate-700" data-qa={isAutoReconnecting ? 'stt-reconnecting-label' : undefined}>
+                          {isAutoReconnecting ? sttReconnectCopy.reconnecting : connectingLabel}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </motion.div>

@@ -12,7 +12,7 @@ import { useStore } from '../store.ts';
 import { MAP_VIEW } from '../world/ground.ts';
 import { SPOT_COLORS } from '../world/spots.ts';
 import { LookPicker } from './LookPicker.tsx';
-import { AppleIcon, CheckIcon, CloseIcon, HeartIcon, PeopleIcon, PlayIcon, TranslateIcon } from './icons.tsx';
+import { AppleIcon, CameraIcon, CheckIcon, CloseIcon, HeartIcon, PeopleIcon, PlayIcon, TranslateIcon } from './icons.tsx';
 import { GIVING, givingName } from '../../shared/giving.ts';
 import { QUALITY_SETTINGS } from '../world/quality.ts';
 
@@ -239,6 +239,11 @@ function NoteRow({ note, lang, now }: { note: PlaceNote; lang: string; now: numb
       <p className="note-text">{note.tr ?? note.text}</p>
       {note.tr && <p className="note-original">{note.text}</p>}
       <div className="note-foot">
+        {note.photo && (
+          <span className="note-photo" role="img" aria-label={t('notes.photo')} title={t('notes.photo')} data-testid="note-photo">
+            <CameraIcon size={14} />
+          </span>
+        )}
         <span className="note-by">{note.name}</span>
         <span className="note-when">{ago(note.ts, lang, now)}</span>
         {note.mine && <span className="note-mine">{t('notes.mine')}</span>}
@@ -327,6 +332,96 @@ function NotesSheet({ onClose }: { onClose: () => void }) {
 }
 
 // ---------------------------------------------------------------- servers
+
+/**
+ * The picture just taken, to save or pass on, and under it the guestbook of the place it was taken at:
+ * a picture leads straight to leaving a line there (no walk to the board for the people in it).
+ */
+function PhotoSheet({ onClose }: { onClose: () => void }) {
+  const photo = useStore(store, (state) => state.photo);
+  const notes = useStore(store, (state) => state.notes);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [length, setLength] = useState(0);
+  // What the guestbook had taken of the visitor's when the sheet opened: one more means their line is up.
+  const [sentBefore] = useState(() => store.get().notes?.sent ?? 0);
+  if (!photo) return null;
+  const book = notes && notes.place === photo.place ? notes : null;
+  const left = !!book && book.sent > sentBefore;
+  const place = t(`place.${photo.place}` as CopyKey);
+  return (
+    <Sheet title={t('photo.title')} onClose={onClose} testId="sheet-photo" tall>
+      <img className="photo-picture" src={photo.url} alt="" data-testid="photo-picture" />
+      {photo.names.length > 0 && (
+        <p className="photo-with" data-testid="photo-with">
+          {t('photo.with', { names: photo.names.length <= 3 ? photo.names.join(', ') : `${photo.names.slice(0, 3).join(', ')} +${photo.names.length - 3}` })}
+        </p>
+      )}
+      <div className="photo-actions">
+        <button type="button" className="button primary" data-testid="photo-share" onClick={() => void session.sharePhoto()}>
+          {t('photo.share')}
+        </button>
+        <button
+          type="button"
+          className="button outline"
+          data-testid="photo-again"
+          onClick={() => {
+            onClose();
+            session.openCamera();
+          }}
+        >
+          {t('photo.again')}
+        </button>
+      </div>
+      <p className="photo-hold">{t('photo.hold')}</p>
+      <div className="photo-book" data-testid="photo-book">
+        <h3>{t('photo.note', { place })}</h3>
+        {left ? (
+          <p className="photo-left" data-testid="photo-note-left">
+            {t('photo.noteLeft')}
+          </p>
+        ) : book && book.canAdd !== 'ok' ? (
+          <p className="note-limit" data-testid="note-limit">
+            {t(book.canAdd === 'place' ? 'notes.err.place' : 'notes.err.limit')}
+          </p>
+        ) : session.photoNoteOpen() ? (
+          <>
+            <form
+              className="note-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                session.leaveNote(inputRef.current?.value ?? '');
+              }}
+            >
+              <input
+                ref={inputRef}
+                className="note-input"
+                data-testid="photo-note-input"
+                name="note"
+                maxLength={NOTE_MAX}
+                placeholder={t('photo.notePlaceholder')}
+                autoComplete="off"
+                enterKeyHint="send"
+                onInput={(event) => setLength([...event.currentTarget.value.trim()].length)}
+              />
+              <button type="submit" className="note-submit" data-testid="photo-note-submit" disabled={length < NOTE_MIN || !book || book.sending}>
+                {t('notes.submit')}
+              </button>
+            </form>
+            <p className="note-rule">
+              <span>{t('notes.rule')}</span>
+              <span className="note-count">
+                {length}/{NOTE_MAX}
+              </span>
+            </p>
+          </>
+        ) : null}
+        <button type="button" className="button ghost" data-testid="photo-notes-open" onClick={() => session.openNotes(photo.place)}>
+          {t('photo.noteView')}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
 
 function ServerSheet({ onClose }: { onClose: () => void }) {
   const instances = useStore(store, (state) => state.instances);
@@ -593,6 +688,8 @@ export function Sheets() {
       return <NotesSheet onClose={close} />;
     case 'give':
       return <GiveSheet onClose={close} />;
+    case 'photo':
+      return <PhotoSheet onClose={close} />;
     default:
       return null;
   }

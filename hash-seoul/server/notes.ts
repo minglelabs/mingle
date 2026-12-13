@@ -25,6 +25,8 @@ export type StoredNote = {
   lang: string;
   text: string;
   ts: number;
+  /** Left right after a picture taken there. */
+  photo?: true;
   /** Translations by language code, filled in as they are made. */
   tr: Record<string, string>;
   /** The subjects of the people who reported it. */
@@ -128,7 +130,7 @@ export class Notes {
     return 'ok';
   }
 
-  add(input: { place: string; sub: string; ip?: string; name: string; lang: string; text: string }): { note: StoredNote } | { refused: NoteRefusal } {
+  add(input: { place: string; sub: string; ip?: string; name: string; lang: string; text: string; photo?: boolean }): { note: StoredNote } | { refused: NoteRefusal } {
     if (!NOTE_BOARD_BY_PLACE[input.place]) return { refused: 'far' };
     const text = cleanNoteText(input.text);
     if ([...text].length < NOTE_MIN) return { refused: 'text' };
@@ -144,6 +146,7 @@ export class Notes {
       name: sanitizeName(input.name, '…'),
       lang: input.lang,
       text,
+      ...(input.photo ? { photo: true as const } : {}),
       ts: now,
       tr: {},
       reports: [],
