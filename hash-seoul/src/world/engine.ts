@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
-import { CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
+import { HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { REACH, ridePose } from '../../shared/carousel.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows, lookColor } from './avatar.ts';
@@ -59,6 +59,8 @@ export type EngineOptions = {
   /** Name tags and speech bubbles are appended here; it must cover the canvas. */
   overlay: HTMLElement;
   onPose?: (pose: Pose) => void;
+  onVisitor?:(id:number)=>void;
+  onBerry?:()=>void;
   onNearby?: (nearby: Nearby) => void;
   /** How many people (demo visitors aside) are in each gathering spot, whenever that changes. */
   onSpots?: (counts: Record<string, number>) => void;
@@ -344,14 +346,26 @@ export class Engine {
     groundTexture.colorSpace = THREE.SRGBColorSpace;
     groundTexture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     const groundMaterial = new THREE.MeshLambertMaterial({ map: groundTexture });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_WIDTH, GROUND_DEPTH), groundMaterial);
+    // Split both terrain layers around the sunken court, retaining the original map UVs.
+    const plane=new THREE.PlaneGeometry(GROUND_WIDTH,GROUND_DEPTH,3,3);
+    const xs=[WORLD_BOUNDS.x0,HAECHI_RAMP.x0,HAECHI_RAMP.x1,WORLD_BOUNDS.x1];
+    const zs=[WORLD_BOUNDS.z0,HAECHI_RAMP.z0,HAECHI_RAMP.z1,WORLD_BOUNDS.z1];
+    for(let i=0;i<16;i++){
+      const u=(xs[i%4]-xs[0])/GROUND_WIDTH,v=(zs[Math.floor(i/4)]-zs[0])/GROUND_DEPTH;
+      plane.attributes.position.setXYZ(i,(u-.5)*GROUND_WIDTH,(.5-v)*GROUND_DEPTH,0);
+      plane.attributes.uv.setXY(i,u,1-v);
+    }
+    const indices=Array.from(plane.index!.array);
+    indices.splice(24,6);
+    plane.setIndex(indices);
+    const ground = new THREE.Mesh(plane, groundMaterial);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((WORLD_BOUNDS.x0 + WORLD_BOUNDS.x1) / 2, 0, (WORLD_BOUNDS.z0 + WORLD_BOUNDS.z1) / 2);
     ground.name = 'ground';
     this.scene.add(ground);
     const apron = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: '#a39f95' }));
     apron.rotation.x = -Math.PI / 2;
-    apron.position.y = -0.25;
+    apron.position.y = -4.2;
     this.scene.add(apron);
 
     addPalaceSigns(this.scene);
@@ -708,6 +722,10 @@ export class Engine {
     quietEl.textContent = '🔇';
     quietEl.hidden = true;
     row.append(wave, nameEl, quietEl);
+    row.onclick=e=>{
+      e.stopPropagation();
+      if(!this.photoMode&&this.actors.has(id))this.options.onVisitor?.(id);
+    };
     tag.append(emoteEl, bubbleEl, row);
     tag.style.visibility = 'hidden';
     this.overlay.append(tag);
@@ -976,12 +994,36 @@ export class Engine {
     this.distance = Math.max(4.6, Math.min(34, this.distance * factor));
   }
 
+  setHearts(total:number){this.christmas.setHearts?.(total)}
+
   private tap(clientX: number, clientY: number): void {
     if (!this.me || this.photoMode) return;
     const bounds = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - bounds.left) / bounds.width) * 2 - 1, -((clientY - bounds.top) / bounds.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
-    const { origin, direction } = this.raycaster.ray;
+    const ray=this.raycaster.ray;
+    const hit=new THREE.Vector3();
+    let nearest=60, visitor:number|undefined;
+    const box=new THREE.Box3();
+    for(const actor of this.actors.values()){
+      if(actor.bot||!actor.avatar.root.visible)continue;
+      const pos=actor.avatar.root.position;
+      box.min.set(pos.x-.54,pos.y,pos.z-.54);
+      box.max.set(pos.x+.54,pos.y+2.45,pos.z+.54);
+      if(ray.intersectBox(box,hit)&&ray.origin.distanceTo(hit)<nearest){
+        nearest=ray.origin.distanceTo(hit);visitor=actor.id;
+      }
+    }
+    if(visitor!==undefined)return this.options.onVisitor?.(visitor);
+    const touches=(x:number,z:number,w:number,d:number,h:number,base=0)=>{
+      box.min.set(x-w,base,z-d);box.max.set(x+w,base+h,z+d);
+      return ray.intersectBox(box,hit)&&hit.distanceTo(ray.origin)<60;
+    };
+    const tower=GIVING_TOWER;
+    if(BERRIES.some(p=>touches(p.x,p.z,1,1,2.9))||this.christmas.christmas&&(
+      touches(tower.x,tower.z,2.35,1.3,9.5,3.35)||[-1,1].some(s=>touches(tower.x+s*2.25,tower.z,1,1.1,3.4))
+    ))return this.options.onBerry?.();
+    const { origin, direction } = ray;
     if (direction.y > -0.02) return; // the sky
     // The ground is flat except for terraces: meet the plane at the visitor's height, then settle on the real one.
     let height = this.me.y;
@@ -1342,7 +1384,7 @@ export class Engine {
       const x = focusX + dirX * along;
       const y = headY + dirY * along;
       const z = focusZ + dirZ * along;
-      let hit = false;
+      let hit = focusY<0 && y<heightAt(x,z)+.35;
       for (const block of this.occluders) {
         if (y < block.h && x > block.x0 && x < block.x1 && z > block.z0 && z < block.z1) {
           hit = true;
@@ -1350,7 +1392,7 @@ export class Engine {
         }
       }
       if (hit) {
-        allowed = Math.max(2.8, along - 0.6);
+        allowed = Math.max(focusY<0 ? .65 : 2.8, along - 0.6);
         break;
       }
     }

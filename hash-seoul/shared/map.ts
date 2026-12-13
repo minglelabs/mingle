@@ -294,8 +294,10 @@ export const MYEONGNYANG_FOUNTAIN = rect(2, 18.5, 563, 585);
 export const VICTORY_TABLETS: Rect[] = [rect(-2.6, -1.8, 563, 572), rect(-2.6, -1.8, 576, 585)];
 /** The tunnel fountain of the open yard: 77 jets arching over the west walk. */
 export const TUNNEL_FOUNTAIN = { x: -11, z0: 504, z1: 526, span: 7 };
-/** Haechi Madang: the long ramp down to Gwanghwamun station, with its media wall. Fenced, one looks into it. */
-export const HAECHI_RAMP = rect(6, 18.5, 440, 516);
+/** Haechi Madang: the long ramp down to Gwanghwamun station, with its media wall. The western stair joins the sloping floor. */
+export const HAECHI_RAMP = rect(4, 18.5, 440, 516);
+export const COURT_RAILS=[482,492,502,507];
+export function courtLevel(z:number){return -3.6*Math.min(1,Math.max(0,(z-440)/40))}
 /** The Six Ministries yard: the lawn at the square's north tip. */
 export const YUKJO_LAWN = rect(-17, 3, 128, 186);
 /** The excavated gate of the old Office of the Inspector-General, under a glass roof. */
@@ -366,7 +368,7 @@ blockCircles.push(...SEJONG_COLUMNS.map((column) => ({ ...column, r: 0.6 })));
 blockCircles.push({ x: YI_STATUE.x, z: YI_STATUE.z, r: 4.2 });
 blockRects.push(around(CLOCK_TOWER.x, CLOCK_TOWER.z, CLOCK_TOWER.half * 2, CLOCK_TOWER.half * 2));
 blockRects.push(around(YI_STATUE.x, YI_STATUE.z + 4.4, 3.6, 5.6));
-blockRects.push(...VICTORY_TABLETS, HAECHI_RAMP, SAHEONBU_PIT, SEJONG_STAIR);
+blockRects.push(rect(10.32,11.11,508.2,515.8),rect(17.18,17.98,508.2,515.8),rect(2.1,3,485,489),rect(2.1,3,497,501),...VICTORY_TABLETS,rect(18.22,18.6,440,516),rect(4,18.5,515.6,516.2), ...COURT_RAILS.map(z=>rect(4,10,z-.05,z+.05)), SAHEONBU_PIT, SEJONG_STAIR);
 // Each stone on its own: the gaps between them are wide enough to walk into.
 for (const stone of GRATITUDE_PILLARS) {
   blockRects.push(rect(stone.x - 0.05, stone.x + GRATITUDE_STONE.length + 0.05, stone.z - GRATITUDE_STONE.thick / 2 - 0.05, stone.z + GRATITUDE_STONE.thick / 2 + 0.05));
@@ -742,7 +744,7 @@ function hitsTree(x: number, z: number, radius: number): boolean {
 export type Stall = { x: number; z: number; turn: number };
 // Two north–south shopping streets and the smaller international market to the west.
 export const GATE = {x:-8,z:442};
-export const GIVING_TOWER = {x:5,z:532};
+export const GIVING_TOWER = {x:2,z:590};
 export const LIGHT_SHEEP = {x:-11,z:500};
 export const STALL = { width: 2.6, length: 3.8, counter: 0.5, step: 5 };
 export const MARKET_STALLS: Stall[] = (() => {
@@ -833,6 +835,7 @@ heightZones.push({ kind: 'flat', area: HYANGWON_ISLAND, h: 0.3 });
 
 /** Ground height under (x, z): terraces, stairs and bridge humps; 0 elsewhere. */
 export function heightAt(x: number, z: number): number {
+  if(inRect(HAECHI_RAMP,x,z))return courtLevel(z)*Math.min(1,Math.max(0,Math.ceil((x-4)*3)/18));
   let height = 0;
   for (const zone of heightZones) {
     const area = zone.area;
@@ -1263,7 +1266,7 @@ export const BERRIES: Berry[] = [
   { id: 'gate', x: 14, z: 50 },
   { id: 'sejong', x: -30, z: 300 },
   { id: 'north', x: 8, z: 140 },
-  { id: 'haechi', x: -4, z: 530 },
+  { id: 'haechi', x: GIVING_TOWER.x-5, z: GIVING_TOWER.z+1 },
 ];
 export const BERRY_RADIUS = 0.9;
 /** Standing this close to a berry shows its chip. */

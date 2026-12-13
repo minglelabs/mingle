@@ -15,6 +15,18 @@ afterEach(() => {
 });
 
 describe('the square’s hearts', () => {
+  it('pages all recorded hearts after restart without exposing identifiers',()=>{
+    const folder=dir(), h=new Hearts(folder);
+    for(let i=0;i<85;i++)h.give('user:'+i,'',i===0?'하늘':'');
+    h.flush();
+    const restored=new Hearts(folder),first=restored.page(),second=restored.page(first.rows.at(-1)?.id),last=restored.page(second.rows.at(-1)?.id);
+    expect(first.participants).toBe(85);
+    expect(first.rows[0].name).toBe('');
+    expect(last.rows.at(-1)?.name).toBe('하늘');
+    expect(last.more).toBe(false);
+    expect(new Set([...first.rows,...second.rows,...last.rows].map(r=>r.id)).size).toBe(85);
+    expect(JSON.stringify(first)).not.toContain('user:');
+  });
   it('takes one heart a visitor a Seoul day, tells everybody, and keeps the count in its file', () => {
     const where = dir();
     let clock = Date.UTC(2026, 11, 12, 3);

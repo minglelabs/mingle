@@ -35,6 +35,8 @@ export function App() {
         canvas,
         overlay: tags,
         onPose: (pose) => session.onPose(pose),
+        onVisitor:id=>session.selectVisitor(id),
+        onBerry:()=>session.openGive(),
         onNearby: (nearby) => session.onNearby(nearby),
         onSpots: (counts) => session.onSpots(counts),
         sky: config.sky,

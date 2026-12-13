@@ -6,7 +6,7 @@ import { languageBase, type AiState, type AvatarLook, type InstanceInfo, type No
 import type { QualitySetting, Tier } from './world/quality.ts';
 
 export type Phase = 'entry' | 'connecting' | 'world' | 'error';
-export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | 'give' | 'photo' | null;
+export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | 'give' | 'photo' | 'party' | 'visitor' | null;
 
 /** The guestbook that is open: a place's notes, newest first. */
 export type OpenNotes = {
@@ -81,6 +81,13 @@ export type Profile = { name: string; lang: string; look: AvatarLook };
 export type VoiceStatus = 'off' | 'connecting' | 'on' | 'failed';
 
 export type AppState = {
+  translating:boolean;
+  visitors:{id:number;name:string;quiet?:boolean}[];
+  visitor:number|null;
+  invite:number|null;
+  heartRows:import('../shared/protocol.ts').HeartRow[];
+  participants:number;
+  moreHearts:boolean;
   phase: Phase;
   errorCode: 'full' | 'connect' | 'ticket' | 'version' | null;
   profile: Profile;

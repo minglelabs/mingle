@@ -81,6 +81,10 @@ export type Player = {
   /** When the last join token was sent (0: none since): how long joining took goes in the log. */
   grantAt: number;
   /** Turned off joining voice talks with whoever is near: in no talk, heard by nobody. */
+  translating?:boolean;
+  switching?:Promise<void>;
+  invitation?:{from:number;until:number};
+  lastInvite?:number;
   quiet: boolean;
   /** The pinned talk ("party") they are in: its people stay one talk however far apart they walk. */
   party: string | null;
@@ -296,6 +300,7 @@ export class Instance {
       grantSeq: 0,
       voiceState: 'none',
       grantAt: 0,
+      translating:hello.interpret===true,
       quiet: hello.auto === false,
       party: null,
       bot: null,
@@ -419,6 +424,44 @@ export class Instance {
         this.proximity();
         return;
       }
+      case 'heart_page': {
+        const h=this.deps.hearts;
+        if(h && (message.before===undefined || (Number.isSafeInteger(message.before)&&message.before>0&&message.before<=h.total)))this.send(player,{t:'heart_page',...h.page(message.before)});
+        return;
+      }
+      case 'interpret': {
+        player.translating=message.on===true;
+        if(this.talkState(player))this.sendTalk(player,false);
+        const {budget,backend}=this.deps;
+        this.send(player,{t:'ai',ai:budget.state(player.sub,player.kind,backend.current.ai,player.ip)});
+        return;
+      }
+      case 'invite':
+      case 'accept': {
+        const other=this.players.get(message.id);
+        const fail=()=>this.send(player,{t:'party_error'});
+        if(!other?.ws||other===player||other.quiet||player.quiet)return fail();
+        const host=message.t==='invite'?player:other;
+        const guest=host===player?other:player;
+        const team=host.party?this.parties.get(host.party):undefined;
+        if(guest.party || (team?.size??1)>=MAX_PARTY)return fail();
+        if(message.t==='invite'){
+          if(now-(host.lastInvite??-Infinity)<2000)return fail();
+          host.lastInvite=now;
+          guest.invitation={from:host.id,until:now+30000};
+          this.send(guest,{t:'invited',id:host.id});
+        }else{
+          if(guest.invitation?.from!==host.id||guest.invitation.until<now)return fail();
+          guest.invitation=undefined;
+          const id=host.party??('p'+(++this.partySeq));
+          const members=team??new Set([host.id]);
+          members.add(guest.id);
+          host.party=guest.party=id;
+          this.parties.set(id,members);
+          this.afterParty(members);
+        }
+        return;
+      }
       case 'pin':
         this.pin(player);
         return;
@@ -446,7 +489,7 @@ export class Instance {
         const hearts = this.deps.hearts;
         if (!hearts) return;
         // Everybody hears of the new count from onChange; the giver also learns theirs is in.
-        hearts.give(player.sub, player.ip);
+        hearts.give(player.sub, player.ip,message.publish===true?player.name:'');
         this.send(player, { t: 'hearts', n: hearts.total, given: hearts.given(player.sub) });
         return;
       }
@@ -634,10 +677,10 @@ export class Instance {
     };
     const readers: Player[] = [];
     for (const other of this.players.values()) {
-      if (!other.ws || !this.inChatReach(sender, other)) continue;
+      if (!other.ws || (sender.bot && !this.inChatReach(sender, other))) continue;
       this.send(other, { t: 'chat', m: message, ...(other === sender && cid ? { cid } : {}) });
       // The sender too: they read their own words in a second language as well.
-      readers.push(other);
+      if(other.translating) readers.push(other);
     }
     const { backend, budget } = this.deps;
     if (!backend.current.ai) return;
@@ -671,7 +714,7 @@ export class Instance {
     const src = source ?? sender.lang;
     const translations = reply.translations;
     for (const reader of readers) {
-      if (!this.players.has(reader.id)) continue;
+      if (!reader.translating || !this.players.has(reader.id)) continue;
       const lang = companionLanguage(src, reader.lang);
       const translated = translations[lang] ?? translations[languageBase(lang)];
       if (translated && translated.trim() !== text) {
@@ -838,7 +881,7 @@ export class Instance {
    */
   private wantsInterpret(player: Player, talk: TalkState): boolean {
     const { backend, budget } = this.deps;
-    if (!backend.current.ai || budget.exhausted(player.sub, player.kind, player.ip)) return false;
+    if (!player.translating || !backend.current.ai || budget.exhausted(player.sub, player.kind, player.ip)) return false;
     // Every line gets a second language, even in a talk of one language (Korean gets English, the rest Korean).
     return talk.members.some((id) => id !== player.id && this.players.has(id));
   }
@@ -890,14 +933,17 @@ export class Instance {
     const room = talk.room;
     player.interpretRoom = on ? room : null;
     const seq = player.grantSeq;
-    void this.deps.backend.setInterpret({ room, identity: player.vid, on }).then((ok) => {
+    const apply=async()=>{
+      if(seq!==player.grantSeq||this.talkState(player)?.room!==room)return;
+      const ok=await this.deps.backend.setInterpret({ room, identity: player.vid, on }).catch(()=>false);
       if (seq !== player.grantSeq || !this.players.has(player.id)) return;
       const current = this.talkState(player);
       if (!current || current.room !== room) return;
       if (ok) this.send(player, { t: 'talk', talk: current, interpret: on });
       // Not in the room yet (still joining): a new token carries the setting instead. Switching off needs no retry: nothing is charged.
-      else if (on) this.sendTalk(player, true);
-    });
+      else this.sendTalk(player, true);
+    };
+    player.switching=player.switching?player.switching.then(apply,apply):apply();
   }
 
   /** Once a second: count AI time for guests whose talk is being interpreted. */
@@ -905,7 +951,7 @@ export class Instance {
     this.secondCount++;
     const { backend, budget } = this.deps;
     for (const player of this.players.values()) {
-      if (player.kind !== 'guest' || !player.interpretRoom) continue;
+      if (!player.translating || player.kind !== 'guest' || !player.interpretRoom) continue;
       if (!this.groups.groupIdOf(player.id)) {
         player.interpretRoom = null;
         continue;

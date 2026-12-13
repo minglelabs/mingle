@@ -408,6 +408,13 @@ describe('the giving berries', () => {
         });
         expect(reachable, berry.id).toBe(true);
       }
+  const {heightAt:level, isFree:free,clearLine:walk}=await import('./map.ts');
+  expect(walk(14,439,14,514)).toBe(true);
+  expect(walk(3.5,495,14,495)).toBe(true);
+  expect(level(14,460)).toBeCloseTo(-1.8);
+  expect(level(14,514)).toBeCloseTo(-3.6);
+  expect(free(7,492)).toBe(false);
+  expect(free(10.6,511)).toBe(false);
     } finally {
       openMarket(false);
     }
@@ -424,8 +431,8 @@ it('keeps winter scenery out of the arrival lane and releases the grounds after 
     for(let z=394;z<432;z++) expect(isFree(8,z)).toBe(true);
     for(const x of [-13,-3])for(let z=440;z<=444;z++)expect(isFree(x,z)).toBe(true);
     expect(isFree(-8,442)).toBe(false);
-    expect(isFree(5,532)).toBe(true);
-    expect(isFree(7,532)).toBe(false);
+    expect(isFree(2,590)).toBe(true);
+    expect(isFree(4,590)).toBe(false);
   } finally { openMarket(false); }
   for(const p of centers) expect(isFree(p.x,p.z)).toBe(true);
 });

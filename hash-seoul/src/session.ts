@@ -34,7 +34,7 @@ import { config } from './config.ts';
 import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
 import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
 import { WorldClient, fetchInstances } from './net/client.ts';
-import { createStore, lineLanguages, type AppState, type Line, type Profile, type SheetName } from './store.ts';
+import { createStore, type AppState, type Line, type Profile, type SheetName } from './store.ts';
 import { composePhoto, photoFileName, photoLine } from './world/photo.ts';
 import { Voice, type Caption } from './voice/voice.ts';
 import type { Engine, Nearby } from './world/engine.ts';
@@ -44,7 +44,7 @@ const PROFILE_KEY = 'hash-seoul:profile';
 const HINT_KEY = 'hash-seoul:hint';
 const SPOTS_KEY = 'hash-seoul:spots';
 const DAILY_KEY = 'hash-seoul:daily';
-const MAX_LINES = 60;
+const MAX_LINES = 500;
 
 /** Somebody farther than this is jumped to; closer, the visitor walks. */
 const WALK_TO_PERSON_MAX = 60;
@@ -132,6 +132,8 @@ export const store = createStore<AppState>({
   profile,
   nameLocked: false,
   me: null,
+  visitors:[],visitor:null,invite:null,heartRows:[],participants:0,moreHearts:false,
+  translating:(()=>{try{return localStorage.getItem('seoul.interpret')==='1'}catch{return false}})(),
   people: 0,
   ai: { available: false, limitSec: GUEST_AI_LIMIT_SEC, usedSec: 0, exhausted: false },
   voiceOffered: false,
@@ -259,6 +261,7 @@ class Session {
 
   attach(engine: Engine): void {
     this.engine = engine;
+    engine.setHearts(store.get().hearts?.n??0);
     store.set({ tier: engine.qualityNow().tier });
     this.showNoteBoards();
     window.clearInterval(this.secondTimer);
@@ -392,13 +395,13 @@ class Session {
       }
     }
     this.voice.setMic(store.get().micOn);
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, auto: store.get().autoVoice }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice }, config.instance ?? 'auto');
   }
 
   retry(): void {
     const saved = store.get().profile;
     store.set({ phase: 'connecting', errorCode: null, arriving: this.startDive() });
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, auto: store.get().autoVoice }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice }, config.instance ?? 'auto');
   }
 
   leave(): void {
@@ -431,7 +434,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.setTalk([], []);
     store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, feed: [], notes: null });
-    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look, auto: state.autoVoice }, index);
+    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look, interpret:state.translating,auto: state.autoVoice }, index);
   }
 
   /** A silent blip inside the tap, so voices may play later without another touch. */
@@ -464,6 +467,7 @@ class Session {
       case 'welcome': {
         const weather = parseWeather(message.weather);
         if (weather) engine?.setWeather(weather);
+        engine?.setHearts(message.hearts?.n??0);
         if (message.hearts) store.set({ hearts: { n: Number(message.hearts.n) || 0, given: message.hearts.given === true } });
         this.players.clear();
         this.byVid.clear();
@@ -501,7 +505,7 @@ class Session {
           me: { id: message.id, kind: message.kind, instance: message.instance },
           nameLocked: message.kind === 'member',
           profile: { ...current, name: message.name, lang: message.lang },
-          people: message.players.length + 1,
+          invite:null, visitor:null, visitors:this.roster(), people:this.roster().length+1,
           ai: message.ai,
           voiceOffered: message.voice,
           reconnecting: false,
@@ -515,16 +519,17 @@ class Session {
       }
       case 'join':
         this.addPlayer(message.p, this.cometsOn());
-        store.set({ people: this.players.size + 1 });
+        store.set({ visitors:this.roster(), people:this.roster().length+1 });
         this.announceArrival(message.p);
         return;
       case 'leave': {
         const player = this.players.get(message.id);
         if (player) this.byVid.delete(player.vid);
         this.players.delete(message.id);
+        if(store.get().invite===message.id)store.set({invite:null});
         engine?.removePlayer(message.id);
         const feed = store.get().feed;
-        store.set({ people: this.players.size + 1, ...(feed.some((entry) => entry.id === message.id) ? { feed: feed.filter((entry) => entry.id !== message.id) } : {}) });
+        store.set({ visitors:this.roster(), people:this.roster().length+1, ...(feed.some((entry) => entry.id === message.id) ? { feed: feed.filter((entry) => entry.id !== message.id) } : {}) });
         return;
       }
       case 'ride':
@@ -544,6 +549,7 @@ class Session {
           player.lang = message.lang;
           player.look = message.look;
         }
+        store.set({visitors:this.roster()});
         engine?.updateProfile(message.id, message.name, message.look);
         this.refreshTalkNames();
         return;
@@ -553,10 +559,10 @@ class Session {
         const mine = !!me && message.m.from === me.id;
         const state = store.get();
         // Every line gets a second language (the sender's own too), while the free minutes last.
-        const waiting = state.ai.available && !state.ai.exhausted;
+        const waiting = state.translating && state.ai.available && !state.ai.exhausted;
         const line: Line = { id: message.m.id, from: message.m.from, name: message.m.name, mine, via: 'chat', lang: message.m.lang, text: message.m.text, ts: message.m.ts, waitingTranslation: waiting };
         this.pushLine(line);
-        this.bubble(line);
+
         // Somebody has just asked the day's question: no need to offer it again in this visit.
         if (!mine && isDailyQuestion(message.m.text)) store.set({ dailyDone: true });
         if (waiting) {
@@ -573,10 +579,10 @@ class Session {
         const timer = this.pendingTranslation.get(message.id);
         if (timer) window.clearTimeout(timer);
         this.pendingTranslation.delete(message.id);
-        const line = store.get().lines.find((entry) => entry.id === message.id);
+
         const patch: Partial<Line> = { translated: message.text, trLang: message.lang, waitingTranslation: false, ...(message.src ? { lang: message.src } : {}) };
         this.patchLine(message.id, patch);
-        if (line) this.bubble({ ...line, ...patch });
+
         return;
       }
       case 'chat_src': {
@@ -593,6 +599,7 @@ class Session {
       case 'quiet': {
         const player = this.players.get(message.id);
         if (player) player.quiet = message.quiet;
+        store.set({visitors:this.roster()});
         engine?.setQuiet(message.id, message.quiet);
         return;
       }
@@ -643,7 +650,21 @@ class Session {
       case 'note_count':
         this.setNoteCount(message.place, message.n);
         return;
+      case 'invited':
+        store.set({invite:message.id});
+        clearTimeout(this.inviteTimer);
+        this.inviteTimer=window.setTimeout(()=>store.set({invite:null}),30000);
+        return;
+      case 'party_error': return this.unavailable();
+      case 'heart_page': {
+        const rows=message.before?store.get().heartRows:[];
+        if(message.before && rows.at(-1)?.id!==message.before)return;
+        store.set({heartRows:[...rows,...message.rows],participants:message.participants,moreHearts:message.more});
+        return;
+      }
       case 'hearts': {
+        if(store.get().sheet==='give' && message.n!==(store.get().hearts?.n??0))this.loadHearts();
+        engine?.setHearts(message.n);
         const before = store.get().hearts;
         store.set({ hearts: { n: Math.max(Number(message.n) || 0, before?.n ?? 0), given: message.given ?? before?.given ?? false } });
         return;
@@ -784,7 +805,7 @@ class Session {
     const me = state.me;
     if (!me) return;
     // The free minutes are over: the interpreter may still be running for others in the talk, but not for this visitor.
-    if (state.ai.exhausted) return;
+    if (!state.translating || state.ai.exhausted) return;
     if (caption.type === 'translation') {
       const line = state.lines.find((entry) => entry.id === `v:${caption.id}`);
       if (!line) return;
@@ -792,7 +813,7 @@ class Session {
       if (languageBase(caption.lang) !== languageBase(companionLanguage(line.lang, state.profile.lang))) return;
       const patch: Partial<Line> = { translated: caption.text, trLang: caption.lang, waitingTranslation: false };
       this.patchLine(line.id, patch);
-      this.bubble({ ...line, ...patch });
+
       return;
     }
     const mine = caption.speaker === this.voice.identity;
@@ -817,8 +838,8 @@ class Session {
         // A sentence that is never finished keeps no "translating…" row for good.
         if (expect) window.setTimeout(() => this.patchLine(id, { waitingTranslation: false }), 30_000);
       }
-      const line = store.get().lines.find((entry) => entry.id === id);
-      if (line) this.bubble(line);
+
+
       return;
     }
     const partialId = `v:${caption.partialId ?? caption.id}`;
@@ -826,18 +847,12 @@ class Session {
     const existing = state.lines.find((entry) => entry.id === partialId);
     if (existing) this.patchLine(partialId, { id: finalId, text, lang, pending: false, waitingTranslation: expect && !existing.translated, ...stale(existing) });
     else this.pushLine({ id: finalId, from, name, mine, via: 'voice', lang, text, ts: Date.now(), waitingTranslation: expect });
-    const line = store.get().lines.find((entry) => entry.id === finalId);
-    if (line) this.bubble(line);
+
+
     if (expect) window.setTimeout(() => this.patchLine(finalId, { waitingTranslation: false }), 9000);
   }
 
-  /** The bubble over the speaker's head: the line in the reader's language big, its other language small under it. */
-  private bubble(line: Line): void {
-    const { main, sub } = lineLanguages(line, store.get().profile.lang);
-    // Its translation still on the way: the words alone for now.
-    if (main === null) this.engine?.say(line.from, line.text);
-    else this.engine?.say(line.from, main, sub ?? undefined);
-  }
+
 
   private pushLine(line: Line): void {
     const lines = [...store.get().lines, line];
@@ -965,8 +980,10 @@ class Session {
         target = person;
       }
     }
-    if (!target || distance <= WALK_GAP) return;
-    const spot = distance > WALK_TO_PERSON_MAX ? pointAround(target.x, target.z, ARRIVE_DISTANCE, me.x, me.z) : null;
+    if(!target)return this.unavailable();
+    if(id!==undefined)store.set({sheet:null});
+    if(distance<=WALK_GAP)return;
+    const spot = id!==undefined || distance > WALK_TO_PERSON_MAX ? pointAround(target.x, target.z, id===undefined?ARRIVE_DISTANCE:2.7, me.x, me.z) : null;
     if (spot) {
       engine.teleport(spot.x, spot.z, Math.atan2(-(target.x - spot.x), -(target.z - spot.z)));
       this.toast('toast.movedNear', { name: this.players.get(target.id)?.name ?? '' });
@@ -993,14 +1010,38 @@ class Session {
 
   /** Opens the guestbook of a place: the one the visitor stands next to, unless another is named. */
   /** The giving berry's sheet: the square's hearts, and (soon) a real donation. */
+  private inviteTimer=0;
+  private roster(){
+    return Array.from(this.players.values()).filter(p=>p.kind!=='bot').map(({id,name,quiet})=>({id,name,quiet}));
+  }
+  private unavailable(){
+    clearTimeout(this.toastTimer);
+    store.set({toast:{id:++this.toastSeq,text:store.get().profile.lang==='ko'?'상대가 나갔거나 지금은 함께할 수 없어요.':'Visitor unavailable'}});
+    this.toastTimer=window.setTimeout(()=>store.set({toast:null}),1800);
+  }
+  selectVisitor(id:number){
+    if(this.players.has(id))store.set({visitor:id,sheet:'visitor'});
+  }
+  partyAction(t:'invite'|'accept',id:number){
+    this.client.send({t,id});
+    store.set({sheet:null,...(t==='accept'?{invite:null}:{})});
+  }
+  toggleTranslation(){
+    const on=!store.get().translating;
+    store.set({translating:on,...(!on?{interpreting:false,lines:store.get().lines.map(l=>({...l,waitingTranslation:false}))}:{})});
+    try{localStorage.setItem('seoul.interpret',on?'1':'0')}catch{}
+    this.client.setInterpret(on);
+  }
+  loadHearts(before?:number){this.client.send({t:'heart_page',before})}
   openGive(): void {
+    this.loadHearts();
     store.set({ sheet: 'give' });
   }
 
   /** Adds the visitor's heart for today; the server answers with the new count. */
-  giveHeart(): void {
+  giveHeart(publish=false): void {
     if (store.get().hearts?.given) return;
-    this.client.send({ t: 'heart' });
+    this.client.send({ t: 'heart',publish });
   }
 
   openNotes(place: string | null = store.get().board): void {
@@ -1205,7 +1246,7 @@ class Session {
   toast(key: CopyKey, vars?: Record<string, string | number>): void {
     window.clearTimeout(this.toastTimer);
     store.set({ toast: { id: ++this.toastSeq, text: t(key, vars) } });
-    this.toastTimer = window.setTimeout(() => store.set({ toast: null }), 2800);
+    this.toastTimer = window.setTimeout(() => store.set({ toast: null }), 1800);
   }
 
   private tellHost(type: 'ready' | 'need_login' | 'close'): void {

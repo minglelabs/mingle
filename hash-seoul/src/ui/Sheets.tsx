@@ -172,6 +172,11 @@ function SkyNow() {
 
 function GiveSheet({ onClose }: { onClose: () => void }) {
   const hearts = useStore(store, (state) => state.hearts);
+  const [publish,setPublish]=useState(false);
+  const ko=useStore(store,s=>s.profile.lang==='ko');
+  const rows=useStore(store,s=>s.heartRows);
+  const count=useStore(store,s=>s.participants);
+  const more=useStore(store,s=>s.moreHearts);
   const name = givingName(copyLanguage());
   return (
     <Sheet title={name} onClose={onClose} testId="sheet-give">
@@ -183,13 +188,14 @@ function GiveSheet({ onClose }: { onClose: () => void }) {
         <p className="give-count" data-testid="give-count">
           {t('give.count', { n: (hearts?.n ?? 0).toLocaleString() })}
         </p>
+        {!hearts?.given&&<label><input type="checkbox" checked={publish} onChange={e=>setPublish(e.target.checked)}/>{ko?'기록에 닉네임 공개':'Show my nickname in the list'}</label>}
         {hearts?.given ? (
           <p className="give-done" data-testid="give-done">
             <CheckIcon />
             {t('give.added')}
           </p>
         ) : (
-          <button type="button" className="button primary give-add" data-testid="give-add" disabled={!hearts} onClick={() => session.giveHeart()}>
+          <button type="button" className="button primary give-add" data-testid="give-add" disabled={!hearts} onClick={() => session.giveHeart(publish)}>
             <HeartIcon />
             {t('give.add')}
           </button>
@@ -198,6 +204,10 @@ function GiveSheet({ onClose }: { onClose: () => void }) {
           {GIVING.paymentsOpen ? t('give.pay') : t('give.paySoon')}
         </button>
         <p className="sheet-note">{t('give.note')}</p>
+        <details className="heart-history"><summary>{ko?'마음 기록 · 기록된 참여자':'Hearts · recorded participants'} {count}</summary>
+          {rows.map(r=><p key={r.id}>{r.name||(ko?'익명':'Anonymous')} · {new Date(r.ts).toLocaleString()}</p>)}
+          {more&&<button className="button outline" onClick={()=>session.loadHearts(rows.at(-1)?.id)}>{ko?'더 보기':'More'}</button>}
+        </details>
       </div>
     </Sheet>
   );
@@ -423,6 +433,33 @@ function PhotoSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+function PeoplePanel({mode}:{mode:'party'|'visitor'|'servers'}){
+  const ko=useStore(store,s=>s.profile.lang==='ko');
+  const list=useStore(store,s=>s.visitors);
+  const party=useStore(store,s=>s.talk?.party);
+  const invite=useStore(store,s=>s.invite);
+  const selected=useStore(store,s=>s.visitor);
+  const ai=useStore(store,s=>s.ai);
+  const auto=useStore(store,s=>s.autoVoice);
+  const on=useStore(store,s=>s.translating);
+  const myName=useStore(store,s=>s.profile.name);
+  const sender=list.find(p=>p.id===invite);
+  const rows=mode==='visitor'?list.filter(p=>p.id===selected):mode==='party'?list.filter(p=>party?.includes(p.id)):list;
+  return <section className="people-panel">
+    <p>{ko?'파티원과는 멀리 떨어져도 음성 대화가 이어져요.':'Party voice stays connected across the square.'}</p>
+    {mode!=='visitor'&&<div className="person"><strong>{rows.length+1} · {myName} ({ko?'나':'Me'})</strong>
+      <button type="button" aria-pressed={on} data-testid="translation-switch" onClick={()=>session.toggleTranslation()}>{on?t('talk.interpretOn'):t('talk.interpretOff')} {ai.limitSec!==null&&clock(Math.max(0,ai.limitSec-ai.usedSec))}</button></div>}
+    {!auto&&<button onClick={()=>session.setAutoVoice(true)}>{ko?'음성 대화 허용':'Allow voice'}</button>}
+    {sender&&<div className="person">{sender.name}<button disabled={!auto} onClick={()=>session.partyAction('accept',sender.id)}>{ko?'초대 수락':'Accept'}</button><button onClick={()=>store.set({invite:null})}>{ko?'거절':'Decline'}</button></div>}
+    {rows.map(p=><div key={p.id} className="person"><strong>{p.name}</strong>
+      <button data-testid={'visit-'+p.id} onClick={()=>session.goToPerson(p.id)}>{t('find.go')}</button>
+      {!party?.includes(p.id)&&auto&&!p.quiet&&<button data-testid={'invite-'+p.id} onClick={()=>session.partyAction('invite',p.id)}>{ko?'파티 초대':'Invite'}</button>}
+    </div>)}
+    {mode==='visitor'&&!rows.length&&<p>{ko?'퇴장한 사용자예요.':'Visitor left'}</p>}
+    {mode==='party'&&<div className="person"><button onClick={()=>session.openSheet('servers')}>{ko?'초대할 사람 보기':'Invite people'}</button>
+      <button onClick={()=>{session.togglePin();session.openSheet(null)}}>{party?t('party.leave'):t('party.form')}</button></div>}
+  </section>
+}
 function ServerSheet({ onClose }: { onClose: () => void }) {
   const instances = useStore(store, (state) => state.instances);
   const current = useStore(store, (state) => state.me?.instance ?? -1);
@@ -431,6 +468,7 @@ function ServerSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title={t('servers.title')} onClose={onClose} testId="sheet-servers">
       <div className="rows">
+        <PeoplePanel mode="servers"/>
         {rows.map((row) => {
           const full = row.people >= row.capacity;
           return (
@@ -507,6 +545,7 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
   const profile = useStore(store, (state) => state.profile);
   const nameLocked = useStore(store, (state) => state.nameLocked);
   const soundOn = useStore(store, (state) => state.soundOn);
+  const translating=useStore(store,s=>s.translating);
   const micOn = useStore(store, (state) => state.micOn);
   const voiceOffered = useStore(store, (state) => state.voiceOffered);
   const autoVoice = useStore(store, (state) => state.autoVoice);
@@ -518,6 +557,7 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title={t('settings.title')} onClose={close} testId="sheet-settings" tall>
       <div className="sheet-body">
+        <Toggle label={translating?t('talk.interpretOn'):t('talk.interpretOff')} on={translating} onChange={()=>session.toggleTranslation()} testId="setting-interpret" />
         <Toggle label={t('settings.sound')} on={soundOn} onChange={() => session.toggleSound()} testId="setting-sound" />
         {voiceOffered && <Toggle label={t('settings.mic')} on={micOn} onChange={() => session.toggleMic()} testId="setting-mic" />}
         <Toggle label={t('settings.autoVoice')} sub={t('settings.autoVoiceSub')} on={autoVoice} onChange={() => session.setAutoVoice(!autoVoice)} testId="setting-auto-voice" />
@@ -670,6 +710,9 @@ export function Sheets() {
   useStore(store, (state) => state.profile.lang);
   const close = () => session.openSheet(null);
   switch (sheet) {
+    case 'party':
+    case 'visitor':
+      return <Sheet title={sheet==='party'?t('party.join'):store.get().visitors.find(p=>p.id===store.get().visitor)?.name??'—'} testId="social-sheet" onClose={close}><div className="sheet-body"><PeoplePanel mode={sheet}/></div></Sheet>;
     case 'map':
       return <MapSheet onClose={close} />;
     case 'servers':

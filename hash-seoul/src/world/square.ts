@@ -13,7 +13,7 @@ import {
   AVENUE,
   CROSSING,
   GRATITUDE_PILLARS,
-  HAECHI_RAMP,
+  HAECHI_RAMP, COURT_RAILS,
   HANGEUL_FOUNTAIN,
   HISTORY_STREAM,
   MYEONGNYANG_FOUNTAIN,
@@ -84,7 +84,16 @@ function crosswalk(batch: Batch, along: 'x' | 'z', from: number, to: number, cen
 
 export function addSquare(batch: Batch): void {
   // The monument axis is paved in pale granite; the forest axis shows the painted ground (lawns, gardens, soil).
-  for (const area of SQUARE) ground(batch, { ...area, x0: Math.max(area.x0, -14.5) }, 0.015, '#ecebe6');
+  for(const area of SQUARE){
+    const x0=Math.max(area.x0,-14.5),r=HAECHI_RAMP;
+    if(area.z1<=r.z0||area.z0>=r.z1)ground(batch,{...area,x0},.015,'#ecebe6');
+    else{
+      ground(batch,{...area,x0,x1:r.x0},.015,'#ecebe6');
+      ground(batch,{...area,x0:r.x1},.015,'#ecebe6');
+      if(area.z0<r.z0)ground(batch,{...area,x0:r.x0,x1:r.x1,z1:r.z0},.015,'#ecebe6');
+      if(area.z1>r.z1)ground(batch,{...area,x0:r.x0,x1:r.x1,z0:r.z1},.015,'#ecebe6');
+    }
+  }
   ground(batch, { x0: -50, x1: -14.5, z0: 336, z1: 420 }, 0.014, '#e8e6df');
   ground(batch, { x0: -28, x1: 26, z0: 6.5, z1: 57 }, 0.012, '#ebe7dd');
   ground(batch, { x0: -12, x1: 11, z0: 55, z1: 66 }, 0.012, '#ebe7dd');
@@ -118,12 +127,45 @@ export function addSquare(batch: Batch): void {
     batch.ground('stone', x - 0.35, x + 0.35, TUNNEL_FOUNTAIN.z0, TUNNEL_FOUNTAIN.z1, 0.022, '#8d9798', 2);
   }
 
-  // Haechi Madang: the ramp going down to the station (its floor seen over a glass rail), the steps down at its far end.
-  const ramp = HAECHI_RAMP;
-  ground(batch, ramp, 0.02, '#8f8b84', 'stone', 2);
-  for (let z = ramp.z0 + 2; z < ramp.z1; z += 2.4) batch.ground('flat', ramp.x0 + 0.4, ramp.x1 - 0.4, z, z + 0.12, 0.026, '#6f6b65');
-  batch.ground('flat', ramp.x0 + 0.4, ramp.x1 - 0.4, ramp.z1 - 10, ramp.z1 - 0.4, 0.027, '#4d4a46');
-  railing(batch, { x0: ramp.x0, x1: ramp.x1 - 0.4, z0: ramp.z0, z1: ramp.z1 });
+  for(const z of [487,499]){
+    batch.box('stone',2.55,.23,z,.9,.46,4,'#3e4145');
+    batch.box('glow',2.55,.18,z,.92,.032,4.02,'#ffc56f');
+  }
+  const metal='#57473b';
+  for(let i=0;i<=18;i++){
+    const w=i===18?8.5:1/3,x=i===18?14.25:4+(i+.5)/3;
+    const depth=3.6*Math.min(1,(i+1)/18);
+    const pitch=Math.atan(depth/40);
+    batch.add('stone',new THREE.BoxGeometry(),trs(x,-depth/2-.105,460,pitch,0,0,w,.2,Math.hypot(40,depth)),GRANITE);
+    batch.box('stone',x,-depth-.12,498,w,.24,36,GRANITE,{tile:2});
+    batch.box('glow',x,-depth+.005,480,w,.02,.05,'#ffe1a6');
+  }
+  batch.box('stone',18.45,-1.85,478,.25,3.72,76,STONE_DARK);
+  batch.box('stone',11.25,-1.8,515.9,14.5,3.6,.4,STONE_DARK);
+  // Open reading recess off the lower court, with a clear central aisle.
+  for(const x of [10.6,17.7]){
+    batch.box('stone',x,-1.81,512,.48,3.62,7.6,GRANITE);
+    for(let shelf=0;shelf<5;shelf++){
+      const h=-3.36+shelf*.45;
+      batch.box('flat',x,h,512,1,.052,6.8,'#976442');
+      for(let j=0;j<40;j++)batch.box('glow',x+(x<14?.38:-.38),h+.19,508.9+j*.16,.18,.33-.032*(j%3),.135,['#ba7753','#748970','#ac5560','#b89f74','#53687c'][(j+shelf)%5]);
+    }
+    batch.box('glow',x,-.8,512,.58,.075,7.6,'#ffdf97');
+  }
+  for(let i=0;i<6;i++)batch.box('glow',11.42+i*1.1,-2.31,515.62,1.04,2.32,.1,i%2?'#d2bb92':'#ffe3a9');
+  batch.box('flat',14.15,-.53,508.25,7.58,1.06,.3,'#393633');
+  for(let k=0;k<6;k++)batch.box('flat',14.15,-.08,508.62+k*1.24,7.6,.14,.24,'#654d3d');
+  for(const z of COURT_RAILS){
+    batch.add('flat',new THREE.BoxGeometry(),trs(7,-.85,z,0,0,-Math.atan(.6),7,.075,.075),metal);
+    for(let i=0;i<=6;i++)batch.box('flat',4+i,.41-.6*i,z,.065,1.12,.065,metal);
+  }
+  for(let z=440;z<=516;z+=2){
+    batch.box('flat',18.37,.54,z,.065,1.1,.065,metal);
+    if(z%8===0)batch.box('glow',18.37,1.13,z,.12,.12,.12,'#ffd996');
+  }
+  batch.box('flat',18.37,1.08,478,.08,.07,76,metal);
+  batch.box('flat',11.25,1.08,516,14.5,.07,.08,metal);
+  for(let i=0;i<=7;i++)batch.box('flat',4+i*2,.54,516,.06,1.1,.06,metal);
 
   // The Lights of Gratitude (their flags and beams are in gratitude.ts).
   addGratitudeStones(batch);
@@ -255,13 +297,23 @@ export function createSquareMotion(): SquareMotion {
       }
     `,
   });
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(HAECHI_RAMP.z1 - HAECHI_RAMP.z0 - 8, 2.8), screenMaterial);
-  screen.position.set(HAECHI_RAMP.x1 - 0.2, 1.6, (HAECHI_RAMP.z0 + HAECHI_RAMP.z1) / 2);
-  screen.rotation.y = -Math.PI / 2;
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.4, HAECHI_RAMP.z1 - HAECHI_RAMP.z0 - 7), new THREE.MeshLambertMaterial({ color: '#3b3f46' }));
-  frame.position.set(HAECHI_RAMP.x1 + 0.02, 1.6, (HAECHI_RAMP.z0 + HAECHI_RAMP.z1) / 2);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(28,2.55),screenMaterial);
+  screen.position.set(18.19,-1.77,497);
+  screen.rotation.y=-Math.PI/2;
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(.18,2.76,28.3),new THREE.MeshLambertMaterial({color:'#403932'}));
+  frame.position.set(18.31,-1.77,497);
+  const label=document.createElement('canvas');
+  label.width=1024;label.height=128;
+  const ctx=label.getContext('2d')!;
+  ctx.fillStyle='#222c39';ctx.fillRect(0,0,1024,128);ctx.fillStyle='#fff4d0';ctx.font='bold 66px sans-serif';
+  ctx.fillText('광화문계단   ·   책마당   ·   광화문역 ⑨',25,88,974);
+  const map=new THREE.CanvasTexture(label);map.colorSpace=THREE.SRGBColorSpace;
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(7.5,.96),new THREE.MeshBasicMaterial({map}));
+  sign.position.set(14.15,-.55,508.07);sign.rotation.y=Math.PI;group.add(sign);
   group.add(frame, screen);
 
+  const glass=new THREE.Mesh(new THREE.BoxGeometry(.035,.9,76),new THREE.MeshPhongMaterial({color:'#afc9ce',opacity:.24,transparent:true,depthWrite:false}));
+  glass.position.set(18.37,.58,478);group.add(glass);
   // The lamps' warm halos.
   const positions = new Float32Array(SQUARE_LAMPS.length * 3);
   SQUARE_LAMPS.forEach((lamp, index) => {

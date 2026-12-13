@@ -56,6 +56,7 @@ export type AvatarLook = {
 
 export type PlayerKind = 'guest' | 'member' | 'bot';
 
+export type HeartRow = { id:number; name:string; ts:number };
 export type PlayerInfo = {
   id: number;
   /** The LiveKit identity this person joins voice talks with; captions name their speaker by it. */
@@ -149,7 +150,7 @@ export type NoteAllowance = 'ok' | 'limit' | 'place';
 
 export type ClientMessage =
   /** `auto`: false when the visitor turned off joining voice talks with whoever is near (default on). */
-  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean }
+  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean; interpret?: boolean }
   | { t: 'ride'; board: boolean }
   | { t: 'pos'; x: number; z: number; r: number; m: MoveState }
   | { t: 'chat'; text: string; cid: string }
@@ -168,7 +169,10 @@ export type ClientMessage =
   | { t: 'note_del'; id: string }
   | { t: 'note_report'; id: string }
   /** Adds the visitor's heart at a giving berry (once a Seoul day). */
-  | { t: 'heart' }
+  | { t: 'heart'; publish?: boolean }
+  | { t:'heart_page'; before?:number }
+  | { t:'interpret'; on:boolean }
+  | { t:'invite'|'accept'; id:number }
   /** The shutter: a picture of whoever is near, in PHOTO_COUNTDOWN_MS. */
   | ({ t: 'photo' } & PhotoView)
   | { t: 'ping'; ts: number };
@@ -249,6 +253,9 @@ export type ServerMessage =
    */
   | ({ t: 'photo'; id: number; in: number; with: number[]; place: string } & PhotoView)
   /** The square's hearts went up (to everybody); `given` tells the receiver theirs is in today. */
+  | { t:'heart_page'; rows:HeartRow[]; participants:number; more:boolean; before?:number }
+  | { t:'invited'; id:number }
+  | { t:'party_error' }
   | { t: 'hearts'; n: number; given?: boolean }
   | { t: 'pong'; ts: number };
 

@@ -81,7 +81,7 @@ function world(limitSec = 600) {
     const kind = options.kind ?? 'guest';
     const sub = options.sub ?? `${kind}-${String(++guests).padStart(8, '0')}`;
     instance.accept(socket as unknown as WebSocket, { sub, kind, name: kind === 'member' ? (options.name ?? '') : '', exp: 0 }, '');
-    socket.say({ t: 'hello', v: PROTOCOL_VERSION, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }) });
+    socket.say({ t: 'hello', v: PROTOCOL_VERSION, interpret:true, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }) });
     const welcome = socket.last('welcome')!;
     const at = (x: number, z: number) => socket.say({ t: 'pos', x, z, r: 0, m: 0 });
     const joined = () => socket.say({ t: 'voice', state: 'joined', room: socket.last('talk')?.talk?.room ?? '' });
@@ -373,12 +373,12 @@ describe('chat', () => {
     expect(own.cid).toBe('c1');
     expect(b.socket.last('chat')?.m).toMatchObject({ from: a.id, name: '하늘', lang: 'ko', text: '안녕하세요' });
     expect(b.socket.last('chat')?.cid).toBeUndefined();
-    expect(far.socket.last('chat')).toBeUndefined();
+    expect(far.socket.last('chat')?.m.text).toBe('안녕하세요');
     // One request covers every reader's language, and Korean and English.
     expect(backend.translations).toEqual([{ text: '안녕하세요', sourceLanguage: 'auto', targetLanguages: ['ko', 'en'] }]);
     // Korean: the English reader gets English, and so do the Korean readers (the sender too) as its second language.
     for (const reader of [a, b, c]) expect(reader.socket.last('chat_tr')).toMatchObject({ id: own.m.id, lang: 'en', text: '[en] 안녕하세요', src: 'ko' });
-    expect(far.socket.last('chat_tr')).toBeUndefined();
+    expect(far.socket.last('chat_tr')?.id).toBe(own.m.id);
     // Each reader is told what it cost of their free allowance; the sender's own is free.
     expect(b.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
     expect(c.socket.last('ai')?.ai.usedSec).toBe(CHAT_TRANSLATION_COST_SEC);
@@ -500,6 +500,29 @@ describe("a guest's free AI minutes", () => {
     expect(b.socket.of('gate').length).toBe(1);
   });
 
+  it('keeps a remote invitation in one voice room and pauses guest usage independently', async()=>{
+    const {enter,instance,settle}=world(60);
+    const a=enter('ko'), b=enter('en');
+    a.at(0,300);b.at(12,596);await settle();
+    a.socket.say({t:'invite',id:b.id});
+    expect(b.socket.last('invited')?.id).toBe(a.id);
+    b.socket.say({t:'accept',id:a.id});await settle();
+    expect(a.socket.last('talk')?.talk?.party).toEqual([a.id,b.id]);
+    a.joined();b.joined();
+    const room=a.socket.last('talk')?.talk?.room;
+    instance.second();
+    a.socket.say({t:'interpret',on:false});await flush();
+    expect(a.socket.last('ai')?.ai.usedSec).toBe(1);
+    b.socket.say({t:'chat',text:'hello'});
+    a.at(14,493);await settle();
+    for(let i=0;i<6;i++)instance.second();
+    a.socket.say({t:'interpret',on:true});await flush();
+    expect(a.socket.last('ai')?.ai.usedSec).toBe(1);
+    expect(a.socket.last('talk')?.talk?.room).toBe(room);
+    instance.second();
+    a.socket.say({t:'interpret',on:false});await flush();
+    expect(a.socket.last('ai')?.ai.usedSec).toBe(2);
+  });
   it('counts a second for every second in an interpreted talk, then switches interpretation off', async () => {
     const { instance, enter, settle, backend } = world(5);
     const a = enter('ko');
@@ -791,7 +814,7 @@ describe('the gathering spots', () => {
     expect(a.socket.last('talk')!.talk!.members.sort()).toEqual([a.id, b.id].sort());
   });
 
-  it('carry chat from one end of a spot to the other, translated, and not to a passer-by outside', async () => {
+  it('carry chat from one end of a spot to the other, translated, and to a passer-by outside', async () => {
     const { enter, settle } = world();
     const a = enter('ko');
     const b = enter('en');
@@ -808,7 +831,7 @@ describe('the gathering spots', () => {
     await flush();
     expect(b.socket.last('chat')?.m.text).toBe('여기 앉으세요');
     expect(b.socket.last('chat_tr')?.text).toBe('[en] 여기 앉으세요');
-    expect(outside.socket.last('chat')).toBeUndefined();
+    expect(outside.socket.last('chat')?.m.text).toBe('여기 앉으세요');
   });
 
   it('show who sits: the sitting state reaches the others', async () => {

@@ -26,6 +26,7 @@ const BOX = new THREE.BoxGeometry(1, 1, 1);
 export type Christmas = Animated & {
   readonly christmas: boolean;
   spin?: (ms: number) => void;
+  setHearts?:(n:number)=>void;
   setNight: (night: number) => void;
   /** Drawing-buffer height, so the bulbs keep their size on any screen. */
   setViewport: (height: number) => void;
@@ -263,7 +264,7 @@ export function createChristmas(christmas: boolean): Christmas {
     batch.box('flat', spot.x + Math.cos(angle) * r, base + size / 2, spot.z + Math.sin(angle) * r, size, size, size, colors[index % colors.length], { rotY: angle });
   }
 
-  fieldDecor(group,batch,spot.x,spot.z);
+  const setHearts=fieldDecor(group,batch,spot.x,spot.z);
   const spin = addFair(group, batch, glow);
   [...MARKET_STALLS, ...PARK_SHOPS].forEach((stall, index) => addStall(batch, bulbs, stall.x, stall.z, stall.turn, index));
   for(const stall of MARKET_STALLS.slice(0,24)){
@@ -350,7 +351,7 @@ export function createChristmas(christmas: boolean): Christmas {
   return {
     object: group,
     christmas,
-    spin,
+    spin,setHearts,
     update: (time) => {
       bulbs.uniforms.time.value = time;
       for (const santa of santas) {

@@ -22,6 +22,11 @@ function panel(group:THREE.Group,x:number,y:number,z:number,w:number,h:number,te
   const map=new THREE.CanvasTexture(c); map.colorSpace=THREE.SRGBColorSpace;
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map}));
   mesh.position.set(x,y,z); group.add(mesh);
+  return (label:string)=>{
+    ctx.fillStyle=bg;ctx.fillRect(0,0,c.width,c.height);
+    ctx.fillStyle=ink;ctx.fillText(label,256,c.height*.53,490);
+    map.needsUpdate=true;
+  };
 }
 function clock(b:Batch,x:number,y:number,z:number,r:number,wheel=false){
   b.add('flat',drum,trs(x,y,z,Math.PI/2,0,0,r,.18,r),ruby);
@@ -193,7 +198,7 @@ export function fieldDecor(group:THREE.Group,b:Batch,tx:number,tz:number){
       orb(x+r*Math.cos(a),.14+i*.04,349+r*Math.sin(a),i%7?.047:.135,i%7?cream:i%2?gold:ruby);
     }
   }
-  // The reading records the night in the reference photo.
+  // The game gauge fills over the first hundred hearts; the count remains uncapped.
   const {x:gx,z:gz}=GIVING_TOWER;
   const brick='#c4232d';
   for(const side of [-1,1]){
@@ -207,11 +212,24 @@ export function fieldDecor(group:THREE.Group,b:Batch,tx:number,tz:number){
     b.box('flat',gx,4.88+j*.32,gz+1,4.3,.02,.03,'#6a1022');
     for(let k=-2;k<=2;k++)b.box('flat',gx+k*.89+(j%2-.5)*.44,5.04+j*.32,gz+1,.02,.31,.03,'#6a1022');
   }
-  for(let i=0;i<3;i++)orb(gx+.42*Math.sin(i*tau/3),12.18+.42*Math.cos(i*tau/3),gz,.38,'#ff1f27');
+  for(let i=0;i<3;i++)orb(gx+.42*Math.sin(i*tau/3),12.61+.42*Math.cos(i*tau/3),gz,.38,'#ff1f27');
   panel(group,gx,3.99,gz+1.05,5.98,.68,'기부로 바꾸는 행복한 내일');
-  panel(group,gx,10.95,gz+1.06,2.84,.72,'나눔온도 40.3도',cream,ruby);
+  const display=panel(group,gx,10.95,gz+1.06,3.45,.72,'나눔온도',cream,ruby);
   b.box('glow',gx,7.83,gz+1.1,.71,5.35,.12,cream);
-  b.box('glow',gx,6.2075,gz+1.18,.43,2.015,.08,'#ff1021');
+  const fill=new THREE.Mesh(new THREE.BoxGeometry(.43,1,.08),new THREE.MeshBasicMaterial({color:'#ff9914'}));
+  group.add(fill);
+  for(let i=0;i<=10;i++)panel(group,gx+1.15,5.2+i*.5,gz+1.1,.45,.24,String(i*10),brick,cream);
+  for(const side of [-1,1]){
+    for(let k=0;k<12;k++){
+      const a=k*Math.PI/24;
+      b.add('flat',box,trs(gx+side*1.5*Math.cos(a),2.16+1.5*Math.sin(a),gz+1.02,0,0,side*a,.48,.2,.16),k%2?ruby:'#a62322');
+    }
+    for(let i=0;i<3;i++)b.add('glow',box,trs(gx+side*1.45,side>0?8.9:6,gz+1.14,0,0,i*Math.PI/3,.07,.79,.045),cream);
+    b.add('glow',box,trs(gx+side*.13,12.04,gz,0,0,-side*.42,.15,1.05,.15),'#20a56e');
+    for(let i=0;i<4;i++)b.box('flat',gx+side*(2.2+i*.12),4.96-i*.12,gz,.34,.25,2,brick);
+    for(let i=0;i<10;i++)b.box('flat',gx+side*2.25,.22+i*.32,gz+1.01,1.9,.023,.045,'#7e1924');
+  }
+  for(let i=-10;i<=10;i++)orb(gx+i*.22,11.56,gz+1.02,.145,cream);
   orb(gx,5.24,gz+1.19,.36,'#ff1021');
   for(let i=0;i<=20;i++){
     b.box('glow',gx+.68,5.2+i*.25,gz+1.08,i%2?.19:.4,.025,.04,cream);
@@ -245,4 +263,11 @@ export function fieldDecor(group:THREE.Group,b:Batch,tx:number,tz:number){
       }
     }
   }
+  return (n:number)=>{
+    const level=Math.min(100,n);
+    fill.scale.y=level*.05;
+    fill.visible=level>0;
+    fill.position.set(gx,5.2+level*.025,gz+1.19);
+    display('나눔온도 '+level+'° · ♥ '+n);
+  };
 }

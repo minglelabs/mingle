@@ -398,6 +398,8 @@ class Visitor {
     this.lastPath = path;
     const [beforeHash, hash = ''] = path.split('#');
     const address = /[?&]intro=/.test(beforeHash) ? path : `${beforeHash}${beforeHash.includes('?') ? '&' : '?'}intro=0${hash ? `#${hash}` : ''}`;
+    // The translation scenarios below opt in explicitly.
+    await this.page.addInitScript(()=>localStorage.setItem('seoul.interpret','1'));
     await this.page.goto(`${BASE}${address}`, { waitUntil: 'domcontentloaded' });
     await this.page.waitForFunction(() => !!window.__seoul, undefined, { timeout: 15_000 });
   }
@@ -706,8 +708,8 @@ async function coreChecks(): Promise<void> {
     assert.equal((await a.page.locator('.server-name').innerText()).trim(), ko['hud.server'].replace('{n}', '01'));
     assert.ok((await a.page.getByTestId('ai-chip').innerText()).includes('0:15'));
     for (const id of ['leave', 'open-map', 'open-servers', 'toggle-sound', 'open-settings', 'joystick', 'emote-toggle', 'chat-input', 'world']) await a.box(id);
-    assert.ok(await a.page.getByTestId('chat-input').isDisabled(), 'the message box should wait until somebody is near');
-    assert.equal(await a.page.getByTestId('chat-input').getAttribute('placeholder'), ko['chat.placeholderAlone']);
+    assert.ok(await a.page.getByTestId('chat-input').isEnabled());
+    assert.equal(await a.page.getByTestId('chat-input').getAttribute('placeholder'),ko['chat.placeholder']);
     const before = await a.camera();
     await sleep(1000);
     const after = await a.camera();
@@ -1038,9 +1040,10 @@ async function coreChecks(): Promise<void> {
     const box = await a.box('talk-chip');
     assert.ok(box.x >= 0 && box.x + box.width <= 375, `the talk chip with its pin sticks out: ${JSON.stringify(box)}`);
     await pin.tap();
+    await a.page.getByTestId('social-sheet').getByText(ko['party.form'],{exact:true}).tap();
     await a.until((seen) => seen.talk?.party?.length === 2, 'the talk to be pinned');
     await b.until((seen) => seen.talk?.party?.length === 2, 'the talk to be pinned for the other too');
-    assert.equal((await pin.innerText()).trim(), ko['party.leave']);
+    assert.equal(await pin.getAttribute('aria-pressed'),'true');
     assert.ok((await b.page.getByTestId('toast').innerText()).includes(en['toast.partyFormedBy'].replace('{name}', '하늘')), 'the other is not told who formed the party');
     assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.partyFormed']));
     // The party in violet: name tags (one's own too) and the other's lines.
@@ -1081,6 +1084,7 @@ async function coreChecks(): Promise<void> {
     await b.shot('03-talk-pinned-far');
     // Let go: apart as they are, the talk ends.
     await pin.tap();
+    await a.page.getByTestId('social-sheet').getByText(ko['party.leave'],{exact:true}).tap();
     await a.until((seen) => seen.talk === null, 'the talk to end once unpinned');
     await b.until((seen) => seen.talk === null, 'the talk to end once unpinned');
     assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.partyEnded']));
@@ -1161,11 +1165,7 @@ async function coreChecks(): Promise<void> {
     assert.equal((await own.locator('.line-sub').innerText()).trim(), '[en] 안녕하세요, 반가워요!');
     // And over the speaker's head: the reader's language big, the words small under it.
     await b.lookAt(MEET);
-    const bubble = await b.page.locator('.tag:not(.me) .tag-bubble:not([hidden])').last().evaluate((element) => ({
-      main: element.querySelector('.tag-bubble-main')?.textContent ?? '',
-      sub: element.querySelector('.tag-bubble-sub')?.textContent ?? '',
-    }));
-    assert.deepEqual(bubble, { main: '[en] 안녕하세요, 반가워요!', sub: '안녕하세요, 반가워요!' }, `the bubble over A's head on B's screen`);
+    assert.equal(await b.page.locator('.tag-bubble:not([hidden])').count(),0);
     const ai = (await b.seen()).ai;
     assert.equal(ai.usedSec, CHAT_TRANSLATION_COST_SEC, 'a translated message costs 3 s of the free allowance');
     assert.ok((await b.page.getByTestId('ai-chip').innerText()).includes('0:12'));
@@ -1291,15 +1291,14 @@ async function coreChecks(): Promise<void> {
     await b.shot('04-chat-second-language');
   }, [a, b]);
 
-  await check('a message does not reach somebody far away', async () => {
-    await b.place(MEET.x + CHAT_RADIUS + 6, MEET.z, 0);
-    await a.until((seen) => seen.nearbyChat === 0, 'nobody in chat reach');
-    assert.ok(await a.page.getByTestId('chat-input').isDisabled());
-    const before = (await b.seen()).lines.length;
-    await a.page.evaluate(() => window.__seoul.session.sendChat('아무도 못 듣는 말'));
-    await sleep(900);
-    assert.equal((await b.seen()).lines.length, before, 'B got a message from 20 m away');
-  }, [a, b]);
+  await check('a message reaches somebody far away without opening a voice talk',async()=>{
+    await b.place(MEET.x+CHAT_RADIUS+6,MEET.z,0);
+    await a.until(s=>s.nearbyChat===0,'nobody nearby');
+    assert.ok(await a.page.getByTestId('chat-input').isEnabled());
+    await a.page.evaluate(()=>window.__seoul.session.sendChat('광장 전체'));
+    await b.page.waitForFunction(()=>window.__seoul.store.get().lines.some((l:{text:string})=>l.text==='광장 전체'));
+    assert.equal((await b.seen()).talk,null);
+  },[a,b]);
 
   await check('a gesture shows over the avatar for the other person', async () => {
     await a.place(MEET.x, MEET.z, 0);
@@ -1499,8 +1498,7 @@ async function coreChecks(): Promise<void> {
     await a.until((seen) => seen.sheet === null, 'the sheet to close');
     // The board now carries a slip and a count, for A and for B across the square.
     assert.equal(left.noteCounts.sejong, 1);
-    const chip = (await a.page.getByTestId('notes-chip').innerText()).replace(/\s+/g, ' ').trim();
-    assert.ok(chip.includes(ko['notes.chip'].replace('{n}', '1')) && chip.includes(ko['notes.view']), `the chip says "${chip}"`);
+    assert.equal(await a.page.getByTestId('notes-chip').getAttribute('aria-label'),ko['notes.title']);
     assert.equal((await a.page.locator('.board-tag[data-board="sejong"] b').innerText()).trim(), '1');
     await b.until((seen) => seen.noteCounts.sejong === 1, "B's board to show the note");
     await a.page.getByTestId('toast').waitFor({ state: 'detached', timeout: 5000 });
@@ -1513,8 +1511,7 @@ async function coreChecks(): Promise<void> {
     await b.place(spot.x, spot.z, 0);
     const before = await b.until((seen) => seen.board === 'sejong', 'the board to be in reach');
     assert.equal(before.ai.exhausted, true, 'B has no free interpretation left');
-    const chip = (await b.page.getByTestId('notes-chip').innerText()).replace(/\s+/g, ' ').trim();
-    assert.ok(chip.includes(en['notes.chip'].replace('{n}', '1')) && chip.includes(en['notes.view']), `the chip says "${chip}"`);
+    assert.equal(await b.page.getByTestId('notes-chip').getAttribute('aria-label'),en['notes.title']);
     await b.page.getByTestId('notes-chip').tap();
     const read = await b.until((seen) => seen.notes?.items[0]?.tr === `[en] ${KOREAN_NOTE}`, 'the note in English');
     assert.deepEqual({ ...read.notes!.items[0], id: '' }, { id: '', name: '하늘', lang: 'ko', text: KOREAN_NOTE, tr: `[en] ${KOREAN_NOTE}`, mine: false });

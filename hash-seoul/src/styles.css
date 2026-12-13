@@ -478,6 +478,17 @@ ul {
   color: #fff;
 }
 
+.people-panel{padding:12px 14px;text-align:start;font-size:14px}
+.people-panel p{line-height:1.5;margin:6px 0 12px}
+.person{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 0}
+.person strong{flex:1;min-width:80px;overflow-wrap:anywhere}
+.people-panel button,.heart-history summary{background:#172843;color:#ffdf78;border-radius:18px;padding:10px 12px;min-height:40px}
+.heart-history{width:100%;overflow-wrap:anywhere}
+@keyframes fleeting{0%,66.67%{opacity:1}100%{opacity:0}}
+.log:not(.expanded) .line,.chip.fleeting{animation:fleeting 1.8s linear forwards;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chip.fleeting,.log:not(.expanded) .line-name,.line-name:disabled{pointer-events:none}
+.log.expanded{overflow-anchor:auto;overscroll-behavior:contain}
+.tag:not(.me) .tag-name{pointer-events:auto;cursor:pointer}
 .chip.hint {
   background: rgba(17, 24, 39, 0.62);
   color: #fff;
