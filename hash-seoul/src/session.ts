@@ -211,7 +211,10 @@ class Session {
       onClosed: (reason) => {
         this.voice.leave();
         this.wasInside = false;
-        store.set({ phase: 'error', errorCode: reason, reconnecting: false, talk: null, voice: 'off', sheet: null });
+        // No way in: a dive that was waiting in the clouds for the server is over.
+        this.engine?.cancelDive();
+        window.clearTimeout(this.arrivalTimer);
+        store.set({ phase: 'error', errorCode: reason, reconnecting: false, talk: null, voice: 'off', sheet: null, arriving: false });
       },
     });
     this.voice = new Voice({
@@ -355,9 +358,9 @@ class Session {
   /** From the entry screen. Must be called straight from a tap: the microphone prompt and sound need one. */
   async enter(withMic: boolean): Promise<void> {
     const saved = this.saveProfile();
-    store.set({ phase: 'connecting', errorCode: null, micOn: withMic, micDenied: false, lines: [], sheet: null });
     this.unlockSound();
     this.fireworkSound.unlock();
+    store.set({ phase: 'connecting', errorCode: null, micOn: withMic, micDenied: false, lines: [], sheet: null, arriving: this.startDive() });
     if (withMic) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -373,7 +376,7 @@ class Session {
 
   retry(): void {
     const saved = store.get().profile;
-    store.set({ phase: 'connecting', errorCode: null });
+    store.set({ phase: 'connecting', errorCode: null, arriving: this.startDive() });
     this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, auto: store.get().autoVoice }, config.instance ?? 'auto');
   }
 
@@ -448,15 +451,20 @@ class Session {
           this.arrivedAt = { x: pose.x, z: pose.z };
           store.set({ moved: false });
         }
+        // The dive that began with the tap on the way in has been waiting in the clouds for this.
+        const diving = engine?.arriving() === true;
         engine?.setSelf(message.id, message.name, current.look, pose);
         // Walking in (not coming back after a dropped connection): down out of the sky like a comet.
         const arriving = !this.wasInside && !!engine && this.cometsOn();
         if (arriving) {
+          // With no dive on yet (after an error, or moving to another copy of the map), it starts now.
+          if (!diving) this.fireworkSound.whoosh(FALL_SEC, store.get().soundOn);
           engine?.arrive();
-          this.fireworkSound.whoosh(FALL_SEC, store.get().soundOn);
           // Whatever happens to the 3D view, the buttons come back.
           window.clearTimeout(this.arrivalTimer);
           this.arrivalTimer = window.setTimeout(() => store.set({ arriving: false }), (ARRIVAL_SEC + 2) * 1000);
+        } else {
+          engine?.cancelDive();
         }
         engine?.setQuiet(message.id, !store.get().autoVoice);
         if (this.wasInside) this.client.send({ t: 'pos', x: pose.x, z: pose.z, r: pose.r, m: 0 });
@@ -633,6 +641,23 @@ class Session {
     this.players.set(player.id, player);
     this.byVid.set(player.vid, player.id);
     this.engine?.addPlayer(player, arriving);
+  }
+
+  /**
+   * The moment the visitor asks to come in: instead of a loading screen they
+   * dive out of the sky at once (see arrival.ts), and the page connects to the
+   * world, and fetches what it needs for talking, while they fall. False when
+   * no dive starts (less motion asked for, or they are coming back to where
+   * they stood): then the loading screen shows.
+   */
+  private startDive(): boolean {
+    if (this.wasInside || !this.engine || !this.cometsOn() || !this.engine.dive(store.get().profile.look)) return false;
+    // The sound is unlocked by this same tap: a moment for it to start running.
+    window.setTimeout(() => {
+      if (store.get().arriving) this.fireworkSound.whoosh(FALL_SEC - 0.15, store.get().soundOn);
+    }, 150);
+    if (store.get().autoVoice) this.voice.preload();
+    return true;
   }
 
   /** Newcomers come down out of the sky, unless the visitor's device asks for less motion. */

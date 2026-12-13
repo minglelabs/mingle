@@ -95,6 +95,11 @@ export class Voice {
     return this.room?.localParticipant.identity ?? '';
   }
 
+  /** Fetches the code for voice talks ahead of the first one (while a newcomer is still on the way down), so that one starts sooner. */
+  preload(): void {
+    void import('livekit-client').catch(() => undefined);
+  }
+
   private async doJoin(grant: VoiceGrant): Promise<void> {
     if (this.room && this.grant && this.grant.room === grant.room && this.grant.token === grant.token) return;
     await this.doLeave();

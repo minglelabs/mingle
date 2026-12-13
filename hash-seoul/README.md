@@ -154,13 +154,19 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
     Lawn", "Go") in place of the nearest person. Somebody alone on the map is pointed at the list once.
 - **Chat**: reaches people within 14 m and everybody of the spot one is in, translated into each reader's
   language.
-- **Walking in** (`src/world/arrival.ts`): after the loading screen a newcomer comes down out of the sky over
-  the palace like a comet, seen in third person from the ground behind the landing spot: a light that grows
-  and drags a tail in the color of their jacket, a dive, a landing with a flash, a ring over the paving and
-  sparks (a rush of air and a thump when sound is on), then the view comes round behind them. About 2.6 s in
-  the air; the buttons show and the visitor walks from the landing on. Everybody already inside sees the same
-  comet for each newcomer. Not when coming back after a dropped connection, and not when the device asks for
-  less motion. On a developer's machine `?intro=0` has newcomers simply stand there (QA uses it).
+- **Walking in** (`src/world/arrival.ts`, `src/world/divesky.ts`): no loading screen. On the tap that enters,
+  the newcomer dives out of the sky like a comet and the camera falls with them, a few steps behind and over
+  them: about five seconds, from high over a sea of cloud (the sky and the horizon in the picture at first),
+  down through the cloud deck (the picture goes white, wisps tearing past), out under it with the square, the
+  gate and the palace rushing up, and a landing with a flash, a ring over the paving and sparks (a rush of air
+  and a thump when sound is on); then the view settles behind them, where it always is. The page connects to
+  the world, and fetches the code for voice talks, while they fall: until the server has said where they
+  land, the dive waits inside the clouds, however long that takes (a word about it after a while). Everybody
+  falls in the same plain clothes and is in their own half a second after landing, with a puff of sparks. The
+  buttons show and the visitor walks from the landing on. Everybody already inside sees a comet come down
+  over the palace for each newcomer, low enough to be in the picture. Not when coming back after a dropped
+  connection, and not when the device asks for less motion (then the loading screen shows, as before). On a
+  developer's machine `?intro=0` has newcomers simply stand there (QA uses it).
 - **Finding people** (`session.goToPerson`, `shared/map.ts` `pointAround`): the entry screen says how many
   people are inside (`/instances`, shown only when somebody is). Inside, a chip announces whoever arrives, with
   a "go" button; far from everybody (60 m or more) a chip gives the distance to the nearest person instead.
@@ -275,7 +281,7 @@ pnpm qa:voice     # the same with the real local stack: two visitors talk, capti
 ```
 
 `pnpm qa` builds the page, starts its own servers (ports 4410–4421; `QA_PORT_BASE=4510` moves them, for a second worktree's QA at the same time) and drives a headless Chrome at 375×812
-with touch input: entry (and its count of people inside), the comet a newcomer comes down as, walking, walls, the arrival and nearest-person chips,
+with touch input: entry (and its count of people inside), the dive a newcomer comes in with (at once on the tap, waiting in the clouds for a slow server, their own clothes after landing), walking, walls, the arrival and nearest-person chips,
 talk radius, forming a party (its colour, the speaker list) and turning auto voice off, chat and translation, the day's question, emotes, the keyboard, the free-AI sheet and gate, the
 store links per phone, the guestbook (leaving a note, reading it translated, its limits, reporting, the
 operator's requests, deleting), the gathering spots (arriving at each, the ring, sitting down and getting up,

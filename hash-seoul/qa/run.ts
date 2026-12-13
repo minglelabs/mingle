@@ -1922,24 +1922,55 @@ async function coreChecks(): Promise<void> {
     await a.until((state) => state.people === 2, 'the newcomer to be gone again');
   }, [a]);
 
-  await check('a newcomer comes down out of the sky like a comet: no buttons until they land, then they walk; the others see it too', async () => {
+  await check('a newcomer dives out of the sky like a comet, the camera falling with them: at once on the tap (no loading screen), waiting in the clouds for the server, no buttons until they land, their own clothes after; the others see it too', async () => {
     // Two fresh visitors whose pages show comets (the other checks' pages do not: they walk at once).
     const watcher = await Visitor.open('C');
     const comer = await Visitor.open('D');
     try {
       await watcher.goto('/?intro=1&auto=1');
       await watcher.until((state) => state.phase === 'world', 'the watcher to be inside', 20_000);
-      // The watcher walked in with a comet too; once it is down they stand where the server put them.
-      await watcher.page.waitForFunction(() => !window.__seoul.session.engine.arriving(), undefined, { timeout: 10_000 });
+      // The watcher dived in too; once they are down they stand where the server put them.
+      await watcher.page.waitForFunction(() => !window.__seoul.session.engine.arriving(), undefined, { timeout: 15_000 });
       await comer.goto('/?intro=1');
-      await comer.enter('Comet', 'en');
+      // A slow way in: the ticket takes five seconds.
+      await comer.page.route('**/api/seoul/ticket', async (route) => {
+        await sleep(5000);
+        await route.continue();
+      });
+      await comer.page.locator('.entry').waitFor({ timeout: 15_000 });
+      await comer.page.locator('.entry select[name="language"]').selectOption('en');
+      await comer.page.locator('.entry input[name="nickname"]').fill('Comet');
+      await comer.page.getByTestId('enter-nomic').tap();
+      // Already diving, over the clouds, while the page is still connecting: no loading screen.
+      await sleep(700);
+      const early = await comer.page.evaluate(() => {
+        const engine = window.__seoul.session.engine;
+        return { phase: window.__seoul.store.get().phase, arriving: window.__seoul.store.get().arriving, falling: engine.arriving(), cam: engine.camera.position.y, cover: !!document.querySelector('.cover'), white: engine.diveSky.white };
+      });
+      assert.ok(early.phase === 'connecting' && early.arriving && early.falling && !early.cover, `the dive should start on the tap, with no loading screen: ${JSON.stringify(early)}`);
+      assert.ok(early.cam > 450 && early.white < 0.2, `the dive starts ${early.cam.toFixed(0)} m up (cloud ${early.white.toFixed(2)}), not in the clear sky over the clouds`);
+      // The server has still not answered: the dive waits inside the clouds, as high as it was a moment before.
+      await sleep(1900);
+      const waiting = await comer.page.evaluate(() => {
+        const engine = window.__seoul.session.engine;
+        return { phase: window.__seoul.store.get().phase, cam: engine.camera.position.y, white: engine.diveSky.white, word: !!document.querySelector('[data-testid="arrive-wait"]') };
+      });
+      await sleep(300);
+      const still = await comer.page.evaluate(() => window.__seoul.session.engine.camera.position.y);
+      assert.ok(waiting.phase === 'connecting' && waiting.white > 0.9 && waiting.word, `the dive should wait inside the clouds: ${JSON.stringify(waiting)}`);
+      assert.ok(waiting.cam > 150 && Math.abs(still - waiting.cam) < 2, `the dive did not wait for the server (${waiting.cam.toFixed(0)} m, then ${still.toFixed(0)} m)`);
+      await comer.shot('10-clouds');
+      await comer.until((seen) => seen.phase === 'world', 'entering the world', 20_000);
       const air = await comer.page.evaluate(() => {
         const engine = window.__seoul.session.engine;
         const self = engine.self();
-        return { arriving: window.__seoul.store.get().arriving, falling: engine.arriving(), up: engine.me.avatar.root.position.y, hud: Number(getComputedStyle(document.querySelector('.hud')!).opacity), x: self.x, z: self.z };
+        const root = engine.me.avatar.root.position;
+        return { arriving: window.__seoul.store.get().arriving, falling: engine.arriving(), up: root.y, cam: engine.camera.position.distanceTo(root), plain: engine.me.plain, hud: Number(getComputedStyle(document.querySelector('.hud')!).opacity), x: self.x, z: self.z };
       });
       assert.ok(air.arriving && air.falling, `the newcomer should be on the way down: ${JSON.stringify(air)}`);
-      assert.ok(air.up > 15, `the newcomer starts ${air.up.toFixed(1)} m up, not in the sky`);
+      assert.ok(air.up > 15, `the newcomer is ${air.up.toFixed(1)} m up, not in the sky`);
+      assert.ok(air.cam < 12, `the camera is ${air.cam.toFixed(0)} m from the newcomer: it does not fall with them`);
+      assert.ok(air.plain, 'the newcomer falls in their own clothes, not the plain ones');
       assert.ok(air.hud < 0.2, `the buttons show (opacity ${air.hud}) while the newcomer is still in the air`);
       // A push on the stick does nothing in the air.
       await comer.page.evaluate(() => window.__seoul.session.engine.setStick(0, 1));
@@ -1948,25 +1979,36 @@ async function coreChecks(): Promise<void> {
       const held = await comer.pose();
       assert.ok(distance(held, air) < 0.05, 'the newcomer walked while still in the air');
       await comer.shot('10-comet');
-      // The others see the same comet come down where the newcomer will stand.
+      // The others see a comet come down where the newcomer will stand, in the plain clothes too.
       const id = (await comer.seen()).me?.id ?? -1;
-      assert.ok(await watcher.page.evaluate((who) => window.__seoul.session.engine.arriving(who), id), 'the watcher does not see the newcomer coming down');
-      // Down: on the ground, upright, the buttons back, and the stick walks.
-      await comer.page.waitForFunction(() => !window.__seoul.store.get().arriving && !window.__seoul.session.engine.arriving(), undefined, { timeout: 10_000 });
+      const watched = await watcher.page.evaluate((who) => ({ arriving: window.__seoul.session.engine.arriving(who), plain: window.__seoul.session.engine.actors.get(who)?.plain }), id);
+      assert.ok(watched.arriving && watched.plain, `the watcher does not see the newcomer coming down: ${JSON.stringify(watched)}`);
+      // Down: on the ground, upright, in their own clothes, the usual lens, the buttons back, and the stick walks.
+      await comer.page.waitForFunction(() => !window.__seoul.store.get().arriving && !window.__seoul.session.engine.arriving(), undefined, { timeout: 15_000 });
       await sleep(600);
       const down = await comer.page.evaluate(() => {
-        const root = window.__seoul.session.engine.me.avatar.root;
-        return { up: root.position.y, flip: root.rotation.x, tall: root.scale.y, hud: Number(getComputedStyle(document.querySelector('.hud')!).opacity) };
+        const engine = window.__seoul.session.engine;
+        const root = engine.me.avatar.root;
+        return { up: root.position.y, flip: root.rotation.x, tall: root.scale.y, plain: engine.me.plain, cam: engine.camera.position.y, fov: engine.camera.fov, base: engine.baseFov, clouds: engine.diveSky.object.visible, hud: Number(getComputedStyle(document.querySelector('.hud')!).opacity) };
       });
       assert.ok(Math.abs(down.up) < 0.5 && Math.abs(down.flip) < 0.01 && Math.abs(down.tall - 1) < 0.01, `the newcomer did not end standing: ${JSON.stringify(down)}`);
+      assert.ok(!down.plain, 'the newcomer is still in the plain clothes after landing');
+      assert.ok(down.cam < 12 && Math.abs(down.fov - down.base) < 0.01 && !down.clouds, `the view did not come back to the usual one: ${JSON.stringify(down)}`);
       assert.ok(down.hud > 0.95, `the buttons did not come back (opacity ${down.hud})`);
       await comer.shot('10-landed');
       const stick = await comer.box('joystick');
       const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 };
-      await comer.drag([center, { x: center.x, y: center.y - 20 }, { x: center.x, y: center.y - 44 }], { holdMs: 900 });
-      await sleep(200);
-      assert.ok(distance(await comer.pose(), held) > 2, 'the newcomer cannot walk after landing');
-      assert.equal(await watcher.page.evaluate((who) => window.__seoul.session.engine.arriving(who), id), false, "the watcher still sees the newcomer's comet");
+      const walk = async (push: number) => {
+        await comer.drag([center, { x: center.x, y: center.y + push / 2 }, { x: center.x, y: center.y + push }], { holdMs: 900 });
+        await sleep(200);
+        return distance(await comer.pose(), held);
+      };
+      let walked = await walk(-44);
+      // Landed right in front of the clock tower or a lamp post: the other way is open.
+      if (walked <= 2) walked = await walk(44);
+      assert.ok(walked > 2, `the newcomer cannot walk after landing (${walked.toFixed(1)} m)`);
+      const after = await watcher.page.evaluate((who) => ({ arriving: window.__seoul.session.engine.arriving(who), plain: window.__seoul.session.engine.actors.get(who)?.plain }), id);
+      assert.ok(!after.arriving && after.plain === false, `the watcher still sees the newcomer's comet, or them in the plain clothes: ${JSON.stringify(after)}`);
     } finally {
       await comer.context.browser()?.close();
       await watcher.context.browser()?.close();

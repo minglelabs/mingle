@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { config } from '../config.ts';
+import { t } from '../i18n/copy.ts';
 import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
 import { Engine } from '../world/engine.ts';
@@ -81,18 +82,26 @@ export function App() {
   }, []);
 
   return (
-    <div className="app" data-phase={phase} data-lang={lang} data-embed={config.embed ? '1' : undefined} data-arriving={phase === 'world' && arriving ? '1' : undefined}>
+    <div className="app" data-phase={phase} data-lang={lang} data-embed={config.embed ? '1' : undefined} data-arriving={arriving ? '1' : undefined}>
       <div className="stage">
         <canvas ref={canvasRef} className="world" data-testid="world" />
       </div>
       <div ref={tagsRef} className={phase === 'world' ? 'tags' : 'tags hidden'} />
       {noWebGL && <div className="cover">WebGL is not available in this browser.</div>}
       {phase === 'entry' && <Entry />}
-      {phase === 'connecting' && <Connecting />}
+      {/* Walking in, the visitor is already diving out of the sky while the page connects: no loading screen, only a word if it takes long. */}
+      {phase === 'connecting' &&
+        (arriving ? (
+          <p className="arrive-wait" data-testid="arrive-wait">
+            {t('connecting')}
+          </p>
+        ) : (
+          <Connecting />
+        ))}
       {phase === 'error' && <ErrorScreen />}
       {phase === 'world' && <Hud />}
       {phase === 'world' && <HitCover />}
-      {phase === 'world' && arriving && <div className="arrive-veil" aria-hidden="true" />}
+      {arriving && <div className="arrive-veil" aria-hidden="true" />}
       <Sheets />
       <Toast />
     </div>
