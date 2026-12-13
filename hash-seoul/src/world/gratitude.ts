@@ -1,8 +1,9 @@
 /**
  * The Garden of Gratitude's "Lights of Gratitude 23" (감사의 빛 23): 23 dark granite stones, each a long low
  * bench whose west end sweeps up into a 6.25 m blade, one for each country that came in the Korean War and
- * one for Korea, south to north in the order they came. Each carries its flag. From 19:00 to 07:00 Seoul
- * time a beam rises from every blade's tip and the 23 meet in one point high over the row.
+ * one for Korea, south to north in the order they came. Each flies its flag toward the square, big enough to
+ * tell from across it and stirring a little in the wind, and carries it small on both faces of the blade.
+ * From 19:00 to 07:00 Seoul time a beam rises from every blade's tip and the 23 meet in one point high over the row.
  * In front of them (east) a low stone reads "Thank You for Your Service" and, beside it, the same in Korean.
  */
 import * as THREE from 'three';
@@ -28,6 +29,12 @@ const first = GRATITUDE_PILLARS[0];
 const last = GRATITUDE_PILLARS[GRATITUDE_PILLARS.length - 1];
 /** Where the 23 beams meet: high over the middle of the row. */
 export const BEAMS_MEET = { x: first.x + TIP_U, y: 58, z: (first.z + last.z) / 2 };
+/**
+ * The flag each stone flies toward the square (east): 3:2, over head height so people walk under it, its
+ * hoist on the south side so it reads the right way round from the square. `x` is how far east of the
+ * stone's west edge it hangs (the blade's face ends at 0.62), `sway` how far its free end moves.
+ */
+export const GRATITUDE_FLAG = { width: 1.2, height: 0.8, y: 2.45, x: 0.78, sway: 0.1 };
 /** The plaque's slanted top: it rises from 0.3 m at its front (east) edge to 1 m at the back. */
 const PLAQUE_FRONT = 0.3;
 const PLAQUE_BACK = 1.0;
@@ -55,6 +62,17 @@ export function addGratitudeStones(batch: Batch): void {
   geometry.translate(0, 0, -thick / 2);
   for (const stone of GRATITUDE_PILLARS) batch.add('stone', geometry, trs(stone.x, 0, stone.z), GRANITE, [0.5, 0.5]);
   geometry.dispose();
+  // What each flag hangs from: a rod down its hoist, held off the blade by two arms.
+  const flag = GRATITUDE_FLAG;
+  const rod = new THREE.BoxGeometry(0.035, flag.height + 0.12, 0.035);
+  const arm = new THREE.BoxGeometry(0.2, 0.03, flag.width / 2 + 0.02);
+  for (const stone of GRATITUDE_PILLARS) {
+    const hoist = stone.z + flag.width / 2 + 0.02;
+    batch.add('stone', rod, trs(stone.x + flag.x, flag.y, hoist), '#2f3034');
+    for (const side of [-1, 1]) batch.add('stone', arm, trs(stone.x + flag.x - 0.12, flag.y + (side * (flag.height + 0.06)) / 2, hoist - flag.width / 4), '#2f3034');
+  }
+  rod.dispose();
+  arm.dispose();
   batch.ground('stone', first.x - 0.8, first.x + length + 0.8, last.z - 1.2, first.z + 1.2, 0.02, '#c9c3b6', 2);
 
   const plaque = GRATITUDE_PLAQUE;
@@ -102,9 +120,9 @@ function flagAtlas(): { texture: THREE.CanvasTexture; cell: (index: number) => [
   };
 }
 
-/** Every stone's flags as flat quads: one on each face of the blade, a small one on the bench's east end. */
+/** Every stone's small flags as flat quads: one on each face of the blade, read while walking between the stones. */
 function flagQuads(cell: (index: number) => [number, number, number, number]): THREE.BufferGeometry {
-  const { length, thick } = GRATITUDE_STONE;
+  const { thick } = GRATITUDE_STONE;
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
@@ -126,8 +144,6 @@ function flagQuads(cell: (index: number) => [number, number, number, number]): T
     // On the blade, a little over head height: read from the south (right = east) and from the north (right = west).
     quad(new THREE.Vector3(stone.x + 0.31, 2.12, stone.z + thick / 2 + lift), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), 0.5, 0.333, uv);
     quad(new THREE.Vector3(stone.x + 0.31, 2.12, stone.z - thick / 2 - lift), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), 0.5, 0.333, uv);
-    // On the bench's east end, toward the square (right = north).
-    quad(new THREE.Vector3(stone.x + length + lift, BENCH_TOP / 2, stone.z), new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0), 0.36, 0.24, uv);
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -135,6 +151,75 @@ function flagQuads(cell: (index: number) => [number, number, number, number]): T
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   return geometry;
+}
+
+/**
+ * The big flags as cloth: a grid for each, facing east, the hoist on the south side. `wave` carries how far
+ * along the flag a point is (0 at the hoist, 1 at the free end) and the flag's own beat, for the shader below.
+ */
+function clothFlags(cell: (index: number) => [number, number, number, number]): THREE.BufferGeometry {
+  const { width, height, y, x } = GRATITUDE_FLAG;
+  const across = 14;
+  const down = 6;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const wave: number[] = [];
+  const indices: number[] = [];
+  GRATITUDE_PILLARS.forEach((stone, index) => {
+    const uv = cell(index);
+    const base = positions.length / 3;
+    for (let row = 0; row <= down; row++) {
+      for (let column = 0; column <= across; column++) {
+        const along = column / across;
+        const up = row / down;
+        positions.push(stone.x + x, y - height / 2 + up * height, stone.z + width / 2 - along * width);
+        normals.push(1, 0, 0);
+        uvs.push(uv[0] + along * (uv[2] - uv[0]), uv[1] + up * (uv[3] - uv[1]));
+        wave.push(along, index * 1.7);
+      }
+    }
+    for (let row = 0; row < down; row++) {
+      for (let column = 0; column < across; column++) {
+        const a = base + row * (across + 1) + column;
+        const b = a + 1;
+        const c = b + across + 1;
+        const d = a + across + 1;
+        indices.push(a, b, c, a, c, d);
+      }
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('wave', new THREE.Float32BufferAttribute(wave, 2));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+/** Stirs the cloth: nothing at the hoist, a slow ripple running out to the free end, the light following its folds. */
+function stirring(material: THREE.MeshLambertMaterial, time: { value: number }): void {
+  const { width, sway } = GRATITUDE_FLAG;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.flagTime = time;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 wave;\nuniform float flagTime;')
+      .replace(
+        '#include <beginnormal_vertex>',
+        /* glsl */ `
+          float flagTurn = wave.x * 7.6 - flagTime * 2.3 + wave.y + position.y * 1.4;
+          float flagReach = ${sway.toFixed(3)} * wave.x;
+          float flagOut = flagReach * sin(flagTurn) + flagReach * 0.35 * sin(flagTurn * 2.3 + 1.0);
+          float flagAlong = ${sway.toFixed(3)} * sin(flagTurn) + flagReach * 7.6 * cos(flagTurn);
+          float flagUp = flagReach * 1.4 * cos(flagTurn);
+          // The folds read by their shading more than by their depth, so the light leans on them a little harder than true.
+          vec3 objectNormal = normalize(vec3(1.0, -flagUp * 1.6, (flagAlong / ${width.toFixed(3)}) * 1.6));
+        `,
+      )
+      .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x + flagOut, position.y + flagReach * 0.4 * sin(flagTurn * 0.5 + 0.7) - flagReach * 0.3 * wave.x, position.z);');
+  };
+  material.customProgramCacheKey = () => 'gratitude-cloth';
 }
 
 /** The plaque's lettering: English on the left, Korean beside it, gold cut into dark granite. */
@@ -216,6 +301,14 @@ export function createGratitude(): Gratitude {
   flags.name = 'gratitude-flags';
   group.add(flags);
 
+  // The big ones toward the square, stirring.
+  const wind = { value: 0 };
+  const clothMaterial = new THREE.MeshLambertMaterial({ map: atlas.texture, emissive: '#ffffff', emissiveMap: atlas.texture, emissiveIntensity: 0, side: THREE.DoubleSide });
+  stirring(clothMaterial, wind);
+  const cloth = new THREE.Mesh(clothFlags(atlas.cell), clothMaterial);
+  cloth.name = 'gratitude-cloth';
+  group.add(cloth);
+
   // The plaque's slanted top, lettered.
   const plaque = GRATITUDE_PLAQUE;
   const depth = plaque.x1 - plaque.x0;
@@ -270,6 +363,7 @@ export function createGratitude(): Gratitude {
   return {
     object: group,
     update: (time) => {
+      wind.value = time;
       if (!lights.visible) return;
       for (const material of beams) material.uniforms.time.value = time;
       star.scale.setScalar(9 + Math.sin(time * 1.1) * 0.8);
@@ -279,6 +373,7 @@ export function createGratitude(): Gratitude {
       lights.visible = on;
       // Lit from below at night: the flags and the letters stay readable in the dark.
       flagMaterial.emissiveIntensity = on ? 0.42 * Math.max(night, 0.4) : 0;
+      clothMaterial.emissiveIntensity = flagMaterial.emissiveIntensity;
       plateMaterial.emissiveIntensity = on ? 0.5 : 0.06;
     },
     lit: () => lights.visible,

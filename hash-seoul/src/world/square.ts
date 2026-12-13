@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import {
   AVENUE,
   CROSSING,
+  GRATITUDE_PILLARS,
   HAECHI_RAMP,
   HANGEUL_FOUNTAIN,
   HISTORY_STREAM,
@@ -39,7 +40,7 @@ const STONE_DARK = '#b9b2a4';
 const POLE = '#5d636b';
 const CYLINDER = new THREE.CylinderGeometry(1, 1, 1, 10);
 
-/** Tall lamps along the west walk and the avenue's curb (not inside a spot, not on the ramp). */
+/** Tall lamps along the west walk and the avenue's curb (not inside a spot, not on the ramp, not in front of the Lights of Gratitude). */
 export const SQUARE_LAMPS: Array<{ x: number; z: number }> = (() => {
   const lamps: Array<{ x: number; z: number }> = [];
   for (let z = 110; z <= 604; z += 22) {
@@ -47,6 +48,8 @@ export const SQUARE_LAMPS: Array<{ x: number; z: number }> = (() => {
       if (SPOTS.some((spot) => Math.hypot(spot.x - x, spot.z - z) < SPOT_RADIUS + 1)) continue;
       if (x > 0 && z > HAECHI_RAMP.z0 - 3 && z < HAECHI_RAMP.z1 + 3) continue;
       if (x > 0 && Math.abs(z - 339) < 10) continue;
+      // None between the square and the Lights of Gratitude: the row is looked at, and photographed, from the square.
+      if (x < 0 && z > GRATITUDE_PILLARS[GRATITUDE_PILLARS.length - 1].z - 2 && z < GRATITUDE_PILLARS[0].z + 2) continue;
       lamps.push({ x, z });
     }
   }

@@ -98,8 +98,9 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   They run south to north in the order the countries came: the 16 that sent combat troops (United States, United
   Kingdom, Canada, Australia, New Zealand, France, the Netherlands, Belgium, Luxembourg, Greece, Türkiye, the
   Philippines, Thailand, Colombia, South Africa, Ethiopia), the 6 that sent medical units (Norway, Sweden, Denmark,
-  Italy, India, Germany), then Korea. Each carries its flag on both faces of the blade and on the bench's east end
-  (drawn on a canvas, all at 3:2). The gaps between the stones can be walked into. From 19:00 to 07:00 Seoul time
+  Italy, India, Germany), then Korea. Each flies its flag toward the square (1.2 × 0.8 m, hung off the blade over
+  head height, stirring a little: `GRATITUDE_FLAG`), so the 23 can be told from across the square, and carries it
+  small on both faces of the blade (drawn on a canvas, all at 3:2). The gaps between the stones can be walked into. From 19:00 to 07:00 Seoul time
   a beam rises from every tip and the 23 meet in one point 58 m up. In front (east) a low stone reads
   "Thank You for Your Service" and, beside it, "대한민국을 위해 헌신해 주셔서 감사합니다".
 - **Talking**: while somebody's voice is heard, their avatar nods along, gestures with a paw and sways a little

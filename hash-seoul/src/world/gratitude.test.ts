@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GRATITUDE_PILLARS, GRATITUDE_PLAQUE, GRATITUDE_STONE, isFree } from '../../shared/map.ts';
 import { GRATITUDE_FLAGS } from './flags.ts';
-import { BEAMS_MEET, THANKS_EN, THANKS_KO, gratitudeLightsOn } from './gratitude.ts';
+import { BEAMS_MEET, GRATITUDE_FLAG, THANKS_EN, THANKS_KO, gratitudeLightsOn } from './gratitude.ts';
+import { SQUARE_LAMPS } from './square.ts';
 
 describe('the Lights of Gratitude', () => {
   it('carries the 22 countries in the order they came, then Korea, from the south end to the north', () => {
@@ -13,6 +14,25 @@ describe('the Lights of Gratitude', () => {
     expect(GRATITUDE_PILLARS.length).toBe(GRATITUDE_FLAGS.length);
     // North is toward the palace: smaller z. The United States stands southmost, Korea northmost.
     for (let index = 1; index < GRATITUDE_PILLARS.length; index++) expect(GRATITUDE_PILLARS[index].z).toBeLessThan(GRATITUDE_PILLARS[index - 1].z);
+  });
+
+  it('flies a big flag toward the square from every stone: clear of its neighbours, of the blade behind it and of heads', () => {
+    expect(GRATITUDE_FLAG.height / GRATITUDE_FLAG.width).toBeCloseTo(2 / 3, 5);
+    // Big enough to tell from across the square, and still a gap to the next one.
+    expect(GRATITUDE_FLAG.width).toBeGreaterThanOrEqual(1);
+    expect(GRATITUDE_FLAG.width).toBeLessThan(GRATITUDE_STONE.spacing - 0.1);
+    // The blade's east face is 0.62 m from its west edge at its widest: the cloth never swings into it.
+    expect(GRATITUDE_FLAG.x - GRATITUDE_FLAG.sway * 1.35).toBeGreaterThan(0.62);
+    // People walk in between the stones, under the flags.
+    expect(GRATITUDE_FLAG.y - GRATITUDE_FLAG.height / 2).toBeGreaterThan(2);
+  });
+
+  it('has no lamp post between the square and the row', () => {
+    const [south, north] = [GRATITUDE_PILLARS[0].z, GRATITUDE_PILLARS[GRATITUDE_PILLARS.length - 1].z];
+    expect(SQUARE_LAMPS.filter((lamp) => lamp.x < 0 && lamp.z > north - 2 && lamp.z < south + 2)).toEqual([]);
+    // The walk still has its lamps on either side of the row.
+    expect(SQUARE_LAMPS.some((lamp) => lamp.x < 0 && lamp.z > south + 2 && lamp.z < south + 24)).toBe(true);
+    expect(SQUARE_LAMPS.some((lamp) => lamp.x < 0 && lamp.z < north - 2 && lamp.z > north - 24)).toBe(true);
   });
 
   it('shines from 19:00 to 07:00 Seoul time, the 23 beams meeting in one point over the row', () => {
