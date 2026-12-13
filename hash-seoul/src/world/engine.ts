@@ -5,10 +5,11 @@
 
 import * as THREE from 'three';
 import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
-import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
+import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows, lookColor } from './avatar.ts';
-import { FALL_SEC, STAND_UP_SEC, arrivalStand, arrivalView, createComets, placeArrived, placeArriving, type Comets } from './arrival.ts';
+import { ARRIVAL_LOOK, DRESS_SEC, FALL_SEC, STAND_UP_SEC, WATCHED_FROM, arrivalFov, arrivalView, createComets, placeArrived, placeArriving, type ArrivalPose, type Comets } from './arrival.ts';
+import { createDiveSky, type DiveSky } from './divesky.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
 import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } from './noteboards.ts';
 import { addPalaceSigns, buildStaticWorld } from './palace.ts';
@@ -139,7 +140,16 @@ type Actor = {
   bot: boolean;
   /** Their jacket's color: the tail of the comet they arrive as. */
   tint: string;
+  /** What they wear, and whether they are in the plain clothes everybody falls in instead (until a moment after landing). */
+  look: AvatarLook;
+  plain: boolean;
 };
+
+/** The comet of the visitor's own dive while the server has not given them an id yet. */
+const DIVER = -2;
+const WHITE = new THREE.Color('#ffffff');
+/** The shaded side of a cloud: darker, and bluer. */
+const CLOUD_SHADE = new THREE.Color(0.66, 0.72, 0.84);
 
 /** The floating label of a gathering spot. */
 type SpotTag = { id: string; x: number; y: number; z: number; tag: HTMLDivElement; textEl: HTMLSpanElement; countEl: HTMLElement; visible: boolean };
@@ -193,8 +203,15 @@ export class Engine {
   private readonly fireworks: Fireworks;
   /** Newcomers coming down out of the sky (see arrival.ts). */
   private readonly comets: Comets;
-  /** Where the camera watches the visitor's own arrival from; null: from the usual place behind them. */
-  private arrivalFrom: THREE.Vector3 | null = null;
+  /** The visitor diving before the server has said who and where they are: only an avatar, falling. */
+  private diver: Avatar | null = null;
+  /** The clouds of the visitor's own dive. */
+  private readonly diveSky: DiveSky;
+  private readonly cloudTone = new THREE.Color();
+  private readonly cloudShade = new THREE.Color();
+  /** The lens as the screen's shape asks, and how much wider the dive has it now (degrees). */
+  private baseFov = 58;
+  private diveFov = 0;
   private readonly traffic: Traffic;
   private knock: { t: number; moved: boolean; side: number } | null = null;
   private immuneUntil = 0;
@@ -344,7 +361,8 @@ export class Engine {
     this.petals = createPetals(this.coarse ? 220 : 420);
     this.fireworks = createFireworks(this.coarse, (at, kind) => this.options.onFirework?.(at.distanceTo(this.camera.position), kind));
     this.comets = createComets(this.coarse, { onLand: (id) => this.landed(id), onDone: (id) => this.arrived(id) });
-    this.scene.add(this.comets.object);
+    this.diveSky = createDiveSky(this.coarse);
+    this.scene.add(this.comets.object, this.diveSky.object);
     this.guards = createGuards(() => this.seoulNow());
     this.berries = createBerries();
     this.traffic = createTraffic();
@@ -430,68 +448,113 @@ export class Engine {
   }
 
   /**
-   * The visitor walks in for the first time: they come down out of the sky to
-   * where they stand, like a comet, and the camera watches from the ground
-   * behind the landing spot before it comes round to its usual place. They can
-   * walk once they have landed.
+   * The visitor asked to come in: they dive out of the sky at once, in the
+   * plain clothes, the camera falling with them, while the page connects to the
+   * world. Nobody knows yet exactly where they land: the dive heads for the
+   * arrival spot and waits inside the clouds until `arrive` says. `look` is
+   * what they will wear (their comet's color). False when no dive starts
+   * (somebody is standing here already).
+   */
+  dive(look: AvatarLook): boolean {
+    if (this.me || this.diver) return false;
+    const diver = new Avatar(ARRIVAL_LOOK);
+    diver.fly(true);
+    this.scene.add(diver.root);
+    this.diver = diver;
+    this.comets.launch(DIVER, { x: SPAWN.x, y: heightAt(SPAWN.x, SPAWN.z), z: SPAWN.z }, SPAWN.r, 1, lookColor(look), { chase: true, hold: true });
+    return true;
+  }
+
+  /** There is no way in after all: the dive that waits in the clouds is over. */
+  cancelDive(): void {
+    if (!this.diver) return;
+    this.diver.dispose();
+    this.diver = null;
+    this.comets.cancel(DIVER);
+  }
+
+  /**
+   * The visitor walks in for the first time and the server has placed them
+   * (`setSelf`): the dive that was waiting comes down to where they stand, or,
+   * with no dive on, one starts now. They are in their own clothes a moment
+   * after landing, and can walk once they are up.
    */
   arrive(): void {
     const me = this.me;
     if (!me) return;
-    const side = me.id % 2 === 0 ? 1 : -1;
-    this.comets.launch(me.id, { x: me.x, y: me.y, z: me.z }, this.yaw, side, me.tint);
-    this.arrivalFrom = this.arrivalCamera(me, side) ?? this.arrivalCamera(me, -side);
+    const land = { x: me.x, y: me.y, z: me.z };
+    if (this.diver) {
+      // The avatar that fell so far makes way for the visitor's own, in the same place and pose.
+      this.diver.dispose();
+      this.diver = null;
+      this.comets.rename(DIVER, me.id);
+      this.comets.aim(me.id, land);
+      this.comets.release(me.id);
+    } else {
+      this.comets.launch(me.id, land, this.yaw, me.id % 2 === 0 ? 1 : -1, me.tint, { chase: true });
+    }
+    this.undress(me);
     me.tag.style.visibility = 'hidden';
     me.visible = false;
   }
 
-  /** Where the camera can stand to watch the visitor's comet: on open ground a person could stand on, not inside a stall or a tree, or null. */
-  private arrivalCamera(me: Actor, side: number): THREE.Vector3 | null {
-    const stand = arrivalStand(me, this.yaw, side);
-    const length = Math.hypot(stand.x - me.x, stand.z - me.z);
-    let clear = 0;
-    for (let along = 1; along <= length; along += 0.5) {
-      const x = me.x + ((stand.x - me.x) * along) / length;
-      const z = me.z + ((stand.z - me.z) * along) / length;
-      if (!isFree(x, z, 0.6) || inRect(ROADWAY, x, z, 0.6) || Math.abs(heightAt(x, z) - me.y) > 0.4) break;
-      clear = along;
-    }
-    // Too close, and the landing would fill the screen: the usual view does better.
-    if (clear < 9) return null;
-    const x = me.x + ((stand.x - me.x) * clear) / length;
-    const z = me.z + ((stand.z - me.z) * clear) / length;
-    return new THREE.Vector3(x, me.y + 1.5, z);
+  /** Whether somebody (the visitor by default) is still on the way down or getting up from the landing. */
+  arriving(id = this.me?.id ?? (this.diver ? DIVER : -1)): boolean {
+    return this.comets.pose(id) !== null;
   }
 
-  /** Whether somebody (the visitor by default) is still on the way down or getting up from the landing. */
-  arriving(id = this.me?.id ?? -1): boolean {
-    return this.comets.pose(id) !== null;
+  /** The visitor's own dive as it is now (also before they have an id), or null. */
+  private ownDive(): { pose: ArrivalPose; land: { x: number; y: number; z: number } } | null {
+    if (!this.comets.count) return null;
+    const id = this.me ? this.me.id : this.diver ? DIVER : null;
+    if (id === null || !this.comets.chased(id)) return null;
+    const pose = this.comets.pose(id);
+    const land = this.comets.at(id);
+    return pose && land ? { pose, land } : null;
   }
 
   private actorOf(id: number): Actor | null {
     return this.me && this.me.id === id ? this.me : (this.actors.get(id) ?? null);
   }
 
+  /** Into the plain clothes for the way down. */
+  private undress(actor: Actor): void {
+    actor.avatar.setLook(ARRIVAL_LOOK);
+    actor.avatar.fly(true);
+    actor.plain = true;
+  }
+
+  /** Into their own clothes (`puff`: with a puff of sparks, on the ground after the landing). */
+  private dress(actor: Actor, puff: boolean): void {
+    if (!actor.plain) return;
+    actor.plain = false;
+    actor.avatar.setLook(actor.look);
+    if (puff) this.comets.puff(actor.x, actor.y, actor.z, actor.tint);
+  }
+
   private landed(id: number): void {
     const actor = this.actorOf(id);
     if (!actor) return;
     // On their feet: arms up, a hop.
+    actor.avatar.fly(false);
     actor.avatar.play('cheer');
     this.options.onLanding?.(actor === this.me, this.camera.position.distanceTo(actor.avatar.root.position));
   }
 
   private arrived(id: number): void {
     const actor = this.actorOf(id);
-    if (actor) placeArrived(actor.avatar.root);
-    if (actor === this.me) this.arrivalFrom = null;
+    if (!actor) return;
+    placeArrived(actor.avatar.root, actor.r);
+    actor.avatar.fly(false);
+    this.dress(actor, false);
   }
 
   /** Back to the entry screen: nobody to follow, the camera drifts around the square. */
   clearSelf(): void {
+    this.cancelDive();
     if (this.me) this.dropActor(this.me);
     this.me = null;
     this.walkTarget = null;
-    this.arrivalFrom = null;
   }
 
   /** `arriving`: they have just walked in, so they come down out of the sky like the visitor did. */
@@ -503,7 +566,12 @@ export class Engine {
     actor.bot = info.kind === 'bot';
     this.actors.set(info.id, actor);
     if (info.quiet) this.setQuiet(info.id, true);
-    if (arriving) this.comets.launch(info.id, { x: actor.x, y: actor.y, z: actor.z }, info.r, info.id % 2 === 0 ? 1 : -1, actor.tint);
+    if (arriving) {
+      // Seen from the ground they come in from ahead of where they will stand, over the palace: most people in the
+      // square look that way (the newcomer's own dive comes from behind them, so that they see the palace too).
+      this.comets.launch(info.id, { x: actor.x, y: actor.y, z: actor.z }, info.r + Math.PI, info.id % 2 === 0 ? 1 : -1, actor.tint, { from: WATCHED_FROM });
+      this.undress(actor);
+    }
   }
 
   /** Somebody (the visitor too) turned joining voice talks with whoever is near off: a muted mark by their name. */
@@ -530,8 +598,10 @@ export class Engine {
     const actor = this.me && this.me.id === id ? this.me : this.actors.get(id);
     if (!actor) return;
     actor.nameEl.textContent = name;
-    actor.avatar.setLook(look);
+    actor.look = look;
     actor.tint = lookColor(look);
+    // Still on the way down in the plain clothes: the new ones go on after the landing, like the old would have.
+    if (!actor.plain) actor.avatar.setLook(look);
   }
 
   /** A server snapshot: [id, x, z, r, m] for everybody else. */
@@ -629,7 +699,7 @@ export class Engine {
     tag.append(emoteEl, bubbleEl, row);
     tag.style.visibility = 'hidden';
     this.overlay.append(tag);
-    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, quietEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false, tint: lookColor(look) };
+    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, quietEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false, tint: lookColor(look), look, plain: false };
     if (this.talkMembers.has(id)) tag.classList.add('in-talk');
     if (this.partyMembers.has(id)) tag.classList.add('party');
     return actor;
@@ -1176,12 +1246,22 @@ export class Engine {
     }
   }
 
-  /** Everybody coming down out of the sky: their avatar is on the comet's path, tumbling, then squashed by the landing. */
+  /** Everybody coming down out of the sky: their avatar is on the comet's path, head first, then squashed by the landing, then in their own clothes. */
   private playArrivals(dt: number): void {
     if (!this.comets.update(dt) || !this.comets.count) return;
+    if (this.diver) {
+      const pose = this.comets.pose(DIVER);
+      const land = this.comets.at(DIVER);
+      if (pose && land) placeArriving(this.diver.root, pose, land.x, land.y, land.z, SPAWN.r);
+      this.diver.update(dt, 0);
+    }
     const place = (actor: Actor) => {
       const pose = this.comets.pose(actor.id);
-      if (pose) placeArriving(actor.avatar.root, pose, actor.x, actor.y, actor.z, actor.r);
+      if (!pose) return;
+      // In the air: toward where the comet comes down. Landed: where they are (they may walk off before the bounce is over).
+      const land = pose.falling ? (this.comets.at(actor.id) ?? actor) : actor;
+      placeArriving(actor.avatar.root, pose, land.x, land.y, land.z, actor.r);
+      if (pose.t >= FALL_SEC + DRESS_SEC) this.dress(actor, true);
     };
     if (this.me) place(this.me);
     for (const actor of this.actors.values()) place(actor);
@@ -1236,10 +1316,31 @@ export class Engine {
       const angle = Math.min(1.4, Math.atan2(this.lookAt.y - position.y, ahead) + lookUp);
       this.lookAt.y = position.y + Math.tan(angle) * ahead;
     }
-    // The visitor's own arrival: watched from the ground behind the landing spot, then round to the usual view.
-    const arrival = me && this.comets.count ? this.comets.pose(me.id) : null;
-    if (me && arrival) arrivalView(arrival, me, this.arrivalFrom ?? this.camera.position, this.camera.position, this.lookAt);
+    // The visitor's own arrival: the camera falls with them, then turns into the usual view.
+    const dive = this.ownDive();
+    if (dive) arrivalView(dive.pose, dive.land, this.camera.position, this.lookAt, this.time);
     this.camera.lookAt(this.lookAt);
+    this.showDive(dive, dt);
+  }
+
+  /** The lens and the clouds of the visitor's own dive (and neither when no dive is on). */
+  private showDive(dive: { pose: ArrivalPose; land: { x: number; y: number; z: number } } | null, dt: number): void {
+    const wider = dive ? arrivalFov(dive.pose) : 0;
+    if (Math.abs(wider - this.diveFov) > 0.005) {
+      this.diveFov = wider;
+      this.camera.fov = this.baseFov + wider;
+      this.camera.updateProjectionMatrix();
+    }
+    if (!dive || !dive.pose.falling) {
+      this.diveSky.hide();
+      return;
+    }
+    // Clouds in this hour's light: the sky's own color at the horizon, whitened (less so at night).
+    const haze = (this.scene.fog as THREE.Fog).color;
+    this.cloudTone.copy(haze).lerp(WHITE, 0.84 - this.atmosphere.night * 0.6);
+    this.cloudShade.copy(this.cloudTone).lerp(haze, 0.35).multiply(CLOUD_SHADE);
+    this.camera.updateMatrixWorld();
+    this.diveSky.show(this.camera, { hx: dive.pose.hx, hy: dive.pose.hy, hz: dive.pose.hz, speed: dive.pose.speed, ground: dive.land.y, tone: this.cloudTone, shade: this.cloudShade }, dt);
   }
 
   private drawHelpers(dt: number): void {
@@ -1507,6 +1608,7 @@ export class Engine {
     this.atmosphere.setShare(spec.particles);
     this.fireworks.setShare(spec.particles);
     this.comets.setShare(spec.particles);
+    this.diveSky.setShare(spec.particles);
     this.lanternGlow.visible = spec.extras;
     this.paintSky();
   }
@@ -1530,7 +1632,8 @@ export class Engine {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     // A tall phone screen needs a wider vertical angle to show the same width of square.
-    this.camera.fov = width < height ? 66 : 54;
+    this.baseFov = width < height ? 66 : 54;
+    this.camera.fov = this.baseFov + this.diveFov;
     // On a phone held upright the conversation and the controls cover the lower part of the
     // screen: the picture is shifted up (like a lens shift), so the visitor stands above them.
     // Not while framing a picture: its frame is the middle of the screen.

@@ -1,35 +1,62 @@
-// Arriving: a newcomer comes down out of the sky over the palace like a comet.
-// A light far off that grows and drags a tail, a dive, a landing with a flash,
-// a ring racing out over the paving and sparks; then they stand up and (for the
-// visitor's own arrival) the view comes round behind them. Everybody already
-// inside sees the same comet for each newcomer.
+// Arriving: a newcomer dives out of the sky like a comet, and the camera
+// falls with them. Five seconds: high over the clouds, through the cloud deck
+// (the whole picture goes white), out under it with the square and the palace
+// rushing up, a landing with a flash, a ring racing out over the paving and
+// sparks; then the view settles behind them, where it always is. They fall in
+// plain clothes and are in their own a moment after landing.
+//
+// The page connects to the world while they fall: until the server has said
+// where they land, they stay inside the clouds (the hold), however long that
+// takes. Everybody already inside sees a comet come down for each newcomer.
 //
 // The path, the timing and the camera are plain functions (tested without a
 // GPU). The light is one Points object, its buffers filled on the CPU each
-// frame, and one flat ring per landing.
+// frame, and one flat ring per landing. The clouds are in divesky.ts.
 
 import * as THREE from 'three';
+import type { AvatarLook } from '../../shared/protocol.ts';
 
-/** From the first light in the sky to the ground. */
-export const FALL_SEC = 2.6;
-/** After the landing: the bounce, the sparks, the camera coming round behind the visitor. */
+/** From high over the clouds to the ground. */
+export const FALL_SEC = 5;
+/** After the landing: the bounce, the sparks, the camera coming to rest behind the visitor. */
 export const SETTLE_SEC = 1.15;
 export const ARRIVAL_SEC = FALL_SEC + SETTLE_SEC;
 /** How long after the landing the visitor can walk off. */
 export const STAND_UP_SEC = 0.45;
+/** How long after the landing they are in their own clothes. */
+export const DRESS_SEC = 0.55;
+/** Where a dive waits (seconds in: inside the clouds) while the server has not said yet where it ends. */
+export const HOLD_SEC = 2.3;
+/** How far into the fall everybody else first sees a newcomer: their own dive began before the server knew of them. */
+export const WATCHED_FROM = 0.5;
 
-/** Where the comet starts, seen from the landing spot: this far ahead, to the side and up (m). */
-const START = { ahead: 250, side: 90, up: 128 };
-/** The bend of its path: in flat over the palace roofs, then a dive. */
-const BEND = { ahead: 30, side: 9, up: 62 };
-/** How much of the way from the landing spot up to the comet the camera looks (the rest of the picture is the square). */
-const WATCH = 0.55;
-const WATCH_REACH = 12;
+/** What everybody falls in: the plain look (golden fur, the white jacket, no hat). */
+export const ARRIVAL_LOOK: AvatarLook = { fur: 0, top: 0, bottom: 0, hat: 0, suit: 0 };
+
+/**
+ * A way down: where it starts, seen from the landing spot (this far behind it,
+ * to the side and up, in m), and the bend of the path on the way.
+ */
+type Path = { start: { back: number; side: number; up: number }; bend: { back: number; side: number; up: number } };
+/** The visitor's own dive: from high over the clouds, steeply down through them, then flatter in over the square. */
+const DIVE: Path = { start: { back: 520, side: 110, up: 700 }, bend: { back: 300, side: -10, up: 170 } };
+/** A newcomer as everybody on the ground sees them come: from far off, low enough over the roofs to be in the picture all the way. */
+const SEEN: Path = { start: { back: 700, side: 150, up: 150 }, bend: { back: 260, side: 20, up: 90 } };
+/** How fast the dive's path bends upward (m/s²): what its light, flying straight on, falls behind by. */
+const DIVE_LIFT = (2 * (DIVE.start.up - 2 * DIVE.bend.up)) / (FALL_SEC * FALL_SEC);
+/** The cloud deck the dive goes through (m over the landing spot). */
+export const CLOUDS = { low: 240, high: 330 };
+/** The last stretch of the fall, in which the diver comes onto their feet. */
+const UPRIGHT_SEC = 0.45;
+/** The camera of the dive: this far behind the diver along its view, and this much over that line. */
+const CHASE = { back: 6.4, lift: 1.35, ahead: 14 };
+/** How far below level the camera looks when the dive starts (radians), and how long it takes to tip down into the dive. */
+const FIRST_LOOK = { down: 0.2, sec: 1.4 };
 /** The middle of an avatar's body over its feet: what it turns around in the air. */
 const BODY_CENTER = 0.55;
 
 export type ArrivalPose = {
-  /** Seconds since the comet first showed. */
+  /** Seconds into the dive. */
   t: number;
   /** The avatar's place, as an offset from the landing spot (0, 0, 0 once landed). */
   x: number;
@@ -37,8 +64,16 @@ export type ArrivalPose = {
   z: number;
   /** Still in the air. */
   falling: boolean;
-  /** The forward somersault it is in (radians round its own side-to-side axis); 0 on its feet. */
-  flip: number;
+  /** The way it is heading (a unit vector; after the landing, the way it came in) and how fast (m/s; 0 once landed). */
+  hx: number;
+  hy: number;
+  hz: number;
+  speed: number;
+  /** How far it leans into the dive (radians forward from standing; 0 on its feet), and the roll round its own length. */
+  dive: number;
+  twirl: number;
+  /** 0 flying head first, 1 on its feet. */
+  upright: number;
   /** Squash and stretch: the avatar's height and width (1 = as usual). */
   tall: number;
   wide: number;
@@ -51,127 +86,192 @@ const smooth = (value: number) => {
 };
 
 /**
- * Where an arriving avatar is `t` seconds in. `yaw` is the way the landing is
- * looked at from (the camera's yaw for the visitor's own arrival, the way the
- * newcomer faces for anybody else's): the comet comes from ahead of it, on
- * `side` (1 right, -1 left).
+ * Where an arriving avatar is `t` seconds in. They come from behind `yaw` and
+ * above, a little from `side` (1 right, -1 left). For the visitor's own dive
+ * `yaw` is the way they face once they stand: the camera falls behind them and
+ * ends up where it always is, looking the same way. `seen`: the lower way
+ * down that everybody else watches from the ground.
  */
-export function arrivalPose(t: number, yaw: number, side: number): ArrivalPose {
+export function arrivalPose(t: number, yaw: number, side: number, seen = false): ArrivalPose {
+  const { start: START, bend: BEND } = seen ? SEEN : DIVE;
   const k = clamp01(t / FALL_SEC);
+  // Behind is (sin yaw, cos yaw); to the right is (cos yaw, -sin yaw).
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+  // How fast each of back, aside and up changes along the path: the heading.
+  const backRate = -2 * (1 - k) * START.back + 2 * (1 - 2 * k) * BEND.back;
+  const asideRate = (-2 * (1 - k) * START.side + 2 * (1 - 2 * k) * BEND.side) * side;
+  const upRate = -2 * (1 - k) * START.up + 2 * (1 - 2 * k) * BEND.up;
+  const rate = Math.hypot(backRate, asideRate, upRate) || 1;
+  const hx = (sin * backRate + cos * asideRate) / rate;
+  const hy = upRate / rate;
+  const hz = (cos * backRate - sin * asideRate) / rate;
   if (k >= 1) {
     // Landed: squashed flat, then a bounce or two back to its own shape.
     const since = t - FALL_SEC;
     const bounce = since >= SETTLE_SEC ? 0 : Math.exp(-7 * since) * Math.cos(15 * since);
-    return { t, x: 0, y: 0, z: 0, falling: false, flip: 0, tall: 1 - 0.42 * bounce, wide: 1 + 0.26 * bounce };
+    return { t, x: 0, y: 0, z: 0, falling: false, hx, hy, hz, speed: 0, dive: 0, twirl: 0, upright: 1, tall: 1 - 0.42 * bounce, wide: 1 + 0.26 * bounce };
   }
-  // Slow while far, faster and faster down.
-  const along = Math.pow(k, 1.75);
-  const a = (1 - along) * (1 - along);
-  const b = 2 * along * (1 - along);
-  const ahead = a * START.ahead + b * BEND.ahead;
+  const a = (1 - k) * (1 - k);
+  const b = 2 * k * (1 - k);
+  const back = a * START.back + b * BEND.back;
   const aside = (a * START.side + b * BEND.side) * side;
-  const up = a * START.up + b * BEND.up;
-  // Ahead is (-sin yaw, -cos yaw); to the right is (cos yaw, -sin yaw).
+  // Flat on the air like a skydiver, the head a little lower the steeper it goes; onto its feet over the last stretch.
+  const steep = Math.atan2(-hy, Math.hypot(hx, hz));
+  const upright = smooth((t - (FALL_SEC - UPRIGHT_SEC)) / UPRIGHT_SEC);
   return {
     t,
-    x: -Math.sin(yaw) * ahead + Math.cos(yaw) * aside,
-    y: up,
-    z: -Math.cos(yaw) * ahead - Math.sin(yaw) * aside,
+    x: sin * back + cos * aside,
+    y: a * START.up + b * BEND.up,
+    z: cos * back - sin * aside,
     falling: true,
-    // Tumbling head over heels, slower and slower, onto its feet.
-    flip: -Math.PI * 5 * (1 - k) * (1 - k),
-    tall: 1.12,
-    wide: 0.94,
+    hx,
+    hy,
+    hz,
+    speed: rate / FALL_SEC,
+    dive: (1.3 + steep * 0.16) * (1 - upright),
+    // One roll on the way down, just out from under the clouds.
+    twirl: Math.PI * 2 * smooth((k - 0.55) / 0.15),
+    upright,
+    tall: 1.1 - 0.1 * upright,
+    wide: 0.95 + 0.05 * upright,
   };
 }
 
+const lean = new THREE.Quaternion();
+const roll = new THREE.Quaternion();
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
+const middle = new THREE.Vector3();
+
 /**
- * Puts an arriving avatar where its pose says: turned head over heels round
- * the middle of its body (not its feet), squashed on landing. `x, y, z` is
- * where it stands, `r` the way it faces.
+ * Puts an arriving avatar where its pose says: facing the way it flies, leaning
+ * into the dive round the middle of its body (not its feet), squashed on
+ * landing. `x, y, z` is where it will stand, `r` the way it will face.
  */
 export function placeArriving(root: THREE.Object3D, pose: ArrivalPose, x: number, y: number, z: number, r: number): void {
-  root.rotation.order = 'YXZ';
-  root.rotation.x = pose.flip;
+  // Forward is (-sin r, -cos r): in the air, the way it is heading over the ground.
+  let facing = r;
+  if (pose.falling && Math.hypot(pose.hx, pose.hz) > 0.01) {
+    const turn = Math.atan2(-pose.hx, -pose.hz) - r;
+    facing = r + Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - pose.upright);
+  }
+  root.quaternion.setFromAxisAngle(AXIS_Y, facing);
+  root.quaternion.multiply(lean.setFromAxisAngle(AXIS_X, -pose.dive));
+  root.quaternion.multiply(roll.setFromAxisAngle(AXIS_Y, pose.twirl));
   root.scale.set(pose.wide, pose.tall, pose.wide);
   // The middle of the (stretched) body stays on the path, whichever way up the avatar is.
-  const middle = BODY_CENTER * pose.tall;
-  const lean = Math.sin(pose.flip) * middle;
-  root.position.set(x + pose.x - lean * Math.sin(r), y + pose.y + middle * (1 - Math.cos(pose.flip)), z + pose.z - lean * Math.cos(r));
+  const height = BODY_CENTER * pose.tall;
+  middle.set(0, height, 0).applyQuaternion(root.quaternion);
+  root.position.set(x + pose.x - middle.x, y + pose.y + height - middle.y, z + pose.z - middle.z);
 }
 
-/** Back on its feet for good. */
-export function placeArrived(root: THREE.Object3D): void {
-  root.rotation.x = 0;
+/** Back on its feet for good, facing `r`. */
+export function placeArrived(root: THREE.Object3D, r: number): void {
+  root.rotation.set(0, r, 0);
   root.scale.set(1, 1, 1);
 }
 
-/**
- * Where the camera would like to stand when the visitor's own comet first
- * shows: well behind the landing spot, low, and a little to the side the comet
- * comes from, so the comet crosses the picture on its way down while the
- * statues, the gate and the palace stay in the middle of it.
- */
-export function arrivalStand(land: { x: number; z: number }, yaw: number, side: number): { x: number; z: number } {
-  const back = 16;
-  const aside = 4 * side;
-  return { x: land.x + Math.sin(yaw) * back + Math.cos(yaw) * aside, z: land.z + Math.cos(yaw) * back - Math.sin(yaw) * aside };
+/** How much of the picture is cloud for a camera this high over the landing spot: 0 clear, 1 inside the deck. */
+export function cloudiness(height: number): number {
+  return smooth((CLOUDS.high + 70 - height) / 90) * (1 - smooth((CLOUDS.low + 20 - height) / 90));
+}
+
+/** How much wider the camera's angle is during the dive (degrees): speed shows at the edges of the picture. */
+export function arrivalFov(pose: ArrivalPose): number {
+  return 14 * smooth(pose.t / 0.6) * (1 - smooth((pose.t - (FALL_SEC - 0.7)) / 1.1));
 }
 
 /**
- * The view of the visitor's own arrival. `position` and `target` come in as the
- * usual view from behind the visitor and are changed in place: from `from`
- * (where the camera starts, eye height over the ground) the camera watches the
- * comet come down, shakes at the landing and then glides to the usual view.
+ * The view of the visitor's own arrival: the camera falls with them, a few
+ * steps behind and over them. At first it looks almost level (the sky, the
+ * horizon and the sea of cloud under them), then it tips down into the dive
+ * and looks the way they go. `position` and `target` come in as the usual view
+ * from behind the visitor on the ground and are changed in place: once they
+ * have landed the falling camera turns into that usual view. `clock` (any
+ * running seconds) drives the wind's shake.
  */
-export function arrivalView(pose: ArrivalPose, land: { x: number; y: number; z: number }, from: THREE.Vector3, position: THREE.Vector3, target: THREE.Vector3): void {
-  const landed = smooth((pose.t - FALL_SEC) / SETTLE_SEC);
-  // A slow drift in while the comet falls; most of the way after it has landed.
-  const glide = pose.falling ? 0.2 * smooth(pose.t / FALL_SEC) : 0.2 + 0.8 * landed;
-  position.set(from.x + (position.x - from.x) * glide, from.y + (position.y - from.y) * glide, from.z + (position.z - from.z) * glide);
-  // Looking between the comet and where it will land: the comet up in a corner
-  // of the picture, the square under it, the two closing in on each other.
-  let landX = land.x - position.x;
-  let landY = land.y + 1.1 - position.y;
-  let landZ = land.z - position.z;
-  const landLength = Math.hypot(landX, landY, landZ) || 1;
-  landX /= landLength;
-  landY /= landLength;
-  landZ /= landLength;
-  let cometX = land.x + pose.x - position.x;
-  let cometY = land.y + pose.y + 1.1 - position.y;
-  let cometZ = land.z + pose.z - position.z;
-  const cometLength = Math.hypot(cometX, cometY, cometZ) || 1;
-  cometX /= cometLength;
-  cometY /= cometLength;
-  cometZ /= cometLength;
-  const watchX = position.x + (landX * (1 - WATCH) + cometX * WATCH) * WATCH_REACH;
-  const watchY = position.y + (landY * (1 - WATCH) + cometY * WATCH) * WATCH_REACH;
-  const watchZ = position.z + (landZ * (1 - WATCH) + cometZ * WATCH) * WATCH_REACH;
-  target.set(watchX + (target.x - watchX) * landed, watchY + (target.y - watchY) * landed, watchZ + (target.z - watchZ) * landed);
-  if (!pose.falling) {
-    const since = pose.t - FALL_SEC;
-    const shake = 0.4 * Math.exp(-6.5 * since);
-    position.x += Math.sin(since * 61) * shake * 0.5;
-    position.y += Math.sin(since * 47 + 1) * shake;
-    position.z += Math.sin(since * 53 + 2) * shake * 0.5;
-  }
+export function arrivalView(pose: ArrivalPose, land: { x: number; y: number; z: number }, position: THREE.Vector3, target: THREE.Vector3, clock = pose.t): void {
+  const rest = smooth((pose.t - FALL_SEC) / (SETTLE_SEC * 0.85));
+  const bodyX = land.x + pose.x;
+  const bodyY = land.y + pose.y + BODY_CENTER;
+  const bodyZ = land.z + pose.z;
+  const flat = Math.hypot(pose.hx, pose.hz) || 1;
+  const into = Math.min(0.85, Math.atan2(-pose.hy, flat) * 0.72 + 0.05);
+  const down = FIRST_LOOK.down + (into - FIRST_LOOK.down) * smooth(pose.t / FIRST_LOOK.sec);
+  const lookX = (pose.hx / flat) * Math.cos(down);
+  const lookY = -Math.sin(down);
+  const lookZ = (pose.hz / flat) * Math.cos(down);
+  // The wind shakes the camera a little all the way down; the landing shakes it hard, for a moment.
+  const since = pose.t - FALL_SEC;
+  const shake = pose.falling ? 0.05 : 0.4 * Math.exp(-6.5 * since);
+  const wave = pose.falling ? clock : since;
+  const chaseX = bodyX - lookX * CHASE.back + Math.sin(wave * 61) * shake * 0.5;
+  const chaseY = bodyY - lookY * CHASE.back + CHASE.lift + Math.sin(wave * 47 + 1) * shake;
+  const chaseZ = bodyZ - lookZ * CHASE.back + Math.sin(wave * 53 + 2) * shake * 0.5;
+  position.set(chaseX + (position.x - chaseX) * rest, Math.max(land.y + 1.2, chaseY + (position.y - chaseY) * rest), chaseZ + (position.z - chaseZ) * rest);
+  const aheadX = bodyX + lookX * CHASE.ahead;
+  const aheadY = bodyY + lookY * CHASE.ahead + CHASE.lift;
+  const aheadZ = bodyZ + lookZ * CHASE.ahead;
+  target.set(aheadX + (target.x - aheadX) * rest, aheadY + (target.y - aheadY) * rest, aheadZ + (target.z - aheadZ) * rest);
 }
 
 // ------------------------------------------------------------------ the light
 
 type Spark = { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; r: number; g: number; b: number; size: number; drag: number; fall: number };
-type Comet = { id: number; t: number; land: { x: number; y: number; z: number }; yaw: number; side: number; tint: THREE.Color; lastX: number; lastY: number; lastZ: number; landed: boolean; ring: THREE.Mesh };
+type Spot = { x: number; y: number; z: number };
+type Comet = {
+  id: number;
+  t: number;
+  /** Where it comes down, moving toward `aim` (the server may say so only once the dive is on). */
+  land: Spot;
+  aim: Spot;
+  yaw: number;
+  side: number;
+  tint: THREE.Color;
+  /** The visitor's own dive, which the camera falls with; otherwise a newcomer seen from the ground. */
+  chase: boolean;
+  /** Waiting inside the clouds until released. */
+  hold: boolean;
+  lastX: number;
+  lastY: number;
+  lastZ: number;
+  /** Sparks owed (a fraction carried from frame to frame). */
+  owed: number;
+  landed: boolean;
+  ring: THREE.Mesh;
+};
+
+export type LaunchOptions = {
+  /** Seconds into the fall it starts at. */
+  from?: number;
+  /** The visitor's own dive from over the clouds, which the camera falls with (otherwise: a newcomer seen from the ground, on the lower way down). */
+  chase?: boolean;
+  /** It waits inside the clouds (at HOLD_SEC) until `release`. */
+  hold?: boolean;
+};
 
 export type Comets = {
   /** In the scene once; holds the light of every arrival going on. */
   readonly object: THREE.Object3D;
   /** Somebody starts coming down to `land`. `tint` colors the tail (the color of their jacket). */
-  launch: (id: number, land: { x: number; y: number; z: number }, yaw: number, side: number, tint: THREE.ColorRepresentation) => void;
+  launch: (id: number, land: Spot, yaw: number, side: number, tint: THREE.ColorRepresentation, options?: LaunchOptions) => void;
   /** Where somebody arriving is now, or null when they are not arriving (any more). */
   pose: (id: number) => ArrivalPose | null;
+  /** Where they come down, as it is now (it glides to a spot given later), or null. */
+  at: (id: number) => Spot | null;
+  /** Whether the camera falls with this one. */
+  chased: (id: number) => boolean;
+  /** The landing spot is known (or has changed): the dive bends toward it. */
+  aim: (id: number, land: Spot) => void;
+  /** The wait inside the clouds is over. */
+  release: (id: number) => void;
+  /** The same arrival under another id (the visitor's own, once the server has given them one). */
+  rename: (from: number, to: number) => void;
   /** They left, or were moved, before they had landed. */
   cancel: (id: number) => void;
+  /** A puff of sparks around somebody on the ground: they are in their own clothes now. */
+  puff: (x: number, y: number, z: number, tint: THREE.ColorRepresentation) => void;
   /** One frame. Returns whether anything is still going on. */
   update: (dt: number) => boolean;
   setViewport: (height: number) => void;
@@ -189,6 +289,7 @@ export function createComets(coarse: boolean, events: { onLand?: (id: number) =>
   const sparks: Spark[] = [];
   const comets = new Map<number, Comet>();
   const heads: Array<{ x: number; y: number; z: number; r: number; g: number; b: number; size: number; solid: number }> = [];
+  const flashes: Array<{ x: number; y: number; z: number; age: number; color: THREE.Color }> = [];
   const positions = new Float32Array(max * 3);
   const colors = new Float32Array(max * 3);
   const sizes = new Float32Array(max);
@@ -261,6 +362,7 @@ export function createComets(coarse: boolean, events: { onLand?: (id: number) =>
 
   const land = (comet: Comet) => {
     comet.landed = true;
+    comet.land = { ...comet.aim };
     const { x, y, z } = comet.land;
     const count = Math.round((coarse ? 46 : 84) * share);
     for (let index = 0; index < count; index++) {
@@ -276,6 +378,7 @@ export function createComets(coarse: boolean, events: { onLand?: (id: number) =>
       const out = random() * 2.4;
       spark(x + Math.cos(angle) * out, y + 0.3 + random() * 1.2, z + Math.sin(angle) * out, Math.cos(angle) * 0.8, 1.2 + random() * 2.2, Math.sin(angle) * 0.8, 0.9 + random() * 0.7, index % 2 ? comet.tint : GOLD, 0.4 + random() * 0.3, 1.2, -0.4);
     }
+    comet.ring.position.set(x, y + 0.08, z);
     comet.ring.visible = true;
     events.onLand?.(comet.id);
   };
@@ -286,33 +389,161 @@ export function createComets(coarse: boolean, events: { onLand?: (id: number) =>
     (comet.ring.material as THREE.Material).dispose();
   };
 
+  /** The tail as everybody on the ground sees it: sparks left all along the stretch covered since the last frame, so it has no gaps however fast it goes. */
+  const trail = (comet: Comet, x: number, y: number, z: number, dt: number) => {
+    const dx = x - comet.lastX;
+    const dy = y - comet.lastY;
+    const dz = z - comet.lastZ;
+    const length = Math.hypot(dx, dy, dz);
+    const speed = length / Math.max(dt, 0.001);
+    const steps = Math.min(coarse ? 14 : 24, Math.max(1, Math.ceil((length / 1.6) * share)));
+    for (let step = 0; step < steps; step++) {
+      const f = (step + random()) / steps;
+      const px = comet.lastX + dx * f;
+      const py = comet.lastY + dy * f;
+      const pz = comet.lastZ + dz * f;
+      // The bright core of the tail, and the colored dust that spreads from it.
+      spark(px, py, pz, (dx / (length || 1)) * speed * 0.1, (dy / (length || 1)) * speed * 0.1, (dz / (length || 1)) * speed * 0.1, 0.5 + random() * 0.3, WHITE, 2.6, 1.5, 0);
+      spark(px, py, pz, (random() - 0.5) * 4.2, (random() - 0.5) * 4.2, (random() - 0.5) * 4.2, 0.9 + random() * 0.7, step % 2 ? comet.tint : GOLD, 1.6 + random() * 0.9, 0.8, 1.5);
+    }
+  };
+
+  /**
+   * The tail as the camera falling with it sees it: light streaming back off
+   * the diver (it falls behind them, toward the camera, and dies before it gets
+   * there), and specks of the air rushing by. `moved` is how fast the diver
+   * really went this frame (nothing while it waits in the clouds: the light
+   * streams all the same).
+   */
+  const stream = (comet: Comet, pose: ArrivalPose, x: number, y: number, z: number, moved: number, dt: number) => {
+    comet.owed += (coarse ? 260 : 480) * share * dt;
+    // Flying straight on while the dive bends upward, the light drops away under the diver, where it shows. Waiting in
+    // the clouds the dive does not bend: the light drops all the same, instead of coming straight at the camera.
+    const sag = DIVE_LIFT * (1 - Math.min(1, moved / (pose.speed || 1)));
+    while (comet.owed >= 1) {
+      comet.owed -= 1;
+      const behind = moved - (7 + random() * 15);
+      const wide = 2.6;
+      const color = random() < 0.34 ? WHITE : random() < 0.5 ? GOLD : comet.tint;
+      spark(
+        x + (random() - 0.5) * 0.5,
+        y + (random() - 0.5) * 0.5,
+        z + (random() - 0.5) * 0.5,
+        pose.hx * behind + (random() - 0.5) * wide,
+        pose.hy * behind + (random() - 0.5) * wide,
+        pose.hz * behind + (random() - 0.5) * wide,
+        0.28 + random() * 0.36,
+        color,
+        0.16 + random() * 0.26,
+        0,
+        sag,
+      );
+      if (random() < 0.16) {
+        // The air: still, so it rushes by as fast as the dive goes. Well off the line of the dive, so none of it hits the camera.
+        const ahead = 40 + random() * 60;
+        const angle = random() * Math.PI * 2;
+        const out = 5 + random() * 16;
+        // Two directions across the heading.
+        const flat = Math.hypot(pose.hx, pose.hz) || 1;
+        const ax = -pose.hz / flat;
+        const az = pose.hx / flat;
+        const bx = pose.hy * az;
+        const by = pose.hz * ax - pose.hx * az;
+        const bz = -pose.hy * ax;
+        const rush = moved - pose.speed;
+        spark(
+          x + pose.hx * ahead + (ax * Math.cos(angle) + bx * Math.sin(angle)) * out,
+          y + pose.hy * ahead + by * Math.sin(angle) * out,
+          z + pose.hz * ahead + (az * Math.cos(angle) + bz * Math.sin(angle)) * out,
+          pose.hx * rush,
+          pose.hy * rush,
+          pose.hz * rush,
+          0.5 + random() * 0.2,
+          random() < 0.5 ? WHITE : GOLD,
+          0.1 + random() * 0.12,
+          0,
+          0,
+        );
+      }
+    }
+  };
+
   return {
     object: group,
     get count() {
       return comets.size;
     },
-    launch(id, landAt, yaw, side, tint) {
+    launch(id, landAt, yaw, side, tint, options = {}) {
       const old = comets.get(id);
       if (old) drop(old);
-      const start = arrivalPose(0, yaw, side);
+      const from = Math.max(0, options.from ?? 0);
+      const start = arrivalPose(from, yaw, side, options.chase !== true);
       const ring = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({ color: '#fff1c2', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(landAt.x, landAt.y + 0.08, landAt.z);
       ring.visible = false;
       ring.renderOrder = 5;
       group.add(ring);
       // A tail in the newcomer's own color, kept bright enough to read as light.
       const color = new THREE.Color(tint).lerp(WHITE, 0.25);
-      comets.set(id, { id, t: 0, land: { ...landAt }, yaw, side, tint: color, lastX: landAt.x + start.x, lastY: landAt.y + start.y, lastZ: landAt.z + start.z, landed: false, ring });
+      comets.set(id, {
+        id,
+        t: from,
+        land: { ...landAt },
+        aim: { ...landAt },
+        yaw,
+        side,
+        tint: color,
+        chase: options.chase === true,
+        hold: options.hold === true,
+        lastX: landAt.x + start.x,
+        lastY: landAt.y + start.y + BODY_CENTER,
+        lastZ: landAt.z + start.z,
+        owed: 0,
+        landed: false,
+        ring,
+      });
       points.visible = true;
     },
     pose(id) {
       const comet = comets.get(id);
-      return comet ? arrivalPose(comet.t, comet.yaw, comet.side) : null;
+      return comet ? arrivalPose(comet.t, comet.yaw, comet.side, !comet.chase) : null;
+    },
+    at(id) {
+      return comets.get(id)?.land ?? null;
+    },
+    chased(id) {
+      return comets.get(id)?.chase === true;
+    },
+    aim(id, landAt) {
+      const comet = comets.get(id);
+      if (comet) comet.aim = { ...landAt };
+    },
+    release(id) {
+      const comet = comets.get(id);
+      if (comet) comet.hold = false;
+    },
+    rename(from, to) {
+      const comet = comets.get(from);
+      if (!comet || from === to) return;
+      const old = comets.get(to);
+      if (old) drop(old);
+      comets.delete(from);
+      comet.id = to;
+      comets.set(to, comet);
     },
     cancel(id) {
       const comet = comets.get(id);
       if (comet) drop(comet);
+    },
+    puff(x, y, z, tint) {
+      const color = new THREE.Color(tint).lerp(WHITE, 0.25);
+      for (let index = 0; index < Math.round((coarse ? 22 : 36) * share); index++) {
+        const angle = random() * Math.PI * 2;
+        const out = 1.2 + random() * 2.6;
+        spark(x + Math.cos(angle) * 0.3, y + 0.25 + random() * 0.9, z + Math.sin(angle) * 0.3, Math.cos(angle) * out, 0.8 + random() * 3.2, Math.sin(angle) * out, 0.45 + random() * 0.45, index % 3 ? color : WHITE, 0.28 + random() * 0.3, 2.6, 2.5);
+      }
+      flashes.push({ x, y: y + 0.6, z, age: 0, color });
+      points.visible = true;
     },
     setViewport(height) {
       uniforms.scale.value = height;
@@ -328,35 +559,33 @@ export function createComets(coarse: boolean, events: { onLand?: (id: number) =>
         if (heads.length < 8) heads.push({ x, y, z, r: color.r * bright, g: color.g * bright, b: color.b * bright, size, solid });
       };
       for (const comet of [...comets.values()]) {
-        comet.t += dt;
-        const pose = arrivalPose(comet.t, comet.yaw, comet.side);
+        comet.t = comet.hold ? Math.min(HOLD_SEC, comet.t + dt) : comet.t + dt;
+        // Toward where it is to come down: high up, a few steps either way do not show.
+        const glide = Math.min(1, dt * 4);
+        comet.land.x += (comet.aim.x - comet.land.x) * glide;
+        comet.land.y += (comet.aim.y - comet.land.y) * glide;
+        comet.land.z += (comet.aim.z - comet.land.z) * glide;
+        const pose = arrivalPose(comet.t, comet.yaw, comet.side, !comet.chase);
         if (pose.falling) {
-          // The tail: sparks dropped all along the stretch covered since the last frame, so it has no gaps however fast it goes.
           const x = comet.land.x + pose.x;
           const y = comet.land.y + pose.y + BODY_CENTER;
           const z = comet.land.z + pose.z;
-          const dx = x - comet.lastX;
-          const dy = y - comet.lastY;
-          const dz = z - comet.lastZ;
-          const length = Math.hypot(dx, dy, dz);
-          const speed = length / Math.max(dt, 0.001);
-          const steps = Math.min(coarse ? 18 : 30, Math.max(1, Math.ceil((length / 0.9) * share)));
-          for (let step = 0; step < steps; step++) {
-            const f = (step + random()) / steps;
-            const px = comet.lastX + dx * f;
-            const py = comet.lastY + dy * f;
-            const pz = comet.lastZ + dz * f;
-            // The bright core of the tail, and the colored dust that spreads from it.
-            spark(px, py, pz, (dx / (length || 1)) * speed * 0.1, (dy / (length || 1)) * speed * 0.1, (dz / (length || 1)) * speed * 0.1, 0.5 + random() * 0.3, WHITE, 2.2, 1.5, 0);
-            spark(px, py, pz, (random() - 0.5) * 4.2, (random() - 0.5) * 4.2, (random() - 0.5) * 4.2, 0.9 + random() * 0.7, step % 2 ? comet.tint : GOLD, 1.4 + random() * 0.8, 0.8, 1.5);
+          const near = clamp01(pose.t / FALL_SEC);
+          if (comet.chase) {
+            const moved = Math.hypot(x - comet.lastX, y - comet.lastY, z - comet.lastZ) / Math.max(dt, 0.001);
+            stream(comet, pose, x, y, z, Math.min(moved, pose.speed * 1.5), dt);
+            // The head: a glow around the diver, small enough for them to show inside it.
+            head(x, y, z, WHITE, 0.4, 1.15, 0.1);
+            head(x, y, z, comet.tint, 0.5, 2.6, 0.1);
+          } else {
+            trail(comet, x, y, z, dt);
+            // The head: a wide glow, smaller as it nears the ground so the newcomer shows inside it.
+            head(x, y, z, WHITE, 1.3, 12 - near * near * 8.5, 0.85);
+            head(x, y, z, comet.tint, 0.95, 24 - near * 17, 0.3);
           }
           comet.lastX = x;
           comet.lastY = y;
           comet.lastZ = z;
-          // The head: a wide glow, smaller as it nears the ground so the newcomer shows inside it.
-          const near = clamp01(pose.t / FALL_SEC);
-          head(x, y, z, WHITE, 1.3, 10.5 - near * near * 7, 0.85);
-          head(x, y, z, comet.tint, 0.95, 22 - near * 15, 0.3);
         } else {
           if (!comet.landed) land(comet);
           const since = comet.t - FALL_SEC;
@@ -373,6 +602,13 @@ export function createComets(coarse: boolean, events: { onLand?: (id: number) =>
             events.onDone?.(comet.id);
           }
         }
+      }
+      // Somebody getting dressed: a small flash.
+      for (let index = flashes.length - 1; index >= 0; index--) {
+        const flash = flashes[index];
+        flash.age += dt;
+        if (flash.age >= 0.28) flashes.splice(index, 1);
+        else head(flash.x, flash.y, flash.z, flash.color, 1.1 * (1 - flash.age / 0.28), 2.4 + flash.age * 9, 0.55 * (1 - flash.age / 0.28));
       }
       let write = 0;
       for (let index = 0; index < sparks.length; index++) {
@@ -416,7 +652,7 @@ export function createComets(coarse: boolean, events: { onLand?: (id: number) =>
       const total = write + heads.length;
       geometry.setDrawRange(0, total);
       for (const name of ['position', 'color', 'size', 'solid']) (geometry.getAttribute(name) as THREE.BufferAttribute).needsUpdate = true;
-      const busy = comets.size > 0 || total > 0;
+      const busy = comets.size > 0 || total > 0 || flashes.length > 0;
       if (!busy) points.visible = false;
       return busy;
     },

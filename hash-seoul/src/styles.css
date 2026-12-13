@@ -1287,14 +1287,39 @@ html.kb .hud {
   animation: none;
 }
 
-/* Walking in: the loading screen clears to the sky the visitor comes down out
+/* Walking in: the entry screen clears at once to the sky the visitor dives out
    of, and the buttons wait until they have landed. */
 .arrive-veil {
   position: absolute;
   inset: 0;
   background: rgba(255, 253, 247, 0.9);
   pointer-events: none;
-  animation: veil-out 0.7s ease-out forwards;
+  animation: veil-out 0.55s ease-out forwards;
+}
+
+/* Still connecting a good while into the dive (it waits inside the clouds): a word about it. */
+.arrive-wait {
+  position: absolute;
+  left: 50%;
+  bottom: calc(40px + env(safe-area-inset-bottom));
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 253, 247, 0.86);
+  color: #3b3226;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%);
+  animation: wait-in 0.5s ease-out 2.4s forwards;
+}
+
+@keyframes wait-in {
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes veil-out {

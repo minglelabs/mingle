@@ -167,6 +167,9 @@ export class Avatar {
   /** Whether their voice is heard now, and how far into the talking motion they are (0 to 1). */
   private talking = false;
   private talk = 0;
+  /** Diving through the air head first (a newcomer on the way down), and how far into that pose they are (0 to 1). */
+  private flying = false;
+  private flight = 0;
 
   constructor(look: AvatarLook) {
     this.body = new THREE.Mesh(bodyGeometry(look), MATERIAL);
@@ -199,6 +202,11 @@ export class Avatar {
   /** While their voice is heard: the head nods along, a paw gestures, the body sways a little. */
   setTalking(on: boolean): void {
     this.talking = on;
+  }
+
+  /** On the way down out of the sky: both paws stretched out ahead, the head up, everything fluttering in the wind. */
+  fly(on: boolean): void {
+    this.flying = on;
   }
 
   /** Advances the walk cycle and any gesture. `move` is 0 idle, 1 walk, 2 run, 3 sitting. */
@@ -243,6 +251,17 @@ export class Avatar {
       armLX += Math.sin(this.clock * 3.1 + 1) * 0.12 * k;
       leanZ += Math.sin(this.clock * 2.1) * 0.03 * k;
       leanY += Math.abs(Math.sin(beat)) * 0.01 * k;
+    }
+
+    this.flight += ((this.flying ? 1 : 0) - this.flight) * Math.min(1, dtSec * 9);
+    if (this.flight < 0.002) this.flight = 0;
+    const flight = this.flight;
+    if (flight > 0) {
+      // The body lies along the dive, so "over the head" is ahead.
+      armLZ += (-2.7 + Math.sin(this.clock * 23) * 0.08) * flight;
+      armRZ += (2.7 - Math.sin(this.clock * 21 + 1) * 0.08) * flight;
+      headX += 0.32 * flight;
+      leanZ += Math.sin(this.clock * 9) * 0.035 * flight;
     }
 
     if (this.emote) {
@@ -304,6 +323,11 @@ export class Avatar {
     }
     this.footL.rotation.x = 0.85 * sit;
     this.footR.rotation.x = 0.85 * sit;
+    if (flight > 0) {
+      // The feet trail, kicking a little.
+      this.footL.position.z += Math.sin(this.clock * 17) * 0.05 * flight;
+      this.footR.position.z -= Math.sin(this.clock * 17) * 0.05 * flight;
+    }
     this.footL.position.x = -0.16 - 0.03 * sit;
     this.footR.position.x = 0.16 + 0.03 * sit;
 
