@@ -155,3 +155,19 @@ export const PartyIcon = () => (
     <path d="M3 19a5.500 5.500 0 0 1 11 0M14.500 14.300a4.500 4.500 0 0 1 6.500 4.700" />
   </Icon>
 );
+
+export const CameraIcon = ({ size = 22 }: { size?: number }) => (
+  <Icon size={size}>
+    <path d="M4 8.500a2 2 0 0 1 2-2h1.600l1.200-1.800a1 1 0 0 1 .8-.400h4.800a1 1 0 0 1 .8.400l1.200 1.800H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+    <circle cx="12" cy="12.700" r="3.300" />
+  </Icon>
+);
+
+export const FlipIcon = () => (
+  <Icon>
+    <path d="M4 9a8 8 0 0 1 14.500-3.200L20 8" />
+    <path d="M20 4v4h-4" />
+    <path d="M20 15a8 8 0 0 1-14.500 3.200L4 16" />
+    <path d="M4 20v-4h4" />
+  </Icon>
+);

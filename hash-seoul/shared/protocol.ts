@@ -112,12 +112,28 @@ export const NOTES_PER_DAY = 3;
 /** The newest this many of a place are shown. */
 export const NOTES_SHOWN = 30;
 
+// ---- a photo together: one person frames it, everybody near gets the countdown and their own copy ----
+
+/** Everybody this close to the photographer (meters) is in the picture: they see the countdown and get it too. */
+export const PHOTO_RADIUS = 14;
+/** From the shutter to the picture. */
+export const PHOTO_COUNTDOWN_MS = 3000;
+/** One person's pictures are at least this far apart. */
+export const PHOTO_EVERY_MS = 5000;
+/** For this long after a picture, its people may leave a line in the nearest guestbook from where they stand. */
+export const PHOTO_NOTE_MS = 10 * 60_000;
+
+/** Where the picture is taken from, what it looks at, and the upright angle of its 3:4 frame (degrees). */
+export type PhotoView = { cam: [number, number, number]; look: [number, number, number]; fov: number };
+
 export type PlaceNote = {
   id: string;
   place: string;
   name: string;
   lang: string;
   text: string;
+  /** Left right after a picture taken there. */
+  photo?: boolean;
   /** The same in the reader's language, once it has been translated. */
   tr?: string;
   ts: number;
@@ -146,11 +162,14 @@ export type ClientMessage =
   | { t: 'unpin' }
   /** The guestbook of a place: read it, leave a line, take one's own back, report somebody else's. */
   | { t: 'notes'; place: string }
-  | { t: 'note_add'; place: string; text: string }
+  /** `photo`: left right after a picture (the people of a picture need not walk up to the board). */
+  | { t: 'note_add'; place: string; text: string; photo?: boolean }
   | { t: 'note_del'; id: string }
   | { t: 'note_report'; id: string }
   /** Adds the visitor's heart at a giving berry (once a Seoul day). */
   | { t: 'heart' }
+  /** The shutter: a picture of whoever is near, in PHOTO_COUNTDOWN_MS. */
+  | ({ t: 'photo' } & PhotoView)
   | { t: 'ping'; ts: number };
 
 // ---- server -> client ----
@@ -221,6 +240,11 @@ export type ServerMessage =
   | { t: 'nope'; code: 'full' | 'ticket' | 'version' | 'kicked' | 'rate' }
   /** Seoul's weather changed. */
   | { t: 'weather'; w: Weather }
+  /**
+   * Somebody near pressed the shutter (the receiver too, when it is theirs): the picture is taken `in` ms
+   * from now, from `cam`. `with`: everybody in it. `place`: the guestbook its people may write in from here.
+   */
+  | ({ t: 'photo'; id: number; in: number; with: number[]; place: string } & PhotoView)
   /** The square's hearts went up (to everybody); `given` tells the receiver theirs is in today. */
   | { t: 'hearts'; n: number; given?: boolean }
   | { t: 'pong'; ts: number };

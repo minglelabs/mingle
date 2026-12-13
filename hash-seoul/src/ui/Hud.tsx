@@ -13,7 +13,7 @@ import { lineLanguages, useStore, type Line } from '../store.ts';
 import { nextSpeakers, type SpeakerEntry } from '../speakers.ts';
 import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
-import { ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { CameraIcon, ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
 
@@ -100,6 +100,8 @@ function Status() {
   const [gatherId, gatherPeople] = gathered.split(':');
   const free = !talk && !spot && hintSeen;
   const boardNotes = useStore(store, (state) => (state.board ? (state.noteCounts[state.board] ?? 0) : 0));
+  // A picture somebody near took with the visitor in it, not looked at yet.
+  const photoBy = useStore(store, (state) => (state.photo && !state.photo.seen && !state.photo.mine ? state.photo.by : ''));
 
   const names = talk ? (talk.names.length <= 2 ? talk.names.join(', ') : `${talk.names.slice(0, 2).join(', ')} ${t('talk.more', { n: talk.names.length - 2 })}`) : '';
   const guest = kind === 'guest';
@@ -144,6 +146,13 @@ function Status() {
         <button type="button" className={ai.exhausted ? 'chip ai done' : left <= 60 ? 'chip ai low' : 'chip ai'} data-testid="ai-chip" onClick={() => session.openSheet(ai.exhausted ? 'gate' : 'ai')}>
           <TranslateIcon />
           {ai.exhausted ? t('ai.done') : t('ai.free', { time: clock(left) })}
+        </button>
+      )}
+      {photoBy && (
+        <button type="button" className="chip find photo" data-testid="photo-chip" onClick={() => session.openPhoto()}>
+          <CameraIcon size={18} />
+          <span className="find-text">{t('photo.taken', { name: photoBy })}</span>
+          <span className="find-go">{t('photo.view')}</span>
         </button>
       )}
       {soundBlocked && (
@@ -488,7 +497,12 @@ export function Hud() {
         <ChatLog open={logOpen} onOpen={() => setLogOpen(true)} />
         <div className="controls">
           <Joystick />
-          <Emotes />
+          <div className="side">
+            <button type="button" className="round photo" aria-label={t('photo.button')} data-testid="photo-button" onClick={() => session.openCamera()}>
+              <CameraIcon />
+            </button>
+            <Emotes />
+          </div>
         </div>
         <ChatBar
           onFocusChange={(focused) => {

@@ -2392,3 +2392,313 @@ html.kb .hud {
   background: var(--spot, #c9485b);
   pointer-events: none;
 }
+
+/* ------------------------------------------------------------ a picture together */
+
+/* The camera button sits over the gestures, on the right. */
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.round.photo {
+  color: var(--ink);
+}
+
+.chip.find.photo svg {
+  color: var(--primary);
+}
+
+/* The camera screen: drags and pinches go through to the 3D view; only its buttons take touches. */
+.camera {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The picture's frame: the biggest upright 3:4 in the middle of the screen (as Engine.photoView cuts it). What is outside it is dimmed. */
+.camera-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(100vw, 75dvh);
+  aspect-ratio: 3 / 4;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 100vmax rgba(8, 12, 20, 0.5);
+}
+
+.camera.counting .camera-frame {
+  border-color: var(--accent);
+}
+
+.camera-close {
+  position: absolute;
+  top: calc(var(--safe-top) + 12px);
+  left: calc(var(--safe-left) + 12px);
+  pointer-events: auto;
+}
+
+/* Beside the way out, over the frame: the bar under the frame is the shutter's. */
+.camera-hint {
+  position: absolute;
+  top: calc(var(--safe-top) + 12px);
+  left: calc(var(--safe-left) + 70px);
+  right: calc(var(--safe-right) + 12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: rgba(17, 24, 39, 0.72);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.camera-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + 22px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+}
+
+.camera-bar > * {
+  pointer-events: auto;
+}
+
+.camera-side,
+.camera-last {
+  width: 48px;
+  height: 48px;
+  flex: none;
+}
+
+.camera-last {
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 12px;
+  background: #1f2937;
+  box-shadow: 0 3px 12px rgba(17, 24, 39, 0.3);
+}
+
+.camera-last img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.camera-shutter {
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  flex: none;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 16px rgba(17, 24, 39, 0.35);
+}
+
+.camera-shutter span {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.08s ease;
+}
+
+.camera-shutter:active span {
+  transform: scale(0.88);
+}
+
+/* The countdown. The photographer's: big, in the middle of the frame. */
+.shutter {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-top) + 132px);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+  padding: 9px 10px 9px 14px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.9);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(17, 24, 39, 0.3);
+}
+
+.shutter-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shutter .shutter-count {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 800;
+  animation: pop 0.2s ease-out;
+}
+
+.shutter.mine {
+  top: 33%;
+  flex-direction: column;
+  gap: 2px;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.shutter.mine .shutter-count {
+  width: auto;
+  height: auto;
+  background: none;
+  color: #fff;
+  font-size: 108px;
+  line-height: 1;
+  text-shadow: 0 4px 24px rgba(8, 12, 20, 0.6);
+  animation: count 0.9s ease-out;
+}
+
+.shutter-pose {
+  color: #fff;
+  font-size: 20px;
+  font-weight: 800;
+  text-shadow: 0 2px 12px rgba(8, 12, 20, 0.7);
+}
+
+@keyframes count {
+  0% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.85;
+    transform: scale(0.94);
+  }
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: flash 0.55s ease-out;
+}
+
+@keyframes flash {
+  0% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The picture's sheet: the picture, what to do with it, then the guestbook of where it was taken. */
+.photo-picture {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 33dvh;
+  margin: 2px auto 10px;
+  border-radius: 14px;
+  box-shadow: 0 6px 22px rgba(17, 24, 39, 0.2);
+  /* A long press saves it. */
+  -webkit-touch-callout: default;
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+
+.photo-with {
+  margin-bottom: 10px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.photo-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.photo-actions .button {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.photo-hold {
+  margin-top: 8px;
+  color: var(--ink-faint);
+  font-size: 12px;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.photo-book {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.photo-book h3 {
+  margin: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.photo-left {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.note-photo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--primary);
+}
