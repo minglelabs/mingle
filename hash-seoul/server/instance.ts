@@ -10,6 +10,10 @@ import {
   MAX_PARTY,
   MAX_TALK_GROUP,
   NOTE_REACH,
+  PHOTO_COUNTDOWN_MS,
+  PHOTO_EVERY_MS,
+  PHOTO_NOTE_MS,
+  PHOTO_RADIUS,
   PROTOCOL_VERSION,
   SPOT_TALK_MAX,
   TALK_JOIN_RADIUS,
@@ -23,6 +27,7 @@ import {
   type ChatMessage,
   type ClientMessage,
   type MoveState,
+  type PhotoView,
   type PlaceNote,
   type PlayerInfo,
   type PlayerKind,
@@ -30,7 +35,7 @@ import {
   type TalkState,
   voiceListenLanguage,
 } from '../shared/protocol.ts';
-import { NOTE_BOARD_BY_PLACE, WORLD_BOUNDS, spawnPoint, spotAt } from '../shared/map.ts';
+import { NOTE_BOARD_BY_PLACE, WORLD_BOUNDS, nearestBoard, spawnPoint, spotAt } from '../shared/map.ts';
 import type { Weather } from '../shared/seoul.ts';
 import type { SeoulTicket } from './ticket.ts';
 import type { AiBudget } from './ai-budget.ts';
@@ -74,6 +79,10 @@ export type Player = {
   quiet: boolean;
   /** The pinned talk ("party") they are in: its people stay one talk however far apart they walk. */
   party: string | null;
+  /** When they last pressed the shutter (0: never). */
+  lastPhotoAt: number;
+  /** The last picture they were in: when, and the guestbook its people may write in from where they stood. */
+  photo: { at: number; place: string } | null;
   bot: BotBrain | null;
 };
 
@@ -141,6 +150,8 @@ export class Instance {
         ws: null,
         dirty: true,
         lastChatAt: 0,
+        lastPhotoAt: 0,
+        photo: null,
         voiceRoom: null,
         interpretRoom: null,
         grantSeq: 0,
@@ -273,6 +284,8 @@ export class Instance {
       ws,
       dirty: true,
       lastChatAt: 0,
+      lastPhotoAt: 0,
+      photo: null,
       voiceRoom: null,
       interpretRoom: null,
       grantSeq: 0,
@@ -374,7 +387,10 @@ export class Instance {
         this.onNotes(player, typeof message.place === 'string' ? message.place : '');
         return;
       case 'note_add':
-        this.onNoteAdd(player, typeof message.place === 'string' ? message.place : '', typeof message.text === 'string' ? message.text : '');
+        this.onNoteAdd(player, typeof message.place === 'string' ? message.place : '', typeof message.text === 'string' ? message.text : '', message.photo === true, now);
+        return;
+      case 'photo':
+        this.onPhoto(player, message, now);
         return;
       case 'note_del':
       case 'note_report': {
@@ -413,6 +429,7 @@ export class Instance {
       lang: note.lang,
       text: note.text,
       ...(translated && translated !== note.text ? { tr: translated } : {}),
+      ...(note.photo ? { photo: true } : {}),
       ts: note.ts,
       mine: note.sub === reader.sub,
     };
@@ -435,15 +452,51 @@ export class Instance {
     }
   }
 
-  private onNoteAdd(player: Player, place: string, text: string): void {
+  /**
+   * The shutter: everybody within PHOTO_RADIUS of the photographer gets the countdown and the view, and
+   * takes the picture on their own screen. No picture goes through this server.
+   */
+  private onPhoto(player: Player, view: PhotoView, now: number): void {
+    const numbers = (list: unknown): list is [number, number, number] => Array.isArray(list) && list.length === 3 && list.every((value) => typeof value === 'number' && Number.isFinite(value));
+    if (!numbers(view.cam) || !numbers(view.look) || typeof view.fov !== 'number' || !Number.isFinite(view.fov)) return;
+    // The camera is the photographer's own view: never far from them.
+    if (Math.hypot(view.cam[0] - player.x, view.cam[2] - player.z) > 60 || Math.abs(view.cam[1]) > 200) return;
+    if (now - player.lastPhotoAt < PHOTO_EVERY_MS) {
+      this.send(player, { t: 'nope', code: 'rate' });
+      return;
+    }
+    player.lastPhotoAt = now;
+    const round = (value: number) => Math.round(value * 100) / 100;
+    const people = [...this.players.values()].filter((other) => other === player || Math.hypot(other.x - player.x, other.z - player.z) <= PHOTO_RADIUS);
+    const place = nearestBoard(player.x, player.z).place;
+    const message: ServerMessage = {
+      t: 'photo',
+      id: player.id,
+      in: PHOTO_COUNTDOWN_MS,
+      with: people.map((other) => other.id),
+      place,
+      cam: [round(view.cam[0]), round(view.cam[1]), round(view.cam[2])],
+      look: [round(view.look[0]), round(view.look[1]), round(view.look[2])],
+      fov: Math.min(100, Math.max(15, round(view.fov))),
+    };
+    for (const other of people) {
+      other.photo = { at: now, place };
+      this.send(other, message);
+    }
+    console.log(`[seoul ${this.index}] photo by ${player.name} (${player.kind}) with ${people.length - 1} near ${place}`);
+  }
+
+  private onNoteAdd(player: Player, place: string, text: string, afterPhoto = false, now = Date.now()): void {
     const board = NOTE_BOARD_BY_PLACE[place];
     const { notes, backend } = this.deps;
-    // Leaving a note means having walked up to the board (with some slack: the last position may still be on its way here).
-    if (!board || Math.hypot(player.x - board.x, player.z - board.z) > NOTE_REACH + 4) {
+    // The people of a picture write about it where they stand, in the guestbook nearest to it, for a while after.
+    const photo = afterPhoto && !!player.photo && player.photo.place === place && now - player.photo.at <= PHOTO_NOTE_MS + PHOTO_COUNTDOWN_MS;
+    // Otherwise leaving a note means having walked up to the board (with some slack: the last position may still be on its way here).
+    if (!board || (!photo && Math.hypot(player.x - board.x, player.z - board.z) > NOTE_REACH + 4)) {
       this.send(player, { t: 'note_no', code: 'far' });
       return;
     }
-    const result = notes.add({ place, sub: player.sub, ip: player.ip, name: player.name, lang: player.lang, text });
+    const result = notes.add({ place, sub: player.sub, ip: player.ip, name: player.name, lang: player.lang, text, photo });
     if ('refused' in result) {
       this.send(player, { t: 'note_no', code: result.refused });
       return;

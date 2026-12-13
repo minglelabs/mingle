@@ -3,6 +3,7 @@ import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, SPOT_TALK_MAX, TALK_JOIN_RADIUS
 import {
   HALL_BY_ID,
   NOTE_BOARDS,
+  nearestBoard,
   NOTE_BOARD_RADIUS,
   PLACES,
   PARK,
@@ -218,6 +219,12 @@ describe('the map', () => {
 });
 
 describe('the note boards', () => {
+  it('finds the guestbook nearest to a point: a picture taken there is written about in it', () => {
+    for (const board of NOTE_BOARDS) expect(nearestBoard(board.x + 1, board.z - 1).place).toBe(board.place);
+    // By the Lights of Gratitude, on the square's west side: King Sejong's.
+    expect(nearestBoard(-14, 308).place).toBe('sejong');
+  });
+
   it('stand at every place on the map, a few steps from where a visitor lands (ahead of them, in sight), on the same level', () => {
     expect(NOTE_BOARDS.map((board) => board.place)).toEqual(PLACES.map((place) => place.id));
     for (const board of NOTE_BOARDS) {

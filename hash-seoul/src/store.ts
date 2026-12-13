@@ -6,7 +6,7 @@ import { languageBase, type AiState, type AvatarLook, type InstanceInfo, type No
 import type { QualitySetting, Tier } from './world/quality.ts';
 
 export type Phase = 'entry' | 'connecting' | 'world' | 'error';
-export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | 'give' | null;
+export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | 'give' | 'photo' | null;
 
 /** The guestbook that is open: a place's notes, newest first. */
 export type OpenNotes = {
@@ -18,6 +18,23 @@ export type OpenNotes = {
   /** Goes up with every note of theirs that was taken (the writing box empties on it). */
   sent: number;
   canAdd: NoteAllowance;
+};
+
+/** The last picture the visitor took, or was in when somebody near took one. */
+export type Photo = {
+  /** An object URL of the JPEG (and the JPEG itself, for saving and sharing). */
+  url: string;
+  blob: Blob;
+  /** Whose shutter it was. */
+  mine: boolean;
+  by: string;
+  /** The others in it. */
+  names: string[];
+  /** The guestbook its people may write in from where they stand (the nearest), and whether they have. */
+  place: string;
+  takenAt: number;
+  /** Looked at (the photographer's opens by itself; the others get a chip). */
+  seen: boolean;
 };
 
 export type FeedEntry = { key: number; id: number; name: string; near: boolean; gone: boolean };
@@ -124,6 +141,13 @@ export type AppState = {
   hearts: { n: number; given: boolean } | null;
   /** The giving berry the visitor stands next to. */
   berry: string | null;
+  /** Framing a picture: the camera screen is up instead of the walking controls. */
+  camera: boolean;
+  /** A picture is about to be taken, by the visitor or by somebody near: whose, and when (the page's clock). */
+  shutter: { mine: boolean; name: string; at: number } | null;
+  photo: Photo | null;
+  /** Goes up with every picture taken: the screen flashes white. */
+  flash: number;
   /** How much the 3D view draws: the visitor's pick, and the tier in use (auto picks it). */
   quality: QualitySetting;
   tier: Tier;

@@ -559,6 +559,13 @@ class Visitor {
     await this.page.screenshot({ path: join(shots, `${name}.png`) });
   }
 
+  /** A visitor opened for one check leaves again: its browser is closed. */
+  async close(): Promise<void> {
+    const at = browsers.indexOf(this.browser);
+    if (at >= 0) browsers.splice(at, 1);
+    await this.browser.close().catch(() => undefined);
+  }
+
   camera(): Promise<{ yaw: number; pitch: number; distance: number; frames: number }> {
     return this.page.evaluate(() => {
       const engine = window.__seoul.session.engine;
@@ -2261,6 +2268,159 @@ async function coreChecks(): Promise<void> {
     await a.lookAt({ x: -25.5, z: 316 });
     await sleep(400);
     await a.shot('17-gratitude-flags');
+  }, [a]);
+
+  await check('a picture together: the view turns to the face, everybody near gets the countdown and their own copy, and it leads to the guestbook', async () => {
+    // A fresh visitor takes it: nothing of the earlier guestbook checks counts against them.
+    const c = await Visitor.open('C');
+    const turn = (from: number, to: number) => Math.abs(Math.atan2(Math.sin(to - from), Math.cos(to - from)));
+    const photoOf = (visitor: Visitor) =>
+      visitor.page.evaluate(async () => {
+        const photo = window.__seoul.store.get().photo;
+        if (!photo) return null;
+        const bytes = new Uint8Array(await photo.blob.arrayBuffer());
+        let binary = '';
+        for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+        // How much there is to see in it: the colors along a few rows of the picture.
+        const image = await createImageBitmap(photo.blob);
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const colors = new Set<number>();
+        for (const row of [0.15, 0.4, 0.6, 0.8]) {
+          const data = context.getImageData(0, Math.round(image.height * row), image.width, 1).data;
+          for (let index = 0; index < data.length; index += 16) colors.add((data[index] >> 3) * 1024 + (data[index + 1] >> 3) * 32 + (data[index + 2] >> 3));
+        }
+        return { mine: photo.mine, by: photo.by, names: photo.names, place: photo.place, seen: photo.seen, width: image.width, height: image.height, colors: colors.size, jpeg: btoa(binary) };
+      });
+    try {
+      await a.goto('/?time=12:30&weather=clear&auto=1');
+      await c.goto('/?time=12:30&weather=clear&auto=1');
+      await a.until((seen) => seen.phase === 'world', 'A entering', 20_000);
+      await c.until((seen) => seen.phase === 'world', 'C entering', 20_000);
+      // In front of the Lights of Gratitude, 70 m from the nearest guestbook: C with their back to the stones, A beside them looking the other way.
+      await c.place(-15.5, 307, -Math.PI / 2);
+      await a.place(-15.5, 305.2, Math.PI / 2);
+      await c.until((seen) => seen.nearest < 3, 'A to stand beside C');
+      const names = { a: (await a.seen()).profile.name, c: (await c.seen()).profile.name };
+      const before = await c.camera();
+
+      // The camera screen: the view swings round to C's face, the frame is an upright 3:4 in the middle, nobody walks.
+      const button = await c.box('photo-button');
+      assert.ok(button.width >= 44 && button.height >= 44, `the camera button is ${button.width}x${button.height}`);
+      await c.page.getByTestId('photo-button').tap();
+      await c.page.getByTestId('camera').waitFor();
+      await sleep(900);
+      const framing = await c.camera();
+      assert.ok(turn(framing.yaw, Math.PI / 2) < 0.05, `the view should face C (yaw ${framing.yaw.toFixed(2)})`);
+      const frame = await c.box('camera-frame');
+      assert.ok(Math.abs(frame.width / frame.height - 3 / 4) < 0.01 && frame.x >= -1 && frame.x + frame.width <= 376 && frame.y > 100, `the frame is ${JSON.stringify(frame)}`);
+      assert.equal(await c.page.getByTestId('chat-input').count(), 0, 'the walking controls give way to the camera');
+      const stood = await c.pose();
+      await c.page.touchscreen.tap(187, 420);
+      await sleep(500);
+      const still = await c.pose();
+      assert.ok(Math.hypot(still.x - stood.x, still.z - stood.z) < 0.05, 'a tap while framing should not walk');
+      for (const id of ['camera-close', 'camera-shutter', 'camera-flip']) {
+        const box = await c.box(id);
+        assert.ok(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= 375 && box.y + box.height <= 812, `${id} is ${JSON.stringify(box)}`);
+      }
+      await c.shot('18-photo-framing');
+      // The other side and back.
+      await c.page.getByTestId('camera-flip').tap();
+      assert.ok(turn((await c.camera()).yaw, -Math.PI / 2) < 0.05, 'the flip should look over the shoulder');
+      await c.page.getByTestId('camera-flip').tap();
+      await sleep(300);
+
+      // The shutter: three seconds for both, each on their own screen.
+      await c.page.getByTestId('camera-shutter').tap();
+      await c.page.locator('[data-testid="shutter"].mine').waitFor({ timeout: 2000 });
+      await a.page.getByTestId('shutter').waitFor({ timeout: 2000 });
+      assert.ok((await a.page.getByTestId('shutter').innerText()).includes(names.c), 'A should read whose picture it is');
+      assert.equal(await c.page.getByTestId('camera-shutter').count(), 0, 'no second shutter during the countdown');
+      await sleep(1700);
+      await Promise.all([c.shot('18-photo-countdown'), a.shot('18-photo-countdown-near')]);
+      await c.until((seen) => seen.sheet === 'photo', "C's picture to open", 8000);
+      await c.still();
+      // A stood looking west; the camera was east of them.
+      const turned = await a.pose();
+      assert.ok(turn(turned.r, Math.atan2(-7.5, -1.8)) < 0.4, `A should have turned to the camera (r ${turned.r.toFixed(2)})`);
+      // C's own view is back, as it was.
+      const after = await c.camera();
+      assert.ok(turn(after.yaw, before.yaw) < 0.02 && Math.abs(after.distance - before.distance) < 0.01, 'the view from before the picture should come back');
+
+      const mine = (await photoOf(c))!;
+      assert.deepEqual({ mine: mine.mine, names: mine.names, place: mine.place, seen: mine.seen }, { mine: true, names: [names.a], place: 'sejong', seen: true });
+      assert.deepEqual([mine.width, mine.height], [1080, 1586], 'the picture is 1080 wide, 3:4, with its strip under it');
+      assert.ok(mine.colors > 60, `only ${mine.colors} colors in the picture`);
+      writeFileSync(join(shots, '18-photo-picture.jpg'), Buffer.from(mine.jpeg, 'base64'));
+
+      // Its sheet on a phone, and on a small one.
+      for (const viewport of [{ width: 375, height: 812 }, { width: 320, height: 568 }]) {
+        await c.page.setViewportSize(viewport);
+        await sleep(350);
+        await c.still();
+        const boxes = await c.page.evaluate(() => {
+          const read = (element: Element) => {
+            const box = element.getBoundingClientRect();
+            return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, height: box.height };
+          };
+          const sheet = document.querySelector('[data-testid="sheet-photo"]')!;
+          return {
+            sheet: read(sheet),
+            wide: sheet.scrollWidth > sheet.clientWidth + 1,
+            picture: read(sheet.querySelector('[data-testid="photo-picture"]')!),
+            buttons: [...sheet.querySelectorAll('[data-testid="photo-share"], [data-testid="photo-again"], [data-testid="photo-note-submit"], [data-testid="photo-notes-open"], [data-testid="sheet-close"]')].map(read),
+            input: read(sheet.querySelector('[data-testid="photo-note-input"]')!),
+          };
+        });
+        const at = `at ${viewport.width}x${viewport.height}`;
+        assert.ok(!boxes.wide && boxes.sheet.left >= 0 && boxes.sheet.right <= viewport.width + 1 && boxes.sheet.top >= 0, `the picture's sheet does not fit ${at}`);
+        assert.ok(boxes.picture.height > 150 && boxes.picture.left >= 0 && boxes.picture.right <= viewport.width, `the picture is ${JSON.stringify(boxes.picture)} ${at}`);
+        assert.equal(boxes.buttons.length, 5);
+        for (const box of boxes.buttons) assert.ok(box.height >= 40 && box.left >= 0 && box.right <= viewport.width + 1, `a button is ${JSON.stringify(box)} ${at}`);
+        assert.ok(boxes.input.right - boxes.input.left >= 120, `the writing box is too narrow ${at}`);
+        if (viewport.width === 375) await c.shot('18-photo-sheet');
+      }
+      await c.page.setViewportSize({ width: 375, height: 812 });
+      await sleep(300);
+
+      // Saving: where the browser has no share sheet for files, the picture comes down as a file.
+      await c.page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: () => false, configurable: true }));
+      const [download] = await Promise.all([c.page.waitForEvent('download', { timeout: 5000 }), c.page.getByTestId('photo-share').tap()]);
+      assert.match(download.suggestedFilename(), /^hash-seoul-\d{8}-\d{6}\.jpg$/);
+      await toastOf(c, en['photo.saved']);
+
+      // The guestbook, from where they stand (the board is 70 m away), marked as left with a picture.
+      const LINE = 'With the 23 flags behind us';
+      await c.page.getByTestId('photo-note-input').fill(LINE);
+      await c.page.getByTestId('photo-note-submit').tap();
+      await c.page.getByTestId('photo-note-left').waitFor({ timeout: 5000 });
+      await c.page.getByTestId('photo-notes-open').tap();
+      const book = await c.until((seen) => seen.sheet === 'notes' && seen.notes?.loading === false, 'the guestbook to open');
+      assert.deepEqual([book.notes!.place, book.notes!.items[0].text, book.notes!.items[0].mine], ['sejong', LINE, true]);
+      await c.still();
+      assert.equal(await c.page.locator('[data-testid="note"]').first().getByTestId('note-photo').count(), 1, 'the note should carry the picture mark');
+      await c.shot('18-photo-guestbook');
+
+      // A was in it: a chip says so, and their own copy opens from it.
+      const chip = a.page.getByTestId('photo-chip');
+      await chip.waitFor({ timeout: 3000 });
+      assert.ok((await chip.innerText()).includes(names.c));
+      await chip.tap();
+      await a.until((seen) => seen.sheet === 'photo', "A's copy to open");
+      const theirs = (await photoOf(a))!;
+      assert.deepEqual({ mine: theirs.mine, by: theirs.by, names: theirs.names, place: theirs.place }, { mine: false, by: names.c, names: [names.c], place: 'sejong' });
+      assert.deepEqual([theirs.width, theirs.height], [1080, 1586]);
+      assert.ok(theirs.colors > 60, `only ${theirs.colors} colors in A's copy`);
+      writeFileSync(join(shots, '18-photo-picture-near.jpg'), Buffer.from(theirs.jpeg, 'base64'));
+      assert.equal(await chip.count(), 0, 'the chip goes once the picture was looked at');
+      await a.page.getByTestId('sheet-close').tap();
+    } finally {
+      await c.close();
+    }
   }, [a]);
 
   await check('the royal guard changes at the gate at 10:00 and keeps the watch till 16:30 (not on Tuesdays)', async () => {

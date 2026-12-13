@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 import { NOTE_BOARD_BY_PLACE, SPOTS, SPOT_RADIUS } from '../shared/map.ts';
-import { CHAT_TRANSLATION_COST_SEC, MAX_PARTY, PROTOCOL_VERSION, languageBase, type ClientMessage, type ServerMessage } from '../shared/protocol.ts';
+import { CHAT_TRANSLATION_COST_SEC, MAX_PARTY, PHOTO_COUNTDOWN_MS, PHOTO_NOTE_MS, PHOTO_RADIUS, PROTOCOL_VERSION, languageBase, type ClientMessage, type ServerMessage } from '../shared/protocol.ts';
 import { AiBudget } from './ai-budget.ts';
 import type { Backend, BackendStatus } from './backend.ts';
 import type { ServerConfig } from './config.ts';
@@ -664,6 +664,74 @@ describe('the guestbook', () => {
     expect(writer.socket.last('note_gone')).toEqual({ t: 'note_gone', id, place: 'sejong', canAdd: 'place' });
     expect(notes.count('sejong')).toBe(0);
     expect(other.socket.last('note_count')).toEqual({ t: 'note_count', place: 'sejong', n: 0 });
+  });
+});
+
+describe('a photo together', () => {
+  // By the Lights of Gratitude, some 70 m from the nearest guestbook (King Sejong's).
+  const here = { x: -14, z: 308 };
+  const view = { cam: [-8, 2.4, 308] as [number, number, number], look: [-18, 1.6, 308] as [number, number, number], fov: 52.4 };
+
+  it('counts down for everybody near the photographer, themselves too, and for nobody further off', () => {
+    const { enter } = world();
+    const a = enter('ko', { name: '하늘' });
+    const b = enter('en', { name: 'Emma' });
+    const far = enter('ja', { name: 'Yuki' });
+    a.at(here.x, here.z);
+    b.at(here.x + 2, here.z + 3);
+    far.at(here.x + PHOTO_RADIUS + 6, here.z);
+    a.socket.say({ t: 'photo', ...view });
+    const shot = a.socket.last('photo')!;
+    expect(shot).toEqual({ t: 'photo', id: a.id, in: PHOTO_COUNTDOWN_MS, with: [a.id, b.id], place: 'sejong', ...view });
+    expect(b.socket.last('photo')).toEqual(shot);
+    expect(far.socket.last('photo')).toBeUndefined();
+  });
+
+  it('takes one picture at a time from a person, and no view that is not theirs', () => {
+    const { enter } = world();
+    const a = enter('ko');
+    a.at(here.x, here.z);
+    a.socket.say({ t: 'photo', ...view });
+    a.socket.say({ t: 'photo', ...view });
+    expect(a.socket.of('photo').length).toBe(1);
+    expect(a.socket.last('nope')).toEqual({ t: 'nope', code: 'rate' });
+    const b = enter('en');
+    b.at(here.x, here.z);
+    b.socket.say({ t: 'photo', ...view, cam: [400, 2, 308] });
+    b.socket.say({ t: 'photo', ...view, fov: Number.NaN });
+    b.socket.say({ t: 'photo', cam: [1, 2], look: view.look, fov: 50 } as never);
+    expect(b.socket.of('photo').length).toBe(0);
+  });
+
+  it('lets the people of a picture write in the nearest guestbook from where they stand, marked as a photo note, for ten minutes', () => {
+    const { enter } = world();
+    const a = enter('ko', { name: '하늘' });
+    const b = enter('en', { name: 'Emma' });
+    const stranger = enter('ja');
+    a.at(here.x, here.z);
+    b.at(here.x + 2, here.z + 3);
+    stranger.at(here.x + 40, here.z);
+    // Too far from the board, and no picture: refused, whatever the page says.
+    a.socket.say({ t: 'note_add', place: 'sejong', text: '감사의 빛 앞에서', photo: true });
+    expect(a.socket.last('note_no')).toEqual({ t: 'note_no', code: 'far' });
+    a.socket.say({ t: 'photo', ...view });
+    a.socket.say({ t: 'note_add', place: 'sejong', text: '감사의 빛 앞에서', photo: true });
+    expect(a.socket.last('note_added')!.note).toMatchObject({ place: 'sejong', text: '감사의 빛 앞에서', photo: true, mine: true });
+    // Only the guestbook nearest to the picture.
+    b.socket.say({ t: 'note_add', place: 'gwanghwamun', text: 'From the photo', photo: true });
+    expect(b.socket.last('note_no')).toEqual({ t: 'note_no', code: 'far' });
+    // Somebody who was not in it has to walk to the board as before.
+    stranger.socket.say({ t: 'note_add', place: 'sejong', text: 'こんにちは', photo: true });
+    expect(stranger.socket.last('note_no')).toEqual({ t: 'note_no', code: 'far' });
+    // The reader sees which notes came with a picture.
+    stranger.socket.say({ t: 'notes', place: 'sejong' });
+    expect(stranger.socket.last('notes')!.notes.map((note) => note.photo)).toEqual([true]);
+    // Ten minutes on, the board is a walk away again.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + PHOTO_NOTE_MS + PHOTO_COUNTDOWN_MS + 1000);
+    b.socket.say({ t: 'note_add', place: 'sejong', text: 'A bit late', photo: true });
+    clock.mockRestore();
+    expect(b.socket.last('note_no')).toEqual({ t: 'note_no', code: 'far' });
+    expect(b.socket.of('note_added').length).toBe(0);
   });
 });
 

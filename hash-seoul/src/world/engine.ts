@@ -4,7 +4,7 @@
 // name tags and speech bubbles (plain DOM) over the right heads.
 
 import * as THREE from 'three';
-import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
+import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
 import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows, lookColor } from './avatar.ts';
@@ -26,6 +26,7 @@ import { createClockTower, type ClockTower } from './clocktower.ts';
 import { createGratitude, type Gratitude } from './gratitude.ts';
 import { FrameJudge, guessTier, lowerTier, tierSpec, type DeviceHints, type QualitySetting, type Tier } from './quality.ts';
 import { createMaterials, dotTexture } from './textures.ts';
+import { PHOTO_ASPECT, PHOTO_WIDTH, partFov, photoFrame, photoPixelRatio, type PhotoTag } from './photo.ts';
 
 /** The camera's lowest place over the visitor (radians above level); a drag further up tilts the view up instead. */
 const LOWEST_ORBIT = 0.06;
@@ -245,6 +246,10 @@ export class Engine {
   private stuckFor = 0;
   private readonly pointers = new Map<number, { x: number; y: number; startX: number; startY: number; startAt: number; moved: number }>();
   private pinchDistance = 0;
+  /** Framing a picture: the view the visitor had before (they get it back), while the camera looks at their face. */
+  private photoMode: { yaw: number; pitch: number; distance: number } | null = null;
+  /** The way to turn to while standing still: toward a camera that is about to take a picture. */
+  private faceTo: number | null = null;
 
   private running = false;
   private frame = 0;
@@ -890,7 +895,7 @@ export class Engine {
   }
 
   private tap(clientX: number, clientY: number): void {
-    if (!this.me) return;
+    if (!this.me || this.photoMode) return;
     const bounds = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - bounds.left) / bounds.width) * 2 - 1, -((clientY - bounds.top) / bounds.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
@@ -1042,9 +1047,10 @@ export class Engine {
   private moveSelf(dt: number): void {
     const me = this.me;
     if (!me) return;
-    // While knocked over nobody walks; nor on the way down out of the sky, until they are up from the landing.
+    // While knocked over nobody walks; nor on the way down out of the sky, until they are up from the landing;
+    // nor while framing a picture (the drags there turn the camera).
     const arrival = this.comets.count ? this.comets.pose(me.id) : null;
-    const frozen = this.knock !== null || (arrival !== null && arrival.t < FALL_SEC + STAND_UP_SEC);
+    const frozen = this.knock !== null || (arrival !== null && arrival.t < FALL_SEC + STAND_UP_SEC) || this.photoMode !== null;
     if (frozen) this.walkTarget = null;
     let inputX = frozen ? 0 : this.stickX;
     let inputY = frozen ? 0 : this.stickY;
@@ -1130,6 +1136,12 @@ export class Engine {
         if (this.stuckFor > 0.45) this.walkTarget = null;
       }
       me.r += angleDelta(me.r, Math.atan2(-dirX, -dirZ)) * Math.min(1, dt * 13);
+      this.faceTo = null;
+    } else if (this.faceTo !== null) {
+      // Somebody is taking a picture: turn to the camera.
+      const turn = angleDelta(me.r, this.faceTo);
+      me.r += turn * Math.min(1, dt * 9);
+      if (Math.abs(turn) < 0.01) this.faceTo = null;
     }
     me.m = moved > 0.0005 ? (speed > WALK_SPEED + 0.6 ? 2 : 1) : 0;
     const ground = heightAt(me.x, me.z);
@@ -1521,9 +1533,147 @@ export class Engine {
     this.camera.fov = width < height ? 66 : 54;
     // On a phone held upright the conversation and the controls cover the lower part of the
     // screen: the picture is shifted up (like a lens shift), so the visitor stands above them.
-    if (height > width * 1.25) this.camera.setViewOffset(width, height, 0, Math.round(height * 0.1), width, height);
+    // Not while framing a picture: its frame is the middle of the screen.
+    if (height > width * 1.25 && !this.photoMode) this.camera.setViewOffset(width, height, 0, Math.round(height * 0.1), width, height);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
+  }
+
+  // ------------------------------------------------------------ a picture
+  /**
+   * Framing a picture: the view swings round to the visitor's face (as a phone held out does), a little
+   * further off and lower, so whoever stands with them and what is behind them fit in. Drags and pinches
+   * still turn and zoom it; nobody walks. Off: the view they had comes back.
+   */
+  setPhotoMode(on: boolean): void {
+    if (on === (this.photoMode !== null)) return;
+    if (on) {
+      this.photoMode = { yaw: this.yaw, pitch: this.pitch, distance: this.distance };
+      this.walkTarget = null;
+      this.walkPath = [];
+      if (this.me) this.yaw = this.me.r + Math.PI;
+      this.pitch = 0.13;
+      this.distance = this.photoDistance();
+    } else {
+      const before = this.photoMode!;
+      this.photoMode = null;
+      this.yaw = before.yaw;
+      this.pitch = before.pitch;
+      this.distance = before.distance;
+    }
+    this.resize();
+  }
+
+  /** How far the camera stands off for a picture: far enough that whoever stands with the visitor is inside the frame. */
+  private photoDistance(): number {
+    const me = this.me;
+    let distance = 7.5;
+    if (!me) return distance;
+    const width = this.canvas.clientWidth || 1;
+    const height = this.canvas.clientHeight || 1;
+    const frame = photoFrame(width, height);
+    // Half the frame's width, as a slope: what fits at a distance, with a margin at its edges.
+    const reach = Math.tan((this.camera.fov * Math.PI) / 360) * (frame.height / height) * PHOTO_ASPECT * 0.88;
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+    for (const actor of this.actors.values()) {
+      const dx = actor.x - me.x;
+      const dz = actor.z - me.z;
+      if (Math.hypot(dx, dz) > TALK_JOIN_RADIUS) continue;
+      const aside = Math.abs(dx * rightX + dz * rightZ);
+      const nearer = dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw);
+      distance = Math.max(distance, nearer + (aside + 0.8) / reach);
+    }
+    return Math.min(18, distance);
+  }
+
+  /** The other side: from the visitor's face to over their shoulder, and back. */
+  flipPhoto(): void {
+    if (this.photoMode) this.yaw += Math.PI;
+  }
+
+  /** What the picture's frame (the upright 3:4 in the middle of the screen) shows now, for everybody who is in it. */
+  photoView(): PhotoView {
+    const frame = photoFrame(this.canvas.clientWidth || 1, this.canvas.clientHeight || 1);
+    const position = this.camera.position;
+    const ahead = this.camera.getWorldDirection(new THREE.Vector3());
+    const round = (value: number) => Math.round(value * 100) / 100;
+    return {
+      cam: [round(position.x), round(position.y), round(position.z)],
+      look: [round(position.x + ahead.x * 20), round(position.y + ahead.y * 20), round(position.z + ahead.z * 20)],
+      fov: round(partFov(this.camera.fov, frame.height / (this.canvas.clientHeight || 1))),
+    };
+  }
+
+  /** Turns the visitor to a camera, if they are standing (somebody near is about to take a picture). */
+  faceCamera(x: number, z: number): void {
+    const me = this.me;
+    if (!me || me.m !== 0 || this.walkTarget || this.seat || this.knock) return;
+    if (Math.hypot(x - me.x, z - me.z) < 0.3) return;
+    this.faceTo = Math.atan2(-(x - me.x), -(z - me.z));
+  }
+
+  /**
+   * The picture: the world drawn once from `view`, sharper than the screen for that one frame, then the
+   * screen's own view again (in the same turn, so the screen never shows the other one). With it, the
+   * names over the heads that are in the frame. null when the 3D view cannot be read back.
+   */
+  snapshot(view: PhotoView): { picture: HTMLCanvasElement; tags: PhotoTag[] } | null {
+    const width = this.canvas.clientWidth;
+    const height = this.canvas.clientHeight;
+    if (width < 2 || height < 2) return null;
+    const frame = photoFrame(width, height);
+    const camera = new THREE.PerspectiveCamera(partFov(view.fov, height / frame.height), width / height, this.camera.near, this.camera.far);
+    camera.position.set(view.cam[0], view.cam[1], view.cam[2]);
+    camera.lookAt(view.look[0], view.look[1], view.look[2]);
+    camera.updateMatrixWorld();
+    const ratio = photoPixelRatio(frame.width, this.pixelRatio, this.tier);
+    const sharper = ratio > this.pixelRatio + 0.01;
+    const picture = document.createElement('canvas');
+    picture.width = Math.round(Math.min(PHOTO_WIDTH, frame.width * ratio));
+    picture.height = Math.round(picture.width / PHOTO_ASPECT);
+    const helpers = [this.marker.visible, this.talkRing.visible];
+    let drawn = false;
+    try {
+      if (sharper) {
+        this.renderer.setPixelRatio(ratio);
+        this.renderer.setSize(width, height, false);
+      }
+      // No walking marker and no talk ring in a picture.
+      this.marker.visible = false;
+      this.talkRing.visible = false;
+      this.renderer.render(this.scene, camera);
+      const context = picture.getContext('2d');
+      if (context) {
+        const scale = this.canvas.width / width;
+        context.drawImage(this.canvas, frame.x * scale, frame.y * scale, frame.width * scale, frame.height * scale, 0, 0, picture.width, picture.height);
+        drawn = true;
+      }
+    } catch (error) {
+      console.warn('[seoul] the picture could not be taken', error);
+    } finally {
+      [this.marker.visible, this.talkRing.visible] = helpers;
+      if (sharper) {
+        this.renderer.setPixelRatio(this.pixelRatio);
+        this.resize();
+      }
+      this.renderer.render(this.scene, this.camera);
+    }
+    if (!drawn) return null;
+
+    const tags: PhotoTag[] = [];
+    const point = new THREE.Vector3();
+    for (const actor of this.me ? [this.me, ...this.actors.values()] : this.actors.values()) {
+      // A little higher than on the screen: clear of a hat in mid-hop.
+      point.set(actor.x, actor.y + 2.3, actor.z).project(camera);
+      const distance = camera.position.distanceTo(actor.avatar.root.position);
+      if (point.z >= 1 || point.z <= -1 || distance > 60) continue;
+      const x = ((point.x * 0.5 + 0.5) * width - frame.x) / frame.width;
+      const y = ((-point.y * 0.5 + 0.5) * height - frame.y) / frame.height;
+      if (x < -0.05 || x > 1.05 || y < 0 || y > 1.02) continue;
+      tags.push({ name: actor.nameEl.textContent ?? '', x, y, distance });
+    }
+    return { picture, tags: tags.filter((tag) => tag.name) };
   }
 
   /** Is this spot open ground? (The map sheet asks before sending the visitor there.) */
