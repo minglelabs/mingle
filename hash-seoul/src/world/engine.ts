@@ -75,6 +75,10 @@ export type EngineOptions = {
   onFirework?: (distance: number, kind: ShellKind) => void;
   /** Somebody who came down out of the sky has landed, this far from the camera (`mine`: the visitor themself). */
   onLanding?: (mine: boolean, distance: number) => void;
+  /** The visitor's own dive, every frame while they fall (for its sound): seconds in, how much of the picture is cloud, how far round the roll is. Null: it is over. */
+  onDive?: (dive: { t: number; cloud: number; twirl: number } | null) => void;
+  /** A newcomer's comet starts down: it lands `distance` m from the camera in `seconds`. */
+  onIncoming?: (distance: number, seconds: number) => void;
   /** The visitor's pick in the settings (else auto). */
   quality?: QualitySetting;
   /** The tier in use changed (auto stepped down, or the setting changed). */
@@ -219,6 +223,8 @@ export class Engine {
   /** The lens as the screen's shape asks, and how much wider the dive has it now (degrees). */
   private baseFov = 58;
   private diveFov = 0;
+  /** The dive's sound is on (the page was told how it goes): it is told when it is over. */
+  private diveHeard = false;
   private readonly traffic: Traffic;
   private knock: { t: number; moved: boolean; side: number } | null = null;
   private immuneUntil = 0;
@@ -606,6 +612,7 @@ export class Engine {
       // square look that way (the newcomer's own dive comes from behind them, so that they see the palace too).
       this.comets.launch(info.id, { x: actor.x, y: actor.y, z: actor.z }, info.r + Math.PI, info.id % 2 === 0 ? 1 : -1, actor.tint, { from: WATCHED_FROM });
       this.undress(actor);
+      this.options.onIncoming?.(Math.hypot(actor.x - this.camera.position.x, actor.y - this.camera.position.y, actor.z - this.camera.position.z), FALL_SEC - WATCHED_FROM);
     }
   }
 
@@ -1466,6 +1473,10 @@ export class Engine {
     }
     if (!dive || !dive.pose.falling) {
       this.diveSky.hide();
+      if (this.diveHeard) {
+        this.diveHeard = false;
+        this.options.onDive?.(null);
+      }
       return;
     }
     // Clouds in this hour's light: the sky's own color at the horizon, whitened (less so at night).
@@ -1474,6 +1485,8 @@ export class Engine {
     this.cloudShade.copy(this.cloudTone).lerp(haze, 0.35).multiply(CLOUD_SHADE);
     this.camera.updateMatrixWorld();
     this.diveSky.show(this.camera, { hx: dive.pose.hx, hy: dive.pose.hy, hz: dive.pose.hz, speed: dive.pose.speed, ground: dive.land.y, tone: this.cloudTone, shade: this.cloudShade }, dt);
+    this.diveHeard = true;
+    this.options.onDive?.({ t: dive.pose.t, cloud: this.diveSky.white, twirl: dive.pose.twirl });
   }
 
   private drawHelpers(dt: number): void {
