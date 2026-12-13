@@ -35,6 +35,13 @@ export function App() {
         canvas,
         overlay: tags,
         onPose: (pose) => session.onPose(pose),
+        onBoard: (place, automatic) => {
+          const state = store.get();
+          if (state.phase !== 'world' || state.arriving || state.camera || state.sheet || state.hit ||
+              state.reconnecting || (automatic && (state.typing || state.carousel === 'riding'))) return false;
+          session.openNotes(place);
+          return true;
+        },
         onVisitor:id=>session.selectVisitor(id),
         onBerry:()=>session.openGive(),
         onNearby: (nearby) => session.onNearby(nearby),

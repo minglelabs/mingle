@@ -59,6 +59,7 @@ export type EngineOptions = {
   /** Name tags and speech bubbles are appended here; it must cover the canvas. */
   overlay: HTMLElement;
   onPose?: (pose: Pose) => void;
+  onBoard?: (place: string, automatic: boolean) => boolean;
   onVisitor?:(id:number)=>void;
   onBerry?:()=>void;
   onNearby?: (nearby: Nearby) => void;
@@ -241,6 +242,7 @@ export class Engine {
   private seat: Seat | null = null;
   private mySpot: string | null = null;
   private lastSpotsKey = '';
+  private openedBoard: string | null = null;
   private boardInReach: string | null = null;
   private readonly occluders = buildOccluders();
   private readonly actors = new Map<number, Actor>();
@@ -405,6 +407,18 @@ export class Engine {
       const tag = document.createElement('div');
       tag.className = 'board-tag';
       tag.dataset.board = board.place;
+      tag.setAttribute('role','button');
+      tag.tabIndex = 0;
+      tag.onclick = event => {
+        event.stopPropagation();
+        this.selectBoard(board.place, false);
+      };
+      tag.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          tag.click();
+        }
+      };
       const textEl = document.createElement('span');
       const countEl = document.createElement('b');
       countEl.hidden = true;
@@ -996,6 +1010,14 @@ export class Engine {
 
   setHearts(total:number){this.christmas.setHearts?.(total)}
 
+  private selectBoard(place: string, automatic: boolean): void {
+    if (!this.me || this.photoMode || !this.options.onBoard?.(place, automatic)) return;
+    this.openedBoard = place;
+    this.walkTarget = null;
+    this.keys.clear();
+    this.setStick(0,0);
+  }
+
   private tap(clientX: number, clientY: number): void {
     if (!this.me || this.photoMode) return;
     const bounds = this.canvas.getBoundingClientRect();
@@ -1019,6 +1041,17 @@ export class Engine {
       box.min.set(x-w,base,z-d);box.max.set(x+w,base+h,z+d);
       return ray.intersectBox(box,hit)&&hit.distanceTo(ray.origin)<60;
     };
+    let boardHit: string | undefined;
+    for (const board of NOTE_BOARDS) {
+      const base = heightAt(board.x, board.z);
+      box.min.set(board.x-1.4, base, board.z-1.4);
+      box.max.set(board.x+1.4, base+NOTE_BOARD_LABEL_HEIGHT, board.z+1.4);
+      if (ray.intersectBox(box,hit) && ray.origin.distanceTo(hit)<nearest) {
+        nearest=ray.origin.distanceTo(hit);
+        boardHit=board.place;
+      }
+    }
+    if (boardHit) return this.selectBoard(boardHit,false);
     const tower=GIVING_TOWER;
     if(BERRIES.some(p=>touches(p.x,p.z,1,1,2.9))||this.christmas.christmas&&(
       touches(tower.x,tower.z,2.35,1.3,9.5,3.35)||[-1,1].some(s=>touches(tower.x+s*2.25,tower.z,1,1.1,3.4))
@@ -1614,6 +1647,14 @@ export class Engine {
           board = entry.place;
           break;
         }
+      }
+      // Re-arm only after leaving, so closing the sheet never opens it again in place.
+      if (!board) this.openedBoard = null;
+      else {
+        const sign = NOTE_BOARDS.find(item => item.place === board)!;
+        const distance = Math.hypot(sign.x-me.x,sign.z-me.z);
+        if (distance > 7) this.openedBoard = null;
+        else if (distance <= 4.5 && this.openedBoard !== board) this.selectBoard(board,true);
       }
       let berry: string | null = null;
       for (const entry of BERRIES) {

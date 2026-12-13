@@ -610,6 +610,10 @@ div.chip.find {
   max-width: 560px;
 }
 
+@media (min-width: 561px) and (pointer: fine) {
+  .hud .bottom { margin-inline: auto; }
+}
+
 .hud.typing .bottom {
   padding-bottom: 8px;
 }
@@ -1772,6 +1776,10 @@ html.kb .hud {
 
 /* The label floating over a place's board: wood, like the board, so it is not taken for a person's name. */
 .board-tag {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  min-height: 36px;
   position: absolute;
   left: 0;
   top: 0;
@@ -1788,6 +1796,12 @@ html.kb .hud {
   white-space: nowrap;
   transform-origin: 50% 100%;
   will-change: transform;
+}
+
+.board-tag::before {
+  content: '';
+  position: absolute;
+  inset: -8px -10px;
 }
 
 .board-tag b {

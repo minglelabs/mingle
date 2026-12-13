@@ -42,6 +42,7 @@ import type { AiBudget } from './ai-budget.ts';
 import type { Backend } from './backend.ts';
 import { BotBrain, makeBots } from './bots.ts';
 import type { ServerConfig } from './config.ts';
+import type { Attendance } from './attendance.ts';
 import type { Hearts } from './hearts.ts';
 import type { Notes, StoredNote } from './notes.ts';
 import { TalkGroups } from './proximity.ts';
@@ -95,7 +96,7 @@ export type Player = {
   bot: BotBrain | null;
 };
 
-export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts };
+export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts; attendance?: Attendance };
 
 /** A new note is put into these at once, in one request: what most readers use. Any other language is made when its first reader comes. */
 const NOTE_FIRST_LANGUAGES = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW'];
@@ -220,6 +221,7 @@ export class Instance {
   /** A new connection: nothing is shown of them until their hello arrives. */
   accept(ws: WebSocket, ticket: SeoulTicket, ip = ''): void {
     let player: Player | null = null;
+    let leave: ((code:number)=>void)|undefined;
     let windowStart = Date.now();
     let windowCount = 0;
     const helloTimer = setTimeout(() => {
@@ -254,18 +256,20 @@ export class Instance {
         }
         clearTimeout(helloTimer);
         player = this.join(ws, ticket, ip, message);
+        leave = this.deps.attendance?.enter(ticket,this.index);
         return;
       }
       this.onMessage(player, message, now);
     });
 
-    ws.on('close', () => {
+    ws.on('close', (code) => {
+      leave?.(code);
       clearTimeout(helloTimer);
       if (!player) return;
       this.unpin(player);
       this.players.delete(player.id);
       this.broadcast({ t: 'leave', id: player.id });
-      console.log(`[seoul ${this.index}] - ${player.name} (${player.kind}), ${this.people} here`);
+      console.log(`[seoul ${this.index}] - (${player.kind}), ${this.people} here`);
     });
     ws.on('error', () => undefined);
   }
@@ -327,7 +331,7 @@ export class Instance {
     }
     this.players.set(id, player);
     this.broadcast({ t: 'join', p: this.info(player) }, player);
-    console.log(`[seoul ${this.index}] + ${player.name} (${player.kind}, ${player.lang}), ${this.people} here`);
+    console.log(`[seoul ${this.index}] + (${player.kind}), ${this.people} here`);
     return player;
   }
 

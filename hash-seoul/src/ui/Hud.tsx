@@ -345,6 +345,19 @@ function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void 
   // The text is kept in the input itself, not in React state: re-rendering a field mid-composition breaks Korean and Japanese typing.
   const [hasText, setHasText] = useState(false);
   const composing=useRef(false);
+  useEffect(() => {
+    const focusChat = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.defaultPrevented || event.repeat || event.isComposing ||
+          event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (event.target instanceof Element && event.target.closest('input,textarea,select,button,a,[contenteditable],[role="button"]')) return;
+      const state = store.get();
+      if (state.sheet || state.arriving || state.reconnecting || state.camera || state.hit) return;
+      event.preventDefault();
+      inputRef.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener('keydown', focusChat);
+    return () => window.removeEventListener('keydown', focusChat);
+  }, []);
 
   const submit = () => {
     const input = inputRef.current;
