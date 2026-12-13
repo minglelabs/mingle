@@ -1953,6 +1953,14 @@ async function coreChecks(): Promise<void> {
       });
       assert.ok(early.phase === 'connecting' && early.arriving && early.falling && !early.cover, `the dive should start on the tap, with no loading screen: ${JSON.stringify(early)}`);
       assert.ok(early.cam > 450 && early.white < 0.2, `the dive starts ${early.cam.toFixed(0)} m up (cloud ${early.white.toFixed(2)}), not in the clear sky over the clouds`);
+      // Its rush of air is blowing already (Chrome runs muted here: what was started is read, nothing is heard).
+      const windOf = (visitor: Visitor) =>
+        visitor.page.evaluate(() => {
+          const sound = window.__seoul.session.fireworkSound;
+          return { diving: sound.diving as boolean, heard: [...sound.heard] as string[], state: sound.context?.state as string | undefined };
+        });
+      const wind = await windOf(comer);
+      assert.ok(wind.diving && wind.heard.includes('rush'), `the dive should be heard from the tap on: ${JSON.stringify(wind)}`);
       // The server has still not answered: the dive waits inside the clouds, as high as it was a moment before.
       await sleep(1900);
       const waiting = await comer.page.evaluate(() => {
@@ -1963,6 +1971,7 @@ async function coreChecks(): Promise<void> {
       const still = await comer.page.evaluate(() => window.__seoul.session.engine.camera.position.y);
       assert.ok(waiting.phase === 'connecting' && waiting.white > 0.9 && waiting.word, `the dive should wait inside the clouds: ${JSON.stringify(waiting)}`);
       assert.ok(waiting.cam > 150 && Math.abs(still - waiting.cam) < 2, `the dive did not wait for the server (${waiting.cam.toFixed(0)} m, then ${still.toFixed(0)} m)`);
+      assert.ok((await windOf(comer)).diving, 'the wind should keep blowing while the dive waits in the clouds');
       await comer.shot('10-clouds');
       await comer.until((seen) => seen.phase === 'world', 'entering the world', 20_000);
       const air = await comer.page.evaluate(() => {
@@ -2000,6 +2009,81 @@ async function coreChecks(): Promise<void> {
       assert.ok(down.cam < 12 && Math.abs(down.fov - down.base) < 0.01 && !down.clouds, `the view did not come back to the usual one: ${JSON.stringify(down)}`);
       assert.ok(down.hud > 0.95, `the buttons did not come back (opacity ${down.hud})`);
       await comer.shot('10-landed');
+      // The landing cut the wind off with its thump; the watcher heard the comet coming, and its landing.
+      const landed = await windOf(comer);
+      assert.ok(!landed.diving && landed.heard.includes('land'), `the wind should end with the landing: ${JSON.stringify(landed)}`);
+      assert.equal(landed.heard.filter((what) => what === 'rush').length, 1, 'one dive is one rush of air, not one started over and over');
+      const below = await windOf(watcher);
+      assert.ok(below.heard.includes('pass') && below.heard.includes('land'), `the watcher should hear the newcomer come down: ${JSON.stringify(below)}`);
+      // The sound itself, drawn without playing it: there from the start, muffled in the clouds, loudest and brightest
+      // just over the ground, a thump, then silence, never too loud for a loudspeaker.
+      const sound = await watcher.page.evaluate(async () => {
+        const { rate, left, right } = (await window.__seoul.session.fireworkSound.sample()) as { rate: number; left: Float32Array; right: Float32Array };
+        const span = (from: number, to: number) => [Math.floor(from * rate), Math.floor(to * rate)] as const;
+        const loud = (from: number, to: number, side?: Float32Array) => {
+          const [first, last] = span(from, to);
+          let sum = 0;
+          for (let index = first; index < last; index++) sum += side ? side[index] ** 2 : (left[index] ** 2 + right[index] ** 2) / 2;
+          return Math.sqrt(sum / (last - first));
+        };
+        // How bright: how often the wave changes sign in a second (seldom through a filter that is shut).
+        const bright = (from: number, to: number) => {
+          const [first, last] = span(from, to);
+          let changes = 0;
+          for (let index = first + 1; index < last; index++) if (left[index] >= 0 !== left[index - 1] >= 0) changes++;
+          return changes / (to - from);
+        };
+        let peak = 0;
+        for (let index = 0; index < left.length; index++) peak = Math.max(peak, Math.abs(left[index]), Math.abs(right[index]));
+        // A 16 bit WAV, both ears.
+        const bytes = new Uint8Array(44 + left.length * 4);
+        const view = new DataView(bytes.buffer);
+        const tag = (at: number, text: string) => [...text].forEach((letter, index) => view.setUint8(at + index, letter.charCodeAt(0)));
+        tag(0, 'RIFF');
+        view.setUint32(4, bytes.length - 8, true);
+        tag(8, 'WAVEfmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 2, true);
+        view.setUint32(24, rate, true);
+        view.setUint32(28, rate * 4, true);
+        view.setUint16(32, 4, true);
+        view.setUint16(34, 16, true);
+        tag(36, 'data');
+        view.setUint32(40, left.length * 4, true);
+        for (let index = 0; index < left.length; index++) {
+          view.setInt16(44 + index * 4, Math.max(-1, Math.min(1, left[index])) * 32767, true);
+          view.setInt16(46 + index * 4, Math.max(-1, Math.min(1, right[index])) * 32767, true);
+        }
+        let binary = '';
+        for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+        return {
+          peak,
+          start: loud(0.15, 0.5),
+          early: loud(0.8, 1.6),
+          cloud: loud(2.2, 2.6),
+          late: loud(4.3, 4.95),
+          thump: loud(5.0, 5.4),
+          after: loud(6.7, 7),
+          brightEarly: bright(1.2, 1.6),
+          brightCloud: bright(2.25, 2.6),
+          brightLate: bright(4.4, 4.9),
+          rollLeft: Math.max(loud(2.75, 3.1, left), loud(3.1, 3.5, left)),
+          rollRight: Math.max(loud(2.75, 3.1, right), loud(3.1, 3.5, right)),
+          sides: [loud(2.8, 3.1, left) / loud(2.8, 3.1, right), loud(3.15, 3.45, left) / loud(3.15, 3.45, right)],
+          wav: btoa(binary),
+        };
+      });
+      const { wav, ...heard } = sound;
+      writeFileSync(join(shots, '10-dive-sound.wav'), Buffer.from(wav, 'base64'));
+      console.log(`      the dive's sound: ${JSON.stringify(Object.fromEntries(Object.entries(heard).map(([name, value]) => [name, Array.isArray(value) ? value.map((one) => Number(one.toFixed(2))) : Number(value.toFixed(4))])))}`);
+      assert.ok(heard.start > 0.03, `the dive is too quiet at its start (${heard.start.toFixed(4)})`);
+      assert.ok(heard.late > heard.early * 1.6 && heard.late > 0.12 && heard.start > 0.05, `the dive should be loudest over the ground (${heard.early.toFixed(4)} then ${heard.late.toFixed(4)})`);
+      assert.ok(heard.cloud > 0.015 && heard.brightCloud < heard.brightEarly * 0.6, `the clouds should muffle it, not silence it: ${JSON.stringify({ cloud: heard.cloud, early: heard.brightEarly, inCloud: heard.brightCloud })}`);
+      assert.ok(heard.brightLate > heard.brightEarly * 1.15, `it should grow brighter toward the ground (${heard.brightEarly.toFixed(0)} then ${heard.brightLate.toFixed(0)} sign changes a second)`);
+      assert.ok(heard.thump > 0.05 && heard.after < 0.004, `a thump, then silence: ${JSON.stringify({ thump: heard.thump, after: heard.after })}`);
+      assert.ok(heard.peak < 0.97, `too loud for a loudspeaker (peak ${heard.peak.toFixed(3)})`);
+      assert.ok(Math.max(...heard.sides) > 1.5 && Math.min(...heard.sides) < 0.67, `the roll should sweep from ear to ear: ${JSON.stringify(heard.sides)}`);
       const stick = await comer.box('joystick');
       const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 };
       const walk = async (push: number) => {
