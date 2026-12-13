@@ -745,7 +745,10 @@ export type Stall = { x: number; z: number; turn: number };
 // Two north–south shopping streets and the smaller international market to the west.
 export const GATE = {x:-8,z:442};
 export const GIVING_TOWER = {x:2,z:590};
-export const LIGHT_SHEEP = {x:-11,z:500};
+// The winter trail starts north of Sejong, looking toward the palace.
+export const LIGHT_PATH = {x:0,z0:280,z1:310,half:4};
+export const LIGHT_SHEEP = {x:LIGHT_PATH.x,z:247};
+export const LIGHT_POSTS = Array.from({length:11},(_,i)=>LIGHT_PATH.z0+i*3);
 export const STALL = { width: 2.6, length: 3.8, counter: 0.5, step: 5 };
 export const MARKET_STALLS: Stall[] = (() => {
   const stalls: Stall[] = [];
@@ -757,6 +760,7 @@ export const MARKET_STALLS: Stall[] = (() => {
   }
   return stalls;
 })();
+export const BREAD_STALL = MARKET_STALLS.find(s=>s.x===-14&&s.z===406)!;
 export const CAROUSEL = { x: -34, z: 419, r: 5.1 };
 export const TIME_WHEEL = { x: -28, z: 491 };
 export const PARK_SHOPS: Stall[] = [-90,-84,-78,-72,-66,-60].map(x => ({ x, z: 244, turn: -Math.PI / 2 }));
@@ -779,6 +783,8 @@ function hitsStall(x: number, z: number, radius: number): boolean {
   const gate = Math.abs(x-GATE.x);
   if (Math.abs(z-GATE.z)<1.3+radius && (gate<2.5+radius || Math.abs(gate-9)<1.25+radius)) return true;
   if (Math.abs(z-GIVING_TOWER.z)<1+radius && Math.abs(Math.abs(x-GIVING_TOWER.x)-2.25)<.95+radius) return true;
+  if (Math.abs(Math.abs(x-LIGHT_PATH.x)-LIGHT_PATH.half)<.28+radius &&
+      LIGHT_POSTS.some(p=>Math.abs(z-p)<radius+(p===LIGHT_PATH.z1 ? .6 : .24))) return true;
   if (Math.abs(z-LIGHT_SHEEP.z)<1.5+radius && Math.abs(x-LIGHT_SHEEP.x)<4+radius) return true;
   if (Math.hypot(x - CAROUSEL.x, z - CAROUSEL.z) < CAROUSEL.r + radius) return true;
   if (Math.abs(x - TIME_WHEEL.x) < 6 + radius && Math.abs(z - TIME_WHEEL.z) < 2 + radius) return true;

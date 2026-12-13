@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
-import { HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
+import { BREAD_STALL, HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { REACH, ridePose } from '../../shared/carousel.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows, lookColor } from './avatar.ts';
@@ -51,6 +51,7 @@ export type Nearby = {
   seated: boolean;
   carousel: 'near' | 'riding' | null;
   /** The giving berry the visitor stands next to, if any. */
+  bread:boolean;
   berry: string | null;
 };
 
@@ -61,6 +62,7 @@ export type EngineOptions = {
   onPose?: (pose: Pose) => void;
   onBoard?: (place: string, automatic: boolean) => boolean;
   onVisitor?:(id:number)=>void;
+  onBread?:()=>void;
   onBerry?:()=>void;
   onNearby?: (nearby: Nearby) => void;
   /** How many people (demo visitors aside) are in each gathering spot, whenever that changes. */
@@ -375,7 +377,7 @@ export class Engine {
     this.city = createCity();
     this.lanternGlow = createLanternGlow(heightAt);
     this.scene.add(createHills(), this.city.object, createTrees(), this.lanternGlow);
-    this.squareMotion = createSquareMotion();
+    this.squareMotion = createSquareMotion(options.sky?.christmas ?? christmasSeason(options.sky?.at ?? Date.now()));
     this.christmas = createChristmas(options.sky?.christmas ?? christmasSeason(options.sky?.at ?? Date.now()));
     // The market's stalls block walking while they stand.
     openMarket(this.christmas.christmas);
@@ -1052,6 +1054,7 @@ export class Engine {
       }
     }
     if (boardHit) return this.selectBoard(boardHit,false);
+    if(this.christmas.christmas&&touches(BREAD_STALL.x,BREAD_STALL.z,1.85,2,3.5))return this.options.onBread?.();
     const tower=GIVING_TOWER;
     if(BERRIES.some(p=>touches(p.x,p.z,1,1,2.9))||this.christmas.christmas&&(
       touches(tower.x,tower.z,2.35,1.3,9.5,3.35)||[-1,1].some(s=>touches(tower.x+s*2.25,tower.z,1,1.1,3.4))
@@ -1681,10 +1684,11 @@ export class Engine {
       const seated = this.seat !== null;
       const carousel = this.rides.has(me.id) ? 'riding' : this.christmas.christmas &&
         Math.hypot(me.x - CAROUSEL.x, me.z - CAROUSEL.z) <= REACH ? 'near' : null;
-      const key = `${carousel}:${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}:${spot ?? ''}:${seated ? 1 : 0}:${berry ?? ''}`;
+      const bread=this.christmas.christmas&&Math.hypot(me.x-BREAD_STALL.x,me.z-BREAD_STALL.z)<5.8;
+      const key = `${bread}:${carousel}:${chat}:${talk}:${nearest === Infinity ? 'x' : Math.round(nearest / 5)}:${board ?? ''}:${spot ?? ''}:${seated ? 1 : 0}:${berry ?? ''}`;
       if (key !== this.lastNearbyKey) {
         this.lastNearbyKey = key;
-        this.options.onNearby?.({ chat, talk, nearest, board, spot, seated, berry, carousel });
+        this.options.onNearby?.({ chat, talk, nearest, board, spot, seated, berry, carousel, bread });
       }
     }
   }

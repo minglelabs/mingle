@@ -170,7 +170,7 @@ export const store = createStore<AppState>({
   spotsSeen: readFlag(SPOTS_KEY),
   notes: null,
   hearts: null,
-  berry: null,
+  bread:false, berry: null,
   camera: false,
   shutter: null,
   photo: null,
@@ -294,7 +294,7 @@ class Session {
       this.toast('spot.entered');
       this.spotsKnown();
     }
-    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board, spot: nearby.spot, seated: nearby.seated, carousel: nearby.carousel, berry: nearby.berry });
+    store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board, spot: nearby.spot, seated: nearby.seated, carousel: nearby.carousel, bread:nearby.bread, berry: nearby.berry });
   }
 
   private spotExplained = false;

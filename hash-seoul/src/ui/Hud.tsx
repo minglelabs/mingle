@@ -77,6 +77,8 @@ function Status() {
   const dailyDone = useStore(store, (state) => state.dailyDone);
   const typing = useStore(store, (state) => state.typing);
   const board = useStore(store, (state) => state.board);
+  const bread=useStore(store,s=>s.bread);
+  const korean=useStore(store,s=>s.profile.lang==='ko');
   const berry = useStore(store, (state) => state.berry);
   const hearts = useStore(store, (state) => state.hearts);
   const moved = useStore(store, (state) => state.moved);
@@ -116,6 +118,7 @@ function Status() {
   return (
     <div className="status">
       <ArrivalFeed inTalk={!!talk} />
+      {bread&&<button className="chip find" data-testid="bread-stall" onClick={()=>session.openSheet('bread')}>🐟 {korean?'붕어빵 한 마리 · 무료':'Fish pastry · Free'}</button>}
       {carousel && !reconnecting && (
         <button type="button" className="chip find spot" data-testid="ride-chip" onClick={() => session.toggleRide()}>
           <span aria-hidden="true">🎠</span>

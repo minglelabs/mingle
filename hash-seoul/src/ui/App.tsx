@@ -43,6 +43,7 @@ export function App() {
           return true;
         },
         onVisitor:id=>session.selectVisitor(id),
+        onBread:()=>session.openSheet('bread'),
         onBerry:()=>session.openGive(),
         onNearby: (nearby) => session.onNearby(nearby),
         onSpots: (counts) => session.onSpots(counts),

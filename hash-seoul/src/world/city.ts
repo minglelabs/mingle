@@ -87,7 +87,7 @@ function signMesh(lines: string[], width: number, height: number, options: { bg:
   context.fillStyle = options.fg;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  const size = Math.floor((element.height / lines.length) * 0.62);
+  const size = Math.floor((element.height / Math.max(1,lines.length)) * 0.62);
   context.font = `${options.font ?? '700'} ${size}px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif`;
   lines.forEach((line, index) => context.fillText(line, element.width / 2, (element.height / lines.length) * (index + 0.5), element.width * 0.94));
   const texture = new THREE.CanvasTexture(element);
@@ -170,9 +170,28 @@ export function createCity(): City {
   const none = flatMaterial as THREE.Material;
   for (const mesh of batch.build({ flat: flatMaterial, wall: stoneMaterial, roof: glassMaterial, glow: glowMaterial, stone: none, paving: none, door: none, dancheong: none })) group.add(mesh);
 
-  // Signs. The Kyobo poem board faces the square; its words change with the seasons (these are ours).
-  const board = signMesh(['서로의 말이', '서로에게 닿는 겨울'], 20, 8, { bg: '#f4efe4', fg: '#3b2a22', font: '600', pixels: 40 });
-  board.position.set(79.2, 26, 528);
+  // Winter Gwanghwamun poetry board. Lettering stays legible from the plaza.
+  const board=signMesh([],29,12.7,{bg:'#bfdfec',fg:'#155f73',pixels:40});
+  const image=(board.material as THREE.MeshBasicMaterial).map!.image as HTMLCanvasElement;
+  const ink=image.getContext('2d')!;
+  ink.fillStyle='#f4fbff';ink.fillRect(0,394,1160,114);
+  for(let i=0;i<19;i++){
+    const px=i*65,top=168+66*Math.sin(i*2.2);
+    ink.fillStyle=i%2?'#a2cfdc':'#d9f3f9';
+    for(let j=0;j<4;j++){
+      ink.beginPath();ink.moveTo(px,top+j*40);ink.lineTo(px-58,top+j*40+112);ink.lineTo(px+58,top+j*40+112);ink.fill();
+    }
+  }
+  ink.fillStyle='#fff';
+  for(let i=0;i<430;i++)ink.fillRect(i*257%1160,i*i*41%405,3,3);
+  for(const [x,y,r] of [[1028,346,62],[1028,268,42],[862,360,45]]){
+    ink.beginPath();ink.arc(x,y,r,0,Math.PI*2);ink.fill();
+  }
+  ink.fillStyle='#cc483f';ink.fillRect(996,199,62,44);ink.fillRect(984,301,88,15);ink.fillRect(1040,311,18,62);
+  ink.fillStyle='#13566b';ink.fillRect(1005,263,7,7);ink.fillRect(1028,263,7,7);
+  ink.font='bold 68px "Malgun Gothic",sans-serif';ink.fillText('하얀 마음을 가지게 해주세요',580,113,1050);
+  ink.font='26px sans-serif';ink.fillText('조해주  |  음각',134,454);
+  board.position.set(79.2,18,552);
   board.rotation.y = -Math.PI / 2;
   const kyobo = signMesh(['교보생명'], 18, 3.4, { bg: '#6e4c3b', fg: '#ffffff' });
   kyobo.position.set(79.2, 82, 552);

@@ -170,6 +170,39 @@ function SkyNow() {
 
 // ---------------------------------------------------------------- giving
 
+function BreadSheet({onClose}:{onClose:()=>void}){
+  const ko=useStore(store,s=>s.profile.lang==='ko');
+  const [cream,choose]=useState(false);
+  const [stage,setStage]=useState(0);
+  useEffect(()=>{
+    if(stage!==1)return;
+    const timer=setTimeout(()=>setStage(2),1600);
+    return ()=>clearTimeout(timer);
+  },[stage]);
+  const titles=ko?['어떤 맛으로 구워 드릴까요?','노릇노릇 굽고 있어요','따뜻할 때 드세요!','한 입 더?','잘 먹었습니다!']:['Pick a filling','Baking…','Fresh from the griddle!','One more bite?','Delicious!'];
+  return <Sheet title={ko?'광화문 붕어빵':'Winter fish pastries'} testId="sheet-bread" onClose={onClose}>
+    <div className="sheet-body center">
+      <svg className={'pastry step'+stage} viewBox="0 0 240 128" aria-hidden="true">
+        <ellipse cx="120" cy="112" rx="90" ry="7" fill="#b77b4022"/>
+        {stage<4&&<g stroke="#91451b" strokeWidth="4" fill={stage===1?'#ffe6a2':'#eda447'}>
+          {stage<3&&<path d="M166 62Q205 30 219 33L210 64L219 98Q192 93 166 68Z"/>}
+          <ellipse cx="109" cy="63" rx="78" ry="44"/>
+          <path d="M87 24Q116 65 87 102M52 73Q63 84 75 70" fill="none"/>
+          <circle cx="63" cy="53" r="5" fill="#53290d"/>
+          {[0,1,2].map(i=><path key={i} d={'M'+(106+i*22)+' 44q18 8 0 18q18 9 0 19'} fill="none"/>)}
+          {stage===3&&<><ellipse cx="164" cy="62" rx="17" ry="28" fill={cream?'#fff0a4':'#782e31'}/><circle cx="190" cy="60" r="30" fill="white" stroke="none"/></>}
+        </g>}
+        {stage===4&&<text x="120" y="87" fontSize="70" textAnchor="middle">😋</text>}
+      </svg>
+      <strong>{titles[stage]}</strong>
+      <p>{ko?'한 마리 0원 · 실제 결제 없음':'Free · No payment'}</p>
+      {stage===0?(ko?['팥 붕어빵','슈크림 붕어빵']:['Red bean','Custard']).map((f,i)=><button className={'button '+(i?'outline':'primary')} key={f} onClick={()=>{choose(i===1);setStage(1)}}>{f}</button>)
+       :stage===4?<button className="button primary" onClick={onClose}>{ko?'광장으로':'Back to square'}</button>
+       :stage>1&&<button className="button primary" data-testid="bread-eat" onClick={()=>{if(stage===3)session.emote('cheer');setStage(stage+1)}}>{ko?'한 입 먹기':'Take a bite'}</button>}
+    </div>
+  </Sheet>;
+}
+
 function GiveSheet({ onClose }: { onClose: () => void }) {
   const hearts = useStore(store, (state) => state.hearts);
   const [publish,setPublish]=useState(false);
@@ -288,6 +321,7 @@ function NotesSheet({ onClose }: { onClose: () => void }) {
   if (!notes) return null;
   return (
     <Sheet title={t('notes.title')} onClose={onClose} testId="sheet-notes" tall>
+      <div className="winter-post">✦　🎄　{t(`place.${notes.place}` as CopyKey)}　💌　✦</div>
       <p className="sheet-note">{t('notes.sub', { place: t(`place.${notes.place}` as CopyKey) })}</p>
       {notes.canAdd === 'ok' ? (
         <form
@@ -729,6 +763,7 @@ export function Sheets() {
       return <LeaveSheet onClose={close} />;
     case 'notes':
       return <NotesSheet onClose={close} />;
+    case 'bread': return <BreadSheet onClose={close}/>;
     case 'give':
       return <GiveSheet onClose={close} />;
     case 'photo':

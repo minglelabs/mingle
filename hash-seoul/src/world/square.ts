@@ -255,7 +255,7 @@ function jets(area: Rect, columns: number, rows: number, tall: number, pattern: 
   return { mesh, update };
 }
 
-export function createSquareMotion(): SquareMotion {
+export function createSquareMotion(winter=false): SquareMotion {
   const group = new THREE.Group();
   group.name = 'square-motion';
 
@@ -268,6 +268,7 @@ export function createSquareMotion(): SquareMotion {
   // Myeongnyang Fountain: a wide field that swells like a tide.
   const myeongnyang = jets(MYEONGNYANG_FOUNTAIN, 11, 12, 1.4, (column, row, time) => 0.2 + 0.8 * Math.max(0, Math.sin(time * 1.2 - row * 0.45 + Math.sin(column * 0.7) * 0.6)) ** 2);
   group.add(hangeul.mesh, myeongnyang.mesh);
+  hangeul.mesh.visible=myeongnyang.mesh.visible=!winter;
 
   // The tunnel fountain: arches of water over the walk.
   const arches = new THREE.Group();
@@ -280,6 +281,7 @@ export function createSquareMotion(): SquareMotion {
     arches.add(arch);
   }
   group.add(arches);
+  arches.visible=!winter;
 
   // Haechi Madang's media wall: slow bands of colour on the ramp's east wall, facing the steps.
   const screenMaterial = new THREE.ShaderMaterial({
@@ -337,8 +339,7 @@ export function createSquareMotion(): SquareMotion {
   return {
     object: group,
     update: (time) => {
-      hangeul.update(time);
-      myeongnyang.update(time);
+      if(!winter){ hangeul.update(time); myeongnyang.update(time); }
       archMaterial.opacity = 0.32 + 0.1 * Math.sin(time * 2.2);
       screenMaterial.uniforms.time.value = time;
     },

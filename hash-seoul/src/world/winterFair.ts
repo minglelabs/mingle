@@ -1,6 +1,6 @@
 import { HORSES, TRACK, horseHeight, spinAngle } from '../../shared/carousel.ts';
 import * as THREE from 'three';
-import { CAROUSEL, TIME_WHEEL, GATE, GIVING_TOWER, LIGHT_SHEEP, TUNNEL_FOUNTAIN } from '../../shared/map.ts';
+import { CAROUSEL, TIME_WHEEL, GATE, GIVING_TOWER, LIGHT_SHEEP, LIGHT_PATH, LIGHT_POSTS, BREAD_STALL } from '../../shared/map.ts';
 import { Batch, trs } from './batch.ts';
 
 const gold = '#ffbe50', ruby = '#ba182a', cream = '#fff1ce', pine = '#185344';
@@ -11,7 +11,7 @@ const box = new THREE.BoxGeometry();
 const ring = new THREE.TorusGeometry(1, .018, 6, 64);
 const tau = Math.PI * 2;
 
-function panel(group:THREE.Group,x:number,y:number,z:number,w:number,h:number,text:string,bg=ruby,ink=cream){
+function panel(group:THREE.Group,x:number,y:number,z:number,w:number,h:number,text:string,bg=ruby,ink=cream,turn=0){
   const c=document.createElement('canvas');
   c.width=512;c.height=Math.round(512*h/w);
   const ctx=c.getContext('2d')!;
@@ -21,7 +21,7 @@ function panel(group:THREE.Group,x:number,y:number,z:number,w:number,h:number,te
   ctx.fillText(text,256,c.height*.53,490);
   const map=new THREE.CanvasTexture(c); map.colorSpace=THREE.SRGBColorSpace;
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map}));
-  mesh.position.set(x,y,z); group.add(mesh);
+  mesh.position.set(x,y,z);mesh.rotation.y=turn; group.add(mesh);
   return (label:string)=>{
     ctx.fillStyle=bg;ctx.fillRect(0,0,c.width,c.height);
     ctx.fillStyle=ink;ctx.fillText(label,256,c.height*.53,490);
@@ -251,17 +251,49 @@ export function fieldDecor(group:THREE.Group,b:Batch,tx:number,tz:number){
   }
   orb(sx,3.68,sz+1.58,.16,'#192339');
   ['GWANGHWAMUN','SEOUL LIGHT','2026'].forEach((t,i)=>panel(group,sx,.55+i*.82,sz+1.72,[7.88,6,2.46][i],.83,t,'#132950','#97ebff'));
-  const tunnel=TUNNEL_FOUNTAIN;
-  for(let i=0;i<=44;i++){
-    const v=tunnel.z0+i*.5;
-    for(const side of [-1,1]){
-      const col=['#f0aaff','#abeaff','#80acff','#ffbbdd'][Math.floor(i/3)%4];
-      if(i%8===0)b.box('glow',tunnel.x+side*3.5,2.25,v,.22,4.5,.28,col);
-      for(let k=0;k<12;k++){
-        const h=.25+.41*(1+Math.sin(i*.57+k*.36))+.32*Math.cos(i*7+k*21);
-        b.box('glow',tunnel.x+side*(k+.5)*.29,4.58-h*.5,v,.022,h,.024,col);
+  const {x:ax,z1}=LIGHT_PATH;
+  const ice=['#80cbff','#aba3ff','#f5ceff','#ff8fce','#6eefef'];
+  const glitter=new THREE.OctahedronGeometry();
+  for(const side of [-1,1]){
+    const px=ax+side*LIGHT_PATH.half;
+    for(const [i,v] of LIGHT_POSTS.entries()){
+      b.box('flat',px,.12,v,.68,.24,.65,pine);
+      for(let j=0;j<7;j++){
+        b.box('glow',px,.56+j*.74,v,.39,.72,.39,ice[(i+j)%5]);
+        b.box('glow',px-side*.18,.56+j*.74,v+.2,.035,.72,.04,cream);
       }
+      orb(px,.29,v+.24,.16,cream);
     }
+    b.box('glow',px,6.1,z1,.54,2.15,.87,'#afcaff');
+  }
+  for(let i=0;i<=60;i++){
+    const angle=(i/60-.5)*Math.PI;
+    const u=ax+4*Math.sin(angle),h=5.12+2.18*Math.cos(angle);
+    b.add('glow',box,trs(u,h,z1,0,0,-angle,.23,.33,.82),ice[Math.floor(i/6)%5]);
+    if(i%2===0)orb(u,h,z1+.44,.09,cream);
+  }
+  // One merged canopy, with fine strands and alternating pools of light.
+  for(let i=0;i<=100;i++){
+    const v=z1-i*.3;
+    for(let k=0;k<39;k++){
+      const dx=(k-19)*.205;
+      const h=.32+.28*(1+Math.cos(i*.45+k*.12))+.24*(1+Math.sin(i*1.4+k*11))+.45*(1-dx*dx/16);
+      const c=ice[Math.floor(2+1.85*Math.sin(i*.16+k*.09))];
+      b.box('glow',ax+dx,5.34-h/2,v,.026,h,.028,c);
+      if((k+i*3)%7===0)b.add('glow',glitter,trs(ax+dx,5.34-h,v,0,0,0,.058,.115,.058),cream);
+    }
+  }
+  for(let i=0;i<115;i++){
+    const u=ax+Math.sin(i*13)*3.15,v=LIGHT_PATH.z0-i*.24;
+    b.add('glow',ball,trs(u,.04,v,0,i,0,.16+.08*Math.sin(i),.009,.055),ice[i%5]);
+  }
+  const {x:bx,z:bz}=BREAD_STALL;
+  panel(group,bx+1.83,2.24,bz,3.65,.64,'붕어빵  ·  0원','#922e27','#fff1ae',Math.PI/2);
+  for(let i=-2;i<=2;i++){
+    const v=bz+i*.57;
+    b.add('flat',ball,trs(bx+1.73,1.36,v,0,0,0,.11,.175,.226),'#ffae3b');
+    b.add('flat',roof,trs(bx+1.73,1.36,v+.226,Math.PI/2,0,0,.13,.18,.13),'#db7823');
+    orb(bx+1.83,1.4,v-.09,.027,'#4b2419');
   }
   return (n:number)=>{
     const level=Math.min(100,n);
