@@ -53,6 +53,8 @@ export const config = {
   local,
   /** QA: skip the entry screen. */
   auto: local && query.get('auto') === '1',
+  /** Newcomers come down out of the sky like a comet. On a developer's machine `?intro=0` has them simply stand there (QA walks at once). */
+  intro: override('intro') !== '0',
   /** Previews on a developer's machine: `?time=21:30` (Seoul), `?weather=rain`, `?season=xmas|none`. */
   sky: skyPreview(),
   /** QA on a developer's machine: `?quality=low` draws on that tier whatever the visitor picked. */

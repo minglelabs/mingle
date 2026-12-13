@@ -393,9 +393,12 @@ class Visitor {
     this.watch(page);
   }
 
+  /** Newcomers stand there at once (`intro=0`) unless the path asks for the comet they come down as (`intro=1`): the checks walk right away. */
   async goto(path: string): Promise<void> {
     this.lastPath = path;
-    await this.page.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded' });
+    const [beforeHash, hash = ''] = path.split('#');
+    const address = /[?&]intro=/.test(beforeHash) ? path : `${beforeHash}${beforeHash.includes('?') ? '&' : '?'}intro=0${hash ? `#${hash}` : ''}`;
+    await this.page.goto(`${BASE}${address}`, { waitUntil: 'domcontentloaded' });
     await this.page.waitForFunction(() => !!window.__seoul, undefined, { timeout: 15_000 });
   }
 
@@ -1918,6 +1921,57 @@ async function coreChecks(): Promise<void> {
     }
     await a.until((state) => state.people === 2, 'the newcomer to be gone again');
   }, [a]);
+
+  await check('a newcomer comes down out of the sky like a comet: no buttons until they land, then they walk; the others see it too', async () => {
+    // Two fresh visitors whose pages show comets (the other checks' pages do not: they walk at once).
+    const watcher = await Visitor.open('C');
+    const comer = await Visitor.open('D');
+    try {
+      await watcher.goto('/?intro=1&auto=1');
+      await watcher.until((state) => state.phase === 'world', 'the watcher to be inside', 20_000);
+      // The watcher walked in with a comet too; once it is down they stand where the server put them.
+      await watcher.page.waitForFunction(() => !window.__seoul.session.engine.arriving(), undefined, { timeout: 10_000 });
+      await comer.goto('/?intro=1');
+      await comer.enter('Comet', 'en');
+      const air = await comer.page.evaluate(() => {
+        const engine = window.__seoul.session.engine;
+        const self = engine.self();
+        return { arriving: window.__seoul.store.get().arriving, falling: engine.arriving(), up: engine.me.avatar.root.position.y, hud: Number(getComputedStyle(document.querySelector('.hud')!).opacity), x: self.x, z: self.z };
+      });
+      assert.ok(air.arriving && air.falling, `the newcomer should be on the way down: ${JSON.stringify(air)}`);
+      assert.ok(air.up > 15, `the newcomer starts ${air.up.toFixed(1)} m up, not in the sky`);
+      assert.ok(air.hud < 0.2, `the buttons show (opacity ${air.hud}) while the newcomer is still in the air`);
+      // A push on the stick does nothing in the air.
+      await comer.page.evaluate(() => window.__seoul.session.engine.setStick(0, 1));
+      await sleep(500);
+      await comer.page.evaluate(() => window.__seoul.session.engine.setStick(0, 0));
+      const held = await comer.pose();
+      assert.ok(distance(held, air) < 0.05, 'the newcomer walked while still in the air');
+      await comer.shot('10-comet');
+      // The others see the same comet come down where the newcomer will stand.
+      const id = (await comer.seen()).me?.id ?? -1;
+      assert.ok(await watcher.page.evaluate((who) => window.__seoul.session.engine.arriving(who), id), 'the watcher does not see the newcomer coming down');
+      // Down: on the ground, upright, the buttons back, and the stick walks.
+      await comer.page.waitForFunction(() => !window.__seoul.store.get().arriving && !window.__seoul.session.engine.arriving(), undefined, { timeout: 10_000 });
+      await sleep(600);
+      const down = await comer.page.evaluate(() => {
+        const root = window.__seoul.session.engine.me.avatar.root;
+        return { up: root.position.y, flip: root.rotation.x, tall: root.scale.y, hud: Number(getComputedStyle(document.querySelector('.hud')!).opacity) };
+      });
+      assert.ok(Math.abs(down.up) < 0.5 && Math.abs(down.flip) < 0.01 && Math.abs(down.tall - 1) < 0.01, `the newcomer did not end standing: ${JSON.stringify(down)}`);
+      assert.ok(down.hud > 0.95, `the buttons did not come back (opacity ${down.hud})`);
+      await comer.shot('10-landed');
+      const stick = await comer.box('joystick');
+      const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 };
+      await comer.drag([center, { x: center.x, y: center.y - 20 }, { x: center.x, y: center.y - 44 }], { holdMs: 900 });
+      await sleep(200);
+      assert.ok(distance(await comer.pose(), held) > 2, 'the newcomer cannot walk after landing');
+      assert.equal(await watcher.page.evaluate((who) => window.__seoul.session.engine.arriving(who), id), false, "the watcher still sees the newcomer's comet");
+    } finally {
+      await comer.context.browser()?.close();
+      await watcher.context.browser()?.close();
+    }
+  });
 
   await check('settings change the language of the whole screen and the name others see', async () => {
     await a.page.getByTestId('open-settings').tap();

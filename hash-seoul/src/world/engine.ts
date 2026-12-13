@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PlayerInfo } from '../../shared/protocol.ts';
 import { BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
-import { Avatar, BlobShadows } from './avatar.ts';
+import { Avatar, BlobShadows, lookColor } from './avatar.ts';
+import { FALL_SEC, STAND_UP_SEC, arrivalStand, arrivalView, createComets, placeArrived, placeArriving, type Comets } from './arrival.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
 import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } from './noteboards.ts';
 import { addPalaceSigns, buildStaticWorld } from './palace.ts';
@@ -63,6 +64,8 @@ export type EngineOptions = {
   onHit?: (down: boolean) => void;
   /** A firework burst, this far from the camera (for its sound). */
   onFirework?: (distance: number, kind: ShellKind) => void;
+  /** Somebody who came down out of the sky has landed, this far from the camera (`mine`: the visitor themself). */
+  onLanding?: (mine: boolean, distance: number) => void;
   /** The visitor's pick in the settings (else auto). */
   quality?: QualitySetting;
   /** The tier in use changed (auto stepped down, or the setting changed). */
@@ -133,6 +136,8 @@ type Actor = {
   half: number;
   /** A demo visitor: not in talks, so not counted among a spot's people. */
   bot: boolean;
+  /** Their jacket's color: the tail of the comet they arrive as. */
+  tint: string;
 };
 
 /** The floating label of a gathering spot. */
@@ -185,6 +190,10 @@ export class Engine {
   private readonly squareMotion: SquareMotion;
   private readonly christmas: Christmas;
   private readonly fireworks: Fireworks;
+  /** Newcomers coming down out of the sky (see arrival.ts). */
+  private readonly comets: Comets;
+  /** Where the camera watches the visitor's own arrival from; null: from the usual place behind them. */
+  private arrivalFrom: THREE.Vector3 | null = null;
   private readonly traffic: Traffic;
   private knock: { t: number; moved: boolean; side: number } | null = null;
   private immuneUntil = 0;
@@ -329,6 +338,8 @@ export class Engine {
     openMarket(this.christmas.christmas);
     this.petals = createPetals(this.coarse ? 220 : 420);
     this.fireworks = createFireworks(this.coarse, (at, kind) => this.options.onFirework?.(at.distanceTo(this.camera.position), kind));
+    this.comets = createComets(this.coarse, { onLand: (id) => this.landed(id), onDone: (id) => this.arrived(id) });
+    this.scene.add(this.comets.object);
     this.guards = createGuards(() => this.seoulNow());
     this.berries = createBerries();
     this.traffic = createTraffic();
@@ -413,14 +424,73 @@ export class Engine {
     this.clearView();
   }
 
+  /**
+   * The visitor walks in for the first time: they come down out of the sky to
+   * where they stand, like a comet, and the camera watches from the ground
+   * behind the landing spot before it comes round to its usual place. They can
+   * walk once they have landed.
+   */
+  arrive(): void {
+    const me = this.me;
+    if (!me) return;
+    const side = me.id % 2 === 0 ? 1 : -1;
+    this.comets.launch(me.id, { x: me.x, y: me.y, z: me.z }, this.yaw, side, me.tint);
+    this.arrivalFrom = this.arrivalCamera(me, side) ?? this.arrivalCamera(me, -side);
+    me.tag.style.visibility = 'hidden';
+    me.visible = false;
+  }
+
+  /** Where the camera can stand to watch the visitor's comet: on open ground a person could stand on, not inside a stall or a tree, or null. */
+  private arrivalCamera(me: Actor, side: number): THREE.Vector3 | null {
+    const stand = arrivalStand(me, this.yaw, side);
+    const length = Math.hypot(stand.x - me.x, stand.z - me.z);
+    let clear = 0;
+    for (let along = 1; along <= length; along += 0.5) {
+      const x = me.x + ((stand.x - me.x) * along) / length;
+      const z = me.z + ((stand.z - me.z) * along) / length;
+      if (!isFree(x, z, 0.6) || inRect(ROADWAY, x, z, 0.6) || Math.abs(heightAt(x, z) - me.y) > 0.4) break;
+      clear = along;
+    }
+    // Too close, and the landing would fill the screen: the usual view does better.
+    if (clear < 9) return null;
+    const x = me.x + ((stand.x - me.x) * clear) / length;
+    const z = me.z + ((stand.z - me.z) * clear) / length;
+    return new THREE.Vector3(x, me.y + 1.5, z);
+  }
+
+  /** Whether somebody (the visitor by default) is still on the way down or getting up from the landing. */
+  arriving(id = this.me?.id ?? -1): boolean {
+    return this.comets.pose(id) !== null;
+  }
+
+  private actorOf(id: number): Actor | null {
+    return this.me && this.me.id === id ? this.me : (this.actors.get(id) ?? null);
+  }
+
+  private landed(id: number): void {
+    const actor = this.actorOf(id);
+    if (!actor) return;
+    // On their feet: arms up, a hop.
+    actor.avatar.play('cheer');
+    this.options.onLanding?.(actor === this.me, this.camera.position.distanceTo(actor.avatar.root.position));
+  }
+
+  private arrived(id: number): void {
+    const actor = this.actorOf(id);
+    if (actor) placeArrived(actor.avatar.root);
+    if (actor === this.me) this.arrivalFrom = null;
+  }
+
   /** Back to the entry screen: nobody to follow, the camera drifts around the square. */
   clearSelf(): void {
     if (this.me) this.dropActor(this.me);
     this.me = null;
     this.walkTarget = null;
+    this.arrivalFrom = null;
   }
 
-  addPlayer(info: PlayerInfo): void {
+  /** `arriving`: they have just walked in, so they come down out of the sky like the visitor did. */
+  addPlayer(info: PlayerInfo, arriving = false): void {
     if (this.me && info.id === this.me.id) return;
     const existing = this.actors.get(info.id);
     if (existing) this.dropActor(existing);
@@ -428,6 +498,7 @@ export class Engine {
     actor.bot = info.kind === 'bot';
     this.actors.set(info.id, actor);
     if (info.quiet) this.setQuiet(info.id, true);
+    if (arriving) this.comets.launch(info.id, { x: actor.x, y: actor.y, z: actor.z }, info.r, info.id % 2 === 0 ? 1 : -1, actor.tint);
   }
 
   /** Somebody (the visitor too) turned joining voice talks with whoever is near off: a muted mark by their name. */
@@ -455,6 +526,7 @@ export class Engine {
     if (!actor) return;
     actor.nameEl.textContent = name;
     actor.avatar.setLook(look);
+    actor.tint = lookColor(look);
   }
 
   /** A server snapshot: [id, x, z, r, m] for everybody else. */
@@ -552,7 +624,7 @@ export class Engine {
     tag.append(emoteEl, bubbleEl, row);
     tag.style.visibility = 'hidden';
     this.overlay.append(tag);
-    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, quietEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false };
+    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, quietEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false, tint: lookColor(look) };
     if (this.talkMembers.has(id)) tag.classList.add('in-talk');
     if (this.partyMembers.has(id)) tag.classList.add('party');
     return actor;
@@ -610,6 +682,7 @@ export class Engine {
   }
 
   private dropActor(actor: Actor): void {
+    this.comets.cancel(actor.id);
     actor.avatar.dispose();
     actor.tag.remove();
   }
@@ -624,6 +697,12 @@ export class Engine {
 
   teleport(x: number, z: number, r: number): void {
     if (!this.me) return;
+    if (this.arriving()) {
+      // Moved before having landed: they simply stand at the new place (and the page shows its buttons, with no thump).
+      this.comets.cancel(this.me.id);
+      this.arrived(this.me.id);
+      this.options.onLanding?.(true, Infinity);
+    }
     this.me.x = x;
     this.me.z = z;
     this.me.y = heightAt(x, z);
@@ -902,6 +981,7 @@ export class Engine {
     this.moveSelf(dt);
     this.watchTraffic(dt);
     this.moveOthers(dt);
+    this.playArrivals(dt);
     this.placeCamera(dt);
     for (const item of this.animated) item.update(this.time, dt, this.camera);
     this.skyAge += dt;
@@ -909,6 +989,7 @@ export class Engine {
     this.atmosphere.update(this.time, dt, this.camera, this.canvas.height || 1600);
     this.christmas.setViewport(this.canvas.height || 1600);
     this.fireworks.setViewport(this.canvas.height || 1600);
+    this.comets.setViewport(this.canvas.height || 1600);
     this.drawHelpers(dt);
     this.renderer.render(this.scene, this.camera);
     this.frames++;
@@ -961,8 +1042,9 @@ export class Engine {
   private moveSelf(dt: number): void {
     const me = this.me;
     if (!me) return;
-    // While knocked over nobody walks.
-    const frozen = this.knock !== null;
+    // While knocked over nobody walks; nor on the way down out of the sky, until they are up from the landing.
+    const arrival = this.comets.count ? this.comets.pose(me.id) : null;
+    const frozen = this.knock !== null || (arrival !== null && arrival.t < FALL_SEC + STAND_UP_SEC);
     if (frozen) this.walkTarget = null;
     let inputX = frozen ? 0 : this.stickX;
     let inputY = frozen ? 0 : this.stickY;
@@ -1082,6 +1164,17 @@ export class Engine {
     }
   }
 
+  /** Everybody coming down out of the sky: their avatar is on the comet's path, tumbling, then squashed by the landing. */
+  private playArrivals(dt: number): void {
+    if (!this.comets.update(dt) || !this.comets.count) return;
+    const place = (actor: Actor) => {
+      const pose = this.comets.pose(actor.id);
+      if (pose) placeArriving(actor.avatar.root, pose, actor.x, actor.y, actor.z, actor.r);
+    };
+    if (this.me) place(this.me);
+    for (const actor of this.actors.values()) place(actor);
+  }
+
   private placeCamera(dt: number): void {
     const me = this.me;
     // Before anybody has entered: a slow turn around the statue, as a backdrop for the entry screen.
@@ -1131,13 +1224,23 @@ export class Engine {
       const angle = Math.min(1.4, Math.atan2(this.lookAt.y - position.y, ahead) + lookUp);
       this.lookAt.y = position.y + Math.tan(angle) * ahead;
     }
+    // The visitor's own arrival: watched from the ground behind the landing spot, then round to the usual view.
+    const arrival = me && this.comets.count ? this.comets.pose(me.id) : null;
+    if (me && arrival) arrivalView(arrival, me, this.arrivalFrom ?? this.camera.position, this.camera.position, this.lookAt);
     this.camera.lookAt(this.lookAt);
   }
 
   private drawHelpers(dt: number): void {
     const spots: Array<{ x: number; y: number; z: number; size: number }> = [];
-    if (this.me) spots.push({ x: this.me.x, y: this.me.y, z: this.me.z, size: 1.25 });
-    for (const actor of this.actors.values()) spots.push({ x: actor.x, y: actor.y, z: actor.z, size: 1.25 });
+    // Somebody coming down out of the sky casts a shadow only on the last stretch, growing as they near the ground.
+    const falling = this.comets.count > 0;
+    const shade = (actor: Actor) => {
+      const pose = falling ? this.comets.pose(actor.id) : null;
+      const size = pose?.falling ? 1.25 * Math.max(0, 1 - pose.y / 24) : 1.25;
+      if (size > 0.05) spots.push({ x: actor.x, y: actor.y, z: actor.z, size });
+    };
+    if (this.me) shade(this.me);
+    for (const actor of this.actors.values()) shade(actor);
     this.shadows.set(spots);
 
     if (this.markerLife > 0) {
@@ -1166,6 +1269,7 @@ export class Engine {
   private placeTags(dt: number): void {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
+    const falling = this.comets.count > 0;
     const place = (actor: Actor) => {
       if (actor.bubbleTimer > 0) {
         actor.bubbleTimer -= dt;
@@ -1180,7 +1284,9 @@ export class Engine {
       }
       this.projected.set(actor.x, actor.y + 1.98, actor.z).project(this.camera);
       const distance = this.camera.position.distanceTo(actor.avatar.root.position);
-      const visible = this.projected.z < 1 && this.projected.z > -1 && distance < 85 && Math.abs(this.projected.x) < 1.25 && Math.abs(this.projected.y) < 1.3;
+      // No name over an empty spot while its owner is still up in the sky.
+      const inTheSky = falling && this.comets.pose(actor.id)?.falling === true;
+      const visible = !inTheSky && this.projected.z < 1 && this.projected.z > -1 && distance < 85 && Math.abs(this.projected.x) < 1.25 && Math.abs(this.projected.y) < 1.3;
       if (!visible) {
         if (actor.visible) {
           actor.tag.style.visibility = 'hidden';
@@ -1388,6 +1494,7 @@ export class Engine {
     }
     this.atmosphere.setShare(spec.particles);
     this.fireworks.setShare(spec.particles);
+    this.comets.setShare(spec.particles);
     this.lanternGlow.visible = spec.extras;
     this.paintSky();
   }
