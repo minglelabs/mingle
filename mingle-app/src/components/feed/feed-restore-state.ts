@@ -31,6 +31,9 @@ export function feedSourceCacheKey(source: FeedSource): string {
   switch (source.kind) {
     case "home":
       return "home";
+    // Its own place: the viewer must not move the Feed tab's remembered post.
+    case "explore":
+      return "explore";
     case "author":
       return `author:${source.authorId}`;
     case "search":

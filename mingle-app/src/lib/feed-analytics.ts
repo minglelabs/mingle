@@ -46,6 +46,7 @@ export type FeedSurface = "home" | "profile" | "search" | "viewer";
 export function feedSurfaceForSource(source: FeedSource): FeedSurface {
   switch (source.kind) {
     case "home":
+    case "explore":
       return "home";
     case "author":
       return "profile";

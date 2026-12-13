@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom'
 import MessageMediaDialog from './MessageMediaDialog'
 import { toast } from 'sonner'
 import { chooseTooltipSide } from './CopyableBubbleSurface'
-import { captureRestorableFocus, scheduleFocusRestore } from './picker-focus-restore'
+import { asRestorableTextControl, captureRestorableFocus, scheduleFocusRestore } from './picker-focus-restore'
 import { createImageClientMessageId } from './image-client-message-id'
 import { applyImageTransform, flipHorizontal, IDENTITY_IMAGE_TRANSFORM, isIdentityTransform, rotateLeft, type ImageTransform } from './conversation-image-transform'
 import { decodeNativeShareImage, getPendingNativeShareVersion, subscribePendingNativeShare, takePendingNativeShareImage } from '@/lib/native-share-inbox'
@@ -86,7 +86,7 @@ export default function ConversationImageComposer({ conversationId, locale, onSe
   // opens the photo chooser through photoPickerRef (called inside the tap,
   // which iOS requires for a file chooser).
   hideTrigger?: boolean
-  photoPickerRef?: MutableRefObject<(() => void) | null>
+  photoPickerRef?: MutableRefObject<((restoreTo?: unknown) => void) | null>
 }) {
   const copy = resolveConversationImageCopy(locale)
   const [anchor, setAnchor] = useState<{ side: 'above'; bottom: number; left: number } | { side: 'below'; top: number; left: number }>({ side: 'above', bottom: 48, left: 120 })
@@ -324,13 +324,16 @@ export default function ConversationImageComposer({ conversationId, locale, onSe
     setOpen(true)
   }, [diagEnabled, pushDiag])
 
-  const openFilePicker = useCallback(() => {
+  const openFilePicker = useCallback((restoreTo?: unknown) => {
     // A new chooser flow owns the restore (cancel / preview close).
     errorMenuFocusRestorePendingRef.current = false
-    // Only keyboard mode restores focus; voice mode has no text control.
-    pickerFocusRestoreRef.current = onCloseKeyboard
+    // The room's + panel took the keyboard before its photo item opens the
+    // chooser, so nothing is focused here: it names the text control to give the
+    // keyboard back to. Otherwise only keyboard mode restores focus; voice mode
+    // has no text control.
+    pickerFocusRestoreRef.current = asRestorableTextControl(restoreTo) ?? (onCloseKeyboard
       ? captureRestorableFocus(document) ?? menuFocusOwnerRef.current
-      : null
+      : null)
     input.current?.click()
   }, [onCloseKeyboard])
 

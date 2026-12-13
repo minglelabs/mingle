@@ -15,6 +15,7 @@ import {
   isEarphoneModeUtteranceSettled,
   keepManualTtsQueueItems,
   readEarphoneModeEnabled,
+  readEarphoneModeSessionPick,
   resetEarphoneModePreferenceForTests,
   resolveEarphoneModeDefaultReadLanguage,
   resolveEarphoneModeGate,
@@ -25,6 +26,7 @@ import {
   shouldTreatNativeTtsPostAsStart,
   subscribeEarphoneModePreference,
   writeEarphoneModeEnabled,
+  writeEarphoneModeSessionPick,
   type EarphoneModeDisplayContext,
   type EarphoneModeReadContext,
   type EarphoneModeReadLanguagePick,
@@ -142,6 +144,21 @@ describe('earphone mode preference', () => {
   afterEach(() => {
     resetEarphoneModePreferenceForTests()
     vi.unstubAllGlobals()
+  })
+
+  it('keeps a notice pick per room for the session, across reopening the room, until the mode turns off or on', () => {
+    writeEarphoneModeEnabled(true)
+    writeEarphoneModeSessionPick({ conversationKey: 'room-1', language: 'en' })
+    // Back to the list and into the room again: the room remounts and reads it here.
+    expect(readEarphoneModeSessionPick('room-1')).toEqual({ conversationKey: 'room-1', language: 'en' })
+    expect(readEarphoneModeSessionPick('room-2')).toBeNull()
+    // Never stored.
+    expect([...store.keys()]).toEqual([EARPHONE_MODE_ENABLED_STORAGE_KEY])
+    writeEarphoneModeEnabled(false)
+    expect(readEarphoneModeSessionPick('room-1')).toBeNull()
+    writeEarphoneModeSessionPick({ conversationKey: 'room-1', language: 'ja' })
+    writeEarphoneModeEnabled(true)
+    expect(readEarphoneModeSessionPick('room-1')).toBeNull()
   })
 
   it('defaults to off per device and persists under its own key', () => {

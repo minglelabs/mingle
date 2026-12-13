@@ -29,7 +29,11 @@ export function HashRushQuickChatBar({ uiLocale, onSend }: { uiLocale: string, o
           key={text}
           type="button"
           // Keep the composer's focus (and its keyboard) while tapping a line.
+          // iOS still sends the tap's mousedown after a cancelled pointerdown,
+          // and that one blurs the composer: the bar then drops with the
+          // keyboard and the click lands on the game instead (QA 12-12).
           onPointerDown={(event) => event.preventDefault()}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => onSend(text)}
           // 44pt tall at 16px: a thumb hits it for sure (UIUX-ISSUES #192).
           className="h-11 min-w-[52px] shrink-0 whitespace-nowrap rounded-full border border-gray-200 bg-white px-3.5 text-[16px] font-medium leading-5 text-gray-800 transition-colors active:bg-gray-100"

@@ -106,8 +106,15 @@ export function readEarphoneModeEnabled(storage?: EarphoneModeStorage | null): b
 let preferenceSnapshot: boolean | null = null
 const preferenceListeners = new Set<() => void>()
 let detachPreferenceStorageListener: (() => void) | null = null
+// Languages picked in the notice, per room, for the current session. They live
+// here rather than in the room's React state so that going back to the chat
+// list and reopening the room (which remounts it) keeps the pick while the mode
+// stays on (QA 12-12: it fell back to the display language). Still never
+// stored, and every on/off edge drops them all (owner rule, 2026-09-30).
+const sessionReadLanguagePicks = new Map<string, string>()
 
 function emitPreferenceChange(): void {
+  sessionReadLanguagePicks.clear()
   for (const listener of [...preferenceListeners]) {
     listener()
   }
@@ -164,6 +171,17 @@ export function resetEarphoneModePreferenceForTests(): void {
   detachPreferenceStorageListener = null
   preferenceListeners.clear()
   preferenceSnapshot = null
+  sessionReadLanguagePicks.clear()
+}
+
+// The language picked for a room in this earphone-mode session, if any.
+export function readEarphoneModeSessionPick(conversationKey: string): EarphoneModeReadLanguagePick | null {
+  const language = sessionReadLanguagePicks.get(conversationKey)
+  return language ? { conversationKey, language } : null
+}
+
+export function writeEarphoneModeSessionPick(pick: EarphoneModeReadLanguagePick): void {
+  sessionReadLanguagePicks.set(pick.conversationKey, pick.language)
 }
 
 // ── Watermark ──────────────────────────────────────────────────────────────
@@ -246,7 +264,7 @@ export function resolveEarphoneModeDefaultReadLanguage(display: EarphoneModeDisp
 }
 
 // A language picked in the earphone-mode notice. Session state only: it is
-// never persisted, and the room drops it on every on/off edge.
+// never persisted, and every on/off edge drops it.
 export type EarphoneModeReadLanguagePick = {
   // The room the pick was made in; every other room reads its own default.
   conversationKey: string

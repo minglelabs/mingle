@@ -39,6 +39,11 @@ function isRestorableTextControl(element: unknown): element is FocusableTextCont
   return candidate.isContentEditable === true
 }
 
+// The given element when it is a text control the keyboard can come back to.
+export function asRestorableTextControl(element: unknown): FocusableTextControl | null {
+  return isRestorableTextControl(element) ? element : null
+}
+
 // Returns the focused text control, or null when focus is not on one (voice
 // mode, or the keyboard was already closed) so nothing is restored later.
 export function captureRestorableFocus(doc: FocusDocument | null | undefined): FocusableTextControl | null {

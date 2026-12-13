@@ -3913,6 +3913,41 @@ export default function ConversationList({
     if (typeof window === "undefined") return;
     if (!isNativeAppRuntime()) return;
     const cachedNativeSttStatus = nativeSttStatus ?? readCachedNativeSttStatus();
+    // Rooms the server still calls active while native STT is known to be off
+    // (a dropped socket, a stop while the room was not mounted) go back to
+    // paused, so their row stops saying Listening.
+    const pauseStaleActiveConversations = () => {
+      const staleActiveConversationIds = conversations
+        .filter((conversation) => (
+          conversation.status === "active"
+          && !deletingConversationIdsRef.current.has(conversation.id)
+        ))
+        .map((conversation) => conversation.id);
+      if (staleActiveConversationIds.length === 0) return;
+
+      for (const conversationId of staleActiveConversationIds) {
+        conversationRunningStateRef.current.set(conversationId, false);
+      }
+      setConversations((current) => current.map((conversation) => (
+        conversation.status === "active"
+          ? updateConversationSummaryStatus(conversation, "paused")
+          : conversation
+      )).sort(compareConversationRecency));
+
+      for (const conversationId of staleActiveConversationIds) {
+        const previousConversation = conversations.find((conversation) => conversation.id === conversationId);
+        enqueueConversationMutationAndFlush({
+          conversationId,
+          kind: "status",
+          endpoint: buildConversationApiPath(`/${conversationId}`),
+          body: { status: "paused" },
+          patch: { status: "paused", pausedAt: previousConversation?.pausedAt ?? new Date().toISOString() },
+          rollback: previousConversation
+            ? { status: previousConversation.status, pausedAt: previousConversation.pausedAt }
+            : null,
+        });
+      }
+    };
     if (activeConversation || liveConversationId) {
       if (isNativeSttStatusLive(cachedNativeSttStatus)) {
         nativeSttRestoreAttemptedRef.current = true;
@@ -3990,6 +4025,11 @@ export default function ConversationList({
         conversationRunningStateRef.current.set(hiddenNativeSttConversation.id, false);
         setLiveConversationId(hiddenNativeSttConversation.id);
       }
+      // Back on the list from its tab: the stale rows are fixed here too,
+      // or a room whose STT dropped elsewhere keeps saying Listening (QA 12-12).
+      if (cachedNativeSttStatus !== null && !isNativeSttStatusLive(cachedNativeSttStatus)) {
+        pauseStaleActiveConversations();
+      }
       return;
     }
 
@@ -4058,37 +4098,7 @@ export default function ConversationList({
     // Wait for RN's first native STT status before reconciling stale active
     // summaries. A missing status is not proof that STT is still live.
     if (cachedNativeSttStatus === null) return;
-
-    const staleActiveConversationIds = conversations
-      .filter((conversation) => (
-        conversation.status === "active"
-        && !deletingConversationIdsRef.current.has(conversation.id)
-      ))
-      .map((conversation) => conversation.id);
-    if (staleActiveConversationIds.length === 0) return;
-
-    for (const conversationId of staleActiveConversationIds) {
-      conversationRunningStateRef.current.set(conversationId, false);
-    }
-    setConversations((current) => current.map((conversation) => (
-      conversation.status === "active"
-        ? updateConversationSummaryStatus(conversation, "paused")
-        : conversation
-    )).sort(compareConversationRecency));
-
-    for (const conversationId of staleActiveConversationIds) {
-      const previousConversation = conversations.find((conversation) => conversation.id === conversationId);
-      enqueueConversationMutationAndFlush({
-        conversationId,
-        kind: "status",
-        endpoint: buildConversationApiPath(`/${conversationId}`),
-        body: { status: "paused" },
-        patch: { status: "paused", pausedAt: previousConversation?.pausedAt ?? new Date().toISOString() },
-        rollback: previousConversation
-          ? { status: previousConversation.status, pausedAt: previousConversation.pausedAt }
-          : null,
-      });
-    }
+    pauseStaleActiveConversations();
   }, [
     activeConversation,
     closeSearchOverlay,

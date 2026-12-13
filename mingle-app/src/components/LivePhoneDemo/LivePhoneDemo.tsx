@@ -51,6 +51,8 @@ import {
   writeEarphoneModeEnabled,
   type EarphoneModeDisplayContext,
   type EarphoneModeReadLanguagePick,
+  readEarphoneModeSessionPick,
+  writeEarphoneModeSessionPick,
 } from './live-phone-demo.earphone-mode.logic'
 import {
   EarphoneAutoReadController,
@@ -426,6 +428,9 @@ const VOLUME_THRESHOLD = 0.05
 const OLDER_LOAD_RELEASE_FALLBACK_MS = 1_500
 const HEADER_LANGUAGE_FLAG_LIMIT = 3
 const ACTION_PANEL_KEYBOARD_RETURN_HOLD_MS = 900
+// How much the page must shrink before Android's resize counts as the keyboard
+// having come up (adjustResize: the WebView itself gets shorter).
+const ACTION_PANEL_KEYBOARD_RESIZE_MIN_PX = 120
 const ACCOUNT_PREFERENCES_API_PATH = buildClientApiPath('/account/preferences')
 const FEEDBACK_API_PATH = buildClientApiPath('/feedback')
 const FEEDBACK_INSTAGRAM_CONTACT_URL = 'https://www.instagram.com/mingle.labs/'
@@ -2606,22 +2611,59 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // Closing the "+" panel back to the keyboard: its room stays reserved until
   // the keyboard has risen into it, so the bar does not drop and rise again.
   const [actionPanelKeyboardReturnPending, setActionPanelKeyboardReturnPending] = useState(false)
-  const actionPanelKeyboardReturnTimerRef = useRef<number | null>(null)
+  const actionPanelKeyboardReturnCleanupRef = useRef<(() => void) | null>(null)
+  // Set for the frame in which Android's keyboard took the panel's room, so the
+  // bar lands at once instead of easing down from where the panel held it.
+  const [bottomBarSnap, setBottomBarSnap] = useState(false)
   const actionPanelOpenForRef = useRef<'text' | 'voice' | null>(null)
   useEffect(() => {
     actionPanelOpenForRef.current = actionPanelOpenFor
   }, [actionPanelOpenFor])
   const holdActionPanelRoomForKeyboard = useCallback(() => {
+    actionPanelKeyboardReturnCleanupRef.current?.()
     setActionPanelKeyboardReturnPending(true)
-    if (actionPanelKeyboardReturnTimerRef.current !== null) window.clearTimeout(actionPanelKeyboardReturnTimerRef.current)
-    actionPanelKeyboardReturnTimerRef.current = window.setTimeout(() => {
-      actionPanelKeyboardReturnTimerRef.current = null
+    const release = () => {
+      actionPanelKeyboardReturnCleanupRef.current?.()
+      actionPanelKeyboardReturnCleanupRef.current = null
       setActionPanelKeyboardReturnPending(false)
-    }, ACTION_PANEL_KEYBOARD_RETURN_HOLD_MS)
+    }
+    // iOS reports the rising keyboard as a visual-viewport inset, and the bar
+    // sits on the taller of the two. Android shrinks the WebView for it
+    // (adjustResize) and reports no inset, so holding the panel's room on top of
+    // the shrunk page counted the keyboard twice: the bar flew up under the
+    // header for a second (Galaxy S9, QA 12-12). Let go as soon as the page
+    // shrinks; the timer stays as the fallback.
+    const baseInnerHeight = window.innerHeight
+    const handleResize = () => {
+      if (baseInnerHeight - window.innerHeight < ACTION_PANEL_KEYBOARD_RESIZE_MIN_PX) return
+      // React gets to the next render a few hundred ms after this resize on
+      // a busy page (Galaxy S9: ~370 ms), and the bar stays lifted that long.
+      // Put it on the keyboard now; the render then writes the same value.
+      const bar = bottomBarRef.current
+      if (bar) {
+        bar.style.transition = 'none'
+        bar.style.paddingBottom = `max(calc(env(safe-area-inset-bottom, 0px) + ${COMPOSER_MODE_BOTTOM_MARGIN_PX}px), ${COMPOSER_MODE_BOTTOM_MARGIN_PX}px)`
+      }
+      setBottomBarSnap(true)
+      release()
+    }
+    const timer = window.setTimeout(release, ACTION_PANEL_KEYBOARD_RETURN_HOLD_MS)
+    window.addEventListener('resize', handleResize)
+    actionPanelKeyboardReturnCleanupRef.current = () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('resize', handleResize)
+    }
   }, [])
   useEffect(() => () => {
-    if (actionPanelKeyboardReturnTimerRef.current !== null) window.clearTimeout(actionPanelKeyboardReturnTimerRef.current)
+    actionPanelKeyboardReturnCleanupRef.current?.()
   }, [])
+  useEffect(() => {
+    if (!bottomBarSnap) return
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => setBottomBarSnap(false))
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [bottomBarSnap])
   const [floatingToastMessage, setFloatingToastMessage] = useState('')
   const silenceSliderUpgradeToastLastShownAtRef = useRef(0)
   const floatingToastTimerRef = useRef<number | null>(null)
@@ -8190,7 +8232,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // L: the notice pick for this room while it is still a room language,
   // otherwise the room's display language.
   const earphoneModeReadLanguage = resolveEarphoneModeReadLanguage({
-    pick: earphoneModeReadLanguagePick,
+    // A room reopened from the list starts with no state of its own: the pick
+    // made in it earlier in this session comes from the session store.
+    pick: earphoneModeReadLanguagePick ?? readEarphoneModeSessionPick(earphoneModeConversationKey),
     conversationKey: earphoneModeConversationKey,
     display: earphoneModeDisplay,
   })
@@ -8345,7 +8389,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   }), [])
 
   const handleEarphoneModeReadLanguageSelect = useCallback((language: string) => {
-    setEarphoneModeReadLanguagePick({ conversationKey: earphoneModeConversationKey, language })
+    const pick = { conversationKey: earphoneModeConversationKey, language }
+    writeEarphoneModeSessionPick(pick)
+    setEarphoneModeReadLanguagePick(pick)
   }, [earphoneModeConversationKey])
 
   // Contract A.4: re-read the route on mount (old shells ignore the message).
@@ -8500,7 +8546,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const setActionPanelOpen = useCallback((open: boolean) => {
     setActionPanelOpenFor(open ? (composerShown ? 'text' : 'voice') : null)
   }, [composerShown])
-  const photoPickerRef = useRef<(() => void) | null>(null)
+  const photoPickerRef = useRef<((restoreTo?: unknown) => void) | null>(null)
   const actionPanelHeightPx = resolveChatActionPanelHeightPx(lastKeyboardHeightPx)
   const conversationImageCopy = useMemo(() => resolveConversationImageCopy(uiLocale), [uiLocale])
   const handleActionPanelToggle = useCallback(() => {
@@ -8523,7 +8569,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         key: 'photo',
         label: conversationImageCopy.choose,
         icon: <ImageIcon size={22} strokeWidth={2} />,
-        onSelect: closeThen(() => photoPickerRef.current?.()),
+        // The panel took the keyboard; the chooser gives it back to the
+        // composer when it is cancelled, the preview is closed or the photo sent.
+        onSelect: closeThen(() => photoPickerRef.current?.(composerTextareaRef.current)),
       })
     }
     // The call screen of a 1:1 voice talk (owner, 2026-11-26): its "+" is a
@@ -8991,7 +9039,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // keyboard instead. Only the closing side animates: when the keyboard opens,
   // iOS already scrolls the focused field into view, and a delayed bar would
   // leave the field under the keyboard.
-  const bottomBarKeyboardTransition = isComposerOpen && keyboardViewportInsetPx === 0
+  const bottomBarKeyboardTransition = isComposerOpen && keyboardViewportInsetPx === 0 && !bottomBarSnap
     ? `padding-bottom ${KEYBOARD_CLOSE_EASE_MS}ms cubic-bezier(0.25, 0.8, 0.3, 1)`
     : undefined
   const composerCanSend = composerHasDraft
@@ -11824,6 +11872,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                         // Do not let the send button steal focus from the textarea.
                         event.preventDefault()
                       }}
+                      // iOS blurs on the tap's mousedown even after that: over a
+                      // game the composer then drops and the click misses.
+                      onMouseDown={(event) => event.preventDefault()}
                       aria-label={composerCopy.sendMessageLabel}
                       data-qa={isDuoCall ? 'duo-call-send' : undefined}
                       className={`inline-flex shrink-0 items-center justify-center self-end rounded-full transition-all duration-200 active:scale-95 ${

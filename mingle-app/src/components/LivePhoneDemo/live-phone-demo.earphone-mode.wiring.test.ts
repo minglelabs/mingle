@@ -131,17 +131,21 @@ describe('earphone mode wiring', () => {
     expect(liveDemoSource).toContain('{earphoneModeCopy.screenCaptureNoticeBody}')
   })
 
-  it('reads one language per session: picked in the notice, React state only, dropped on every edge', () => {
+  it('reads one language per session: picked in the notice, kept in memory only, dropped on every edge', () => {
     expect(liveDemoSource).toContain(
       'const [earphoneModeReadLanguagePick, setEarphoneModeReadLanguagePick] = useState<EarphoneModeReadLanguagePick | null>(null)',
     )
     const reset = between(liveDemoSource, 'useEffect(() => subscribeEarphoneModePreference(() => {', '}), [])')
     expect(reset).toContain('setEarphoneModeReadLanguagePick(null)')
     const select = between(liveDemoSource, 'const handleEarphoneModeReadLanguageSelect = useCallback(', '}, [earphoneModeConversationKey])')
-    expect(select).toContain('setEarphoneModeReadLanguagePick({ conversationKey: earphoneModeConversationKey, language })')
-    expect(select).not.toMatch(/localStorage|sessionStorage|writeEarphoneMode|fetch\(/)
+    expect(select).toContain('const pick = { conversationKey: earphoneModeConversationKey, language }')
+    expect(select).toContain('setEarphoneModeReadLanguagePick(pick)')
+    // A reopened room has no React state left: the pick also goes to the
+    // in-memory session store (cleared on every on/off edge), never to storage.
+    expect(select).toContain('writeEarphoneModeSessionPick(pick)')
+    expect(select).not.toMatch(/localStorage|sessionStorage|fetch\(/)
     const readLanguage = between(liveDemoSource, 'const earphoneModeReadLanguage = resolveEarphoneModeReadLanguage({', '})')
-    expect(readLanguage).toContain('pick: earphoneModeReadLanguagePick,')
+    expect(readLanguage).toContain('pick: earphoneModeReadLanguagePick ?? readEarphoneModeSessionPick(earphoneModeConversationKey),')
     expect(readLanguage).toContain('display: earphoneModeDisplay,')
     const snapshot = between(liveDemoSource, 'const earphoneAutoReadSnapshot = useMemo<EarphoneAutoReadSnapshot>(() => ({', '}), [')
     expect(snapshot).toContain('readLanguage: earphoneModeReadLanguage,')

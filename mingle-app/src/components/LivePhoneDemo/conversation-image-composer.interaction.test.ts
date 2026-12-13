@@ -118,9 +118,11 @@ describe('conversation image composer touch interaction', () => {
       'const openFilePicker = useCallback',
       'const handleAttachmentClick = useCallback',
     )
-    // Only keyboard mode captures a restore target; voice mode stores none.
+    // The + panel took focus before the picker opened, so it hands over the
+    // text box itself. Otherwise only keyboard mode captures a restore target;
+    // voice mode stores none.
     expect(pickerSource).toMatch(
-      /pickerFocusRestoreRef\.current = onCloseKeyboard\s*\?\s*captureRestorableFocus\(document\) \?\? menuFocusOwnerRef\.current\s*:\s*null/,
+      /pickerFocusRestoreRef\.current = asRestorableTextControl\(restoreTo\) \?\? \(onCloseKeyboard\s*\?\s*captureRestorableFocus\(document\) \?\? menuFocusOwnerRef\.current\s*:\s*null\)/,
     )
     expect(pickerSource).toContain("node.addEventListener('cancel', restorePickerFocus)")
     expect(pickerSource).toContain('scheduleFocusRestore(element')

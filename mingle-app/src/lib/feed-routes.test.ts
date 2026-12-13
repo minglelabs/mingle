@@ -27,6 +27,8 @@ describe('feed page routes', () => {
     expect(postViewerHref('ja', { kind: 'search', query: '피부과 추천' }, 'p3')).toBe(
       `/ja/posts/viewer?kind=search&q=${encodeURIComponent('피부과 추천').replace(/%20/g, '+')}&postId=p3`,
     )
+    // Explore's post grid: a pushed viewer over the home feed's posts.
+    expect(postViewerHref('ko', { kind: 'explore' }, 'p4')).toBe('/ko/posts/viewer?kind=explore&postId=p4')
   })
 
   it('builds compose, edit, my-posts, notifications and people-search routes', () => {
@@ -45,6 +47,7 @@ describe('feed list endpoints', () => {
     expect(feedSourceEndpoint({ kind: 'home' }, { cursor: 'abc', limit: 10, displayLanguage: 'ko' })).toBe(
       '/feed?cursor=abc&limit=10&displayLanguage=ko',
     )
+    expect(feedSourceEndpoint({ kind: 'explore' }, { limit: 18 })).toBe('/feed?limit=18')
     expect(feedSourceEndpoint({ kind: 'author', authorId: 'u1' }, { cursor: null })).toBe('/users/u1/posts')
     expect(feedSourceEndpoint({ kind: 'search', query: 'nail' }, { limit: 30 })).toBe('/search/posts?q=nail&limit=30')
   })

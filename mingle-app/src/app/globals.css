@@ -194,6 +194,15 @@
   overflow: hidden;
 }
 
+/* Right to left (Arabic), a 400px frame in a narrower shell is laid out from the
+   shell's right edge, so its left edge sits off screen by the difference. Scaled
+   from the top-left corner it then ended that much short of the right edge: every
+   page sat 25-40px to the left, with the settings button out of reach. Scaled from
+   the top-right corner, it fills the shell exactly. */
+html[dir="rtl"] .mobile-canvas-frame {
+  transform-origin: top right;
+}
+
 /* Full-screen overlays (rooms, panels, sheets) are portaled to <body> and pinned
    with `fixed inset-0`, so on wide screens they would escape the 400px canvas.
    Keep them in the same centered column as the canvas. width:auto matters:

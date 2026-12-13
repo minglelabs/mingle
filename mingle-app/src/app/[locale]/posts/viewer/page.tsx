@@ -18,9 +18,9 @@ function takeFirst(value: string | string[] | undefined): string {
 }
 
 /**
- * Full-screen vertical viewer scoped to one author's posts or one search's
- * results (`postViewerHref` builds `kind=author|search`, `postId`, plus
- * `authorId` / `q`). Same card + gestures as the feed; it starts on `postId`
+ * Full-screen vertical viewer scoped to one author's posts, one search's
+ * results or Explore's post grid (`postViewerHref` builds
+ * `kind=author|search|explore`, `postId`, plus `authorId` / `q`). Same card + gestures as the feed; it starts on `postId`
  * and back navigation returns to where the viewer came from.
  */
 export default async function PostsViewerPage({ params, searchParams }: ViewerPageProps) {
@@ -36,13 +36,13 @@ export default async function PostsViewerPage({ params, searchParams }: ViewerPa
   if (!postId) notFound();
   if (kind === "author" && !authorId) notFound();
   if (kind === "search" && !q) notFound();
-  if (kind !== "author" && kind !== "search") notFound();
+  if (kind !== "author" && kind !== "search" && kind !== "explore") notFound();
 
   // The tab the viewer was opened from stays highlighted: search results →
   // search, the viewer's own posts → My page, anyone else's → the feed.
   const session = kind === "author" ? await getServerSession(getAuthOptions()) : null;
   const activeRoute =
-    kind === "search" ? "connect" : session?.user?.id === authorId ? "mypage" : "feed";
+    kind === "search" || kind === "explore" ? "connect" : session?.user?.id === authorId ? "mypage" : "feed";
 
   const dictionary = getDictionary(locale as AppLocale);
 
@@ -54,7 +54,7 @@ export default async function PostsViewerPage({ params, searchParams }: ViewerPa
         appleOAuthEnabled={isAppleOAuthConfigured()}
         googleOAuthEnabled={isGoogleOAuthConfigured()}
         locale={locale}
-        source={kind === "author" ? { kind: "author", authorId } : { kind: "search", query: q }}
+        source={kind === "author" ? { kind: "author", authorId } : kind === "explore" ? { kind: "explore" } : { kind: "search", query: q }}
         startPostId={postId}
         tabBar={
           <BottomTabBar
