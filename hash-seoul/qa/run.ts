@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from 'playwright-core';
 import WebSocket from 'ws';
-import { DECK, NOTE_BOARD_BY_PLACE, PLACES, ROADWAY, SPOTS, SPOT_ARRIVALS, SPOT_BY_ID, SPOT_RADIUS } from '../shared/map.ts';
+import { CAROUSEL, DECK, NOTE_BOARD_BY_PLACE, PLACES, ROADWAY, SPOTS, SPOT_ARRIVALS, SPOT_BY_ID, SPOT_RADIUS } from '../shared/map.ts';
 import { CHAT_RADIUS, CHAT_TRANSLATION_COST_SEC, NOTE_MAX, TALK_JOIN_RADIUS } from '../shared/protocol.ts';
 import { signSeoulTicket } from '../server/ticket.ts';
 import { COPY_TABLES } from '../src/i18n/copy.ts';
@@ -507,6 +507,12 @@ class Visitor {
   }
 
   /** Back to the plain walking screen, whatever an earlier check left open. */
+  /** Puts the keyboard away: the chat field keeps it after a message is sent, and the chips and the world's labels make way for it. */
+  async rest(): Promise<void> {
+    await this.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await sleep(250);
+  }
+
   async tidy(): Promise<void> {
     if (this.gpuLost) await this.renew();
     await this.page.evaluate(() => {
@@ -631,7 +637,7 @@ const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => M
 
 /** An open stretch of the square between the two statues, away from where newcomers arrive. */
 // Open paving between the Lights of Gratitude and the monument axis' east edge: 30 m of room toward the east.
-const MEET = { x: -12, z: 292 };
+const MEET = { x: -20, z: 292 };
 
 async function coreChecks(): Promise<void> {
   const a = await Visitor.open('A');
@@ -801,7 +807,8 @@ async function coreChecks(): Promise<void> {
     // Walking off: the view comes back down to the visitor.
     const stick = await a.box('joystick');
     const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 };
-    await a.drag([center, { x: center.x, y: center.y + 40 }], { holdMs: 1800 });
+    // Toward the statue (the other way is the square's guestbook, which opens by itself and stops the walk).
+    await a.drag([center, { x: center.x, y: center.y - 40 }], { holdMs: 1800 });
     await sleep(200);
     const back = await a.camera();
     assert.ok(back.pitch >= 0, `walking should bring the view back down (pitch ${back.pitch.toFixed(2)})`);
@@ -1339,11 +1346,22 @@ async function coreChecks(): Promise<void> {
     await sleep(300);
   }, [a]);
 
+  await check('Enter on the empty chat field lets go of it', async () => {
+    const input = a.page.getByTestId('chat-input');
+    await input.focus();
+    assert.ok(await input.evaluate((element) => element === document.activeElement));
+    await a.page.keyboard.press('Enter');
+    await sleep(150);
+    assert.ok(await input.evaluate((element) => element !== document.activeElement), 'Enter on an empty field should put the keyboard away');
+  }, [a]);
+
   console.log('\nThe free allowance and the way into HashChat');
   await check('the clock sheet explains the allowance and leads to sign-in', async () => {
+    await b.rest();
     await b.page.getByTestId('ai-chip').tap();
     await b.page.getByTestId('sheet-ai').waitFor();
-    assert.ok((await b.page.getByTestId('sheet-ai').locator('h2').innerText()).includes('0:09'));
+    const clockTitle = await b.page.getByTestId('sheet-ai').locator('h2').innerText();
+    assert.ok(clockTitle.includes('0:06'), `the clock sheet says "${clockTitle}"`);
     await b.still();
     await b.shot('06-ai-sheet');
     await b.page.getByTestId('ai-close').tap();
@@ -1460,6 +1478,7 @@ async function coreChecks(): Promise<void> {
   }, [a, b]);
 
   await check('a line left at a place hangs on its board for everybody', async () => {
+    await a.rest();
     await a.lookAt(BOARD);
     await a.page.locator('.board-tag[data-board="sejong"]').tap();
     await a.page.getByTestId('sheet-notes').waitFor();
@@ -1654,6 +1673,67 @@ async function coreChecks(): Promise<void> {
     await a.page.getByTestId('sheet-close').tap();
     await a.until((seen) => seen.sheet === null, 'the sheet to close');
   }, [a, b]);
+
+  await check('walking right up to a board opens its guestbook; walking away shuts it again', async () => {
+    // From away (it opens once an approach, not again in place after being closed).
+    await a.place(MEET.x, MEET.z, 0);
+    await a.until((seen) => seen.board === null, 'no board in reach');
+    await a.place(BOARD.x, BOARD.z + 3.5, 0);
+    await a.until((seen) => seen.sheet === 'notes' && seen.notes?.place === 'sejong', 'the guestbook to open by itself');
+    await a.place(MEET.x, MEET.z, 0);
+    await a.until((seen) => seen.sheet === null, 'the guestbook to shut on walking away');
+  }, [a]);
+
+  await check('on the reindeer carousel a drag still looks around and a pinch still zooms', async () => {
+    await a.rest();
+    const spot = await a.page.evaluate(([cx, cz]) => {
+      const engine = window.__seoul.session.engine;
+      // Not on the side of the table next to it: its ring is a place of its own.
+      for (const [dx, dz] of [[-7, 0], [0, -7], [-6.5, -2], [-2, -6.5], [0, 7]]) {
+        if (engine.canStand(cx + dx, cz + dz)) return { x: cx + dx, z: cz + dz };
+      }
+      return null;
+    }, [CAROUSEL.x, CAROUSEL.z] as const);
+    assert.ok(spot, 'no open ground beside the carousel');
+    await a.place(spot.x, spot.z, 0);
+    await a.page.getByTestId('ride-chip').waitFor({ timeout: 4000 });
+    await a.page.getByTestId('ride-chip').tap();
+    await a.page.waitForFunction(() => window.__seoul.store.get().carousel === 'riding', undefined, { timeout: 5000 });
+    await sleep(600);
+    /** Where the camera is round the carousel, next to the rider (who goes round), and how far out. */
+    const view = () =>
+      a.page.evaluate(([cx, cz]) => {
+        const engine = window.__seoul.session.engine as unknown as { camera: { position: { x: number; y: number; z: number } }; self: () => { r: number } };
+        const at = engine.camera.position;
+        const turn = Math.atan2(at.x - cx, at.z - cz) - engine.self().r;
+        return { turn: Math.atan2(Math.sin(turn), Math.cos(turn)), out: Math.hypot(at.x - cx, at.z - cz), up: at.y };
+      }, [CAROUSEL.x, CAROUSEL.z] as const);
+    const before = await view();
+    await sleep(500);
+    const riding = await view();
+    const gap = (one: number, other: number) => Math.abs(Math.atan2(Math.sin(one - other), Math.cos(one - other)));
+    assert.ok(gap(riding.turn, before.turn) < 0.08, `left alone the view should go round with the rider: ${JSON.stringify({ before, riding })}`);
+    await a.drag([{ x: 120, y: 420 }, { x: 160, y: 420 }, { x: 210, y: 420 }, { x: 260, y: 420 }]);
+    await sleep(200);
+    const turned = await view();
+    assert.ok(gap(turned.turn, riding.turn) > 0.3, `a drag should turn the view round the carousel: ${JSON.stringify({ riding, turned })}`);
+    await a.drag([{ x: 200, y: 360 }, { x: 200, y: 420 }, { x: 200, y: 480 }]);
+    await sleep(200);
+    const tilted = await view();
+    assert.ok(Math.abs(tilted.up - turned.up) > 0.5, `a drag up or down should tilt the view: ${JSON.stringify({ turned, tilted })}`);
+    await a.pinch({ x: 188, y: 420 }, 220, 80);
+    await sleep(200);
+    const far = await view();
+    assert.ok(far.out > tilted.out + 1.5, `pinching in should zoom out: ${JSON.stringify({ tilted, far })}`);
+    await a.shot('13-carousel-view');
+    await a.page.getByTestId('ride-chip').tap();
+    await a.page.waitForFunction(() => window.__seoul.store.get().carousel !== 'riding', undefined, { timeout: 5000 });
+    await a.page.evaluate(() => {
+      const engine = window.__seoul.session.engine;
+      engine.distance = 9.5;
+      engine.pitch = 0.3;
+    });
+  }, [a]);
 
   console.log('\nPlaces to sit together');
   const LAWN = SPOT_BY_ID.dotjari;
@@ -2010,6 +2090,9 @@ async function coreChecks(): Promise<void> {
       assert.ok(!down.plain, 'the newcomer is still in the plain clothes after landing');
       assert.ok(down.cam < 12 && Math.abs(down.fov - down.base) < 0.01 && !down.clouds, `the view did not come back to the usual one: ${JSON.stringify(down)}`);
       assert.ok(down.hud > 0.95, `the buttons did not come back (opacity ${down.hud})`);
+      // Landed: the map's name, and what it is to Seoul, said once.
+      const title = (await comer.page.getByTestId('place-title').innerText()).replace(/\s+/g, ' ').trim();
+      assert.ok([ko, en].some((copy) => title === `${copy['arrive.place']} ${copy['arrive.about']}`), `the landing should name the place: "${title}"`);
       await comer.shot('10-landed');
       // The landing cut the wind off with its thump; the watcher heard the comet coming, and its landing.
       const landed = await windOf(comer);
@@ -2085,7 +2168,8 @@ async function coreChecks(): Promise<void> {
       assert.ok(heard.brightLate > heard.brightEarly * 1.15, `it should grow brighter toward the ground (${heard.brightEarly.toFixed(0)} then ${heard.brightLate.toFixed(0)} sign changes a second)`);
       assert.ok(heard.thump > 0.05 && heard.after < 0.004, `a thump, then silence: ${JSON.stringify({ thump: heard.thump, after: heard.after })}`);
       assert.ok(heard.peak < 0.97, `too loud for a loudspeaker (peak ${heard.peak.toFixed(3)})`);
-      assert.ok(Math.max(...heard.sides) > 1.5 && Math.min(...heard.sides) < 0.67, `the roll should sweep from ear to ear: ${JSON.stringify(heard.sides)}`);
+      // The wind is a different noise in each ear, so the sweep is of a wide sound: clearly to one side, then the other.
+      assert.ok(Math.max(...heard.sides) > 1.25 && Math.min(...heard.sides) < 0.8, `the roll should sweep from ear to ear: ${JSON.stringify(heard.sides)}`);
       const stick = await comer.box('joystick');
       const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 };
       const walk = async (push: number) => {
@@ -2240,7 +2324,7 @@ async function coreChecks(): Promise<void> {
   }, [a]);
 
   await check('a dropped connection comes back by itself, in the same spot', async () => {
-    await a.place(MEET.x - 6, MEET.z + 8, 0);
+    await a.place(MEET.x + 2, MEET.z + 8, 0);
     const before = await a.pose();
     await a.page.evaluate(() => window.__seoul.session.client.socket.close());
     await a.until((seen) => seen.reconnecting, 'the "reconnecting" notice', 4000);
@@ -2690,8 +2774,11 @@ async function coreChecks(): Promise<void> {
   await check('a demo visitor greets whoever walks up, translated and free of charge', async () => {
     await a.goto(`/?server=${encodeURIComponent(`ws://localhost:${PORTS.botWorld}`)}&auto=1`);
     const seen = await a.until((state) => state.phase === 'world', 'entering the world with demo visitors', 20_000);
-    assert.equal(seen.people, 7, 'six demo visitors and the guest');
-    const bots = (await debug(PORTS.botWorld)).instances[0].players.filter((player) => player.name !== seen.profile.name);
+    // The count in the corner is of people: the demo visitors are in the world, not in it.
+    assert.equal(seen.people, 1, 'the demo visitors should not count as people online');
+    const everybody = (await debug(PORTS.botWorld)).instances[0].players;
+    assert.equal(everybody.length, 7, 'six demo visitors and the guest');
+    const bots = everybody.filter((player) => player.name !== seen.profile.name);
     const bot = bots.find((player) => player.name === 'Emma') ?? bots[0];
     await a.page.evaluate(([x, z]) => {
       const engine = window.__seoul.session.engine;

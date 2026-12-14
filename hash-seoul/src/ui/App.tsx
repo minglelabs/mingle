@@ -42,6 +42,10 @@ export function App() {
           session.openNotes(place);
           return true;
         },
+        onBoardAway: (place) => {
+          const state = store.get();
+          if (state.sheet === 'notes' && state.notes?.place === place) session.openSheet(null);
+        },
         onVisitor:id=>session.selectVisitor(id),
         onBread:()=>session.openSheet('bread'),
         onBerry:()=>session.openGive(),

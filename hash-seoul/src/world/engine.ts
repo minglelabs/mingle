@@ -61,6 +61,8 @@ export type EngineOptions = {
   overlay: HTMLElement;
   onPose?: (pose: Pose) => void;
   onBoard?: (place: string, automatic: boolean) => boolean;
+  /** The visitor walked away from the board whose guestbook was opened. */
+  onBoardAway?: (place: string) => void;
   onVisitor?:(id:number)=>void;
   onBread?:()=>void;
   onBerry?:()=>void;
@@ -1035,6 +1037,9 @@ export class Engine {
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   }
 
+  /** The view's turn when the ride began: drags while riding turn it from there. */
+  private rideYaw: number | null = null;
+
   private zoomBy(factor: number): void {
     this.distance = Math.max(4.6, Math.min(34, this.distance * factor));
   }
@@ -1443,14 +1448,19 @@ export class Engine {
     // Before anybody has entered: a slow turn around the statue, as a backdrop for the entry screen.
     if (!me && this.pointers.size === 0) this.yaw += dt * 0.045;
     if (me && this.rides.has(me.id)) {
-      // Keep the camera outside the canopy and follow the same horse around.
-      const angle = me.r + Math.PI / 2 + .36;
-      const d = Math.min(11, Math.max(7, this.distance));
-      this.camera.position.set(CAROUSEL.x + Math.sin(angle)*d, 3.35, CAROUSEL.z + Math.cos(angle)*d);
-      this.lookAt.set(me.x, me.y + .66, me.z);
+      // Outside the canopy, going round with the same horse. A drag still looks around (the view turns
+      // round the carousel from where it follows, and tilts), and a pinch or the wheel still zooms.
+      this.rideYaw ??= this.yaw;
+      const angle = me.r + Math.PI / 2 + .36 + (this.yaw - this.rideYaw);
+      const d = Math.min(26, Math.max(6.6, this.distance));
+      const orbit = Math.max(this.pitch, LOWEST_ORBIT);
+      const lookUp = LOWEST_ORBIT - Math.min(this.pitch, LOWEST_ORBIT);
+      this.camera.position.set(CAROUSEL.x + Math.sin(angle)*d*Math.cos(orbit), 1.1 + d*Math.sin(orbit), CAROUSEL.z + Math.cos(angle)*d*Math.cos(orbit));
+      this.lookAt.set(me.x, me.y + .66 + lookUp * 9, me.z);
       this.camera.lookAt(this.lookAt);
       return;
     }
+    this.rideYaw = null;
     const focusX = me ? me.x : 0;
     const focusY = me ? me.y : 0;
     const focusZ = me ? me.z : 236;
@@ -1724,11 +1734,16 @@ export class Engine {
         }
       }
       // Re-arm only after leaving, so closing the sheet never opens it again in place.
-      if (!board) this.openedBoard = null;
+      // Walking away from the board it was opened at shuts the guestbook again.
+      const leaveBoard = () => {
+        if (this.openedBoard) this.options.onBoardAway?.(this.openedBoard);
+        this.openedBoard = null;
+      };
+      if (!board) leaveBoard();
       else {
         const sign = NOTE_BOARDS.find(item => item.place === board)!;
         const distance = Math.hypot(sign.x-me.x,sign.z-me.z);
-        if (distance > 7) this.openedBoard = null;
+        if (distance > 7) leaveBoard();
         else if (distance <= 4.5 && this.openedBoard !== board) this.selectBoard(board,true);
       }
       let berry: string | null = null;

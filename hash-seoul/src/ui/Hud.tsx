@@ -13,7 +13,7 @@ import { lineLanguages, useStore, type Line } from '../store.ts';
 import { nextSpeakers, type SpeakerEntry } from '../speakers.ts';
 import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
-import { CameraIcon, ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
 
@@ -23,6 +23,33 @@ const IN_SIGHT = 60;
 function clock(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Where the visitor has landed, said once as they arrive: the map's name, and
+ * (for whoever came for "Seoul") what it is to the city. It fades by itself and
+ * takes no touches.
+ */
+let titledFor: number | null = null;
+function PlaceTitle() {
+  // Once an arrival, from the landing on (the buttons are already there, unseen, during the dive);
+  // not again when the camera screen gives the view back.
+  const arriving = useStore(store, (state) => state.arriving);
+  const meId = store.get().me?.id ?? null;
+  const [shown, setShown] = useState(titledFor !== meId);
+  useEffect(() => {
+    if (arriving || !shown) return;
+    titledFor = meId;
+    const timer = window.setTimeout(() => setShown(false), 4600);
+    return () => window.clearTimeout(timer);
+  }, [arriving, shown, meId]);
+  if (!shown || arriving) return null;
+  return (
+    <div className="place-title" data-testid="place-title" role="status">
+      <strong>{t('arrive.place')}</strong>
+      <span>{t('arrive.about')}</span>
+    </div>
+  );
 }
 
 function TopBar() {
@@ -39,12 +66,15 @@ function TopBar() {
           <MapIcon />
         </button>
         <button type="button" className="server-button" data-testid="open-servers" onClick={() => session.openSheet('servers')}>
-          <span className="server-name">{t('hud.server', { n: instanceLabel(me?.instance ?? 0) })}</span>
+          {/* The map's name, and under it which Seoul this is (the server). */}
+          <span className="server-where">
+            <span className="server-place" data-testid="place-name">{t('hud.place')}</span>
+            <span className="server-name">{t('hud.server', { n: instanceLabel(me?.instance ?? 0) })}</span>
+          </span>
           <span className="server-people">
             <PeopleIcon />
             {people}
           </span>
-          <ChevronDown />
         </button>
       </div>
       <div className="pill">
@@ -328,10 +358,11 @@ function ChatLog({ open, onOpen }: { open: boolean; onOpen: () => void }) {
     if(el&&follow.current)el.scrollTop=el.scrollHeight;
   },[open,lines]);
   const visible=open?lines:lines.filter(l=>l.id===recent).slice(-1);
-  if(!visible.length&&!open)return null;
+  // Nothing said yet: nothing to show, open or not.
+  if(!visible.length)return null;
   return (
     <div ref={scrollRef} onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.clientHeight-el.scrollTop<36}} className={open ? 'log expanded' : 'log'} data-testid="chat-log" data-open={open ? '1' : undefined} onClick={open ? undefined : onOpen}>
-      {!visible.length&&<span>{t('chat.placeholder')}</span>}{visible.map((line, index) => (
+      {visible.map((line, index) => (
         <LineView key={line.id} line={line} faint={!open && index < visible.length - 1} />
       ))}
     </div>
@@ -401,7 +432,13 @@ function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void 
         placeholder={t('chat.placeholder')}
         onCompositionStart={()=>{composing.current=true}}
         onCompositionEnd={()=>{composing.current=false}}
-        onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.keyCode===229))e.preventDefault()}}
+        onKeyDown={e=>{
+          e.stopPropagation();
+          if(e.key!=='Enter')return;
+          if(e.nativeEvent.isComposing||e.keyCode===229)return e.preventDefault();
+          // Enter on an empty field lets go of it (Enter took it, Enter gives it back). The send button is off then, so the form would not hear of it.
+          if(!e.currentTarget.value.trim()){e.preventDefault();e.currentTarget.blur()}
+        }}
         autoComplete="off"
         autoCorrect="off"
         enterKeyHint="send"
@@ -531,6 +568,7 @@ export function Hud() {
   return (
     <div className={className}>
       <TopBar />
+      <PlaceTitle />
       <Status />
       <SpeakerList hidden={logOpen || typing} />
       <div ref={bottomRef} className="bottom">
