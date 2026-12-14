@@ -483,8 +483,21 @@ class Session {
     const state = store.get();
     const here = this.engine?.self();
     if (!state.me || !here) return;
-    const place = `&x=${here.x.toFixed(1)}&z=${here.z.toFixed(1)}`;
-    void this.shareLink(`${siteUrl()}/i?c=${this.inviteCode}&i=${state.me.instance}${place}&n=${encodeURIComponent(state.profile.name)}`, t('share.invite'));
+    void this.shareLink(`${siteUrl()}/i?${this.whereQuery()}&n=${encodeURIComponent(state.profile.name)}`, t('share.invite'));
+  }
+
+  /** Where the visitor stands now, for a link: whoever opens it lands beside them, in their party ('' outside the square). */
+  private whereQuery(): string {
+    const me = store.get().me;
+    const here = this.engine?.self();
+    if (!me || !here) return '';
+    return `c=${this.inviteCode}&i=${me.instance}&x=${here.x.toFixed(1)}&z=${here.z.toFixed(1)}`;
+  }
+
+  /** `link` with where the visitor stands added to it. */
+  private withWhere(link: string): string {
+    const where = this.whereQuery();
+    return where ? `${link}${link.includes('?') ? '&' : '?'}${where}` : link;
   }
 
   /** What the hello says of where the visitor already stood: after a reload, or after a dropped connection. */
@@ -1453,7 +1466,7 @@ class Session {
         this.photoUploading = false;
       }
     }
-    await this.shareLink(link, t('photo.invite'));
+    await this.shareLink(this.withWhere(link), t('photo.invite'));
   }
   private photoUploading = false;
   private readonly photoLinks = new WeakMap<Blob, string>();
@@ -1461,17 +1474,17 @@ class Session {
   /** A fish pastry as a link: whoever opens it walks in and finds it in their hands. */
   sharePastry(cream: boolean): void {
     const name = store.get().profile.name;
-    void this.shareLink(`${siteUrl()}/b?f=${cream ? 'c' : 'r'}&n=${encodeURIComponent(name)}`, t('share.pastry'));
+    void this.shareLink(this.withWhere(`${siteUrl()}/b?f=${cream ? 'c' : 'r'}&n=${encodeURIComponent(name)}`), t('share.pastry'));
   }
 
   /** A line the visitor left in a guestbook, as a link. */
   shareNote(id: string): void {
-    void this.shareLink(`${siteUrl()}/n/${encodeURIComponent(id)}`, t('share.note'));
+    void this.shareLink(this.withWhere(`${siteUrl()}/n/${encodeURIComponent(id)}`), t('share.note'));
   }
 
   /** The heart the visitor added today, as a link. */
   shareHeart(): void {
-    void this.shareLink(`${siteUrl()}/h?n=${encodeURIComponent(store.get().profile.name)}`, t('share.heart'));
+    void this.shareLink(this.withWhere(`${siteUrl()}/h?n=${encodeURIComponent(store.get().profile.name)}`), t('share.heart'));
   }
 
   /** The link that brought the visitor in carried a fish pastry: it is in their hands once they have landed. */

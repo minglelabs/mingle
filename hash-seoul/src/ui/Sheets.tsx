@@ -185,7 +185,7 @@ function BreadSheet({onClose,gift}:{onClose:()=>void;gift?:{name:string;cream:bo
     return ()=>clearTimeout(timer);
   },[stage]);
   const titles=ko?['어떤 맛으로 구워 드릴까요?','노릇노릇 굽고 있어요','따뜻할 때 드세요!','한 입 더?','잘 먹었습니다!']:['Pick a filling','Baking…','Fresh from the griddle!','One more bite?','Delicious!'];
-  return <Sheet title={ko?'광화문 붕어빵':'Winter fish pastries'} testId="sheet-bread" onClose={onClose}>
+  return <Sheet title={ko?'광화문 붕어빵':'Boong-Uh-Pang'} testId="sheet-bread" onClose={onClose}>
     <div className="sheet-body center">
       <svg className={'pastry step'+stage} viewBox="0 0 240 128" aria-hidden="true">
         <ellipse cx="120" cy="112" rx="90" ry="7" fill="#b77b4022"/>
