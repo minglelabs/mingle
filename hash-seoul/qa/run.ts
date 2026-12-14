@@ -2221,12 +2221,13 @@ async function coreChecks(): Promise<void> {
       const title = (await comer.page.getByTestId('place-title').innerText()).replace(/\s+/g, ' ').trim();
       assert.ok([ko, en].some((copy) => title === `${copy['arrive.place']} ${copy['arrive.about']}`), `the landing should name the place: "${title}"`);
       await comer.shot('10-landed');
-      // The landing cut the wind off with its thump; the watcher heard the comet coming, and its landing.
+      // The landing cut the wind off with its thump.
       const landed = await windOf(comer);
       assert.ok(!landed.diving && landed.heard.includes('land'), `the wind should end with the landing: ${JSON.stringify(landed)}`);
       assert.equal(landed.heard.filter((what) => what === 'rush').length, 1, 'one dive is one rush of air, not one started over and over');
       const below = await windOf(watcher);
-      assert.ok(below.heard.includes('pass') && below.heard.includes('land'), `the watcher should hear the newcomer come down: ${JSON.stringify(below)}`);
+      // Only those who fall hear it: the watcher on the ground heard nothing of this one (their own dive's rush and thump is all there is).
+      assert.ok(!below.heard.includes('pass') && below.heard.filter((what) => what === 'land').length <= 1, `the watcher should not hear the newcomer come down: ${JSON.stringify(below)}`);
       // The sound itself, drawn without playing it: there from the start, muffled in the clouds, loudest and brightest
       // just over the ground, a thump, then silence, never too loud for a loudspeaker.
       const sound = await watcher.page.evaluate(async () => {

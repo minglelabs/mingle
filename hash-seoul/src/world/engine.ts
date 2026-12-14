@@ -662,6 +662,7 @@ export class Engine {
     const actor = this.makeActor(info.id, flaggedName(info.name, info.country), info.look, info.x, info.z, info.r, info.m, false);
     actor.bot = info.kind === 'bot';
     actor.aiEl.hidden = !actor.bot;
+    actor.tag.classList.toggle('bot', actor.bot);
     this.actors.set(info.id, actor);
     if (info.quiet) this.setQuiet(info.id, true);
     if (arriving) {

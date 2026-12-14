@@ -55,8 +55,8 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   King Sejong (the `tree` spot, where newcomers arrive), the market's red-roofed stalls on four rays south of it
   (`MARKET_STALLS`; they block walking only in the season, `openMarket`), strings of bulbs, lit square trees, a
   blue tree by the Sejong Center, wreaths on the lamps, a "Merry Christmas" arch and three swaying inflatable
-  Santas (one on Kyobo's roof). Newcomers and the demo visitors wear Santa's suit and cap (`look.suit`,
-  `hat: 5`); the look picker has a 🎅 suit button.
+  Santas (one on Kyobo's roof). Everybody is in clothes of their own: the AI passers-by each in theirs the whole year, and one newcomer in six
+  starts in Santa's suit and cap (`look.suit`, `hat: 5`); the look picker has a 🎅 suit button.
 - **Fireworks** (`src/world/fireworks.ts`, `src/sound/fireworks.ts`): over the palace from 19:00 to 01:00 on
   nights without rain, sleet or fog. About one burst in three is heard as a distant boom (made with Web Audio,
   late by the distance at the speed of sound), only while the page's sound is on and after a tap.
@@ -180,8 +180,8 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
     and wide open the moment the dive is through them; one swoosh from ear to ear with the roll; a flutter over
     all of it. A dive that waits in the clouds keeps blowing softly there. The landing cuts it off with the thump.
     It starts on the first frame on which the page may play sound, and stops when frames stop (the page behind
-    another) or the sound is turned off. People on the ground hear a newcomer's comet over its last two seconds
-    when it lands within 70 m, softer the farther, at most one every 2.5 seconds. `FireworkSound.sample()` draws
+    another) or the sound is turned off. Only those who fall hear it: people on the ground see a newcomer's comet and get a line in
+    the corner feed ("… walked in", a few seconds), no sound. `FireworkSound.sample()` draws
     the whole arrival as samples without playing it: the checks measure that, and save it as a WAV.
 - **Finding people** (`session.goToPerson`, `shared/map.ts` `pointAround`): the entry screen says how many
   people are inside (`/instances`, shown only when somebody is). Inside, a chip announces whoever arrives, with
