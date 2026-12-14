@@ -1984,6 +1984,27 @@ async function coreChecks(): Promise<void> {
     await b.page.waitForFunction(() => ((window as unknown as { qaHop?: number }).qaHop ?? 0) > 0.5, undefined, { timeout: 3000 });
     await sleep(600);
     assert.ok(await a.page.evaluate(() => Math.abs(window.__seoul.session.engine.me.avatar.root.position.y - window.__seoul.session.engine.me.y) < 0.05), 'the hop did not come down');
+    // On a phone: two quick taps on the joystick hop too; one tap does not.
+    const stick = await a.box('joystick');
+    const middle = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 };
+    const peak = () => a.page.evaluate(async () => {
+      const me = window.__seoul.session.engine.me;
+      let top = 0;
+      const until = performance.now() + 900;
+      while (performance.now() < until) {
+        top = Math.max(top, me.avatar.root.position.y - me.y);
+        await new Promise(requestAnimationFrame);
+      }
+      return top;
+    });
+    await a.drag([middle]);
+    assert.ok((await peak()) < 0.2, 'one tap on the joystick should not hop');
+    await sleep(400);
+    const hopped = peak();
+    await a.drag([middle]);
+    await sleep(80);
+    await a.drag([middle]);
+    assert.ok((await hopped) > 0.5, 'two quick taps on the joystick should hop');
   }, [a, b]);
 
   await check('everybody inside a place is in one talk and one chat, from one end to the other', async () => {
