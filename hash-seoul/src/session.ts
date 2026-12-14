@@ -124,12 +124,34 @@ function readDailyDone(): boolean {
   }
 }
 
+const RESUME_KEY = 'hash-seoul:resume';
+/** A reloaded page goes straight back to where the visitor stood, if that was this recently. */
+const RESUME_WITHIN_MS = 30 * 60_000;
+type Resume = { x: number; z: number; r: number; i: number; mic: boolean; at: number };
+
+/** Where the visitor stood when this tab was reloaded (or came back from being put away): null on a first visit. */
+function readResume(): Resume | null {
+  try {
+    const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    if (entry?.type !== 'reload' && entry?.type !== 'back_forward') return null;
+    const saved = JSON.parse(sessionStorage.getItem(RESUME_KEY) || 'null') as Partial<Resume> | null;
+    if (!saved || ![saved.x, saved.z, saved.r, saved.i, saved.at].every((value) => typeof value === 'number' && Number.isFinite(value))) return null;
+    if (Date.now() - saved.at! > RESUME_WITHIN_MS) return null;
+    return { x: saved.x!, z: saved.z!, r: saved.r!, i: saved.i!, mic: saved.mic === true, at: saved.at! };
+  } catch {
+    return null;
+  }
+}
+
+const resume = readResume();
 const profile = loadProfile();
 setCopyLanguage(profile.lang);
 
 export const store = createStore<AppState>({
-  phase: 'entry',
+  // A reload walks straight back in (App calls resume()): no entry screen in between.
+  phase: resume ? 'connecting' : 'entry',
   errorCode: null,
+  following: null,
   profile,
   nameLocked: false,
   me: null,
@@ -200,6 +222,8 @@ class Session {
   private mapFocus: 'map' | 'spots' = 'map';
   private secondTimer = 0;
   private wasInside = false;
+  /** The page was reloaded: where to stand again, until the server has put the visitor there. */
+  private resumeAt: Resume | null = resume;
   /** Where this visit began, until the visitor has left that spot. */
   private arrivedAt: { x: number; z: number } | null = null;
   private arrivalTimer = 0;
@@ -224,6 +248,8 @@ class Session {
       onClosed: (reason) => {
         this.voice.leave();
         this.wasInside = false;
+        this.forgetPlace();
+        this.stopFollowing();
         // No way in: a dive that was waiting in the clouds for the server is over.
         this.engine?.cancelDive();
         window.clearTimeout(this.arrivalTimer);
@@ -267,11 +293,15 @@ class Session {
     this.showNoteBoards();
     window.clearInterval(this.secondTimer);
     this.secondTimer = window.setInterval(() => this.everySecond(), 1000);
+    window.addEventListener('pagehide', this.onPageHide);
   }
+
+  private readonly onPageHide = (): void => this.rememberPlace();
 
   detach(): void {
     this.engine = null;
     window.clearInterval(this.secondTimer);
+    window.removeEventListener('pagehide', this.onPageHide);
   }
 
   onPose(pose: { x: number; z: number; r: number; m: 0 | 1 | 2 | 3 }): void {
@@ -396,16 +426,70 @@ class Session {
       }
     }
     this.voice.setMic(store.get().micOn);
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo }, config.instance ?? 'auto');
   }
 
   retry(): void {
     const saved = store.get().profile;
     store.set({ phase: 'connecting', errorCode: null, arriving: this.startDive() });
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo }, config.instance ?? 'auto');
+  }
+
+  /** Whether this page load is a reload of a visit: App then walks straight back in. */
+  get resuming(): boolean {
+    return this.resumeAt !== null;
+  }
+
+  /**
+   * After a reload: back in at once, where the visitor stood, with no entry screen and no dive. No tap came
+   * before it, so sound waits for the first touch (voices have their "tap for sound" chip).
+   */
+  resume(): void {
+    const back = this.resumeAt;
+    if (!back) return;
+    const unlock = () => {
+      this.unlockSound();
+      this.fireworkSound.unlock();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true, capture: true });
+    const saved = store.get().profile;
+    store.set({ phase: 'connecting', errorCode: null, micOn: back.mic, micDenied: false, lines: [], sheet: null, arriving: false });
+    this.voice.setMic(back.mic);
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret: store.get().translating, auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo }, back.i);
+  }
+
+  /** What the hello says of where the visitor already stood: after a reload, or after a dropped connection. */
+  private readonly backTo = (): { x: number; z: number; r: number } | null => {
+    const round = (value: number) => Math.round(value * 100) / 100;
+    const at = this.resumeAt ?? (this.wasInside && store.get().carousel !== 'riding' ? this.engine?.self() : null);
+    return at ? { x: round(at.x), z: round(at.z), r: round(at.r) } : null;
+  };
+
+  /** Remembers where the visitor stands, for a reload of this tab. */
+  private rememberPlace(): void {
+    const state = store.get();
+    const here = this.engine?.self();
+    if (!here || !state.me || state.phase !== 'world' || state.arriving || state.hit || state.carousel === 'riding') return;
+    try {
+      const saved: Resume = { x: here.x, z: here.z, r: here.r, i: state.me.instance, mic: state.micOn, at: Date.now() };
+      sessionStorage.setItem(RESUME_KEY, JSON.stringify(saved));
+    } catch {
+      // fine without: a reload starts at the entry screen
+    }
+  }
+
+  private forgetPlace(): void {
+    this.resumeAt = null;
+    try {
+      sessionStorage.removeItem(RESUME_KEY);
+    } catch {
+      // nothing kept
+    }
   }
 
   leave(): void {
+    this.forgetPlace();
+    this.stopFollowing();
     this.client.close();
     this.voice.leave();
     this.wasInside = false;
@@ -427,6 +511,8 @@ class Session {
       store.set({ sheet: null });
       return;
     }
+    this.forgetPlace();
+    this.stopFollowing();
     this.client.close();
     this.voice.leave();
     this.wasInside = false;
@@ -435,7 +521,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.setTalk([], []);
     store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, feed: [], notes: null });
-    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look, interpret:state.translating,auto: state.autoVoice, fall: this.diveClock }, index);
+    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look, interpret:state.translating,auto: state.autoVoice, fall: this.diveClock, back: this.backTo }, index);
   }
 
   /** A silent blip inside the tap, so voices may play later without another touch. */
@@ -482,7 +568,8 @@ class Session {
         }
         engine?.setSelf(message.id, message.name, current.look, pose);
         // Walking in (not coming back after a dropped connection): down out of the sky like a comet.
-        const arriving = !this.wasInside && !!engine && this.cometsOn();
+        const arriving = !this.wasInside && !this.resumeAt && !!engine && this.cometsOn();
+        this.resumeAt = null;
         if (arriving) {
           // With no dive on yet (after an error, or moving to another copy of the map), it starts now.
           engine?.arrive();
@@ -604,7 +691,7 @@ class Session {
         return;
       }
       case 'talk':
-        this.onTalk(message.talk, message.grant);
+        this.onTalk(message.talk, message.grant, message.held === true);
         if (message.talk && message.interpret !== undefined) store.set({ interpreting: message.interpret });
         return;
       case 'ai':
@@ -713,7 +800,7 @@ class Session {
    * they stood): then the loading screen shows.
    */
   private startDive(): boolean {
-    if (this.wasInside || !this.engine || !this.cometsOn() || !this.engine.dive(store.get().profile.look)) return false;
+    if (this.wasInside || this.resumeAt || !this.engine || !this.cometsOn() || !this.engine.dive(store.get().profile.look)) return false;
     // Its sound follows the picture (onDive), from the moment this same tap has let the page play sound.
     if (store.get().autoVoice) this.voice.preload();
     return true;
@@ -725,6 +812,7 @@ class Session {
    */
   private readonly diveClock = (): number | null => {
     if (!this.engine) return null;
+    if (this.resumeAt) return null;
     return this.engine.diveClock() ?? (!this.wasInside && this.cometsOn() ? 0 : null);
   };
 
@@ -783,12 +871,14 @@ class Session {
     if (talk) store.set({ talk: { ...talk, names: this.talkNames(talk.members) } });
   }
 
-  private onTalk(talk: TalkState | null, grant?: VoiceGrant): void {
+  private onTalk(talk: TalkState | null, grant?: VoiceGrant, held = false): void {
     const previous = store.get().talk;
     if (!talk) {
       this.voice.leave();
+      // The party only waits for somebody who dropped (a reload): nothing ended.
+      if (held) void 0;
       // Turning auto voice off ends the talk on purpose: nothing to say.
-      if (previous?.party && store.get().autoVoice) this.toast('toast.partyEnded');
+      else if (previous?.party && store.get().autoVoice) this.toast('toast.partyEnded');
       else if (previous && store.get().voiceOffered && store.get().autoVoice) this.toast('toast.talkLeft');
       store.set({ talk: null, interpreting: false, voice: 'off', selfSpeaking: false, speakers: [] });
       this.speaking = [];
@@ -1044,6 +1134,38 @@ class Session {
     store.set({toast:{id:++this.toastSeq,text:store.get().profile.lang==='ko'?'상대가 나갔거나 지금은 함께할 수 없어요.':'Visitor unavailable'}});
     this.toastTimer=window.setTimeout(()=>store.set({toast:null}),1800);
   }
+  /** Walks after somebody wherever they go, until the visitor moves by themself (or taps "stop"). */
+  follow(id: number): void {
+    const player = this.players.get(id);
+    if (!player || !this.engine) return this.unavailable();
+    if (store.get().carousel === 'riding') return this.toast('ride.first');
+    this.engine.follow(id);
+    store.set({ following: id, sheet: null });
+    this.toast('toast.following', { name: player.name });
+  }
+
+  stopFollowing(): void {
+    this.engine?.follow(null);
+    store.set({ following: null });
+  }
+
+  /** The engine let go of whoever was followed: the visitor moved by themself, or that person is gone. */
+  onFollowEnd(): void {
+    if (store.get().following === null) return;
+    store.set({ following: null });
+    this.toast('toast.followStopped');
+  }
+
+  /** Whoever is followed is suddenly far off (they jumped with the map): jump after them. */
+  onFollowFar(id: number): void {
+    const engine = this.engine;
+    const me = engine?.self();
+    const target = engine?.people().find((person) => person.id === id);
+    if (!engine || !me || !target) return;
+    const spot = pointAround(target.x, target.z, 2.7, me.x, me.z);
+    if (spot) engine.teleport(spot.x, spot.z, Math.atan2(-(target.x - spot.x), -(target.z - spot.z)), true);
+  }
+
   selectVisitor(id:number){
     if(this.players.has(id))store.set({visitor:id,sheet:'visitor'});
   }
@@ -1326,6 +1448,7 @@ class Session {
     const state = store.get();
     const engine = this.engine;
     if (!engine || !state.me) return;
+    this.rememberPlace();
     const here=engine.self();
     if(here && state.phase==='world' && !state.arriving && !state.camera && !state.sheet && !state.typing && !state.toast)
       this.greetAtMonument(here.x,here.z,state.profile.lang==='ko');

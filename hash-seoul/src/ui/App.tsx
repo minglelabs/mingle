@@ -47,6 +47,8 @@ export function App() {
           if (state.sheet === 'notes' && state.notes?.place === place) session.openSheet(null);
         },
         onVisitor:id=>session.selectVisitor(id),
+        onFollowEnd: () => session.onFollowEnd(),
+        onFollowFar: (id) => session.onFollowFar(id),
         onBread:()=>session.openSheet('bread'),
         onBerry:()=>session.openGive(),
         onNearby: (nearby) => session.onNearby(nearby),
@@ -82,7 +84,8 @@ export function App() {
     }
     session.attach(engine);
     engine.start();
-    if (config.auto) void session.enter(false);
+    if (session.resuming) session.resume();
+    else if (config.auto) void session.enter(false);
     return () => {
       session.detach();
       engine.dispose();

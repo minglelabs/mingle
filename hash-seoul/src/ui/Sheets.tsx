@@ -489,6 +489,7 @@ function PeoplePanel({mode}:{mode:'party'|'visitor'|'servers'}){
   const party=useStore(store,s=>s.talk?.party);
   const invite=useStore(store,s=>s.invite);
   const selected=useStore(store,s=>s.visitor);
+  const following=useStore(store,s=>s.following);
   const ai=useStore(store,s=>s.ai);
   const auto=useStore(store,s=>s.autoVoice);
   const on=useStore(store,s=>s.translating);
@@ -503,6 +504,7 @@ function PeoplePanel({mode}:{mode:'party'|'visitor'|'servers'}){
     {sender&&<div className="person">{sender.name}<button disabled={!auto} onClick={()=>session.partyAction('accept',sender.id)}>{ko?'초대 수락':'Accept'}</button><button onClick={()=>store.set({invite:null})}>{ko?'거절':'Decline'}</button></div>}
     {rows.map(p=><div key={p.id} className="person"><strong>{p.name}</strong>
       <button data-testid={'visit-'+p.id} onClick={()=>session.goToPerson(p.id)}>{t('find.go')}</button>
+      <button data-testid={'follow-'+p.id} aria-pressed={following===p.id} onClick={()=>{if(following===p.id){session.stopFollowing();session.openSheet(null)}else session.follow(p.id)}}>{following===p.id?t('follow.stop'):t('follow.start')}</button>
       {!party?.includes(p.id)&&auto&&!p.quiet&&<button data-testid={'invite-'+p.id} onClick={()=>session.partyAction('invite',p.id)}>{ko?'파티 초대':'Invite'}</button>}
     </div>)}
     {mode==='visitor'&&!rows.length&&<p>{ko?'퇴장한 사용자예요.':'Visitor left'}</p>}

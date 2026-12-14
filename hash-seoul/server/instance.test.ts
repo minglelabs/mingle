@@ -3,7 +3,7 @@ import { CAROUSEL, openMarket } from '../shared/map.ts';
 import { describe, expect, it, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 import { NOTE_BOARD_BY_PLACE, SPOTS, SPOT_RADIUS } from '../shared/map.ts';
-import { CHAT_TRANSLATION_COST_SEC, MAX_PARTY, PHOTO_COUNTDOWN_MS, PHOTO_NOTE_MS, PHOTO_RADIUS, PROTOCOL_VERSION, languageBase, type ClientMessage, type ServerMessage } from '../shared/protocol.ts';
+import { CHAT_TRANSLATION_COST_SEC, MAX_PARTY, PARTY_HOLD_MS, PHOTO_COUNTDOWN_MS, PHOTO_NOTE_MS, PHOTO_RADIUS, PROTOCOL_VERSION, languageBase, type ClientMessage, type ServerMessage } from '../shared/protocol.ts';
 import { AiBudget } from './ai-budget.ts';
 import type { Backend, BackendStatus } from './backend.ts';
 import type { ServerConfig } from './config.ts';
@@ -19,9 +19,9 @@ class FakeSocket extends EventEmitter {
   send(data: string): void {
     this.sent.push(JSON.parse(data) as ServerMessage);
   }
-  close(): void {
+  close(code?: number): void {
     this.readyState = 3;
-    this.emit('close');
+    this.emit('close', code);
   }
   say(message: ClientMessage): void {
     this.emit('message', Buffer.from(JSON.stringify(message)), false);
@@ -76,12 +76,12 @@ function world(limitSec = 600) {
   const instance = new Instance(0, { config, backend: backend as unknown as Backend, budget, notes });
   notes.onCount = (place, count) => instance.noteCount(place, count);
   let guests = 0;
-  const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string; auto?: boolean; fall?: number } = {}) => {
+  const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string; auto?: boolean; fall?: number; back?: { x: number; z: number; r: number } } = {}) => {
     const socket = new FakeSocket();
     const kind = options.kind ?? 'guest';
     const sub = options.sub ?? `${kind}-${String(++guests).padStart(8, '0')}`;
     instance.accept(socket as unknown as WebSocket, { sub, kind, name: kind === 'member' ? (options.name ?? '') : '', exp: 0 }, '');
-    socket.say({ t: 'hello', v: PROTOCOL_VERSION, interpret:true, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }), ...(options.fall === undefined ? {} : { fall: options.fall }) });
+    socket.say({ t: 'hello', v: PROTOCOL_VERSION, interpret:true, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }), ...(options.fall === undefined ? {} : { fall: options.fall }), ...(options.back ? { at: options.back } : {}) });
     const welcome = socket.last('welcome')!;
     const at = (x: number, z: number) => socket.say({ t: 'pos', x, z, r: 0, m: 0 });
     const joined = () => socket.say({ t: 'voice', state: 'joined', room: socket.last('talk')?.talk?.room ?? '' });
@@ -313,6 +313,58 @@ describe('auto voice off (quiet)', () => {
 });
 
 describe('a pinned voice talk (a party)', () => {
+  it('keeps the place of somebody who reloads: back in the party, where they stood', async () => {
+    const { enter, settle, instance } = world();
+    const a = enter('ko', { sub: 'guest-aaaaaaaa' });
+    const b = enter('en', { sub: 'guest-bbbbbbbb' });
+    a.at(-20, 292);
+    b.at(-18, 292);
+    await settle();
+    a.socket.say({ t: 'pin' });
+    await settle();
+    b.at(-20, 340);
+    await settle();
+    expect(b.socket.last('talk')?.talk?.party).toEqual([a.id, b.id]);
+    // The page reloads: the other is alone for now, and told the party is only waiting.
+    b.socket.close(1001);
+    await settle();
+    expect(a.socket.last('talk')).toMatchObject({ talk: null, held: true });
+    const again = enter('en', { sub: 'guest-bbbbbbbb', back: { x: -20, z: 340, r: 1 } });
+    expect(again.welcome.spawn).toEqual({ x: -20, z: 340, r: 1 });
+    expect(again.welcome.players.find((player) => player.id === again.id)?.air ?? null).toBeNull();
+    await settle();
+    expect(a.socket.last('talk')?.talk?.party).toEqual([a.id, again.id]);
+    expect(again.socket.last('talk')?.talk?.party).toEqual([a.id, again.id]);
+    // Inside a wall or off the map: the usual place instead.
+    const lost = enter('en', { back: { x: 99999, z: 0, r: 0 } });
+    expect(lost.welcome.spawn.x).not.toBe(99999);
+    // Walking out on purpose is leaving the party; and a kept place runs out.
+    again.socket.close(1000);
+    await settle();
+    expect(a.socket.last('talk')).toEqual({ t: 'talk', talk: null });
+    const c = enter('ko', { sub: 'guest-cccccccc' });
+    a.at(-20, 292);
+    c.at(-18, 292);
+    await settle();
+    a.socket.say({ t: 'pin' });
+    await settle();
+    c.socket.close(1001);
+    await settle();
+    vi.useFakeTimers({ now: Date.now() + PARTY_HOLD_MS + 1000 });
+    try {
+      instance.second();
+    } finally {
+      vi.useRealTimers();
+    }
+    const late = enter('ko', { sub: 'guest-cccccccc' });
+    late.at(-20, 340);
+    await settle();
+    expect(late.socket.last('talk')?.talk ?? null).toBeNull();
+    a.at(-20, 292);
+    await settle();
+    expect(a.socket.last('talk')?.talk ?? null).toBeNull();
+  });
+
   it('stays one talk however far apart its people walk, lets strangers join, and ends when one is left', async () => {
     const { enter, settle } = world();
     const a = enter('ko');

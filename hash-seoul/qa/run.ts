@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from 'playwright-core';
 import WebSocket from 'ws';
-import { CAROUSEL, DECK, NOTE_BOARD_BY_PLACE, PLACES, ROADWAY, SPOTS, SPOT_ARRIVALS, SPOT_BY_ID, SPOT_RADIUS } from '../shared/map.ts';
+import { CAROUSEL, NOTE_BOARD_BY_PLACE, PLACES, ROADWAY, SPOTS, SPOT_ARRIVALS, SPOT_BY_ID, SPOT_RADIUS, heightAt } from '../shared/map.ts';
 import { CHAT_RADIUS, CHAT_TRANSLATION_COST_SEC, NOTE_MAX, TALK_JOIN_RADIUS } from '../shared/protocol.ts';
 import { signSeoulTicket } from '../server/ticket.ts';
 import { COPY_TABLES } from '../src/i18n/copy.ts';
@@ -243,7 +243,7 @@ type Seen = {
   lines: Array<{ name: string; mine: boolean; via: string; lang: string; text: string; translated?: string; pending?: boolean }>;
 };
 
-type Hook = { session: any; store: { get(): any; set(patch: Record<string, unknown>): void } };
+type Hook = { session: any; store: { get(): any; set(patch: Record<string, unknown>): void; subscribe(listener: () => void): () => void } };
 declare global {
   interface Window {
     __seoul: Hook;
@@ -1909,7 +1909,10 @@ async function coreChecks(): Promise<void> {
     await a.page.waitForFunction(() => window.__seoul.session.engine.self().m === 3, undefined, { timeout: 4000 });
     assert.ok(nearestSeat(deck, await a.pose()) < 0.08, 'not on a seat of the deck');
     const height = await a.page.evaluate(() => window.__seoul.session.engine.me.y as number);
-    assert.ok(Math.abs(height - DECK.h) < 0.05, `sitting at ${height.toFixed(2)} m, the deck is ${DECK.h} m up`);
+    // The place is down in the sunken court now: on its floor, not on the square's level.
+    const sat = await a.pose();
+    const floor = heightAt(sat.x, sat.z);
+    assert.ok(Math.abs(height - floor) < 0.05, `sitting at ${height.toFixed(2)} m, the floor there is at ${floor} m`);
     await sleep(500);
     await a.shot('14-deck-seated');
     await a.page.getByTestId('spot-chip').tap();
@@ -2312,6 +2315,88 @@ async function coreChecks(): Promise<void> {
     assert.equal((await engine()).tier, first.tier);
   }, [a]);
 
+  await check('"follow" walks after somebody wherever they go, jumps after a jump, and stops when the visitor moves by themself', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    await b.place(MEET.x + 3, MEET.z, 0);
+    const bId = (await b.seen()).me!.id;
+    // A tap on somebody opens their card: "follow" is on it.
+    await a.page.evaluate((id) => window.__seoul.session.selectVisitor(id), bId);
+    const button = a.page.getByTestId(`follow-${bId}`);
+    assert.equal((await button.innerText()).trim(), ko['follow.start']);
+    await button.tap();
+    await a.page.waitForFunction((id) => window.__seoul.store.get().following === id && window.__seoul.store.get().sheet === null, bId, { timeout: 3000 });
+    assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.following'].replace('{name}', 'Emma')));
+    // They walk off: the visitor walks after them, and stops a few steps behind.
+    await b.place(MEET.x + 3, MEET.z + 14, 0);
+    await a.page.waitForFunction(([x, z]) => {
+      const self = window.__seoul.session.engine.self();
+      return Math.hypot(self.x - x, self.z - z) < 3.4 && self.m === 0;
+    }, [MEET.x + 3, MEET.z + 14] as const, { timeout: 9000 });
+    assert.ok(distance(await a.pose(), { x: MEET.x + 3, z: MEET.z + 14 }) > 1.2, 'the follower walked into the person');
+    // They jump across the square with the map: the visitor jumps after them.
+    await b.place(MEET.x, MEET.z + 90, 0);
+    await a.page.waitForFunction(([x, z]) => {
+      const self = window.__seoul.session.engine.self();
+      return Math.hypot(self.x - x, self.z - z) < 4;
+    }, [MEET.x, MEET.z + 90] as const, { timeout: 6000 });
+    assert.equal(await a.page.evaluate(() => window.__seoul.store.get().following), bId, 'the jump ended the following');
+    // The card says so, and its button stops it; so does walking by oneself.
+    await a.page.evaluate((id) => window.__seoul.session.selectVisitor(id), bId);
+    assert.equal((await button.innerText()).trim(), ko['follow.stop']);
+    await a.shot('12-following');
+    await a.page.evaluate(() => window.__seoul.session.openSheet(null));
+    await a.page.evaluate(() => window.__seoul.session.engine.setStick(0, 1));
+    await a.page.waitForFunction(() => window.__seoul.store.get().following === null, undefined, { timeout: 3000 });
+    await a.page.evaluate(() => window.__seoul.session.engine.setStick(0, 0));
+    assert.ok((await a.page.getByTestId('toast').innerText()).includes(ko['toast.followStopped']));
+    const stopped = await a.pose();
+    await b.place(MEET.x + 3, MEET.z + 70, 0);
+    await sleep(1200);
+    assert.ok(distance(await a.pose(), stopped) < 0.5, 'the visitor still walks after them');
+  }, [a, b]);
+
+  await check('a reload comes straight back: the same spot, no entry screen, no dive, still in the party', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    await b.place(MEET.x + 3, MEET.z, 0);
+    await a.until((seen) => seen.talk?.members.length === 2, 'a talk of two');
+    await a.page.evaluate(() => window.__seoul.session.togglePin());
+    await b.until((seen) => seen.talk?.party?.length === 2, 'the party');
+    await b.place(MEET.x + 2, MEET.z + 30, 1.2);
+    await sleep(1300);
+    const before = await b.pose();
+    const oldId = (await b.seen()).me!.id;
+    await b.page.reload({ waitUntil: 'domcontentloaded' });
+    await b.page.waitForFunction(() => !!window.__seoul, undefined, { timeout: 15_000 });
+    // Never the entry screen, never in the air.
+    const phases = await b.page.evaluate(() => new Promise<string[]>((done) => {
+      const { store } = window.__seoul;
+      const seen = [`${store.get().phase}${store.get().arriving ? ' arriving' : ''}`];
+      const stop = store.subscribe(() => {
+        const state = store.get();
+        seen.push(`${state.phase}${state.arriving ? ' arriving' : ''}`);
+        if (state.phase === 'world') {
+          stop();
+          done([...new Set(seen)]);
+        }
+      });
+      if (store.get().phase === 'world') done(seen);
+      setTimeout(() => done([...new Set(seen), 'late']), 15_000);
+    }));
+    assert.ok(phases.every((phase) => phase === 'connecting' || phase === 'world'), `the reload went by way of ${phases.join(', ')}`);
+    const back = await b.until((seen) => seen.phase === 'world' && !!seen.me && seen.talk?.party?.length === 2, 'the party to be back after the reload', 12_000);
+    assert.notEqual(back.me!.id, oldId);
+    assert.ok(distance(await b.pose(), before) < 0.5, `the reload moved the visitor: ${JSON.stringify([before, await b.pose()])}`);
+    assert.equal(back.profile.name, 'Emma');
+    const partner = await a.until((seen) => seen.talk?.party?.length === 2 && seen.talk.party.includes(back.me!.id), 'the party to have them back');
+    assert.equal(partner.talk?.members.length, 2);
+    // The one who stayed was not told the party ended while they waited.
+    assert.ok(!(await a.page.getByTestId('toast').innerText().catch(() => '')).includes(ko['toast.partyEnded']), 'the reload ended the party for the other');
+    await b.shot('12-reloaded');
+    await a.page.evaluate(() => window.__seoul.session.togglePin());
+    await a.until((seen) => seen.talk === null, 'the talk to end once unpinned');
+    await b.until((seen) => seen.talk === null, 'the talk to end once unpinned');
+  }, [a, b]);
+
   await check('a dropped connection comes back by itself, in the same spot', async () => {
     await a.place(MEET.x + 2, MEET.z + 8, 0);
     const before = await a.pose();
@@ -2509,7 +2594,7 @@ async function coreChecks(): Promise<void> {
     await a.until((seen) => seen.phase === 'world', 'entering at 21:30', 20_000);
     assert.deepEqual(await lights(), { lit: true, flags: true, cloth: true, plaque: true });
     // From the square: the plaque in front, the stones and their beams behind it.
-    await a.place(-13, 312, 0);
+    await a.place(-13, 314, 0);
     await a.lookAt({ x: -24, z: 306 });
     await sleep(600);
     await a.shot('17-gratitude-night');

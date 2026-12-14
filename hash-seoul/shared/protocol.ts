@@ -17,6 +17,8 @@ export const CHAT_RADIUS = 14;
 export const MAX_TALK_GROUP = 8;
 /** How many a pinned voice talk (a "party", kept however far apart its people walk) holds. */
 export const MAX_PARTY = 8;
+/** A party keeps the place of somebody whose connection dropped (a reload, a tunnel) for this long. */
+export const PARTY_HOLD_MS = 2 * 60_000;
 /** People in the one talk of a gathering spot (shared/map.ts SPOTS): a spot holds more than a chance meeting. */
 export const SPOT_TALK_MAX = 12;
 /** People per copy of the map ("Seoul 01", "Seoul 02", ...). */
@@ -158,7 +160,8 @@ export type NoteAllowance = 'ok' | 'limit' | 'place';
 export type ClientMessage =
   /** `auto`: false when the visitor turned off joining voice talks with whoever is near (default on). */
   /** `fall`: they are diving in out of the sky (it began on the tap, before the connection), this many seconds so far. */
-  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean; interpret?: boolean; fall?: number }
+  /** `at`: the page was reloaded: where they stood, to stand there again (the server checks it is open ground). */
+  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean; interpret?: boolean; fall?: number; at?: { x: number; z: number; r: number } }
   | { t: 'ride'; board: boolean }
   | { t: 'pos'; x: number; z: number; r: number; m: MoveState }
   | { t: 'chat'; text: string; cid: string }
@@ -238,8 +241,9 @@ export type ServerMessage =
    * LiveKit room. `interpret` says interpretation was switched on or off for
    * them in the room they are already in (somebody with another language
    * joined or left).
+   * `held`: alone only because the rest of their party dropped out for a moment; the party is kept for them (PARTY_HOLD_MS).
    */
-  | { t: 'talk'; talk: TalkState | null; grant?: VoiceGrant; interpret?: boolean }
+  | { t: 'talk'; talk: TalkState | null; grant?: VoiceGrant; interpret?: boolean; held?: boolean }
   | { t: 'ai'; ai: AiState }
   /** The free AI minutes ran out: show the sign-in sheet. */
   | { t: 'gate'; reason: 'ai_limit' }
