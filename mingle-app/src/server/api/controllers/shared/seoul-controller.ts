@@ -4,6 +4,7 @@ import { getAuthOptions } from "@/lib/auth-options";
 import { prisma } from "@/lib/prisma";
 import { resolveOrCreateUserIdForRequest } from "@/lib/request-user-identity";
 import { handleTranslateFinalizeV1 } from "@/server/api/handlers/v1/translate-finalize-handler";
+import { synthesizeSpeech } from "@/server/api/shared/tts-provider";
 import {
   isSeoulIdentity,
   isSeoulInternalRequestAuthorized,
@@ -154,4 +155,34 @@ export async function postSeoulTranslateResponse(request: NextRequest) {
   const response = await handleTranslateFinalizeV1(forwarded);
   const payload = await response.json().catch(() => ({})) as { translations?: unknown; sourceLanguage?: unknown };
   return NextResponse.json(seoulTranslateReply(payload, sourceLanguage === "unknown"), { status: response.ok ? 200 : response.status });
+}
+
+/** Gemini voices a Hash Seoul passer-by may speak with (the world server picks one per passer-by). */
+const SEOUL_NPC_VOICES = new Set(["Leda", "Aoede", "Kore", "Puck", "Fenrir", "Orus", "Charon"]);
+const SEOUL_NPC_STYLE = "casual and friendly, like chatting with a stranger you just met; natural pace";
+const SEOUL_NPC_TEXT_MAX = 160;
+
+/**
+ * POST /api/internal/seoul/npc-tts: one short line of an AI passer-by, spoken
+ * (Gemini TTS, a whole clip). { text, lang, voice? } -> { audio (base64), mime }.
+ */
+export async function postSeoulNpcTtsResponse(request: NextRequest) {
+  if (!isSeoulInternalRequestAuthorized(request.headers.get("x-seoul-internal-secret"))) return unauthorized();
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const text = typeof body?.text === "string" ? body.text.trim().slice(0, SEOUL_NPC_TEXT_MAX) : "";
+  const language = readSeoulLanguage(body?.lang);
+  if (!text || !language) return NextResponse.json({ error: "invalid_npc_tts" }, { status: 400 });
+  const voice = typeof body?.voice === "string" && SEOUL_NPC_VOICES.has(body.voice) ? body.voice : undefined;
+  const result = await synthesizeSpeech({
+    text,
+    language: language.split("-")[0],
+    ttsModel: "gemini-3.8-flash-lite-tts",
+    ...(voice ? { voiceId: voice } : {}),
+    style: SEOUL_NPC_STYLE,
+  });
+  if (!result.ok) {
+    console.warn("[seoul] npc tts failed", { reason: result.reason, status: result.status, modelId: result.modelId });
+    return NextResponse.json({ error: "tts_failed" }, { status: 502 });
+  }
+  return NextResponse.json({ audio: result.audio.toString("base64"), mime: result.mime });
 }

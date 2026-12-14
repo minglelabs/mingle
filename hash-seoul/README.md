@@ -224,6 +224,18 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
     10 minutes (`PHOTO_NOTE_MS`) the people of a picture may leave their line there from where they stand; the
     other rules hold (one per place, three a day, no links). Such a note carries a small camera in the list.
   - One picture per person every 5 seconds.
+- **Talking aloud with an AI passer-by** (`SEOUL_BOTS` > 0; `server/instance.ts` `npcTalks`): a visitor with their
+  microphone on who stands (not walks) within 3.5 m of a passer-by, and is in no talk with people, gets a talk of their own with
+  them (`voice-seoul-<copy>-npc<id>`, `TalkState.npc`). The passer-by stops, turns to them and says hello. The
+  interpreter hears the visitor in that room as in any talk; the page sends each finished sentence on (`npc_say`),
+  the passer-by answers with Claude (as for typed chat) and the line is spoken with Gemini TTS, each passer-by in
+  their own voice (HashChat `POST /api/internal/seoul/npc-tts`, sent to the page as `npc_voice`, a whole clip).
+  The page does not send on what its microphone hears while that clip plays. It ends when the visitor walks 8 m
+  off, when people come near (their talk wins), or after 20 to 25 quiet seconds (then not again for 30 s). A guest
+  pays a second of free AI per second in it for 30 s after each thing they say (a passer-by who only stopped by
+  them costs nothing); with interpretation off, no free AI left
+  or an older HashChat there is no such talk (or no voice, only the written line). Not more than 40 spoken lines
+  a minute per copy of the map.
 - **Free AI** (`server/ai-budget.ts`): a guest has 10 minutes. An interpreted talk costs one second per second,
   a translated chat message 3 seconds for each reader (not for the sender). When it is used up: interpretation and translation stop (voice and chat
   go on), and a sheet asks to sign in, which opens the HashChat app download. A signed-in HashChat member has no
@@ -267,7 +279,7 @@ World server (`server/config.ts`):
 | `SEOUL_DATA_DIR` | Where guests' used AI seconds and the guestbook are kept across restarts. Empty: memory only. |
 | `SEOUL_GUEST_AI_LIMIT_SEC` (600), `SEOUL_GUEST_AI_IP_FACTOR` (6) | The free allowance, and how many allowances one network address may use in a day (0: no ceiling). |
 | `SEOUL_INSTANCE_CAPACITY` (50), `SEOUL_MAX_INSTANCES` (20) | People per map copy, and how many copies. |
-| `SEOUL_BOTS` (0) | Demo visitors per copy. `SEOUL_DEBUG=1` adds `GET /debug`. |
+| `SEOUL_BOTS` (0) | AI passers-by per copy (they chat, and talk aloud with a visitor whose microphone is on). `SEOUL_DEBUG=1` adds `GET /debug`. |
 | `SEOUL_WEATHER` (`met`), `SEOUL_WEATHER_UA` | Seoul's weather for the sky: MET Norway every ten minutes, `off`, or a fixed kind (`rain`, `snow`, ...); the name the server gives the service. |
 
 HashChat (`mingle-app`): `SEOUL_TICKET_SECRET`, `SEOUL_INTERNAL_SECRET`, and `SEOUL_WEB_ORIGINS` (comma-separated

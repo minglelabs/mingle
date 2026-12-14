@@ -105,7 +105,7 @@ export type AppState = {
   ai: AiState;
   voiceOffered: boolean;
   /** `party`: the visitor's pinned talk, kept however far apart its people walk (the first one pinned it). */
-  talk: { room: string; members: number[]; names: string[]; party?: number[] } | null;
+  talk: { room: string; members: number[]; names: string[]; party?: number[]; /** The AI passer-by (their id) this talk is with. */ npc?: number } | null;
   /** Joining voice talks with whoever is near (on by default). Off: nobody hears the visitor, they hear nobody. */
   autoVoice: boolean;
   /** Whose voice is heard right now (the visitor's own too), for the list at the side of the screen. */

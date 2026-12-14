@@ -103,6 +103,14 @@ export type Player = {
   invitation?:{from:number;until:number};
   lastInvite?:number;
   quiet: boolean;
+  /** Their microphone is on (humans; they say so). */
+  mic?: boolean;
+  /** The AI passer-by (their id) this visitor is in a voice talk with, if any. */
+  npc?: number | null;
+  /** No new talk with a passer-by before this (the last one went quiet). */
+  npcAfter?: number;
+  /** Their last spoken line reached a passer-by at this time (one at a time, not too fast). */
+  lastNpcSayAt?: number;
   /** The pinned talk ("party") they are in: its people stay one talk however far apart they walk. */
   party: string | null;
   /** When they last pressed the shutter (0: never). */
@@ -118,6 +126,16 @@ export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiB
 const NOTE_FIRST_LANGUAGES = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW'];
 /** Note translations asked of HashChat at the same time. */
 const NOTE_TRANSLATIONS_AT_ONCE = 4;
+
+/** A talk with an AI passer-by: how near the visitor has to stand for it to begin, and how far they may step back. */
+const NPC_TALK_JOIN = 3.5;
+const NPC_TALK_LEAVE = 8;
+/** The passer-by waits this long for a first word, and a visitor they left in silence is not taken up again at once. */
+const NPC_TALK_QUIET_MS = 20_000;
+const NPC_TALK_AGAIN_MS = 30_000;
+const NPC_SPEECH_PER_MIN = 40;
+/** A guest's free AI counts in such a talk for this long after each thing they say. */
+const NPC_TALK_PAID_MS = 30_000;
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -199,6 +217,9 @@ export class Instance {
     for (const player of this.players.values()) if (player.kind !== 'bot') count++;
     return count;
   }
+
+  /** When passers-by last spoke aloud (the last minute). */
+  private spoken: number[] = [];
 
   private roomName(groupId: string): string {
     // "voice-" is what HashChat's interpreter watches for (mingle-voice-agent/service.ts).
@@ -473,6 +494,12 @@ export class Instance {
         player.voiceState = state;
         return;
       }
+      case 'mic':
+        player.mic = message.on === true;
+        return;
+      case 'npc_say':
+        if (typeof message.text === 'string') this.onNpcSay(player, message.text, now);
+        return;
       case 'voice_auto': {
         const quiet = message.on === false;
         if (quiet === player.quiet) return;
@@ -931,11 +958,107 @@ export class Instance {
         if (player && !movedSet.has(id)) this.sendTalk(player, false);
       }
     }
+    this.npcTalks(movedSet);
+  }
+
+  /**
+   * A visitor with their microphone on who stands by an AI passer-by, and is in no talk with people, is in a voice
+   * talk with that passer-by: the passer-by stops, turns to them and says hello aloud. It is over when they walk
+   * off, when people come near (their talk wins), or when nothing has been said for a while.
+   */
+  private npcTalks(moved: Set<number>): void {
+    const now = Date.now();
+    const { backend, budget } = this.deps;
+    const taken = new Set<number>();
+    for (const player of this.players.values()) if (player.npc) taken.add(player.npc);
+    for (const player of this.players.values()) {
+      if (player.kind === 'bot') continue;
+      const before = player.npc ?? null;
+      const grouped = !!this.groups.groupIdOf(player.id);
+      const can = !grouped && !player.quiet && player.mic === true && !player.ride && player.translating === true
+        && backend.current.voice && backend.current.ai && !budget.exhausted(player.sub, player.kind, player.ip);
+      let next: number | null = null;
+      if (can && before) {
+        const bot = this.players.get(before);
+        if (bot?.bot?.talkingWith(player.id, now) && this.near(player, bot, NPC_TALK_LEAVE)) next = before;
+        else if (bot && this.near(player, bot, NPC_TALK_LEAVE)) player.npcAfter = now + NPC_TALK_AGAIN_MS;
+      } else if (can && player.m === 0 && now >= (player.npcAfter ?? 0)) {
+        // Only somebody who stands there: walking past a passer-by begins nothing.
+        let best = NPC_TALK_JOIN * NPC_TALK_JOIN;
+        for (const other of this.players.values()) {
+          if (!other.bot || taken.has(other.id)) continue;
+          const d2 = (other.x - player.x) ** 2 + (other.z - player.z) ** 2;
+          if (d2 <= best && (other.bot.talkingWith(player.id, now) || other.bot.free(now))) {
+            best = d2;
+            next = other.id;
+          }
+        }
+      }
+      if (next === before) continue;
+      if (before) taken.delete(before);
+      player.npc = next;
+      // With people now: their talk was sent already.
+      if (grouped) continue;
+      if (next) {
+        taken.add(next);
+        const bot = this.players.get(next)!;
+        const fresh = !bot.bot!.talkingWith(player.id, now);
+        bot.bot!.attend(now, player.id, NPC_TALK_QUIET_MS);
+        this.sendTalk(player, true);
+        if (fresh) {
+          const hello = bot.bot!.hello(player.lang);
+          this.say(bot, hello.text, undefined, hello.lang);
+          this.speak(player, bot, hello.text, hello.lang);
+        }
+      } else if (!moved.has(player.id)) this.sendTalk(player, false);
+    }
+  }
+
+  /** What the visitor said aloud to the passer-by of their talk: the passer-by answers, in writing and aloud. */
+  private onNpcSay(sender: Player, rawText: string, now: number): void {
+    const bot = sender.npc ? this.players.get(sender.npc) : undefined;
+    const brain = bot?.bot;
+    if (!bot || !brain) return;
+    const text = [...rawText.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim()].slice(0, CHAT_MAX).join('');
+    if (!text || now - (sender.lastNpcSayAt ?? 0) < 700) return;
+    sender.lastNpcSayAt = now;
+    const turns = brain.heard(now, sender.id, text);
+    if (brain.busy) return;
+    brain.busy = true;
+    const lang = sender.lang;
+    void npcLine({ name: brain.name, home: brain.home }, lang, turns, now).then((line) => {
+      brain.busy = false;
+      if (this.players.get(bot.id) !== bot) return;
+      const answer = line ?? brain.stock(lang);
+      const said = line ? lang : STOCK_LANGS.has(lang) ? lang : 'en';
+      brain.said(Date.now(), answer);
+      this.say(bot, answer, undefined, said);
+      if (this.players.get(sender.id) === sender && sender.npc === bot.id) this.speak(sender, bot, answer, said);
+    });
+  }
+
+  /** A passer-by's line aloud, for the visitor in a talk with them (not more than NPC_SPEECH_PER_MIN a minute in this copy of the map). */
+  private speak(listener: Player, bot: Player, text: string, lang: string): void {
+    const brain = bot.bot;
+    if (!brain) return;
+    const now = Date.now();
+    this.spoken = this.spoken.filter((at) => now - at < 60_000);
+    if (this.spoken.length >= NPC_SPEECH_PER_MIN) return;
+    this.spoken.push(now);
+    void this.deps.backend.npcSpeech({ text, lang, voice: brain.voice }).then((clip) => {
+      if (!clip || this.players.get(listener.id) !== listener || listener.npc !== bot.id) return;
+      this.send(listener, { t: 'npc_voice', from: bot.id, mime: clip.mime, audio: clip.audio });
+    });
   }
 
   private talkState(player: Player): TalkState | null {
     const groupId = this.groups.groupIdOf(player.id);
-    if (!groupId) return null;
+    if (!groupId) {
+      // Nobody near but an AI passer-by they talk with aloud: a talk of their own, which the interpreter listens to.
+      if (!player.npc) return null;
+      const id = `npc${player.id}`;
+      return { id, room: this.roomName(id), members: [player.id, player.npc], npc: player.npc };
+    }
     const party = player.party ? this.parties.get(player.party) : undefined;
     return { id: groupId, room: this.roomName(groupId), members: this.groups.membersOf(groupId), ...(party ? { party: [...party] } : {}) };
   }
@@ -1180,12 +1303,14 @@ export class Instance {
     const { backend, budget } = this.deps;
     for (const player of this.players.values()) {
       if (!player.translating || player.kind !== 'guest' || !player.interpretRoom) continue;
-      if (!this.groups.groupIdOf(player.id)) {
+      if (!this.groups.groupIdOf(player.id) && !player.npc) {
         player.interpretRoom = null;
         continue;
       }
       // Only while they are really in the room: a visitor whose voice did not connect hears no interpretation.
       if (player.voiceState !== 'joined') continue;
+      // With an AI passer-by: only while the visitor is really talking (a passer-by who stopped by them costs nothing).
+      if (player.npc && !this.groups.groupIdOf(player.id) && now - (player.lastNpcSayAt ?? 0) > NPC_TALK_PAID_MS) continue;
       this.spend(player, 1);
       if (player.interpretRoom && this.secondCount % 5 === 0) {
         this.send(player, { t: 'ai', ai: budget.state(player.sub, player.kind, backend.current.ai, player.ip) });
@@ -1199,7 +1324,7 @@ export class Instance {
     for (const player of this.players.values()) {
       if (!player.ws) continue;
       this.send(player, { t: 'ai', ai: budget.state(player.sub, player.kind, backend.current.ai, player.ip) });
-      if (this.groups.groupIdOf(player.id)) this.sendTalk(player, true);
+      if (this.groups.groupIdOf(player.id) || player.npc) this.sendTalk(player, true);
     }
   }
 
