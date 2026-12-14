@@ -123,14 +123,20 @@ export function composePhoto(picture: HTMLCanvasElement, tags: PhotoTag[], capti
     }
   }
   const room = qrX - left * 2;
-  context.fillStyle = '#1f2937';
-  context.font = `800 ${strip * 0.215}px ${SANS}`;
-  context.fillText(caption.invite, left, height + strip * 0.3, room);
-  context.fillStyle = '#6b7280';
-  context.font = `500 ${strip * 0.125}px ${SANS}`;
-  context.fillText(`${caption.title} · ${caption.line}`, left, height + strip * 0.56, room);
-  context.fillStyle = '#b45309';
-  context.font = `700 ${strip * 0.135}px ${SANS}`;
-  context.fillText(caption.link.replace(/^https?:\/\//, '').replace(/\/$/, ''), left, height + strip * 0.78, room);
+  // A line too long for the room gets smaller letters, never letters pressed together (the owner: "좌우로 찌부된 서체").
+  const write = (text: string, weight: number, size: number, y: number, color: string) => {
+    context.fillStyle = color;
+    let px = size;
+    context.font = `${weight} ${px}px ${SANS}`;
+    const wide = context.measureText(text).width;
+    if (wide > room) {
+      px = Math.max(size * 0.55, (size * room) / wide);
+      context.font = `${weight} ${px}px ${SANS}`;
+    }
+    context.fillText(text, left, y);
+  };
+  write(caption.invite, 800, strip * 0.215, height + strip * 0.3, '#1f2937');
+  write(`${caption.title} · ${caption.line}`, 500, strip * 0.125, height + strip * 0.56, '#6b7280');
+  write(caption.link.replace(/^https?:\/\//, '').replace(/\/$/, ''), 700, strip * 0.135, height + strip * 0.78, '#b45309');
   return canvas;
 }

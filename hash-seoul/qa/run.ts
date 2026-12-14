@@ -409,8 +409,8 @@ class Visitor {
   /** The entry screen, the way a person fills it in. */
   async enter(name: string, lang: string, withMic = false): Promise<void> {
     await this.page.locator('.entry').waitFor({ timeout: 15_000 });
-    await this.page.locator('.entry select[name="language"]').selectOption(lang);
-    await this.page.locator('.entry input[name="nickname"]').fill(name);
+    await this.page.evaluate((lang) => window.__seoul.session.setProfile({ lang }), lang);
+    await this.page.evaluate((name) => window.__seoul.session.setProfile({ name }), name);
     await this.page.getByTestId(withMic ? 'enter-mic' : 'enter-nomic').tap();
     await this.until((seen) => seen.phase === 'world', 'entering the world', 20_000);
   }
@@ -668,7 +668,7 @@ async function coreChecks(): Promise<void> {
     await a.still(); // the card slides in
     assert.equal(await a.page.locator('.entry h1').innerText(), 'Hash Seoul');
     assert.equal(await a.page.getByTestId('entry-live').count(), 0, 'an empty square must not be announced');
-    await a.page.locator('.entry select[name="language"]').selectOption('ko');
+    await a.page.evaluate((lang) => window.__seoul.session.setProfile({ lang }), 'ko');
     await a.still();
     assert.equal((await a.page.getByTestId('enter-mic').innerText()).trim(), ko['entry.enterMic']);
     assert.equal((await a.page.getByTestId('enter-nomic').innerText()).trim(), ko['entry.enterNoMic']);
@@ -2095,8 +2095,8 @@ async function coreChecks(): Promise<void> {
         await route.continue();
       });
       await comer.page.locator('.entry').waitFor({ timeout: 15_000 });
-      await comer.page.locator('.entry select[name="language"]').selectOption('en');
-      await comer.page.locator('.entry input[name="nickname"]').fill('Comet');
+      await comer.page.evaluate((lang) => window.__seoul.session.setProfile({ lang }), 'en');
+      await comer.page.evaluate((name) => window.__seoul.session.setProfile({ name }), 'Comet');
       await comer.page.getByTestId('enter-nomic').tap();
       // Already diving, over the clouds, while the page is still connecting: no loading screen.
       await sleep(700);
@@ -2267,8 +2267,8 @@ async function coreChecks(): Promise<void> {
       for (const [visitor, name] of [[one, 'Hana'], [two, 'Duri']] as const) {
         await visitor.goto('/?intro=1');
         await visitor.page.locator('.entry').waitFor({ timeout: 15_000 });
-        await visitor.page.locator('.entry select[name="language"]').selectOption('en');
-        await visitor.page.locator('.entry input[name="nickname"]').fill(name);
+        await visitor.page.evaluate((lang) => window.__seoul.session.setProfile({ lang }), 'en');
+        await visitor.page.evaluate((name) => window.__seoul.session.setProfile({ name }), name);
       }
       // One taps, the other a second later: the first is well into their dive when the second comes in.
       await one.page.getByTestId('enter-nomic').tap();
@@ -2564,7 +2564,7 @@ async function coreChecks(): Promise<void> {
     await a.until((seen) => seen.phase === 'entry', 'the entry screen');
     await b.until((seen) => seen.people === 1, 'B to see A gone');
     assert.equal((await debug()).instances[0].people, 1);
-    assert.equal(await a.page.locator('.entry input[name="nickname"]').inputValue(), '하늘', 'the nickname should be remembered');
+    assert.equal((await a.seen()).profile.name, '하늘', 'the nickname should be remembered');
   }, [a, b]);
 
   console.log('\nInside HashChat (embedded) and as a member');
@@ -3090,7 +3090,7 @@ async function coreChecks(): Promise<void> {
     await a.page.locator('.entry').waitFor();
     await a.still(); // the card slides in
     for (const lang of ['ko', 'en', 'ja', 'zh-CN', 'zh-TW', 'de', 'vi', 'ar']) {
-      await a.page.locator('.entry select[name="language"]').selectOption(lang);
+      await a.page.evaluate((lang) => window.__seoul.session.setProfile({ lang }), lang);
       await sleep(150);
       await a.still();
       const clipped = await a.page.evaluate(() => {

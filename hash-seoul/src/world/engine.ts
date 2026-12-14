@@ -19,6 +19,7 @@ import { SPOT_COLORS, SPOT_LABEL_HEIGHT } from './spots.ts';
 import { createCity, type City } from './city.ts';
 import { createHills, createLanternGlow, createPetals, createTrees, createWater, type Animated } from './scenery.ts';
 import { createTraffic, type Traffic } from './traffic.ts';
+import { flaggedName } from '../../shared/country.ts';
 import { Atmosphere } from './sky.ts';
 import { createSquareMotion, type SquareMotion } from './square.ts';
 import { createChristmas, type Christmas } from './xmas.ts';
@@ -642,7 +643,7 @@ export class Engine {
     if (this.me && info.id === this.me.id) return;
     const existing = this.actors.get(info.id);
     if (existing) this.dropActor(existing);
-    const actor = this.makeActor(info.id, info.name, info.look, info.x, info.z, info.r, info.m, false);
+    const actor = this.makeActor(info.id, flaggedName(info.name, info.country), info.look, info.x, info.z, info.r, info.m, false);
     actor.bot = info.kind === 'bot';
     this.actors.set(info.id, actor);
     if (info.quiet) this.setQuiet(info.id, true);
@@ -1607,7 +1608,8 @@ export class Engine {
     this.coachView=null;
     const focusX = me ? me.x : 0;
     const focusY = me ? me.y : 0;
-    const focusZ = me ? me.z : 236;
+    // Before entering: on the open square south of the light trail, looking up it to the palace.
+    const focusZ = me ? me.z : 290;
     const orbit = Math.max(this.pitch, LOWEST_ORBIT);
     const cosPitch = Math.cos(orbit);
     const dirX = Math.sin(this.yaw) * cosPitch;

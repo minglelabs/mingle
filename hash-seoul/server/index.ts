@@ -32,6 +32,7 @@ import { Instance } from './instance.ts';
 import { Notes } from './notes.ts';
 import { serveStatic } from './static.ts';
 import { Shares } from './shares.ts';
+import { normalizeCountry } from '../shared/country.ts';
 import { Friends } from './friends.ts';
 
 const config = readConfig();
@@ -167,6 +168,12 @@ const server = http.createServer((request, response) => {
         'content-disposition':'attachment; filename="attendance-'+report.date+'.csv"'});
       return response.end(attendanceCsv(report));
     } catch { return json(503,{error:'unavailable'}); }
+  }
+  // Where the visitor connects from, as the tunnel in front of this server says (Cloudflare's country header):
+  // the entry screen has that country picked already. Nothing is looked up or kept.
+  if (url.pathname === '/geo') {
+    const header = request.headers['cf-ipcountry'];
+    return json(200, { country: normalizeCountry(Array.isArray(header) ? header[0] : header) });
   }
   if (url.pathname === '/health') return json(200, { ok: true, attendance: attendance?.healthy ?? false, v: PROTOCOL_VERSION, instances: instances.length, people: instances.reduce((sum, instance) => sum + instance.people, 0), weather: weather.current.kind });
   if (url.pathname === '/instances') return json(200, { instances: instanceList(), backend: backend.current });

@@ -2,13 +2,12 @@
 // square is already live behind it.
 
 import { useEffect, useState } from 'react';
-import { LANGUAGES, NAME_MAX } from '../../shared/protocol.ts';
-import { PARENT_APP_NAME, SERVICE_NAME, config } from '../config.ts';
+import { SERVICE_NAME } from '../config.ts';
 import { t } from '../i18n/copy.ts';
 import { fetchInstances } from '../net/client.ts';
 import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
-import { LookPicker } from './LookPicker.tsx';
+import { CountryPicker } from './CountryPicker.tsx';
 import { MicIcon } from './icons.tsx';
 
 /** How many people are inside right now, over every copy of the map. Zero while unknown. */
@@ -32,8 +31,6 @@ function usePeopleInside(): number {
 
 export function Entry() {
   const profile = useStore(store, (state) => state.profile);
-  // A HashChat member arrives with a ticket: their name is their account's.
-  const member = !!config.ticket;
   const inside = usePeopleInside();
 
   return (
@@ -59,37 +56,11 @@ export function Entry() {
           void session.enter(true);
         }}
       >
-        <p className="entry-sub">{t('entry.sub')}</p>
-        <LookPicker look={profile.look} onChange={(look) => session.setProfile({ look })} />
-        <div className="entry-fields">
-          <label className="field">
-            <span>{t('entry.name')}</span>
-            {member ? (
-              <div className="field-static">{t('entry.member', { app: PARENT_APP_NAME })}</div>
-            ) : (
-              <input
-                name="nickname"
-                value={profile.name}
-                maxLength={NAME_MAX}
-                placeholder={t('entry.namePlaceholder')}
-                autoComplete="nickname"
-                autoCapitalize="off"
-                enterKeyHint="go"
-                onChange={(event) => session.setProfile({ name: event.target.value })}
-              />
-            )}
-          </label>
-          <label className="field">
-            <span>{t('entry.lang')}</span>
-            <select name="language" value={profile.lang} onChange={(event) => session.setProfile({ lang: event.target.value })}>
-              {LANGUAGES.map((language) => (
-                <option key={language.code} value={language.code}>
-                  {language.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        {/* Only where they are from (chosen already): the name, the language and the clothes wait in the settings, for after the first walk and the first talk (the owner). */}
+        <label className="field">
+          <span>{t('entry.country')}</span>
+          <CountryPicker value={profile.country} lang={profile.lang} onChange={(country) => session.setProfile({ country })} />
+        </label>
         <button type="submit" className="button primary" data-testid="enter-mic">
           <MicIcon size={20} />
           {t('entry.enterMic')}
