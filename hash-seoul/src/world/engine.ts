@@ -31,6 +31,9 @@ import { PHOTO_ASPECT, PHOTO_WIDTH, partFov, photoFrame, photoPixelRatio, type P
 
 /** The camera's lowest place over the visitor (radians above level); a drag further up tilts the view up instead. */
 /** Walking after somebody: this far behind them, and a jump after them once they are farther than a walk. */
+/** A hop on the spot: how long, how high. */
+const HOP_SEC = 0.5;
+const HOP_HEIGHT = 1.05;
 const FOLLOW_GAP = 2.2;
 const FOLLOW_JUMP = 45;
 const LOWEST_ORBIT = 0.06;
@@ -66,6 +69,8 @@ export type EngineOptions = {
   /** The visitor walked away from the board whose guestbook was opened. */
   onBoardAway?: (place: string) => void;
   onVisitor?:(id:number)=>void;
+  /** A key of the walking screen was pressed (space: jump, x: sit). True: it was taken. */
+  onShortcut?: (kind: 'jump' | 'sit') => boolean;
   /** The visitor no longer walks after somebody: they moved by themself, or that person is gone. */
   onFollowEnd?: () => void;
   /** Whoever the visitor walks after is suddenly far off (they jumped with the map). */
@@ -162,6 +167,8 @@ type Actor = {
   /** What they wear, and whether they are in the plain clothes everybody falls in instead (until a moment after landing). */
   look: AvatarLook;
   plain: boolean;
+  /** Seconds into a hop on the spot (below 0: on the ground). */
+  hop: number;
 };
 
 /** The comet of the visitor's own dive while the server has not given them an id yet. */
@@ -696,6 +703,31 @@ export class Engine {
     }
   }
 
+  /** A hop on the spot, the visitor's own: false while they sit, ride, lie knocked over or are still in the air. */
+  jump(): boolean {
+    const me = this.me;
+    if (!me || me.hop >= 0 || this.seat || this.knock || this.photoMode || this.rides.has(me.id) || this.arriving()) return false;
+    me.hop = 0;
+    return true;
+  }
+
+  /** Somebody else hops. */
+  hop(id: number): void {
+    const actor = this.actors.get(id);
+    if (actor && actor.hop < 0 && !this.rides.has(id)) actor.hop = 0;
+  }
+
+  private hops(dt: number): void {
+    const lift = (actor: Actor) => {
+      if (actor.hop < 0) return;
+      actor.hop += dt;
+      if (actor.hop >= HOP_SEC) actor.hop = -1;
+      else actor.avatar.root.position.y += Math.sin((Math.PI * actor.hop) / HOP_SEC) * HOP_HEIGHT;
+    };
+    if (this.me) lift(this.me);
+    for (const actor of this.actors.values()) lift(actor);
+  }
+
   /** A speech bubble over somebody's head: the line in the reader's language, and under it, small, its other language. */
   say(id: number, text: string, sub?: string): void {
     const actor = this.me && this.me.id === id ? this.me : this.actors.get(id);
@@ -714,7 +746,7 @@ export class Engine {
     }
     actor.bubbleEl.hidden = false;
     actor.bubbleEl.style.opacity = '1';
-    actor.bubbleTimer = 1.8;
+    actor.bubbleTimer = 4.5;
     actor.half = 0;
   }
 
@@ -784,7 +816,7 @@ export class Engine {
     tag.append(emoteEl, bubbleEl, row);
     tag.style.visibility = 'hidden';
     this.overlay.append(tag);
-    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, quietEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false, tint: lookColor(look), look, plain: false };
+    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, quietEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false, tint: lookColor(look), look, plain: false, hop: -1 };
     if (this.talkMembers.has(id)) tag.classList.add('in-talk');
     if (this.partyMembers.has(id)) tag.classList.add('party');
     return actor;
@@ -1060,7 +1092,7 @@ export class Engine {
         return;
       }
       if (pointer.moved < 6) return;
-      this.yaw -= dx * 0.0052;
+      this.yaw += dx * 0.0052; // A drag to the right looks to the left (the owner asked for it this way round).
       this.pitch = Math.max(LOOK_UP_MOST, Math.min(1.3, this.pitch + dy * 0.004));
     });
     const release = (event: PointerEvent) => {
@@ -1090,7 +1122,14 @@ export class Engine {
     };
     listen(window, 'keydown', (event: KeyboardEvent) => {
       if (typing(event) || event.metaKey || event.ctrlKey || event.altKey) return;
-      this.keys.add(event.key.toLowerCase());
+      const key = event.key.toLowerCase();
+      if ((key === ' ' || key === 'x') && !event.repeat && this.options.onShortcut?.(key === ' ' ? 'jump' : 'sit')) {
+        // The space bar would also press whatever button was touched last.
+        event.preventDefault();
+        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+        return;
+      }
+      this.keys.add(key);
     });
     listen(window, 'keyup', (event: KeyboardEvent) => {
       this.keys.delete(event.key.toLowerCase());
@@ -1266,6 +1305,7 @@ export class Engine {
     this.moveSelf(dt);
     this.watchTraffic(dt);
     this.moveOthers(dt);
+    this.hops(dt);
     this.playArrivals(dt);
     this.placeCamera(dt);
     for (const item of this.animated) item.update(this.time, dt, this.camera);

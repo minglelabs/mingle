@@ -2,6 +2,7 @@
 // names are written over the heads, and a strip under it says where and when. Nothing is uploaded: when
 // several people are in a picture, each page draws its own copy from the photographer's view.
 
+import qrcode from 'qrcode-generator';
 import { seoulClock } from '../../shared/seoul.ts';
 import type { Tier } from './quality.ts';
 
@@ -68,12 +69,13 @@ function pill(context: CanvasRenderingContext2D, x: number, y: number, width: nu
 
 /**
  * The finished picture: the frame as drawn, the names over the heads (the far ones smaller, as on the
- * screen), and a paper strip under it with the title and the line (the day and Seoul's time).
+ * screen), and a paper strip under it: a line that invites whoever gets the picture, the title with the day
+ * and Seoul's time, and the way in, written out and as a QR code (`link`: the square's address).
  */
-export function composePhoto(picture: HTMLCanvasElement, tags: PhotoTag[], caption: { title: string; line: string }): HTMLCanvasElement {
+export function composePhoto(picture: HTMLCanvasElement, tags: PhotoTag[], caption: { title: string; line: string; invite: string; link: string }): HTMLCanvasElement {
   const width = picture.width;
   const height = picture.height;
-  const strip = Math.round(width * 0.135);
+  const strip = Math.round(width * 0.2);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height + strip;
@@ -102,16 +104,31 @@ export function composePhoto(picture: HTMLCanvasElement, tags: PhotoTag[], capti
   context.fillStyle = '#fffdf7';
   context.fillRect(0, height, width, strip);
   context.textAlign = 'left';
+  const left = width * 0.045;
+  // The QR code on the right, with a quiet edge of paper round it.
+  const code = qrcode(0, 'M');
+  code.addData(caption.link);
+  code.make();
+  const count = code.getModuleCount();
+  const side = strip * 0.74;
+  const cell = side / count;
+  const qrX = width - left - side;
+  const qrY = height + (strip - side) / 2;
+  context.fillStyle = '#111827';
+  for (let row = 0; row < count; row++) {
+    for (let column = 0; column < count; column++) {
+      if (code.isDark(row, column)) context.fillRect(qrX + column * cell, qrY + row * cell, cell + 0.5, cell + 0.5);
+    }
+  }
+  const room = qrX - left * 2;
   context.fillStyle = '#1f2937';
-  context.font = `800 ${strip * 0.3}px ${SANS}`;
-  context.fillText(caption.title, width * 0.045, height + strip * 0.37);
+  context.font = `800 ${strip * 0.215}px ${SANS}`;
+  context.fillText(caption.invite, left, height + strip * 0.3, room);
   context.fillStyle = '#6b7280';
-  context.font = `500 ${strip * 0.19}px ${SANS}`;
-  context.fillText(caption.line, width * 0.045, height + strip * 0.7);
-  // The square's amber dot, as on the entry screen.
-  context.fillStyle = '#f59e0b';
-  context.beginPath();
-  context.arc(width * 0.93, height + strip * 0.5, strip * 0.13, 0, Math.PI * 2);
-  context.fill();
+  context.font = `500 ${strip * 0.125}px ${SANS}`;
+  context.fillText(`${caption.title} · ${caption.line}`, left, height + strip * 0.56, room);
+  context.fillStyle = '#b45309';
+  context.font = `700 ${strip * 0.135}px ${SANS}`;
+  context.fillText(caption.link.replace(/^https?:\/\//, '').replace(/\/$/, ''), left, height + strip * 0.78, room);
   return canvas;
 }

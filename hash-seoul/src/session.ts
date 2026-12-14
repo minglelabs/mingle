@@ -31,11 +31,11 @@ import { FireworkSound } from './sound/fireworks.ts';
 import { ARRIVAL_SEC } from './world/arrival.ts';
 import { rushMix } from './sound/rush.ts';
 import type { ShellKind } from './world/fireworks.ts';
-import { config } from './config.ts';
+import { config, serverHttpUrl, siteUrl } from './config.ts';
 import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
 import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
 import { WorldClient, fetchInstances } from './net/client.ts';
-import { createStore, type AppState, type Line, type Profile, type SheetName } from './store.ts';
+import { createStore, lineLanguages, type AppState, type Line, type Profile, type SheetName } from './store.ts';
 import { composePhoto, photoFileName, photoLine } from './world/photo.ts';
 import { Voice, type Caption } from './voice/voice.ts';
 import type { Engine, Nearby } from './world/engine.ts';
@@ -368,6 +368,19 @@ class Session {
     this.client.send({ t: 'ride', board: state === 'near' });
   }
 
+  /** The keys of the walking screen: space hops, x sits down in a gathering spot (or gets up). False: not now. */
+  shortcut(kind: 'jump' | 'sit'): boolean {
+    const state = store.get();
+    if (!this.engine || state.phase !== 'world' || state.sheet || state.camera || state.arriving || state.hit) return false;
+    if (kind === 'jump') {
+      if (this.engine.jump()) this.client.send({ t: 'jump' });
+      return true;
+    }
+    if (!state.spot && !state.seated) return false;
+    this.sitOrStand();
+    return true;
+  }
+
   /** Sits down in the gathering spot the visitor is in, or gets up again. */
   sitOrStand(): void {
     if (!this.engine) return;
@@ -690,6 +703,9 @@ class Session {
         engine?.setQuiet(message.id, message.quiet);
         return;
       }
+      case 'jump':
+        engine?.hop(message.id);
+        return;
       case 'talk':
         this.onTalk(message.talk, message.grant, message.held === true);
         if (message.talk && message.interpret !== undefined) store.set({ interpreting: message.interpret });
@@ -968,9 +984,19 @@ class Session {
 
 
 
+  /** The bubble over the speaker's head: the line in the reader's language big, its other language small under it. */
+  private bubble(line: Line): void {
+    if (line.pending) return;
+    const { main, sub } = lineLanguages(line, store.get().profile.lang);
+    // Its translation still on the way: the words alone for now.
+    if (main === null) this.engine?.say(line.from, line.text);
+    else this.engine?.say(line.from, main, sub ?? undefined);
+  }
+
   private pushLine(line: Line): void {
     const lines = [...store.get().lines, line];
     store.set({ lines: lines.length > MAX_LINES ? lines.slice(lines.length - MAX_LINES) : lines });
+    this.bubble(line);
   }
 
   private patchLine(id: string, patch: Partial<Line>): void {
@@ -980,6 +1006,8 @@ class Session {
     const next = lines.slice();
     next[index] = { ...lines[index], ...patch };
     store.set({ lines: next });
+    // The words are final, or their other language has come: the bubble says so too.
+    if (patch.translated !== undefined || patch.pending === false) this.bubble(next[index]);
   }
 
   // ------------------------------------------------------------ what the visitor does
@@ -1284,7 +1312,7 @@ class Session {
     store.set({ flash: store.get().flash + 1 });
     const takenAt = Date.now();
     const names = message.with.filter((id) => id !== me.id).map((id) => this.players.get(id)?.name ?? '').filter(Boolean);
-    const finished = composePhoto(shot.picture, shot.tags, { title: 'Hash Seoul', line: photoLine(engine.seoulNow(), t('photo.city')) });
+    const finished = composePhoto(shot.picture, shot.tags, { title: 'Hash Seoul', line: photoLine(engine.seoulNow(), t('photo.city')), invite: t('photo.invite'), link: `${location.origin}/` });
     finished.toBlob(
       (blob) => {
         if (!blob) {
@@ -1346,6 +1374,82 @@ class Session {
     link.remove();
     this.toast('photo.saved');
   }
+
+  /**
+   * Hands a link to whatever the phone shares with (KakaoTalk, messages); where there is no such thing, it is
+   * copied. Must come straight from a tap.
+   */
+  async shareLink(url: string, text: string): Promise<void> {
+    try {
+      if (typeof navigator.share === 'function') {
+        await navigator.share({ text, url });
+        return;
+      }
+    } catch (error) {
+      // Put away without choosing: nothing to say.
+      if ((error as Error | null)?.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      this.toast('share.copied');
+    } catch {
+      this.toast('share.failed');
+    }
+  }
+
+  /** The picture as a link: it is put up once (the page that opens shows it, with the way into the square). */
+  async sharePhotoLink(): Promise<void> {
+    const photo = store.get().photo;
+    if (!photo || this.photoUploading) return;
+    let link = this.photoLinks.get(photo.blob);
+    if (!link) {
+      this.photoUploading = true;
+      try {
+        const response = await fetch(`${serverHttpUrl()}/share/photo`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: photo.blob });
+        const data = (await response.json()) as { id?: string };
+        if (!response.ok || typeof data.id !== 'string') throw new Error('upload');
+        link = `${siteUrl()}/p/${data.id}`;
+        this.photoLinks.set(photo.blob, link);
+      } catch {
+        return this.toast('share.failed');
+      } finally {
+        this.photoUploading = false;
+      }
+    }
+    await this.shareLink(link, t('photo.invite'));
+  }
+  private photoUploading = false;
+  private readonly photoLinks = new WeakMap<Blob, string>();
+
+  /** A fish pastry as a link: whoever opens it walks in and finds it in their hands. */
+  sharePastry(cream: boolean): void {
+    const name = store.get().profile.name;
+    void this.shareLink(`${siteUrl()}/b?f=${cream ? 'c' : 'r'}&n=${encodeURIComponent(name)}`, t('share.pastry'));
+  }
+
+  /** A line the visitor left in a guestbook, as a link. */
+  shareNote(id: string): void {
+    void this.shareLink(`${siteUrl()}/n/${encodeURIComponent(id)}`, t('share.note'));
+  }
+
+  /** The heart the visitor added today, as a link. */
+  shareHeart(): void {
+    void this.shareLink(`${siteUrl()}/h?n=${encodeURIComponent(store.get().profile.name)}`, t('share.heart'));
+  }
+
+  /** The link that brought the visitor in carried a fish pastry: it is in their hands once they have landed. */
+  private openLinkedGift(): void {
+    const gift = config.gift;
+    if (!gift || this.giftOpened || store.get().phase !== 'world' || store.get().sheet) return;
+    this.giftOpened = true;
+    store.set({ gift: { name: gift.from, cream: gift.cream }, sheet: 'gift' });
+    try {
+      history.replaceState(null, '', location.pathname + location.hash);
+    } catch {
+      // the address keeps its gift; it is only opened once a visit anyway
+    }
+  }
+  private giftOpened = false;
 
   /** Leaves a line at the open guestbook. The server has the last word; what it would refuse anyway is said at once. */
   leaveNote(text: string): void {
@@ -1449,6 +1553,7 @@ class Session {
     const engine = this.engine;
     if (!engine || !state.me) return;
     this.rememberPlace();
+    if (!state.arriving) this.openLinkedGift();
     const here=engine.self();
     if(here && state.phase==='world' && !state.arriving && !state.camera && !state.sheet && !state.typing && !state.toast)
       this.greetAtMonument(here.x,here.z,state.profile.lang==='ko');

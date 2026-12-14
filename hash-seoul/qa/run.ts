@@ -633,6 +633,18 @@ async function debug(port = PORTS.world): Promise<{ instances: Array<{ index: nu
   return (await fetch(`http://127.0.0.1:${port}/debug`)).json() as never;
 }
 
+/** With no share sheet in this browser a link is copied: the copy is kept where the check can read it. */
+async function copiedLink(visitor: Visitor, tap: () => Promise<void>): Promise<string> {
+  await visitor.page.evaluate(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void ((window as unknown as { qaCopied?: string }).qaCopied = text) }, configurable: true });
+    (window as unknown as { qaCopied?: string }).qaCopied = undefined;
+  });
+  await tap();
+  const handle = await visitor.page.waitForFunction(() => (window as unknown as { qaCopied?: string }).qaCopied, undefined, { timeout: 8000 });
+  return String(await handle.jsonValue());
+}
+
 const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** An open stretch of the square between the two statues, away from where newcomers arrive. */
@@ -1163,7 +1175,8 @@ async function coreChecks(): Promise<void> {
     assert.equal((await own.locator('.line-sub').innerText()).trim(), '[en] 안녕하세요, 반가워요!');
     // And over the speaker's head: the reader's language big, the words small under it.
     await b.lookAt(MEET);
-    assert.equal(await b.page.locator('.tag-bubble:not([hidden])').count(),0);
+    await b.page.locator('.tag-bubble:not([hidden])').first().waitFor({ timeout: 3000 });
+    assert.equal((await b.page.locator('.tag-bubble:not([hidden]) .tag-bubble-main').first().innerText()).trim(), '[en] 안녕하세요, 반가워요!');
     const ai = (await b.seen()).ai;
     assert.equal(ai.usedSec, CHAT_TRANSLATION_COST_SEC, 'a translated message costs 3 s of the free allowance');
     assert.ok((await b.page.getByTestId('ai-chip').innerText()).includes('0:12'));
@@ -1650,6 +1663,9 @@ async function coreChecks(): Promise<void> {
     assert.equal(await mine.count(), 1);
     assert.equal((await mine.locator('.note-text').innerText()).trim(), KOREAN_NOTE);
     await a.still();
+    // Their own line goes out as a link: its page quotes it.
+    const noteLink = await copiedLink(a, () => mine.getByTestId('note-share').tap());
+    assert.ok((await (await fetch(noteLink)).text()).includes(KOREAN_NOTE), "the note's page does not quote it");
     await twoTaps(mine, 'note-delete', ko['notes.deleteConfirm']);
     const after = await a.until((seen) => seen.notes?.items.length === 1, 'the note to go');
     assert.equal(after.notes?.items[0].text, ENGLISH_NOTE);
@@ -1821,6 +1837,30 @@ async function coreChecks(): Promise<void> {
     await b.page.evaluate(() => window.__seoul.session.engine.setStick(0, 0));
     await b.until((state) => !state.seated, 'to stand up when moving');
     await onServer('Emma', false);
+    // On a keyboard: x sits down and gets up, the space bar hops (and the others see it).
+    await a.page.keyboard.press('x');
+    await a.until((state) => state.seated, 'x to sit down');
+    await a.page.keyboard.press('x');
+    await a.until((state) => !state.seated, 'x to get up');
+    const aId = (await a.seen()).me!.id;
+    await b.page.evaluate((id) => {
+      const hook = window as unknown as { qaHop?: number };
+      hook.qaHop = 0;
+      const actor = window.__seoul.session.engine.actors.get(id);
+      const watch = () => {
+        hook.qaHop = Math.max(hook.qaHop ?? 0, actor.avatar.root.position.y - actor.y);
+        requestAnimationFrame(watch);
+      };
+      watch();
+    }, aId);
+    await a.page.keyboard.press('Space');
+    await a.page.waitForFunction(() => {
+      const me = window.__seoul.session.engine.me;
+      return me.avatar.root.position.y - me.y > 0.5;
+    }, undefined, { timeout: 2000 });
+    await b.page.waitForFunction(() => ((window as unknown as { qaHop?: number }).qaHop ?? 0) > 0.5, undefined, { timeout: 3000 });
+    await sleep(600);
+    assert.ok(await a.page.evaluate(() => Math.abs(window.__seoul.session.engine.me.avatar.root.position.y - window.__seoul.session.engine.me.y) < 0.05), 'the hop did not come down');
   }, [a, b]);
 
   await check('everybody inside a place is in one talk and one chat, from one end to the other', async () => {
@@ -2706,7 +2746,7 @@ async function coreChecks(): Promise<void> {
 
       const mine = (await photoOf(c))!;
       assert.deepEqual({ mine: mine.mine, names: mine.names, place: mine.place, seen: mine.seen }, { mine: true, names: [names.a], place: 'sejong', seen: true });
-      assert.deepEqual([mine.width, mine.height], [1080, 1586], 'the picture is 1080 wide, 3:4, with its strip under it');
+      assert.deepEqual([mine.width, mine.height], [1080, 1656], 'the picture is 1080 wide, 3:4, with its strip under it');
       assert.ok(mine.colors > 60, `only ${mine.colors} colors in the picture`);
       writeFileSync(join(shots, '18-photo-picture.jpg'), Buffer.from(mine.jpeg, 'base64'));
 
@@ -2725,16 +2765,16 @@ async function coreChecks(): Promise<void> {
             sheet: read(sheet),
             wide: sheet.scrollWidth > sheet.clientWidth + 1,
             picture: read(sheet.querySelector('[data-testid="photo-picture"]')!),
-            buttons: [...sheet.querySelectorAll('[data-testid="photo-share"], [data-testid="photo-again"], [data-testid="photo-note-submit"], [data-testid="photo-notes-open"], [data-testid="sheet-close"]')].map(read),
-            input: read(sheet.querySelector('[data-testid="photo-note-input"]')!),
+            buttons: [...sheet.querySelectorAll('[data-testid="photo-link"], [data-testid="photo-share"], [data-testid="photo-again"], [data-testid="sheet-close"]')].map(read),
+            rest: sheet.querySelectorAll('input, [data-testid="photo-book"]').length,
           };
         });
         const at = `at ${viewport.width}x${viewport.height}`;
         assert.ok(!boxes.wide && boxes.sheet.left >= 0 && boxes.sheet.right <= viewport.width + 1 && boxes.sheet.top >= 0, `the picture's sheet does not fit ${at}`);
         assert.ok(boxes.picture.height > 150 && boxes.picture.left >= 0 && boxes.picture.right <= viewport.width, `the picture is ${JSON.stringify(boxes.picture)} ${at}`);
-        assert.equal(boxes.buttons.length, 5);
+        assert.equal(boxes.buttons.length, 4);
+        assert.equal(boxes.rest, 0, 'the sheet is the picture and its three buttons, nothing else');
         for (const box of boxes.buttons) assert.ok(box.height >= 40 && box.left >= 0 && box.right <= viewport.width + 1, `a button is ${JSON.stringify(box)} ${at}`);
-        assert.ok(boxes.input.right - boxes.input.left >= 120, `the writing box is too narrow ${at}`);
         if (viewport.width === 375) await c.shot('18-photo-sheet');
       }
       await c.page.setViewportSize({ width: 375, height: 812 });
@@ -2746,17 +2786,17 @@ async function coreChecks(): Promise<void> {
       assert.match(download.suggestedFilename(), /^hash-seoul-\d{8}-\d{6}\.jpg$/);
       await toastOf(c, en['photo.saved']);
 
-      // The guestbook, from where they stand (the board is 70 m away), marked as left with a picture.
-      const LINE = 'With the 23 flags behind us';
-      await c.page.getByTestId('photo-note-input').fill(LINE);
-      await c.page.getByTestId('photo-note-submit').tap();
-      await c.page.getByTestId('photo-note-left').waitFor({ timeout: 5000 });
-      await c.page.getByTestId('photo-notes-open').tap();
-      const book = await c.until((seen) => seen.sheet === 'notes' && seen.notes?.loading === false, 'the guestbook to open');
-      assert.deepEqual([book.notes!.place, book.notes!.items[0].text, book.notes!.items[0].mine], ['sejong', LINE, true]);
-      await c.still();
-      assert.equal(await c.page.locator('[data-testid="note"]').first().getByTestId('note-photo').count(), 1, 'the note should carry the picture mark');
-      await c.shot('18-photo-guestbook');
+      // As a link: the picture goes up once, and its page shows it to whoever opens the link, with the way in.
+      const link = await copiedLink(c, () => c.page.getByTestId('photo-link').tap());
+      assert.match(link, new RegExp(`^${WORLD.replace('127.0.0.1', 'localhost')}/p/[a-z0-9]{12}$`));
+      await toastOf(c, en['share.copied']);
+      const shared = await (await fetch(link)).text();
+      const image = /property="og:image" content="([^"]+)"/.exec(shared)?.[1] ?? '';
+      assert.match(image, /\/photo\/[a-z0-9]{12}\.jpg$/);
+      const picture = await fetch(image);
+      assert.equal(picture.headers.get('content-type'), 'image/jpeg');
+      assert.ok((await picture.arrayBuffer()).byteLength > 20_000, 'the picture behind the link is too small to be one');
+      assert.equal(await copiedLink(c, () => c.page.getByTestId('photo-link').tap()), link, 'the same picture went up twice');
 
       // A was in it: a chip says so, and their own copy opens from it.
       const chip = a.page.getByTestId('photo-chip');
@@ -2766,7 +2806,7 @@ async function coreChecks(): Promise<void> {
       await a.until((seen) => seen.sheet === 'photo', "A's copy to open");
       const theirs = (await photoOf(a))!;
       assert.deepEqual({ mine: theirs.mine, by: theirs.by, names: theirs.names, place: theirs.place }, { mine: false, by: names.c, names: [names.c], place: 'sejong' });
-      assert.deepEqual([theirs.width, theirs.height], [1080, 1586]);
+      assert.deepEqual([theirs.width, theirs.height], [1080, 1656]);
       assert.ok(theirs.colors > 60, `only ${theirs.colors} colors in A's copy`);
       writeFileSync(join(shots, '18-photo-picture-near.jpg'), Buffer.from(theirs.jpeg, 'base64'));
       assert.equal(await chip.count(), 0, 'the chip goes once the picture was looked at');
@@ -2827,6 +2867,9 @@ async function coreChecks(): Promise<void> {
     await a.shot('17-give-sheet');
     await a.page.getByTestId('give-add').tap();
     await a.page.getByTestId('give-done').waitFor({ timeout: 4000 });
+    const heartLink = await copiedLink(a, () => a.page.getByTestId('give-share').tap());
+    assert.ok(heartLink.includes('/h?n='), `the heart's link is ${heartLink}`);
+    assert.ok((await (await fetch(heartLink)).text()).includes('마음의 열매'), "the heart's page does not say what it is");
     assert.match(await a.page.getByTestId('give-count').innerText(), new RegExp(String(before.n + 1)));
     assert.equal(await a.page.getByTestId('give-pay').isDisabled(), true, 'payments are not open yet');
     await b.page.waitForFunction((n) => window.__seoul.store.get().hearts?.n === n, before.n + 1, { timeout: 4000 });
@@ -2877,6 +2920,21 @@ async function coreChecks(): Promise<void> {
   }, [a]);
 
   console.log('\nOther screens');
+  await check('a fish pastry sent as a link: its page previews it for a messenger, and whoever opens it walks in with the pastry in hand', async () => {
+    const page = await (await fetch(`${WORLD}/b?f=c&n=Emma`)).text();
+    assert.ok(page.includes('Emma 님이 슈크림 붕어빵을 보냈어요'), 'the page does not name the sender and the filling');
+    assert.match(page, /property="og:image" content="[^"]+\/og-bungeoppang-custard\.jpg"/);
+    assert.equal((await fetch(`${BASE}/og-bungeoppang-custard.jpg`)).status, 200, 'the preview picture is not served');
+    await a.goto('/?auto=1&gift=c&from=Emma');
+    await a.until((seen) => seen.phase === 'world' && seen.sheet === 'gift', 'the pastry to be in hand after walking in', 25_000);
+    assert.ok((await a.page.getByTestId('sheet-bread').innerText()).includes('Emma'));
+    assert.ok(!(await a.page.evaluate(() => location.search)).includes('gift'), 'the gift stayed in the address');
+    await a.still();
+    await a.shot('19-pastry-link');
+    await a.page.getByTestId('sheet-close').tap();
+    await a.until((seen) => seen.sheet === null, 'the sheet to close');
+  }, [a]);
+
   await check('landscape and a small phone keep every control on screen and apart', async () => {
     for (const viewport of [{ width: 320, height: 568 }, { width: 812, height: 375 }, { width: 430, height: 932 }]) {
       await a.page.setViewportSize(viewport);

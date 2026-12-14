@@ -8,6 +8,7 @@
 //   POST /internal/notes/<id>/<hide|show|delete>
 //                     both for the operator, with header x-seoul-internal-secret
 //   WS   /world?instance=auto|<n>&ticket=<HashChat ticket>
+//   POST /share/photo, GET /photo/<id>.jpg, /p/<id>, /b   links to send outside (server/shares.ts)
 //   GET  /*           the built page, when SEOUL_STATIC_DIR names it
 //
 // It must stay one replica: instances live in memory.
@@ -28,6 +29,7 @@ import { readConfig } from './config.ts';
 import { Instance } from './instance.ts';
 import { Notes } from './notes.ts';
 import { serveStatic } from './static.ts';
+import { Shares } from './shares.ts';
 
 const config = readConfig();
 const backend = new Backend(config);
@@ -43,6 +45,12 @@ const marketSeason = () => openMarket(christmasSeason(Date.now()));
 marketSeason();
 setInterval(marketSeason, 10 * 60_000).unref();
 const hearts = new Hearts(config.dataDir);
+const shares = new Shares(config.dataDir);
+shares.note = (id) => {
+  const note = notes.get(id);
+  return note && !note.hidden ? { name: note.name, text: note.text } : null;
+};
+shares.hearts = () => hearts.total;
 let attendance: Attendance | undefined;
 if (config.dataDir && config.backendSecret) {
   try { attendance = new Attendance(config.dataDir, config.backendSecret); }
@@ -119,7 +127,7 @@ const server = http.createServer((request, response) => {
     response.end(JSON.stringify(body));
   };
   if (request.method === 'OPTIONS') {
-    response.writeHead(204, { ...corsHeaders(origin), 'access-control-allow-methods': 'GET', 'access-control-max-age': '600' });
+    response.writeHead(204, { ...corsHeaders(origin), 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600' });
     response.end();
     return;
   }
@@ -152,6 +160,8 @@ const server = http.createServer((request, response) => {
     }
     return json(404, { error: 'not_found' });
   }
+  const forwarded = String(request.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  if (shares.handle(request, response, url, forwarded || request.socket.remoteAddress || '', corsHeaders(origin))) return;
   if (config.staticDir && serveStatic(config.staticDir, url.pathname, request.method, response)) return;
   return json(404, { error: 'not_found' });
 });

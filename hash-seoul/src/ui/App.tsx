@@ -47,6 +47,7 @@ export function App() {
           if (state.sheet === 'notes' && state.notes?.place === place) session.openSheet(null);
         },
         onVisitor:id=>session.selectVisitor(id),
+        onShortcut: (kind) => session.shortcut(kind),
         onFollowEnd: () => session.onFollowEnd(),
         onFollowFar: (id) => session.onFollowFar(id),
         onBread:()=>session.openSheet('bread'),

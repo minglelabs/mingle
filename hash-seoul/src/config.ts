@@ -51,6 +51,8 @@ export const config = {
   /** Which copy of the map to join, when a link names one. */
   instance: query.get('i'),
   local,
+  /** The link that brought the visitor carried a fish pastry (`/b` on the world server leads here): its filling and who sent it. */
+  gift: query.get('gift') === 'c' || query.get('gift') === 'r' ? { cream: query.get('gift') === 'c', from: (query.get('from') ?? '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 16) } : null,
   /** QA: skip the entry screen. */
   auto: local && query.get('auto') === '1',
   /** Newcomers come down out of the sky like a comet. On a developer's machine `?intro=0` has them simply stand there (QA walks at once). */
@@ -73,6 +75,11 @@ function skyPreview(): { at?: number; weather?: Weather; christmas?: boolean } {
   const season = override('season');
   if (season === 'xmas' || season === 'none') preview.christmas = season === 'xmas';
   return preview;
+}
+
+/** Where the links to send outside live: the world server answers them (the same address as the page, once deployed). */
+export function siteUrl(): string {
+  return serverHttpUrl();
 }
 
 export function serverHttpUrl(): string {
