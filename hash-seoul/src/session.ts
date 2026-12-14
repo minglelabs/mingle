@@ -28,6 +28,7 @@ import {
 import { SEJONG_STATUE, YI_STATUE, NOTE_BOARD_BY_PLACE, PLACES, SPOT_ARRIVALS, freePointNear, pointAround } from '../shared/map.ts';
 import { christmasSeason, parseWeather } from '../shared/seoul.ts';
 import { FireworkSound } from './sound/fireworks.ts';
+import { Music, musicStyleAt } from './sound/music.ts';
 import { ARRIVAL_SEC } from './world/arrival.ts';
 import { rushMix } from './sound/rush.ts';
 import type { ShellKind } from './world/fireworks.ts';
@@ -226,6 +227,17 @@ class Session {
   private readonly client: WorldClient;
   private readonly voice: Voice;
   private readonly fireworkSound = new FireworkSound();
+  /** The carols under everything (see sound/music.ts). */
+  readonly music = new Music();
+
+  /** The music follows the page's sound switch, the place the visitor is in, and steps back in a talk. */
+  private syncMusic(): void {
+    const state = store.get();
+    const self = this.engine?.self();
+    this.music.setStyle(musicStyleAt(self ? self.z : 300, state.carousel === 'riding'));
+    this.music.setTalking(!!state.talk);
+    this.music.setEnabled(state.soundOn && state.phase === 'world' && !state.arriving);
+  }
   private readonly players = new Map<number, PlayerInfo>();
   private readonly byVid = new Map<string, number>();
   private speaking: number[] = [];
@@ -247,6 +259,7 @@ class Session {
 
   constructor() {
     void this.locateCountry();
+    store.subscribe(() => this.syncMusic());
     this.client = new WorldClient({
       onMessage: (message) => this.onMessage(message),
       onReconnecting: (reconnecting) => {
@@ -320,6 +333,7 @@ class Session {
   }
 
   onPose(pose: { x: number; z: number; r: number; m: 0 | 1 | 2 | 3 }): void {
+    this.syncMusic();
     const round = (value: number) => Math.round(value * 100) / 100;
     this.client.send({ t: 'pos', x: round(pose.x), z: round(pose.z), r: round(pose.r), m: pose.m });
     if (!store.get().moved && this.arrivedAt && Math.hypot(pose.x - this.arrivedAt.x, pose.z - this.arrivedAt.z) > 1) store.set({ moved: true });
@@ -478,6 +492,7 @@ class Session {
     const saved = this.saveProfile();
     this.unlockSound();
     this.fireworkSound.unlock();
+    this.music.unlock();
     store.set({ phase: 'connecting', errorCode: null, micOn: withMic, micDenied: false, lines: [], sheet: null, arriving: this.startDive() });
     if (withMic) {
       try {
@@ -513,6 +528,7 @@ class Session {
     const unlock = () => {
       this.unlockSound();
       this.fireworkSound.unlock();
+    this.music.unlock();
     };
     window.addEventListener('pointerdown', unlock, { once: true, capture: true });
     const saved = store.get().profile;
@@ -1157,6 +1173,7 @@ class Session {
     if (next) {
       this.voice.unblock();
       this.fireworkSound.unlock();
+    this.music.unlock();
     }
   }
 
@@ -1178,6 +1195,7 @@ class Session {
   unblockSound(): void {
     this.voice.unblock();
     this.fireworkSound.unlock();
+    this.music.unlock();
     store.set({ soundBlocked: false });
   }
 
