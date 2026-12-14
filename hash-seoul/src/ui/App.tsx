@@ -52,6 +52,7 @@ export function App() {
         onFollowFar: (id) => session.onFollowFar(id),
         onBread:()=>session.openSheet('bread'),
         onBerry:()=>session.openGive(),
+        onScreen: () => session.openScreen(),
         onNearby: (nearby) => session.onNearby(nearby),
         onSpots: (counts) => session.onSpots(counts),
         sky: config.sky,

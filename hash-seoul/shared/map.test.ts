@@ -461,19 +461,23 @@ it('keeps the train seats in the carriage and the reading area on the lower cour
     if(id==='sup')expect(spotAt(spot.x+4,spot.z)).toBeNull();
   }
 });
-describe('the busking stage before Gwanghwamun', () => {
-  it('stands on the forecourt, off the gathering spots, with room to stand before it', async () => {
-    const { BUSKING, SPOTS, isFree, spotAt } = await import('./map.ts');
+describe('the busking stage at the square\'s north tip', () => {
+  it('takes the whole north end of the square as one place, clear of the gathering spots and of the way in', async () => {
+    const { BUSKING, CROSSING, SPOTS, SPOT_RADIUS, isFree, spotAt } = await import('./map.ts');
+    const { zone, stage } = BUSKING;
     // Nobody walks through the stage; the paving before it is free.
-    expect(isFree((BUSKING.stage.x0 + BUSKING.stage.x1) / 2, (BUSKING.stage.z0 + BUSKING.stage.z1) / 2)).toBe(false);
+    expect(isFree((stage.x0 + stage.x1) / 2, (stage.z0 + stage.z1) / 2)).toBe(false);
     let free = 0;
-    for (let x = BUSKING.x - 5; x <= BUSKING.x + 5; x += 1) for (let z = BUSKING.z - 8; z <= BUSKING.z + 8; z += 1) if (isFree(x, z)) free++;
-    expect(free).toBeGreaterThan(150);
+    for (let x = zone.x0 + 1; x < zone.x1; x += 1) for (let z = stage.z1 + 1; z < zone.z1; z += 1) if (isFree(x, z)) free++;
+    expect(free).toBeGreaterThan(1500);
+    // The way from the gate's crosswalk onto the square is open.
+    for (let x = CROSSING.x0 + 0.5; x < CROSSING.x1; x += 1) expect(isFree(x, CROSSING.z1 + 3)).toBe(true);
     expect(spotAt(BUSKING.x, BUSKING.z)).toBe('busking');
-    expect(spotAt(BUSKING.x, BUSKING.z + BUSKING.r + 0.5)).toBeNull();
-    expect(spotAt(BUSKING.x, BUSKING.z + BUSKING.r + 0.5, 'busking')).toBe('busking');
-    // Wider than a gathering spot, and far from every one of them.
-    expect(BUSKING.r).toBeGreaterThan(7);
-    for (const spot of SPOTS) expect(Math.hypot(spot.x - BUSKING.x, spot.z - BUSKING.z)).toBeGreaterThan(40);
+    expect(spotAt(BUSKING.x, zone.z1 + 0.5)).toBeNull();
+    expect(spotAt(BUSKING.x, zone.z1 + 0.5, 'busking')).toBe('busking');
+    // Far larger than a gathering spot, and none of them inside it.
+    expect((zone.x1 - zone.x0) * (zone.z1 - zone.z0)).toBeGreaterThan(10 * Math.PI * SPOT_RADIUS ** 2);
+    for (const spot of SPOTS) expect(spotAt(spot.x, spot.z)).toBe(spot.id);
+    for (const spot of SPOTS) expect(spot.x + SPOT_RADIUS < zone.x0 || spot.z - SPOT_RADIUS > zone.z1 || spot.z + SPOT_RADIUS < zone.z0 || spot.x - SPOT_RADIUS > zone.x1).toBe(true);
   });
 });

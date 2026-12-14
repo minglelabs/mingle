@@ -511,70 +511,61 @@ function SeatButton() {
 }
 
 /**
- * Before the busking stage: its screen. A YouTube link pasted here plays for everybody in the circle, from where it
- * is by now (the video itself is YouTube's own player; the picture on the stage is only a sign of it).
+ * In the busking zone: the stage's screen. A tap on the screen (or on the chip here) puts it up large before the
+ * visitor's eyes: YouTube's own player, playing for everybody in the zone from where it is by now, and one field to
+ * put another link on. The talk goes on under it.
  */
 function StageScreen({ hidden }: { hidden: boolean }) {
   const spot = useStore(store, (state) => state.spot);
   const screen = useStore(store, (state) => state.screen);
-  const shut = useStore(store, (state) => state.screenShut);
+  const open = useStore(store, (state) => state.screenOpen);
   const [link, setLink] = useState('');
-  const [asking, setAsking] = useState(false);
+  const inside = spot === 'busking';
+  useEffect(() => {
+    if (!inside) session.closeScreen();
+  }, [inside]);
   // Where the video is by now, read once when it is put up: the player keeps its own time after that.
-  const from = useMemo(() => (screen ? Math.max(0, Math.floor((Date.now() - screen.since) / 1000)) : 0), [screen, shut, spot]);
-  if (spot !== 'busking' || hidden) return null;
-  const form = (
-    <form
-      className="stage-link"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (session.setScreen(link)) {
-          setLink('');
-          setAsking(false);
-        }
-      }}
-    >
-      <input type="url" inputMode="url" value={link} placeholder={t('screen.paste')} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-testid="screen-link" onChange={(event) => setLink(event.target.value)} />
-      <button type="submit" className="button primary" data-testid="screen-play" disabled={!link.trim()}>
-        ▶
-      </button>
-    </form>
-  );
-  if (!screen) return <div className="stage-screen" data-testid="stage-screen">{form}</div>;
-  if (shut) {
+  const from = useMemo(() => (screen ? Math.max(0, Math.floor((Date.now() - screen.since) / 1000)) : 0), [screen, open]);
+  if (!inside || hidden) return null;
+  if (!open) {
     return (
       <div className="stage-screen folded">
-        <button type="button" className="chip" data-testid="screen-open" onClick={() => session.toggleScreen()}>
-          ▶ {t('screen.open')}
+        <button type="button" className="chip" data-testid="screen-open" onClick={() => session.openScreen()}>
+          ▶ {t(screen ? 'screen.open' : 'screen.put')}
         </button>
       </div>
     );
   }
   return (
     <div className="stage-screen" data-testid="stage-screen">
-      <div className="stage-frame">
-        <iframe
-          key={screen.video + screen.since}
-          title="YouTube"
-          data-testid="screen-video"
-          src={`https://www.youtube-nocookie.com/embed/${screen.video}?autoplay=1&playsinline=1&rel=0&start=${from}`}
-          allow="autoplay; encrypted-media; picture-in-picture"
-          referrerPolicy="strict-origin-when-cross-origin"
-        />
-      </div>
-      {asking ? (
-        form
-      ) : (
-        <div className="stage-row">
-          <span className="stage-by">{t('screen.by', { name: screen.by })}</span>
-          <button type="button" data-testid="screen-change" onClick={() => setAsking(true)}>
-            {t('screen.change')}
-          </button>
-          <button type="button" data-testid="screen-shut" aria-label={t('screen.shut')} onClick={() => session.toggleScreen()}>
-            ✕
-          </button>
+      {screen && (
+        <div className="stage-frame">
+          <iframe
+            key={screen.video + screen.since}
+            title="YouTube"
+            data-testid="screen-video"
+            src={`https://www.youtube-nocookie.com/embed/${screen.video}?autoplay=1&playsinline=1&rel=0&start=${from}`}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
         </div>
       )}
+      <form
+        className="stage-link"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (session.setScreen(link)) setLink('');
+        }}
+      >
+        <input type="url" inputMode="url" value={link} placeholder={t('screen.paste')} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-testid="screen-link" onChange={(event) => setLink(event.target.value)} />
+        <button type="submit" className="button primary" data-testid="screen-play" disabled={!link.trim()}>
+          ▶
+        </button>
+        <button type="button" className="stage-shut" data-testid="screen-shut" aria-label={t('screen.shut')} onClick={() => session.closeScreen()}>
+          ✕
+        </button>
+      </form>
     </div>
   );
 }

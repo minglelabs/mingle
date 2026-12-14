@@ -1,8 +1,8 @@
-// The busking stage before Gwanghwamun (shared/map.ts, BUSKING): a low stage
-// against the palace wall with a band's things on it (a drum kit, a keyboard,
+// The busking stage at the square's north tip (shared/map.ts, BUSKING): a low stage
+// with the gate behind it and a band's things on it (a drum kit, a keyboard,
 // a guitar on its stand by an amplifier, a singer's microphone), a screen
 // behind them under a truss of coloured lights, loudspeakers at the corners,
-// and on the paving the circle everybody in it shares a talk in.
+// and on the paving the line around the zone everybody in it shares a talk in.
 
 import * as THREE from 'three';
 import { BUSKING } from '../../shared/map.ts';
@@ -10,7 +10,6 @@ import { trs, type Batch } from './batch.ts';
 
 const tube = new THREE.CylinderGeometry(1, 1, 1, 18);
 const ball = new THREE.SphereGeometry(1, 12, 8);
-const rim = new THREE.RingGeometry(BUSKING.r - 0.07, BUSKING.r, 96);
 const play = new THREE.Shape();
 play.moveTo(-0.5, -0.6);
 play.lineTo(0.62, 0);
@@ -19,7 +18,9 @@ play.closePath();
 const playMesh = new THREE.ShapeGeometry(play);
 
 /** Where the screen hangs: its centre and size (the page lays the video's frame over it in the visitor's mind only: the picture itself is shown in the HUD). */
-export const BUSKING_SCREEN = { x: (BUSKING.stage.x0 + BUSKING.stage.x1) / 2, y: 3.55, z: BUSKING.stage.z0 + 0.55, w: 6.4, h: 3.6 };
+export const BUSKING_SCREEN = { x: (BUSKING.stage.x0 + BUSKING.stage.x1) / 2, y: 5.4, z: BUSKING.stage.z0 + 0.55, w: 9.6, h: 5.4 };
+/** The truss the lights hang from, over the screen. */
+const TRUSS = 8.6;
 
 export function addBusking(batch: Batch): void {
   const { stage, h } = BUSKING;
@@ -31,7 +32,10 @@ export function addBusking(batch: Batch): void {
   const orb = (x: number, y: number, z: number, r: number, color: string, glow = false) => batch.add(glow ? 'glow' : 'flat', ball, trs(x, y, z, 0, 0, 0, r), color);
 
   // The circle on the paving.
-  batch.add('flat', rim, trs(BUSKING.x, 0.052, BUSKING.z, -Math.PI / 2), '#b794f6');
+  const { zone } = BUSKING;
+  const line = 0.09;
+  for (const z of [zone.z0, zone.z1]) box((zone.x0 + zone.x1) / 2, 0.052, z, zone.x1 - zone.x0, 0.01, line, '#b794f6');
+  for (const x of [zone.x0, zone.x1]) box(x, 0.052, (zone.z0 + zone.z1) / 2, line, 0.01, zone.z1 - zone.z0, '#b794f6');
 
   // The stage, a step up, with a lit edge to the audience.
   box(cx, top / 2, cz, stage.x1 - stage.x0, top, stage.z1 - stage.z0, '#2a2233');
@@ -42,24 +46,24 @@ export function addBusking(batch: Batch): void {
   const screen = BUSKING_SCREEN;
   box(screen.x, screen.y, screen.z - 0.14, screen.w + 0.5, screen.h + 0.5, 0.22, '#15131c');
   box(screen.x, screen.y, screen.z, screen.w, screen.h, 0.05, '#232a4d', 0, true);
-  box(screen.x, screen.y, screen.z + 0.04, 1.5, 1.05, 0.04, '#ff3b3b', 0, true);
-  batch.add('glow', playMesh, trs(screen.x, screen.y, screen.z + 0.075, 0, 0, 0, 0.5), '#ffffff');
+  box(screen.x, screen.y, screen.z + 0.04, 2.3, 1.6, 0.04, '#ff3b3b', 0, true);
+  batch.add('glow', playMesh, trs(screen.x, screen.y, screen.z + 0.075, 0, 0, 0, 0.78), '#ffffff');
   for (const side of [-1, 1]) {
-    box(cx + side * 4.7, 3.1, stage.z0 + 0.45, 0.22, 5, 0.22, '#3c3c46');
-    box(cx + side * 4.7, 3.1, stage.z1 - 0.3, 0.22, 5, 0.22, '#3c3c46');
-    box(cx + side * 4.7, 5.6, cz, 0.22, 0.22, stage.z1 - stage.z0 - 0.4, '#3c3c46');
+    box(cx + side * 5.5, TRUSS / 2 + 0.3, stage.z0 + 0.45, 0.24, TRUSS - 0.6, 0.24, '#3c3c46');
+    box(cx + side * 5.5, TRUSS / 2 + 0.3, stage.z1 - 0.3, 0.24, TRUSS - 0.6, 0.24, '#3c3c46');
+    box(cx + side * 5.5, TRUSS, cz, 0.24, 0.24, stage.z1 - stage.z0 - 0.4, '#3c3c46');
   }
-  for (const z of [stage.z0 + 0.45, stage.z1 - 0.3]) box(cx, 5.6, z, 9.6, 0.22, 0.22, '#3c3c46');
+  for (const z of [stage.z0 + 0.45, stage.z1 - 0.3]) box(cx, TRUSS, z, 11.2, 0.24, 0.24, '#3c3c46');
   const colours = ['#f472b6', '#60a5fa', '#facc15', '#34d399', '#c084fc', '#fb923c'];
-  for (let index = 0; index < 6; index++) {
-    const x = cx - 3.75 + index * 1.5;
-    cyl(x, 5.3, stage.z1 - 0.3, 0.17, 0.34, '#22222a');
-    orb(x, 5.1, stage.z1 - 0.26, 0.15, colours[index], true);
+  for (let index = 0; index < 8; index++) {
+    const x = cx - 4.55 + index * 1.3;
+    cyl(x, TRUSS - 0.3, stage.z1 - 0.3, 0.19, 0.36, '#22222a');
+    orb(x, TRUSS - 0.5, stage.z1 - 0.26, 0.17, colours[index % 6], true);
   }
 
   // The loudspeakers, on the paving at the stage's corners.
   for (const side of [-1, 1]) {
-    const x = cx + side * 5.9;
+    const x = cx + side * 6.7;
     box(x, 0.85, stage.z1 - 0.6, 0.95, 1.7, 0.85, '#1b1b22', side * -0.25);
     for (const y of [0.5, 1.2]) cyl(x - side * 0.1, y, stage.z1 - 0.16, y < 1 ? 0.3 : 0.2, 0.05, '#3f3f4a', Math.PI / 2);
   }

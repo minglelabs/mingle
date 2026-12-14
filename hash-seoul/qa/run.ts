@@ -3057,17 +3057,29 @@ async function coreChecks(): Promise<void> {
     await a.page.waitForFunction(() => window.__seoul.session.engine.skyNow().weather.kind === 'snow', undefined, { timeout: 5000 });
   }, [a]);
 
-  await check('the busking stage before Gwanghwamun: a band\'s stage with a screen, and a wide circle that is one place', async () => {
+  await check('the busking stage at the square\'s north tip: a band\'s stage under a large screen, and the whole north end as one place', async () => {
     await a.goto('/?auto=1');
     await a.until((seen) => seen.phase === 'world', 'entering', 20_000);
-    await a.page.evaluate(() => window.__seoul.session.engine.teleport(-21.5, 27, 0));
+    await a.page.evaluate(() => window.__seoul.session.engine.teleport(1, 150, Math.PI));
     await a.page.waitForFunction(() => window.__seoul.store.get().spot === 'busking', undefined, { timeout: 5000 });
     assert.equal(await a.page.getByTestId('spot-chip').count(), 0, 'nobody sits before the stage');
-    await a.lookAt({ x: -21.5, z: 10 });
+    await a.lookAt({ x: 11, z: 105 });
+    await a.still();
+    await a.shot('20-busking-far');
+    await a.page.evaluate(() => window.__seoul.session.engine.teleport(11, 124, Math.PI));
+    await a.lookAt({ x: 11, z: 105 });
     await a.still();
     await a.shot('20-busking');
-    // Its screen: a YouTube link pasted here is on for everybody before the stage (the player itself is not loaded here).
+    // A tap on the screen puts it up before the eyes (the player itself is not loaded here).
     await a.page.route('**://www.youtube-nocookie.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>video</title>' }));
+    assert.equal(await a.page.getByTestId('stage-screen').count(), 0, 'the screen is not up until asked for');
+    const at = await a.page.evaluate(() => {
+      const { engine } = window.__seoul.session;
+      const point = new (engine.camera.position.constructor as new (x: number, y: number, z: number) => { project(camera: unknown): { x: number; y: number } })(11, 5.4, 105.15).project(engine.camera);
+      return { x: ((point.x + 1) / 2) * innerWidth, y: ((1 - point.y) / 2) * innerHeight };
+    });
+    await a.page.touchscreen.tap(at.x, at.y);
+    await a.page.getByTestId('stage-screen').waitFor({ timeout: 3000 });
     await a.page.getByTestId('screen-link').fill('not a link');
     await a.page.getByTestId('screen-play').tap();
     await sleep(300);
@@ -3077,17 +3089,20 @@ async function coreChecks(): Promise<void> {
     await a.page.getByTestId('screen-video').waitFor({ timeout: 5000 });
     const src = await a.page.getByTestId('screen-video').getAttribute('src');
     assert.ok(src?.startsWith('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?'), `the screen plays the video: ${src}`);
+    const frame = await a.box('screen-video');
+    assert.ok(frame.width > 330 && frame.x >= 0 && frame.x + frame.width <= 376, `the picture is ${JSON.stringify(frame)}`);
     await sleep(1500);
     assert.equal(await a.page.evaluate(() => window.__seoul.session.music.playing), null, 'the carols are silent while the screen plays');
     await a.still();
     await a.shot('20-busking-screen');
-    // Folded away, the square's music is back; whoever walks in later finds the video on.
+    // Closed, a chip brings it back; whoever walks in later finds the video on, and nothing up before them.
     await a.page.getByTestId('screen-shut').tap();
     await a.page.getByTestId('screen-open').waitFor({ timeout: 3000 });
     await a.goto('/?auto=1');
     await a.until((seen) => seen.phase === 'world', 'entering again', 20_000);
     await a.page.waitForFunction(() => window.__seoul.store.get().screen?.video === 'dQw4w9WgXcQ', undefined, { timeout: 5000 });
-    assert.equal(await a.page.getByTestId('stage-screen').count(), 0, 'the screen shows only before the stage');
+    assert.equal(await a.page.getByTestId('stage-screen').count(), 0, 'the screen shows only in its zone');
+    assert.equal(await a.page.getByTestId('screen-open').count(), 0);
   }, [a]);
 
   console.log('\nThe demo visitors');
