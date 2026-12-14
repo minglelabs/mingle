@@ -1184,12 +1184,16 @@ export function pointAround(x: number, z: number, distance: number, fromX: numbe
  * its circle, looking in. The last steps, into the talk, are their own.
  */
 function spotArrival(spot: Spot): { x: number; z: number; r: number } {
-  const [dx, dz] = SPOT_OPEN[spot.open];
-  for (const away of [2.6, 3.2, 2.2, 3.8, 4.4]) {
-    for (const aside of [0, 1.5, -1.5, 3, -3]) {
-      const x = spot.x + dx * (SPOT_RADIUS + away) - dz * aside;
-      const z = spot.z + dz * (SPOT_RADIUS + away) + dx * aside;
-      if (isFree(x, z, 0.9) && heightAt(x, z) === 0 && spotAt(x, z) === null) return { x, z, r: Math.atan2(-(spot.x - x), -(spot.z - z)) };
+  const [ox, oz] = SPOT_OPEN[spot.open];
+  // Clear of the winter market too, whether it is open or not (in its season stalls stand where the plain
+  // square is open). From the open side if there is room there, else from one of the sides next to it.
+  for (const [dx, dz] of [[ox, oz], [-oz, ox], [oz, -ox]]) {
+    for (const away of [2.6, 3.2, 2.2, 3.8, 4.4]) {
+      for (const aside of [0, 1.5, -1.5, 3, -3]) {
+        const x = spot.x + dx * (SPOT_RADIUS + away) - dz * aside;
+        const z = spot.z + dz * (SPOT_RADIUS + away) + dx * aside;
+        if (isFree(x, z, 0.9) && !hitsStall(x, z, 0.9) && heightAt(x, z) === 0 && spotAt(x, z) === null) return { x, z, r: Math.atan2(-(spot.x - x), -(spot.z - z)) };
+      }
     }
   }
   throw new Error(`no open ground to arrive at the spot ${spot.id}`);

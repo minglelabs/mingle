@@ -25,6 +25,30 @@ function clock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
+/**
+ * Where the visitor has landed, said once as they arrive: the map's name, and
+ * (for whoever came for "Seoul") what it is to the city. It fades by itself and
+ * takes no touches.
+ */
+let titledFor: number | null = null;
+function PlaceTitle() {
+  // Once an arrival: not again when the camera screen gives the view back.
+  const meId = store.get().me?.id ?? null;
+  const [shown, setShown] = useState(titledFor !== meId);
+  useEffect(() => {
+    titledFor = meId;
+    const timer = window.setTimeout(() => setShown(false), 4600);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!shown) return null;
+  return (
+    <div className="place-title" data-testid="place-title" role="status">
+      <strong>{t('arrive.place')}</strong>
+      <span>{t('arrive.about')}</span>
+    </div>
+  );
+}
+
 function TopBar() {
   const me = useStore(store, (state) => state.me);
   const people = useStore(store, (state) => state.people);
@@ -328,10 +352,11 @@ function ChatLog({ open, onOpen }: { open: boolean; onOpen: () => void }) {
     if(el&&follow.current)el.scrollTop=el.scrollHeight;
   },[open,lines]);
   const visible=open?lines:lines.filter(l=>l.id===recent).slice(-1);
-  if(!visible.length&&!open)return null;
+  // Nothing said yet: nothing to show, open or not.
+  if(!visible.length)return null;
   return (
     <div ref={scrollRef} onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.clientHeight-el.scrollTop<36}} className={open ? 'log expanded' : 'log'} data-testid="chat-log" data-open={open ? '1' : undefined} onClick={open ? undefined : onOpen}>
-      {!visible.length&&<span>{t('chat.placeholder')}</span>}{visible.map((line, index) => (
+      {visible.map((line, index) => (
         <LineView key={line.id} line={line} faint={!open && index < visible.length - 1} />
       ))}
     </div>
@@ -401,7 +426,13 @@ function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void 
         placeholder={t('chat.placeholder')}
         onCompositionStart={()=>{composing.current=true}}
         onCompositionEnd={()=>{composing.current=false}}
-        onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.keyCode===229))e.preventDefault()}}
+        onKeyDown={e=>{
+          e.stopPropagation();
+          if(e.key!=='Enter')return;
+          if(e.nativeEvent.isComposing||e.keyCode===229)return e.preventDefault();
+          // Enter on an empty field lets go of it (Enter took it, Enter gives it back). The send button is off then, so the form would not hear of it.
+          if(!e.currentTarget.value.trim()){e.preventDefault();e.currentTarget.blur()}
+        }}
         autoComplete="off"
         autoCorrect="off"
         enterKeyHint="send"
@@ -531,6 +562,7 @@ export function Hud() {
   return (
     <div className={className}>
       <TopBar />
+      <PlaceTitle />
       <Status />
       <SpeakerList hidden={logOpen || typing} />
       <div ref={bottomRef} className="bottom">
