@@ -203,6 +203,26 @@ html[dir="rtl"] .mobile-canvas-frame {
   transform-origin: top right;
 }
 
+/* A name someone typed reads in its own direction (dir="auto" on the element),
+   but stays on the side the page reads from. */
+html[dir="rtl"] .user-text-own-direction {
+  text-align: right;
+}
+html:not([dir="rtl"]) .user-text-own-direction {
+  text-align: left;
+}
+
+/* Room header on a narrow phone: the room's name keeps its room and the account
+   chip beside it shrinks to its tick ("Hamzzi" was a 5px sliver at 360px). */
+.room-title-row {
+  container-type: inline-size;
+}
+@container (max-width: 8rem) {
+  .room-title-row [data-account-badge] > span[aria-hidden="true"] {
+    display: none;
+  }
+}
+
 /* Full-screen overlays (rooms, panels, sheets) are portaled to <body> and pinned
    with `fixed inset-0`, so on wide screens they would escape the 400px canvas.
    Keep them in the same centered column as the canvas. width:auto matters:

@@ -22,6 +22,8 @@ import SearchPeopleScreen from "@/components/search/search-people-screen";
 import { useReducedMotion } from "@/components/feed/use-reduced-motion";
 import { searchCopy } from "@/i18n/search-copy";
 import { postViewerHref } from "@/lib/feed-routes";
+import { exploreHref } from "@/lib/home-routes";
+import { NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -85,6 +87,19 @@ export default function ConnectPage({ dictionary, locale }: ConnectPageProps) {
     setSearchQuery(next);
     replaceSearchQueryInUrl(next);
   }, []);
+
+  // The search screen is opened over the explore tab (its search field), so it
+  // has a back button of its own: an iPhone has no back key, and the screen
+  // had no way out on it but the tab bar (QA 12-12). Not when it is a tab root.
+  const isTabRoot = searchParams.get(NATIVE_TAB_ROOT_QUERY_KEY) === "1";
+  const leaveSearch = useCallback(() => {
+    if (window.history.length > 1) {
+      router.back();
+      return;
+    }
+    // Reopened here by the app with no screen under it: the explore tab.
+    router.replace(buildNativeAwareTabPath(exploreHref(locale), searchParams, { tabRoot: true }));
+  }, [locale, router, searchParams]);
 
   useEffect(() => {
     if (!pageRef.current) return;
@@ -196,6 +211,7 @@ export default function ConnectPage({ dictionary, locale }: ConnectPageProps) {
             currentUserId={authenticatedUserId}
             query={searchQuery}
             onQueryChange={handleSearchQueryChange}
+            onBack={isTabRoot ? undefined : leaveSearch}
             onOpenPerson={(userId) => openConnectProfile(userId)}
             onOpenSearchPost={(postQuery, postId) =>
               router.push(postViewerHref(locale, { kind: "search", query: postQuery }, postId))}

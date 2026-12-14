@@ -231,3 +231,48 @@ export function shouldBlockBodyTouchMove(
     scrollBoundary(metrics.scrollTop, metrics.scrollHeight, metrics.clientHeight),
   );
 }
+
+/** How long a short list has to lie still at an edge before a drag past it goes to the feed. */
+export const INNER_LIST_EDGE_SETTLE_MS = 150;
+
+type ScrollMetrics = { scrollTop: number; scrollHeight: number; clientHeight: number };
+
+/** Whether a list lies at its top or bottom edge. */
+export function restsAtScrollEdge(metrics: ScrollMetrics): boolean {
+  const boundary = scrollBoundary(metrics.scrollTop, metrics.scrollHeight, metrics.clientHeight);
+  return boundary.atTop || boundary.atBottom;
+}
+
+/**
+ * Touch guard for a short list inside a feed card (the About me answers).
+ *
+ * Each drag has one owner, settled by its first vertical move: heading past an
+ * edge the list already lies at, it is the feed's (the card pages like any
+ * other, QA 12-12: it never did, and the person had to start above the list);
+ * anything else scrolls the list, and that drag never pages the feed, even
+ * when the list reaches its end under the finger.
+ *
+ * `move` answers whether the touchmove has to be cancelled.
+ */
+export function createInnerListTouchGuard() {
+  let lastY: number | null = null;
+  let owner: "list" | "feed" | null = null;
+  return {
+    start(y: number) {
+      lastY = y;
+      owner = null;
+    },
+    move(y: number, metrics: ScrollMetrics): boolean {
+      const prevY = lastY ?? y;
+      lastY = y;
+      if (y === prevY) return false;
+      const pastEdge = shouldBlockBodyTouchMove(prevY, y, metrics);
+      if (owner === null) owner = pastEdge ? "feed" : "list";
+      return owner === "list" && pastEdge;
+    },
+    end() {
+      lastY = null;
+      owner = null;
+    },
+  };
+}

@@ -60,6 +60,7 @@ import { storeAppLocale } from "@/components/app-locale-preference-sync";
 import { DEFAULT_CONVERSATION_LANGUAGES_SYNC_EVENT } from "@/components/LivePhoneDemo/live-phone-demo.preferences";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { hasSocialLinks, sanitizeSocialLinks } from "@/lib/social-links";
+import { markSpeakTrialDone } from "@/lib/speak-trial";
 import { resolveSocialLinksCopy } from "@/i18n/social-links-copy";
 import { ProfileSocialLinks } from "@/components/profile-social-links";
 import SocialLinksEditSheet from "@/components/social-links-edit-sheet";
@@ -411,7 +412,7 @@ function ProfileSettingsPanel({
   onSaveInterestLanguages: (languages: InterestLanguage[]) => Promise<boolean>;
   initialDefaultConversationLanguages: readonly string[];
   onSaveDefaultConversationLanguages: (languages: SttLanguageCode[]) => Promise<boolean>;
-  onSignOut: () => void;
+  onSignOut: () => Promise<void>;
   signOutCallbackUrl: string;
   defaultFeedbackEmail?: string;
   open: boolean;
@@ -477,6 +478,13 @@ function ProfileSettingsPanel({
   // Sign out sits at the end of a long menu next to other actions, so it asks first.
   // Drawn in the page: window.confirm shows nothing in the app's WebView.
   const [isSignOutConfirmOpen, setIsSignOutConfirmOpen] = useState(false);
+  // Signing out takes a second or two (push token, session) before the page is
+  // replaced: the box that was tapped stays, with a spinner, until then.
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const startSignOut = useCallback(() => {
+    setIsSigningOut(true);
+    void onSignOut().catch(() => setIsSigningOut(false));
+  }, [onSignOut]);
   const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
   const [isWithdrawConfirmModalOpen, setIsWithdrawConfirmModalOpen] = useState(false);
   // Asked before the confirm step; the answer goes along with the request.
@@ -902,6 +910,7 @@ function ProfileSettingsPanel({
       await unregisterNativePushToken();
       resetMinglePostHogIdentity();
       clearMyPageProfileCache();
+      markSpeakTrialDone();
       await signOut({ callbackUrl: signOutCallbackUrl });
       if (typeof window !== "undefined") {
         window.location.replace(signOutCallbackUrl);
@@ -928,6 +937,7 @@ function ProfileSettingsPanel({
       await unregisterNativePushToken();
       resetMinglePostHogIdentity();
       clearMyPageProfileCache();
+      markSpeakTrialDone();
       await signOut({ callbackUrl: signOutCallbackUrl });
       if (typeof window !== "undefined") {
         window.location.replace(signOutCallbackUrl);
@@ -1229,15 +1239,15 @@ function ProfileSettingsPanel({
             {isSignInMethodsOpen ? <SignInMethodsSheet locale={locale} onClose={() => setIsSignInMethodsOpen(false)} /> : null}
             {isSignOutConfirmOpen ? (
               <div className="keyboard-safe fixed inset-0 z-[150] flex items-center justify-center px-8" role="alertdialog" aria-modal="true" aria-label={resolveSignInMethodsCopy(locale).signOutConfirm} data-qa="sign-out-confirm">
-                <button type="button" className="absolute inset-0 bg-black/45" aria-label={resolveSignInMethodsCopy(locale).close} onClick={() => setIsSignOutConfirmOpen(false)} />
+                <button type="button" className="absolute inset-0 bg-black/45" aria-label={resolveSignInMethodsCopy(locale).close} disabled={isSigningOut} onClick={() => setIsSignOutConfirmOpen(false)} />
                 <div className="relative w-full max-w-[320px] rounded-2xl bg-white p-5 text-center shadow-xl">
                   <p className="text-[15px] font-semibold text-slate-900">{resolveSignInMethodsCopy(locale).signOutConfirm}</p>
                   <div className="mt-4 flex gap-2">
-                    <button type="button" onClick={() => setIsSignOutConfirmOpen(false)} className="flex h-11 flex-1 items-center justify-center rounded-xl border border-gray-200 bg-white text-[14px] font-semibold text-slate-700 active:bg-gray-100">
+                    <button type="button" disabled={isSigningOut} onClick={() => setIsSignOutConfirmOpen(false)} className="flex h-11 flex-1 items-center justify-center rounded-xl border border-gray-200 bg-white text-[14px] font-semibold text-slate-700 active:bg-gray-100 disabled:opacity-50">
                       {resolveSignInMethodsCopy(locale).close}
                     </button>
-                    <button type="button" data-qa="sign-out-confirm-yes" onClick={() => { setIsSignOutConfirmOpen(false); onSignOut(); }} className="flex h-11 flex-1 items-center justify-center rounded-xl bg-slate-950 text-[14px] font-semibold text-white active:bg-slate-800">
-                      {copy.logout}
+                    <button type="button" data-qa="sign-out-confirm-yes" data-busy={isSigningOut ? "true" : undefined} disabled={isSigningOut} onClick={startSignOut} className="flex h-11 flex-1 items-center justify-center rounded-xl bg-slate-950 text-[14px] font-semibold text-white active:bg-slate-800">
+                      {isSigningOut ? <Loader2 size={16} className="animate-spin" aria-label={copy.logout} /> : copy.logout}
                     </button>
                   </div>
                 </div>
@@ -1391,7 +1401,7 @@ function ProfileSettingsPanel({
           transition={{ duration: 0.16, ease: "easeOut" }}
           className="keyboard-safe fixed inset-0 z-[120] flex items-center justify-center bg-black/40 px-5"
           onClick={() => {
-            if (isDeactivating) return;
+            if (isDeactivating || isSigningOut) return;
             setIsDeactivateModalOpen(false);
           }}
         >
@@ -1413,7 +1423,7 @@ function ProfileSettingsPanel({
               <button
                 type="button"
                 onClick={() => void handleDeactivate()}
-                disabled={isDeactivating}
+                disabled={isDeactivating || isSigningOut}
                 className="inline-flex h-11 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-[13px] font-medium text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isDeactivating ? (
@@ -1424,14 +1434,11 @@ function ProfileSettingsPanel({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setIsDeactivateModalOpen(false);
-                  onSignOut();
-                }}
-                disabled={isDeactivating}
+                onClick={startSignOut}
+                disabled={isDeactivating || isSigningOut}
                 className="inline-flex h-11 items-center justify-center rounded-xl bg-amber-500 text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-amber-600 active:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {copy.deactivateLogoutOnlyAction}
+                {isSigningOut ? <Loader2 size={16} className="animate-spin" aria-label={copy.deactivateLogoutOnlyAction} /> : copy.deactivateLogoutOnlyAction}
               </button>
             </div>
           </motion.div>
@@ -2021,6 +2028,9 @@ function ProfileEditPanel({
     </SlideSurface>
   );
 }
+
+// Up to two lines, split evenly; a word longer than the line breaks rather than running out of the button.
+const CHECK_BUTTON_LABEL_CLASS = "min-w-0 text-center [overflow-wrap:anywhere] [text-wrap:balance]";
 
 export default function MyPage({ dictionary, initialProfile, locale }: MyPageProps) {
   const { data: session, status: sessionStatus } = useSession();
@@ -2662,16 +2672,19 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
     }
   }, []);
 
-  const handleSignOut = useCallback(() => {
-    void unregisterNativePushToken().finally(() => {
-      resetMinglePostHogIdentity();
-      clearMyPageProfileCache();
-      void signOut({ callbackUrl: signOutCallbackUrl }).then(() => {
-        if (typeof window !== "undefined") {
-          window.location.replace(signOutCallbackUrl);
-        }
-      });
-    });
+  const handleSignOut = useCallback(async () => {
+    await unregisterNativePushToken().catch(() => undefined);
+    resetMinglePostHogIdentity();
+    clearMyPageProfileCache();
+    // This phone had an account: "Sign in" on the signed-out screens goes to
+    // sign-in, never to the new device's speak trial with its live microphone
+    // (an account that signed in before the sign-in method was kept has no
+    // other mark; QA 12-12).
+    markSpeakTrialDone();
+    await signOut({ callbackUrl: signOutCallbackUrl });
+    if (typeof window !== "undefined") {
+      window.location.replace(signOutCallbackUrl);
+    }
   }, [signOutCallbackUrl]);
 
   const handleChangeAppLanguage = useCallback((nextLocale: PrimaryUiLocale) => {
@@ -2898,7 +2911,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
               onClearLocation={handleClearLocation}
               onMapOpenChange={handleLocationMapOpenChange}
             />
-            <ProfileBio userId={sessionUserId} initialBio={bio} locale={locale} />
+            <ProfileBio userId={sessionUserId} initialBio={bio} locale={locale} holdFlagsRow />
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <ProfileSocialLinks links={profile.socialLinks ?? {}} copiedLabel={socialCopy.copied} />
               <button
@@ -2946,20 +2959,21 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
             <span className="truncate">{resolveInviteTicketCopy(locale).inviteScreenEntry}</span>
           </button>
           {/* The checks, one button each with its own icon: done ones are green
-              and say which check it was; the others open it (see @/lib/selfie-liveness). */}
+              and say which check it was; the others open it (see @/lib/selfie-liveness).
+              A label too long for half the row (vi, ru) takes a second line; it is never cut. */}
           <div className={`mt-2 grid gap-2 ${showMyPhoneVerify ? "grid-cols-2" : "grid-cols-1"}`}>
             <button
               type="button"
               onClick={() => setSelfieVerifyOpen(true)}
               disabled={profile.faceVerified === true}
               data-qa="my-page-selfie-verify"
-              className={`flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-bold transition ${profile.faceVerified ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-slate-900 active:bg-gray-200"}`}
+              className={`flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-bold leading-[1.15] transition ${profile.faceVerified ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-slate-900 active:bg-gray-200"}`}
             >
-              <ScanFace size={16} strokeWidth={2.2} aria-hidden="true" />
-              <span className="truncate">
+              <ScanFace size={16} strokeWidth={2.2} className="shrink-0" aria-hidden="true" />
+              <span className={CHECK_BUTTON_LABEL_CLASS}>
                 {profile.faceVerified ? resolveVerificationBadgesCopy(locale).face : resolveSelfieVerifyCopy(locale).entry}
               </span>
-              {profile.faceVerified ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : null}
+              {profile.faceVerified ? <Check size={14} strokeWidth={3} className="shrink-0" aria-hidden="true" /> : null}
             </button>
             {showMyPhoneVerify ? (
             <button
@@ -2967,13 +2981,13 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
               onClick={() => setMyPhoneSheetOpen(true)}
               disabled={!myPhone || myPhone.verified || !myPhone.available}
               data-qa="my-page-phone-verify"
-              className={`flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-bold transition ${myPhone?.verified ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-slate-900 active:bg-gray-200 disabled:opacity-50"}`}
+              className={`flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-bold leading-[1.15] transition ${myPhone?.verified ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-slate-900 active:bg-gray-200 disabled:opacity-50"}`}
             >
-              <Smartphone size={16} strokeWidth={2.2} aria-hidden="true" />
-              <span className="truncate">
+              <Smartphone size={16} strokeWidth={2.2} className="shrink-0" aria-hidden="true" />
+              <span className={CHECK_BUTTON_LABEL_CLASS}>
                 {myPhone?.verified ? resolveVerificationBadgesCopy(locale).phone : resolvePhoneGateCopy(locale).start}
               </span>
-              {myPhone?.verified ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : null}
+              {myPhone?.verified ? <Check size={14} strokeWidth={3} className="shrink-0" aria-hidden="true" /> : null}
             </button>
             ) : null}
           </div>

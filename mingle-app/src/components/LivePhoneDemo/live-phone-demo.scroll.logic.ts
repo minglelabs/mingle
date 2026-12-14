@@ -53,6 +53,30 @@ export function resolveUserDetachedFromBottom(input: {
   return input.wasDetached
 }
 
+/**
+ * The chat box changed height with no scroll (the keyboard, the "+" panel or
+ * a banner came or went). The line that was at its bottom edge stays there:
+ * opening the keyboard at the latest message keeps the latest message, and a
+ * reader of the history keeps their place.
+ *
+ * `previousBottomEdge` is `scrollTop + clientHeight` as the view last stood.
+ * It is the same before and after the browser's own clamp of a box that grew
+ * at the end of the transcript, so it does not matter whether that clamp's
+ * scroll event or the resize is seen first (Galaxy S9: the scroll came first
+ * and the view was moved up twice). Returns null when nothing is to be done.
+ */
+export function resolveChatBoxResizeScrollTop(input: {
+  previousBottomEdge: number
+  clientHeight: number
+  scrollTop: number
+  scrollHeight: number
+}): number | null {
+  if (input.previousBottomEdge <= 0 || input.clientHeight <= 0) return null
+  const maxScrollTop = Math.max(0, input.scrollHeight - input.clientHeight)
+  const target = Math.min(maxScrollTop, Math.max(0, input.previousBottomEdge - input.clientHeight))
+  return Math.abs(target - input.scrollTop) <= 1 ? null : target
+}
+
 // How the transcript follows a bubble that grows while someone is speaking
 // (a new bubble has always been followed at once; this is about added lines).
 // - 'instant': in the same frame as the new line, so the newest line never
@@ -679,6 +703,55 @@ export function deriveLateMessageHeightChangeEffectAboveViewportAnchor(
     deltaAboveAnchorPx,
     changedMessages,
   }
+}
+
+/**
+ * True when a row that was already there changed height: the bubble layout or
+ * the text size changed, or a translation arrived late. A list that gained or
+ * lost rows is not this (new messages have their own follow rule).
+ */
+export function didExistingRowsReflow(
+  previousAnchors: readonly ScrollDateLabelAnchor[],
+  nextAnchors: readonly ScrollDateLabelAnchor[],
+  heightTolerancePx = 1,
+): boolean {
+  const previousHeights = new Map<string, number>()
+  for (const anchor of previousAnchors) {
+    if (anchor.utteranceId) previousHeights.set(anchor.utteranceId, anchor.offsetHeight)
+  }
+  let rowCount = 0
+  let changed = false
+  for (const anchor of nextAnchors) {
+    if (!anchor.utteranceId) continue
+    rowCount += 1
+    const previousHeight = previousHeights.get(anchor.utteranceId)
+    if (previousHeight === undefined) return false
+    if (Math.abs(anchor.offsetHeight - previousHeight) > heightTolerancePx) changed = true
+  }
+  return changed && rowCount === previousHeights.size
+}
+
+/**
+ * Where the view goes after rows changed height with no scroll.
+ *
+ * A reader of the history keeps the row they were on (`anchorScrollTop`, from
+ * `resolveLateMessageHeightChangeAnchorScrollTop`). A view that follows the
+ * latest message stays at the end instead: keeping its top row in place moved
+ * the latest messages out of sight when every row re-flowed at once (QA
+ * 12-12, both phones: after a change of bubble layout the view sat 225 to
+ * 300pt above the end, with the jump-to-latest button showing).
+ */
+export function resolveRowReflowScrollTop(input: {
+  isFollowingLatest: boolean
+  rowsReflowed: boolean
+  anchorScrollTop: number | null
+  currentScrollTop: number
+  maxScrollTop: number
+}): number | null {
+  if (!input.isFollowingLatest) return input.anchorScrollTop
+  if (!input.rowsReflowed) return null
+  const end = Math.max(0, input.maxScrollTop)
+  return Math.abs(end - input.currentScrollTop) <= 1 ? null : end
 }
 
 export interface ResolveLateMessageHeightChangeAnchorScrollTopInput {

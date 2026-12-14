@@ -5,6 +5,7 @@ import {
   isDiscoveryPromptDue,
   isFirstSpeakPending,
   shouldMoveFeedLaunchToHome,
+  wasAppLeftOnFeed,
   markFirstSpeakPending,
   isDocumentLoadedOnFeed,
   shouldOpenConversationsInsteadOfFeed,
@@ -157,5 +158,35 @@ describe('shouldMoveFeedLaunchToHome', () => {
     expect(shouldMoveFeedLaunchToHome({ ...launch, navigationType: 'back_forward' })).toBe(false)
     expect(shouldMoveFeedLaunchToHome({ ...launch, navigationType: 'reload' })).toBe(false)
     expect(shouldMoveFeedLaunchToHome({ ...launch, isTabRoot: true })).toBe(false)
+  })
+  // QA 12-12: the app closed in the background on the feed reopened on explore.
+  // The shell reopens the feed at the same URL as a plain launch.
+  it('keeps the feed when the app was left there and is reopened on it', () => {
+    expect(shouldMoveFeedLaunchToHome({ ...launch, leftOnFeed: true })).toBe(false)
+    expect(shouldMoveFeedLaunchToHome({ ...launch, leftOnFeed: false })).toBe(true)
+    // Nothing saved (and no storage here): a launch like before.
+    expect(shouldMoveFeedLaunchToHome(launch)).toBe(true)
+  })
+})
+
+describe('wasAppLeftOnFeed', () => {
+  const now = 1_800_000_000_000
+  const saved = (screenKey: string, savedAtMs = now - 60_000) => JSON.stringify({
+    version: 1, savedAtMs, accountKey: 'u1', screenKey, scroll: {},
+  })
+  it('is true only for the feed itself, in any locale', () => {
+    expect(wasAppLeftOnFeed(now, saved('/ko/feed'))).toBe(true)
+    expect(wasAppLeftOnFeed(now, saved('/en/feed?postId=p1'))).toBe(true)
+    expect(wasAppLeftOnFeed(now, saved('/ko/explore'))).toBe(false)
+    expect(wasAppLeftOnFeed(now, saved('/ko/conversations?conversation=c1'))).toBe(false)
+    expect(wasAppLeftOnFeed(now, saved('/ko/posts/viewer?kind=explore&postId=p1'))).toBe(false)
+    expect(wasAppLeftOnFeed(now, saved('/ko/feed/extra'))).toBe(false)
+  })
+  it('is false once the shell would no longer reopen the screen, or with nothing saved', () => {
+    expect(wasAppLeftOnFeed(now, saved('/ko/feed', now - 12 * 60 * 60 * 1000))).toBe(true)
+    expect(wasAppLeftOnFeed(now, saved('/ko/feed', now - 12 * 60 * 60 * 1000 - 1))).toBe(false)
+    expect(wasAppLeftOnFeed(now, null)).toBe(false)
+    expect(wasAppLeftOnFeed(now, 'not json')).toBe(false)
+    expect(wasAppLeftOnFeed(now, JSON.stringify({ version: 2, savedAtMs: now, screenKey: '/ko/feed' }))).toBe(false)
   })
 })

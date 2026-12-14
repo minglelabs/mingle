@@ -1,12 +1,14 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Eye, ImagePlus, Loader2, Palette, Plus, RefreshCw, X } from 'lucide-react'
 import type { FeedPostImageDto } from '@/lib/feed-post-dto'
+import type { FeedCardAuthor } from '@/components/feed/feed-card-parts'
 import FeedPostPreview from '@/components/feed/feed-post-preview'
 import { resolveBackgroundPreset } from '@/lib/post-backgrounds'
 import { composeCopy, formatComposeCopy, type ComposeCopy } from '@/i18n/compose-copy'
 import { resolveComposePhotoCopy } from '@/i18n/compose-photo-copy'
+import { captureRestorableFocus, scheduleFocusRestore } from '@/components/LivePhoneDemo/picker-focus-restore'
 import { ComposeImageError, PICKER_IMAGE_TYPES, prepareComposeImage, type PreparedImage } from './compose-image'
 import { composeGapCopy, type ComposeGapCopy } from './compose-gap-copy'
 import { MAX_POST_LENGTH } from './compose-state'
@@ -23,7 +25,15 @@ export type ComposeEditorProps = {
   onPickImage: (prepared: PreparedImage | null) => void
   /** Only shown when provided (edit screen). Re-randomises the background. */
   onChangeBackground?: () => void
-  author: { name: string | null; handle: string; imageUrl: string | null }
+  /** The flag and the languages are for the preview, which draws the author row as the card does. */
+  author: { name: string | null; handle: string } & FeedCardAuthor
+  /** Edit: when the post went up, for the preview's author row (a new post says "now"). */
+  publishedAt?: string
+  /**
+   * Edit: the post's 2nd and later photos. They are shown after the first so
+   * the author sees they are still there; this screen cannot change them.
+   */
+  keptPhotos?: ReadonlyArray<FeedPostImageDto>
   disabled?: boolean
   /** Focus the body when the editor appears (new post). */
   autoFocus?: boolean
@@ -52,9 +62,11 @@ export type ComposeEditorProps = {
   photoFirst?: boolean
   /**
    * Asked before the web photo picker opens: true when it handled the request
-   * itself (the app's own gallery), so the web picker stays closed.
+   * itself (the app's own gallery), so the web picker stays closed. It calls
+   * `onClosed` once its gallery has closed and the photos picked (if any) are
+   * in, so the keyboard it took can come back.
    */
-  onRequestPhotos?: () => boolean
+  onRequestPhotos?: (onClosed: () => void) => boolean
   /** A short grey note in the row of tools under the text (an hour post's deletion time). */
   toolsNote?: ReactNode
   /** Drawn in the preview under the text, as the card will (the kind of post). */
@@ -68,6 +80,9 @@ export const MAX_POST_PHOTOS = 10
 
 /** The counter stays out of the way until the body is close to the limit. */
 const COUNTER_VISIBLE_FROM = Math.floor(MAX_POST_LENGTH * 0.8)
+// The app's gallery answers as it starts to slide away; the keyboard can only
+// come back once it is gone and the page is in front again.
+const APP_GALLERY_FOCUS_RESTORE_DELAY_MS = 700
 
 function mapImageError(
   reason: ComposeImageError['reason'],
@@ -95,11 +110,13 @@ function mapImageError(
 function ToolButton({
   label,
   onClick,
+  onPointerDown,
   disabled,
   children,
 }: {
   label: string
   onClick: () => void
+  onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void
   disabled?: boolean
   children: ReactNode
 }) {
@@ -107,6 +124,7 @@ function ToolButton({
     <button
       type="button"
       onClick={onClick}
+      onPointerDown={onPointerDown}
       disabled={disabled}
       aria-label={label}
       className="inline-flex h-9 w-9 items-center justify-center rounded-full text-foreground/45 transition active:scale-90 active:bg-foreground/5 disabled:opacity-40"
@@ -184,10 +202,42 @@ export default function ComposeEditor(props: ComposeEditorProps) {
   const multi = Boolean(props.onAddPhotos)
   const photoCount = props.photos?.length ?? 0
 
+  // The photo picker (the app's gallery or the system one) takes the keyboard
+  // with it. The text box that had it is remembered and focused again once the
+  // picker has closed, photos picked or not (QA 12-12; the chat room's composer
+  // does the same, see picker-focus-restore).
+  const pickerFocusRef = useRef<ReturnType<typeof captureRestorableFocus>>(null)
+  const cancelFocusRestoreRef = useRef<(() => void) | null>(null)
+  // On the press, not the click, and the press does not take the focus: a
+  // button that held it afterwards would count as the person having moved on.
+  const rememberPickerFocus = (event: PointerEvent<HTMLButtonElement>) => {
+    pickerFocusRef.current = captureRestorableFocus(document)
+    if (pickerFocusRef.current) event.preventDefault()
+  }
+  const restorePickerFocus = useCallback((delayMs?: number) => {
+    const element = pickerFocusRef.current
+    pickerFocusRef.current = null
+    if (!element) return
+    cancelFocusRestoreRef.current?.()
+    cancelFocusRestoreRef.current = scheduleFocusRestore(element, { doc: document, timers: window, delayMs })
+  }, [])
+  useEffect(() => () => cancelFocusRestoreRef.current?.(), [])
+  // Closing the system picker without a photo fires `cancel` (no `change`).
+  useEffect(() => {
+    const input = fileInputRef.current
+    if (!input) return
+    const onCancel = () => restorePickerFocus()
+    input.addEventListener('cancel', onCancel)
+    return () => input.removeEventListener('cancel', onCancel)
+  }, [restorePickerFocus])
+
   async function handleFiles(list: FileList | null) {
     setImageError(null)
     const files = Array.from(list ?? []).slice(0, Math.max(0, MAX_POST_PHOTOS - photoCount))
-    if (!files.length) return
+    if (!files.length) {
+      restorePickerFocus()
+      return
+    }
     setPreparing(true)
     const prepared: PreparedImage[] = []
     for (const file of files) {
@@ -202,6 +252,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
     if (prepared.length) props.onAddPhotos?.(prepared)
     setPreparing(false)
     if (fileInputRef.current) fileInputRef.current.value = ''
+    restorePickerFocus()
   }
 
   async function handleFile(file: File | undefined) {
@@ -230,7 +281,8 @@ export default function ComposeEditor(props: ComposeEditorProps) {
     }
   }
   const openPicker = () => {
-    if (props.onRequestPhotos?.()) return
+    pickerFocusRef.current = pickerFocusRef.current ?? captureRestorableFocus(document)
+    if (props.onRequestPhotos?.(() => restorePickerFocus(APP_GALLERY_FOCUS_RESTORE_DELAY_MS))) return
     fileInputRef.current?.click()
   }
   // Which photo of the swiped row is on screen (for its remove button and the counter).
@@ -252,6 +304,8 @@ export default function ComposeEditor(props: ComposeEditorProps) {
     : null
 
   const preset = resolveBackgroundPreset(props.backgroundKey)
+  // Edit: the other photos go with the first one (the post shows none without it).
+  const keptPhotos = !multi && previewImage ? props.keptPhotos ?? [] : []
 
   const sharedTail = (
     <>
@@ -272,8 +326,11 @@ export default function ComposeEditor(props: ComposeEditorProps) {
             text={props.sourceText}
             backgroundKey={preset.key}
             image={previewImage}
-            images={multi ? props.photos?.map((photo) => ({ url: photo.url, width: photo.width, height: photo.height })) : undefined}
+            images={multi
+              ? props.photos?.map((photo) => ({ url: photo.url, width: photo.width, height: photo.height }))
+              : previewImage && keptPhotos.length ? [previewImage, ...keptPhotos] : undefined}
             author={props.author}
+            publishedAt={props.publishedAt}
             controlSlot={props.previewControl}
             headerSlot={props.previewHeader}
           />
@@ -315,6 +372,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
           <button
             type="button"
             data-qa="compose-photo-pick"
+            onPointerDown={rememberPickerFocus}
             onClick={openPicker}
             disabled={props.disabled || preparing}
             className={textMode
@@ -367,6 +425,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
               <button
                 type="button"
                 data-qa="compose-photo-add"
+                onPointerDown={rememberPickerFocus}
                 onClick={openPicker}
                 disabled={props.disabled || preparing}
                 className="absolute bottom-3 end-3 inline-flex h-9 items-center gap-1 rounded-full bg-white/90 px-3 text-[13px] font-bold text-slate-900 shadow-md backdrop-blur-sm active:scale-95 disabled:opacity-60"
@@ -517,6 +576,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
                 <button
                   type="button"
                   data-qa="compose-photo-add"
+                  onPointerDown={rememberPickerFocus}
                   onClick={openPicker}
                   disabled={props.disabled || preparing}
                   aria-label={copy.addPhoto}
@@ -558,6 +618,17 @@ export default function ComposeEditor(props: ComposeEditorProps) {
               </div>
             </div>
           ) : null}
+          {keptPhotos.length ? (
+            <div className="mt-2" data-qa="compose-kept-photos">
+              <div className="no-scrollbar flex gap-2 overflow-x-auto">
+                {keptPhotos.map((photo) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={photo.url} src={photo.url} alt="" className="h-20 w-20 shrink-0 rounded-xl border border-foreground/10 object-cover" draggable={false} loading="lazy" />
+                ))}
+              </div>
+              <p className="mt-1.5 text-[12px] leading-snug text-foreground/55">{photoCopy.editOtherPhotos}</p>
+            </div>
+          ) : null}
 
           {preparing ? (
             <p role="status" aria-live="polite" className="mt-2 flex items-center gap-1.5 text-[13px] text-foreground/55">
@@ -575,6 +646,7 @@ export default function ComposeEditor(props: ComposeEditorProps) {
           <div className="-ms-2 mt-1.5 flex items-center gap-0.5">
             <ToolButton
               label={!multi && props.imagePreviewUrl ? copy.replacePhoto : copy.addPhoto}
+              onPointerDown={multi ? rememberPickerFocus : undefined}
               onClick={multi ? openPicker : () => fileInputRef.current?.click()}
               disabled={props.disabled || preparing || (multi && photoCount >= MAX_POST_PHOTOS)}
             >

@@ -58,8 +58,14 @@ describe("my page profile cache", () => {
       countryCode: "KR",
     },
     birthDate: { year: 1995, month: 4, day: 2 },
+    gender: "male" as const,
+    age: 31,
+    heightCm: 178,
     followersCount: 12,
     followingCount: 7,
+    faceVerified: true,
+    memberNumber: 155,
+    socialLinks: { instagram: "mingle.name" },
   });
 
   beforeEach(async () => {
@@ -104,10 +110,58 @@ describe("my page profile cache", () => {
       birthDate: null,
       location: null,
       nationalityCountry: null,
+      faceVerified: undefined,
     });
     expect(localStorage.getItem(STORAGE_KEY)).not.toContain("Seoul");
     expect(localStorage.getItem(STORAGE_KEY)).not.toContain("Unpublished");
     expect(localStorage.getItem(STORAGE_KEY)).not.toContain("1995");
+    expect(localStorage.getItem(STORAGE_KEY)).not.toContain("faceVerified");
+  });
+
+  // S2-46: the pill, the member number and the SNS icons arrived after the API
+  // answered and pushed "Edit profile" down under the finger.
+  it("keeps what sets the header's height across a cold start", async () => {
+    cache.writeMyPageProfileCache("user-1", { ...buildProfile(), blockMaleDms: true });
+
+    await loadFreshModule();
+
+    expect(cache.readMyPageProfileCache("user-1")).toMatchObject({
+      gender: "male",
+      age: 31,
+      heightCm: 178,
+      memberNumber: 155,
+      blockMaleDms: true,
+      socialLinks: { instagram: "mingle.name" },
+    });
+  });
+
+  it("reads a cache written before the pill was kept as a header without one", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      savedAt: Date.now(),
+      profile: {
+        image: null,
+        imageCropScale: null,
+        imageCropX: null,
+        imageCropY: null,
+        handle: "mingle.name",
+        name: "Mingle Name",
+        bio: null,
+        nationality: null,
+        primaryLanguages: ["ko"],
+        defaultConversationLanguages: ["ko"],
+        followersCount: 1,
+        followingCount: 2,
+      },
+    }));
+
+    expect(cache.readMyPageProfileCache("user-1")).toMatchObject({
+      handle: "mingle.name",
+      gender: null,
+      age: null,
+      heightCm: null,
+      memberNumber: null,
+      socialLinks: {},
+    });
   });
 
   it("drops a persisted snapshot that is too old or malformed", async () => {

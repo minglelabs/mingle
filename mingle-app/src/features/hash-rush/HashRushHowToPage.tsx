@@ -1,28 +1,32 @@
 'use client'
 
 // How to play, in the game's own words (engine/client/i18n.js: the same rules
-// the Hash Rush web page shows), in the app's language where the game has it.
-// The lines are the game's own fixed strings with a little markup (<b>).
+// the Hash Rush web page shows) where the game speaks the app's language, and
+// in the app's own translation of them (howto-copy.ts) for the other app
+// languages, so the page never has English rules under a translated title.
+// The lines are fixed strings with a little markup (<b>).
 
+import { resolveHashRushCopyLocale } from './copy'
 import { pickLanguage, stringsFor } from './engine/client/i18n.js'
+import { hashRushHowToCopy } from './howto-copy'
 
-type GameStrings = {
-  howto: string
+type HowToStrings = {
   tagline: string
   how: string[]
-  mapNames: Record<string, string>
 }
 
-export function hashRushHowToStrings(uiLocale: string): GameStrings {
-  const strings = (stringsFor(pickLanguage(uiLocale)) || stringsFor('en')) as GameStrings
-  return strings
+export function hashRushHowToStrings(uiLocale: string): HowToStrings {
+  const translated = hashRushHowToCopy(resolveHashRushCopyLocale(uiLocale))
+  if (translated) return translated
+  return (stringsFor(pickLanguage(uiLocale)) || stringsFor('en')) as HowToStrings
 }
 
 // Shots of the game (public/hash-rush/howto, taken from the game page at
 // phone size) next to the lines they show. Korean shots for Korean, English
 // for every other language. `after` is the line (1-based) they follow.
-// Captions are in the game's languages (the lines above them are the game's
-// own words), so a caption never reads in another language than its lines.
+// Captions here are in the game's languages; the other app languages have
+// theirs next to their lines (howto-copy.ts), so a caption never reads in
+// another language than its lines.
 type ShotLanguage = 'ko' | 'en' | 'ja' | 'zh-Hans' | 'zh-Hant'
 type Shot = { file: 'start' | 'seed' | 'maps'; after: number; caption: Record<ShotLanguage, string> }
 const SHOTS: Shot[] = [
@@ -68,11 +72,12 @@ function shotLanguage(uiLocale: string): ShotLanguage {
 function ShotFigure({ shot, uiLocale }: { shot: Shot, uiLocale: string }) {
   const lang = shotLanguage(uiLocale)
   const src = `/hash-rush/howto/${lang === 'ko' ? 'ko' : 'en'}-${shot.file}.jpg`
+  const caption = hashRushHowToCopy(resolveHashRushCopyLocale(uiLocale))?.shots[shot.file] ?? shot.caption[lang]
   return (
     <figure className="my-1 overflow-hidden rounded-2xl border border-gray-100 bg-gray-50" data-qa="hash-rush-howto-shot">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={shot.caption[lang]} loading="lazy" className="mx-auto block w-[72%] max-w-[260px] py-3" />
-      <figcaption className="border-t border-gray-100 bg-white px-3 py-2 text-[0.82rem] leading-snug text-gray-600">{shot.caption[lang]}</figcaption>
+      <img src={src} alt={caption} loading="lazy" className="mx-auto block w-[72%] max-w-[260px] py-3" />
+      <figcaption className="border-t border-gray-100 bg-white px-3 py-2 text-[0.82rem] leading-snug text-gray-600">{caption}</figcaption>
     </figure>
   )
 }
@@ -86,7 +91,7 @@ export default function HashRushHowToPage({ uiLocale }: { uiLocale: string }) {
     <div className="space-y-4 px-4 py-4 text-[0.94rem] leading-relaxed text-gray-800" data-qa="hash-rush-howto-page">
       <p
         className="rounded-2xl bg-amber-50 px-4 py-3 text-[0.95rem] text-amber-900"
-        // The game's own fixed string.
+        // A fixed string of the game or of howto-copy.ts.
         dangerouslySetInnerHTML={{ __html: strings.tagline }}
       />
       <ol className="space-y-3">

@@ -1,12 +1,13 @@
 "use client";
 
 import { canSwapExplorePage, isExplorePageStale } from "@/components/explore/explore-refresh";
+import { fitLabelFontPx } from "@/components/explore/fit-label";
 import { resolvePeopleSafetyCopy } from "@/i18n/people-safety-copy";
 import { Check, Loader2, MessageCircle, Search, SlidersHorizontal, Sparkles, UserPlus, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import BottomTabBar from "@/components/bottom-tab-bar";
 import FlagEmoji from "@/components/flag-emoji";
 import HomeNoticeStrip from "@/components/home/home-notices";
@@ -368,6 +369,35 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
   );
 }
 
+/**
+ * The follow label on one line, whole, in every language (see @/components/explore/fit-label).
+ * One that does not fit next to its icon gives up the icon first, then is drawn
+ * smaller. Most languages fit as they are and are only measured.
+ */
+function FollowButtonLabel({ following, text }: { following: boolean; text: string }) {
+  const iconRef = useRef<SVGSVGElement | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
+  useLayoutEffect(() => {
+    const icon = iconRef.current;
+    const label = labelRef.current;
+    if (!icon || !label) return;
+    if (icon.style.display) icon.style.display = "";
+    if (label.style.fontSize) label.style.fontSize = "";
+    if (label.scrollWidth <= label.clientWidth) return;
+    icon.style.display = "none";
+    if (label.scrollWidth <= label.clientWidth) return;
+    const fontPx = Number.parseFloat(window.getComputedStyle(label).fontSize);
+    label.style.fontSize = `${fitLabelFontPx({ fontPx, boxWidth: label.clientWidth, textWidth: label.scrollWidth })}px`;
+  }, [following, text]);
+  const Icon = following ? Check : UserPlus;
+  return (
+    <>
+      <Icon ref={iconRef} size={14} strokeWidth={following ? 3 : 2.4} className="shrink-0" aria-hidden="true" />
+      <span ref={labelRef} data-qa="home-card-follow-label" className="truncate">{text}</span>
+    </>
+  );
+}
+
 function PersonCard({
   person,
   locale,
@@ -497,8 +527,7 @@ function PersonCard({
               person.isFollowing ? "bg-gray-100 text-gray-600" : "bg-slate-900 text-white"
             }`}
           >
-            {person.isFollowing ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : <UserPlus size={14} strokeWidth={2.4} aria-hidden="true" />}
-            <span className="truncate">{person.isFollowing ? labels.following : labels.follow}</span>
+            <FollowButtonLabel following={person.isFollowing === true} text={person.isFollowing ? labels.following : labels.follow} />
           </button>
           <button
             type="button"

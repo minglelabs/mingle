@@ -97,6 +97,27 @@ export function parseWebViewStateSnapshot(
   }
 }
 
+/**
+ * The path of the screen the app was on when it last went to the background,
+ * for as long as the native shell would still reopen that screen (same TTL).
+ * The shell reopens a screen at a URL that can be the same as a plain launch
+ * (the feed), so this is how a page tells "reopened where it was left" from
+ * "launched". The account is not checked: it is read at launch, before the
+ * session is known, and only says where the person was (the snapshot is
+ * cleared on sign-out and on an account change).
+ */
+export function readBackgroundedScreenPath(rawValue: string | null, nowMs: number): string | null {
+  if (!rawValue) return null;
+  try {
+    const parsed = JSON.parse(rawValue) as Partial<WebViewStateSnapshot>;
+    if (parsed.version !== 1 || !isFiniteNumber(parsed.savedAtMs) || typeof parsed.screenKey !== "string") return null;
+    if (nowMs - parsed.savedAtMs > WEBVIEW_STATE_RESTORE_TTL_MS) return null;
+    return parsed.screenKey.split("?")[0] || null;
+  } catch {
+    return null;
+  }
+}
+
 type ScrollMetrics = { scrollTop: number; scrollHeight: number; clientHeight: number };
 
 export function isScrolledToEnd(metrics: ScrollMetrics): boolean {

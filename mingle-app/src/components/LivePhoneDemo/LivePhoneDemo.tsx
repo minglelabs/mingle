@@ -216,6 +216,7 @@ import {
 import {
   buildAccountPreferencesPatchBody,
   buildHydratedAccountPreferences,
+  keepDeviceAccountPreferences,
   commitAccountPreferencesEdit,
   flushCachedAccountPreferences,
   reconcileAccountPreferencesHydration,
@@ -271,6 +272,7 @@ import { reportUiDiagnostic } from '@/lib/ui-diagnostics'
 import { unreadDividerLabel } from '@/i18n/unread-divider-copy'
 import {
   AUTO_SCROLL_BOTTOM_THRESHOLD_PX,
+  resolveChatBoxResizeScrollTop,
   INITIAL_SCROLL_METRICS,
   LIVE_GROWTH_FOLLOW_MODE,
   USER_DETACH_REATTACH_DISTANCE_PX,
@@ -288,6 +290,8 @@ import {
   readLivePhoneDemoScrollHandlerMeasurement,
   recordLivePhoneDemoScrollHandlerMeasurement,
   resolveLateMessageHeightChangeAnchorScrollTop,
+  resolveRowReflowScrollTop,
+  didExistingRowsReflow,
   resolveLiveGrowthRollScrollTop,
   resolveUserDetachedFromBottom,
   resolveLivePhoneDemoScrollMeasurementCounter,
@@ -344,6 +348,7 @@ import VoiceTalkPanel, {
 } from './VoiceTalkPanel'
 import HashRushRoomLayer from '@/features/hash-rush/HashRushRoomLayer'
 import { VoiceTalkRoomContext, type VoiceTalkRoomState } from './voice-talk-room-context'
+import { normalizeVoiceCallMessage, resolveJoiningVoiceCallId } from '@/lib/voice-call-message'
 import { takeVoiceRoomEntry } from '@/lib/voice-room-entry'
 import { takePostCallEntry } from '@/lib/post-call'
 import { DuoCallSelfFace } from './DuoCallStage'
@@ -422,6 +427,8 @@ export { resolveKeyboardViewportInsetPx, resolveStableKeyboardViewportInsetPx }
 
 /** How long after a pointer-activated mic toggle its follow-up click is ignored. */
 const MIC_DUPLICATE_CLICK_WINDOW_MS = 5_000
+// How long Start keeps its pressed look when no render takes over.
+const MIC_PRESS_PENDING_MAX_MS = 2_000
 /** About as long as the iOS keyboard takes to slide down. */
 const KEYBOARD_CLOSE_EASE_MS = 250
 const VOLUME_THRESHOLD = 0.05
@@ -2320,10 +2327,13 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   }, [voiceTalkCaptionClock, voiceTalkCaptionLines, voiceTalkInterpretOn, voiceTalkState.joined])
   // Who is in the room's live call, for the "started a voice talk" message.
   const [voiceTalkParticipants, setVoiceTalkParticipants] = useState<VoiceTalkParticipantChip[]>([])
+  // When this phone began joining a call (kept until it is out of it).
+  const [voiceTalkJoinStartedAtMs, setVoiceTalkJoinStartedAtMs] = useState<number | null>(null)
   const handleVoiceTalkAvailability = useCallback((next: { live: boolean, joined: boolean, connected: boolean, callId: string | null }) => {
     setVoiceTalkState((prev) => (
       prev.live === next.live && prev.joined === next.joined && prev.connected === next.connected && prev.callId === next.callId ? prev : next
     ))
+    setVoiceTalkJoinStartedAtMs((prev) => (next.joined ? prev ?? Date.now() : null))
   }, [])
   // The native game (src/features/hash-rush): `hashRushGameActive` keeps it
   // alive in this room, also while lowered; `hashRushGameOpen` is it being up.
@@ -3659,9 +3669,18 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       })
       .then((body) => {
         if (cancelled) return
-        const hydratedPreferences = buildHydratedAccountPreferences(
-          body,
+        // What the answer leaves out (the app's API keeps no input mode) stays as this phone has it.
+        const devicePreferences = readCachedAccountPreferencesSnapshot(
+          accountPreferencesCacheIdentity,
           isLegacySonioxSilenceSliderNamespace(clientApiNamespace),
+        )?.preferences ?? { inputMode: persistedInputModeRef.current ?? undefined }
+        const hydratedPreferences = keepDeviceAccountPreferences(
+          buildHydratedAccountPreferences(
+            body,
+            isLegacySonioxSilenceSliderNamespace(clientApiNamespace),
+          ),
+          body,
+          devicePreferences,
         )
         const snapshot = reconcileAccountPreferencesHydration({
           identity: accountPreferencesCacheIdentity,
@@ -7009,6 +7028,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     if (!isVisible) setSpeechLengthCardOpen(false)
   }, [isVisible])
 
+  const micButtonRef = useRef<HTMLButtonElement | null>(null)
+  const micPressPendingTimerRef = useRef<number | null>(null)
   const performMicAction = useCallback((source: SttStopSource) => {
     // Locked in a voice talk: the call starts and stops speech-to-text itself.
     if (voiceTalkState.joined) return
@@ -7031,8 +7052,29 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       setScreenCaptureNoticeOpen(true)
       return
     }
+    // The next render can be over a second away on a slow phone (Galaxy S9),
+    // and Start looked untouched that long: the button itself shows the press
+    // now, until the render draws the connecting look (or nothing came of it).
+    const micButton = micButtonRef.current
+    if (micButton) {
+      micButton.dataset.pressPending = '1'
+      if (micPressPendingTimerRef.current !== null) window.clearTimeout(micPressPendingTimerRef.current)
+      micPressPendingTimerRef.current = window.setTimeout(() => {
+        micPressPendingTimerRef.current = null
+        delete micButton.dataset.pressPending
+      }, MIC_PRESS_PENDING_MAX_MS)
+    }
     void handleStartRecording()
   }, [handleStartRecording, handleStopRecording, isConnecting, isNativeAppRuntime, isNativeSttSessionOwner, isSttSessionRunning, sttCaptureSource, voiceTalkState.joined])
+  useEffect(() => {
+    if (!showConnectingOverlay && !isSttSessionRunning) return
+    if (micPressPendingTimerRef.current !== null) window.clearTimeout(micPressPendingTimerRef.current)
+    micPressPendingTimerRef.current = null
+    if (micButtonRef.current) delete micButtonRef.current.dataset.pressPending
+  }, [isSttSessionRunning, showConnectingOverlay])
+  useEffect(() => () => {
+    if (micPressPendingTimerRef.current !== null) window.clearTimeout(micPressPendingTimerRef.current)
+  }, [])
 
   // The language this viewer speaks in a call, and the call as a message
   // bubble needs it (the "started a voice talk" message's Join button).
@@ -7061,16 +7103,32 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     if (voiceTalkState.joined) return
     joinVoiceTalk({ conversationId, title: displayConversationTitle || undefined, lang: voiceTalkLang })
   }, [alwaysInVoiceTalk, conversationId, displayConversationTitle, headerMode, isVisible, isVoiceRoom, voiceTalkAvailable, voiceTalkLang, voiceTalkState.joined])
+  // While this phone joins, the room's status does not call the call live yet:
+  // the announcement the join just left is that call (voice-call-message.ts).
+  const joiningVoiceCallId = useMemo(() => {
+    if (!voiceTalkState.joined || voiceTalkState.callId) return null
+    const announcements: Array<{ callId: string, createdAtMs: number | null }> = []
+    for (const utterance of utterances) {
+      const callId = utterance.recalled ? null : normalizeVoiceCallMessage(utterance.voiceCall)?.callId
+      if (callId) announcements.push({ callId, createdAtMs: utterance.createdAtMs ?? null })
+    }
+    return resolveJoiningVoiceCallId({
+      joined: voiceTalkState.joined,
+      liveCallId: voiceTalkState.callId,
+      joinStartedAtMs: voiceTalkJoinStartedAtMs,
+      announcements,
+    })
+  }, [utterances, voiceTalkJoinStartedAtMs, voiceTalkState.callId, voiceTalkState.joined])
   const voiceTalkRoom = useMemo<VoiceTalkRoomState | null>(() => (
     headerMode === 'conversation' && conversationId && voiceTalkAvailable
       ? {
-          liveCallId: voiceTalkState.callId,
+          liveCallId: voiceTalkState.callId ?? joiningVoiceCallId,
           joined: voiceTalkState.joined,
           participants: voiceTalkParticipants,
           join: () => joinVoiceTalk({ conversationId, title: displayConversationTitle || undefined, lang: voiceTalkLang }),
         }
       : null
-  ), [conversationId, displayConversationTitle, headerMode, voiceTalkAvailable, voiceTalkLang, voiceTalkParticipants, voiceTalkState.callId, voiceTalkState.joined])
+  ), [conversationId, displayConversationTitle, headerMode, joiningVoiceCallId, voiceTalkAvailable, voiceTalkLang, voiceTalkParticipants, voiceTalkState.callId, voiceTalkState.joined])
 
   // A voice talk takes over the room's speech-to-text and read-aloud.
   // - While this phone is in a call, the Start/Stop button and the speaker
@@ -7426,6 +7484,10 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const suppressAutoScrollRef = useRef(false)
   const userScrollIntentUntilRef = useRef(0)
   const lastChatScrollTopRef = useRef(0)
+  // scrollTop + clientHeight as the view last stood: what a change of the box's height keeps in place.
+  const lastChatBottomEdgeRef = useRef(0)
+  // The height the chat box had when its resize was last handled (null: not seen yet).
+  const chatBoxClientHeightRef = useRef<number | null>(null)
   const userDetachedFromBottomRef = useRef(false)
   const hasInitialBottomAnchorRef = useRef(false)
   const bottomAnchorConversationRef = useRef(conversationId)
@@ -7592,12 +7654,25 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       viewportAnchor: viewportAnchorSnapshotRef.current,
     })
     lateMessageHeightChangeEffectAboveViewportAnchorRef.current = lateMessageHeightChangeEffect
-    const adjustedScrollTop = resolveLateMessageHeightChangeAnchorScrollTop({
+    const maxScrollTop = node.scrollHeight - node.clientHeight
+    const anchorScrollTop = resolveLateMessageHeightChangeAnchorScrollTop({
       viewportAnchor: viewportAnchorSnapshotRef.current,
       nextAnchors,
       currentScrollTop: node.scrollTop,
       deltaAboveAnchorPx: lateMessageHeightChangeEffect.deltaAboveAnchorPx,
-      maxScrollTop: node.scrollHeight - node.clientHeight,
+      maxScrollTop,
+    })
+    // A reader of the history keeps their row; a view that follows the latest
+    // message stays at the end (the distance is the one from before the rows changed).
+    const adjustedScrollTop = resolveRowReflowScrollTop({
+      isFollowingLatest: hasInitialBottomAnchorRef.current
+        && !userDetachedFromBottomRef.current
+        && !isPaginatingRef.current
+        && lastDistanceToBottomRef.current <= AUTO_SCROLL_BOTTOM_THRESHOLD_PX,
+      rowsReflowed: didExistingRowsReflow(previousAnchors, nextAnchors),
+      anchorScrollTop,
+      currentScrollTop: node.scrollTop,
+      maxScrollTop,
     })
     if (adjustedScrollTop !== null) {
       node.scrollTop = adjustedScrollTop
@@ -7775,6 +7850,14 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         shouldAutoScroll.current = false
       }
       lastChatScrollTopRef.current = node.scrollTop
+      // Only while the box still has the height its last resize was handled for. A
+      // scroll seen between a change of height and that handling (the browser's own
+      // clamp, or an older scroll arriving late) pairs the new height with an offset
+      // the resize has not placed yet: Galaxy S9 lost 52pt of the latest messages
+      // on some keyboard-to-panel changes.
+      if (node.clientHeight === chatBoxClientHeightRef.current) {
+        lastChatBottomEdgeRef.current = node.scrollTop + node.clientHeight
+      }
     }
     scheduleScrollEventDerivedState({ fromUserScroll: isUserScrollIntentActive() })
     if (measurementStartMs !== null) {
@@ -7928,10 +8011,53 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     utterances.length,
   ])
 
+  // The chat box gets shorter or taller with no scroll when the keyboard, the
+  // + panel or a banner comes and goes. What was at its bottom edge stays
+  // there, and the jump-to-latest button is worked out again.
+  // The chat box is not there while a room's stored transcript is being read
+  // (the spinner is drawn instead), so it is looked for again once that is done.
+  const isChatBoxMounted = headerMode !== 'conversation' || isStorageHydrated
+  useEffect(() => {
+    const node = chatRef.current
+    chatBoxClientHeightRef.current = null
+    if (!isChatBoxMounted || !node || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      const clientHeight = node.clientHeight
+      // Hidden (the room is off screen): nothing to keep, and no height to compare with later.
+      if (clientHeight <= 0) return
+      const previousClientHeight = chatBoxClientHeightRef.current
+      chatBoxClientHeightRef.current = clientHeight
+      if (previousClientHeight === null) {
+        lastChatBottomEdgeRef.current = node.scrollTop + clientHeight
+        return
+      }
+      if (previousClientHeight === clientHeight) return
+      if (hasInitialBottomAnchorRef.current && !isPaginatingRef.current) {
+        const target = resolveChatBoxResizeScrollTop({
+          previousBottomEdge: lastChatBottomEdgeRef.current,
+          clientHeight,
+          scrollTop: node.scrollTop,
+          scrollHeight: node.scrollHeight,
+        })
+        if (target !== null) {
+          node.scrollTop = target
+          lastChatScrollTopRef.current = target
+        }
+      }
+      lastChatBottomEdgeRef.current = node.scrollTop + clientHeight
+      updateScrollDerivedState()
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [isChatBoxMounted, updateScrollDerivedState])
+
+  // Rows are measured again whenever they may have changed height: the text
+  // size, the bubble layout (each row takes it in the same render), new rows.
   useLayoutEffect(() => {
     refreshScrollDateLabelAnchors()
     updateScrollDerivedState()
   }, [
+    bubbleDisplayMode,
     chatBubbleTextClassName,
     demoTypingText,
     liveUtterances.length,
@@ -8198,7 +8324,10 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     setHashRushGameActive(false)
     setHashRushGameChatMode(null)
     // The last one out ends the room's game now, so its card stops offering it.
-    if (alone ?? hashRushOthersHereRef.current === 0) void leaveHashRushRoomGame()
+    // A game that never connected cannot say who else is in (null): it ends
+    // too, and anyone still playing brings it back with their next heartbeat.
+    const othersHere = hashRushOthersHereRef.current
+    if (alone === true || othersHere === 0 || othersHere === null) void leaveHashRushRoomGame()
     hashRushOthersHereRef.current = null
   }, [hashRushLiveSessionId, leaveHashRushRoomGame, setDeclinedHashRushSessionId])
   // The Hash Rush page's main button: it was pressed on purpose, so no second question.
@@ -8572,6 +8701,14 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     setActionPanelOpenFor(open ? (composerShown ? 'text' : 'voice') : null)
   }, [composerShown])
   const photoPickerRef = useRef<((restoreTo?: unknown) => void) | null>(null)
+  // The voice talk question was opened from the "+" panel in keyboard mode.
+  const voiceTalkPromptKeyboardReturnRef = useRef(false)
+  const handleVoiceTalkStartPromptCancel = useCallback(() => {
+    if (!voiceTalkPromptKeyboardReturnRef.current) return
+    voiceTalkPromptKeyboardReturnRef.current = false
+    // Inside the Cancel tap: iOS only raises the keyboard from a touch.
+    if (composerShown) focusComposerTextarea()
+  }, [composerShown, focusComposerTextarea])
   const actionPanelHeightPx = resolveChatActionPanelHeightPx(lastKeyboardHeightPx)
   const conversationImageCopy = useMemo(() => resolveConversationImageCopy(uiLocale), [uiLocale])
   const handleActionPanelToggle = useCallback(() => {
@@ -8618,7 +8755,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         label: voiceTalkMenuItem.label,
         icon: <Phone size={21} strokeWidth={2} />,
         active: voiceTalkMenuItem.active,
-        onSelect: closeThen(voiceTalkMenuItem.onSelect),
+        // The panel took the keyboard: cancelling the question gives it back.
+        onSelect: closeThen(() => {
+          voiceTalkPromptKeyboardReturnRef.current = composerShown
+          voiceTalkMenuItem.onSelect()
+        }),
       })
     }
     if (pipMenuItem) {
@@ -8989,7 +9130,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     open: hashRushGameChatShown,
     dockHeightPx: hashRushGameDockHeightPx,
     interpreting: isReady,
-    onOpen: openHashRushGameChat,
+    // The game's button hands over its click event, not an input mode.
+    onOpen: () => openHashRushGameChat(),
     onClose: closeHashRushGameChat,
   }), [
     closeHashRushGameChat,
@@ -9379,6 +9521,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
             onAvailabilityChange={handleVoiceTalkAvailability}
                 onParticipantsChange={setVoiceTalkParticipants}
             openSignal={voiceTalkOpenSignal}
+            onStartPromptCancel={handleVoiceTalkStartPromptCancel}
             screenVisible={isVisible}
             leaveSignal={voiceTalkLeaveSignal}
             listenOnly={voiceTalkListenOnly}
@@ -9450,7 +9593,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
           }}
         >
           {headerMode === 'conversation' && onBack ? (
-            <div className="relative z-20 flex min-w-0 flex-1 items-center gap-2 pe-3">
+            <div className={`relative z-20 flex min-w-0 flex-1 items-center gap-2 ${conversationTitleBadge ? 'pe-1.5' : 'pe-3'}`}>
               <button
                 type="button"
                 onClick={onBack}
@@ -9459,13 +9602,16 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
               >
                 <ChevronLeft className="rtl:-scale-x-100" size={24} strokeWidth={2.4} />
               </button>
-              <div className={conversationTitleBadge ? 'flex min-w-0 flex-1 items-center gap-1.5' : 'min-w-0 flex-1'}>
+              <div className={conversationTitleBadge ? 'room-title-row flex min-w-0 flex-1 items-center gap-1.5' : 'min-w-0 flex-1'}>
                 <button
                   type="button"
                   onClick={openRenameConversationDialog}
                   disabled={!conversationId || isRenamingConversation || isDuoCall}
                   aria-label={roomManagementCopy.renameButtonLabel}
-                  className={`block truncate text-start text-[0.98rem] font-semibold text-gray-950 outline-none transition-colors hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-default disabled:opacity-100 ${
+                  // A name reads in its own direction (an Arabic page cut a Latin
+                  // name at its start), on the side the page reads from.
+                  dir="auto"
+                  className={`user-text-own-direction block truncate text-[0.98rem] font-semibold text-gray-950 outline-none transition-colors hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-default disabled:opacity-100 ${
                     conversationTitleBadge ? 'min-w-0' : 'w-full'
                   }`}
                 >
@@ -11493,6 +11639,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                 >
                   <button
                     type="button"
+                    // Keeps the composer's focus, so the keyboard stays up (QA 12-12).
+                    onPointerDown={(event) => event.preventDefault()}
+                    onMouseDown={(event) => event.preventDefault()}
                     onClick={handleScrollToBottom}
                     className="pointer-events-auto inline-flex items-center justify-center rounded-full border border-black/10 bg-white text-black shadow-[0_4px_12px_rgba(0,0,0,0.18)]"
                     style={{
@@ -11991,6 +12140,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
 
                   <motion.div className="flex self-end justify-center">
                     <button
+                      ref={micButtonRef}
                       data-qa="live-demo-mic-button"
                       onPointerDown={handleMicPointerDown}
                       onPointerUp={handleMicPointerUp}
@@ -11999,7 +12149,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                       // In a voice talk the call runs speech-to-text itself.
                       disabled={(isPreparingStart && !isConnecting) || voiceTalkState.joined}
                       aria-label={isReady || isConnecting ? VOICE_MODE_STOP_LABEL : VOICE_MODE_START_LABEL}
-                      className="relative flex items-center justify-center px-[18px] transition-all duration-200 active:scale-95 disabled:opacity-50"
+                      className="relative flex items-center justify-center px-[18px] transition-all duration-200 active:scale-95 disabled:opacity-50 data-[press-pending]:scale-95 data-[press-pending]:opacity-60"
                       style={{
                         width: `${VOICE_MODE_STT_BUTTON_WIDTH_PX}px`,
                         height: `${VOICE_MODE_STT_BUTTON_HEIGHT_PX}px`,

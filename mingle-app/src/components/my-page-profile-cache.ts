@@ -1,8 +1,8 @@
 "use client";
-import type { SocialLinks } from "@/lib/social-links";
+import { sanitizeSocialLinks, type SocialLinks } from "@/lib/social-links";
 
 import type { BirthDateParts } from "@/lib/birth-date";
-import type { ProfileGender } from "@/lib/profile-gender";
+import { normalizeProfileGender, type ProfileGender } from "@/lib/profile-gender";
 import type { ProfileLocationRecord } from "@/lib/profile-location";
 import { sanitizeInterestLanguages, type InterestLanguage } from "@/lib/interest-languages";
 
@@ -38,16 +38,18 @@ export type MyPageProfileRecord = {
   faceVerified?: boolean;
   /** "Member #N" (see @/server/member-number); absent for staff accounts. */
   memberNumber?: number | null;
-  /** A woman's "no new chats from men" (memory only, from the API). */
+  /** A woman's "no new chats from men". */
   blockMaleDms?: boolean;
   /** Own SNS handles shown as icons (src/lib/social-links.ts). */
   socialLinks?: SocialLinks;
 };
 
-// Only what the profile header shows is written to disk. Location, birth date,
-// gender/age and the unpublished bio draft stay in memory and are restored by the API
-// refresh that follows every mount.
-type PersistedMyPageProfile = Omit<MyPageProfileRecord, "bioDraft" | "birthDate" | "gender" | "age" | "heightCm" | "location" | "faceVerified" | "memberNumber" | "blockMaleDms">;
+// Only what the profile header shows is written to disk: the gender-age pill, the
+// member number and the SNS icons are part of it, so a cold start draws the header
+// at its final height (and a woman's switch row, which the gender brings, in its
+// last state). Location, birth date, the unpublished bio draft and the selfie
+// check stay in memory and are restored by the API refresh that follows every mount.
+type PersistedMyPageProfile = Omit<MyPageProfileRecord, "bioDraft" | "birthDate" | "location" | "faceVerified">;
 
 type PersistedMyPageProfileRecord = {
   savedAt: number;
@@ -96,6 +98,11 @@ function isNullableFiniteNumber(value: unknown): value is number | null {
 
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+// Older caches have none of the pill fields: absent reads as "not known yet".
+function optionalCount(value: unknown): number | null {
+  return isCount(value) ? value : null;
 }
 
 function normalizePersistedRecord(value: unknown, now = Date.now()): MyPageProfileRecord | null {
@@ -148,9 +155,15 @@ function normalizePersistedRecord(value: unknown, now = Date.now()): MyPageProfi
     primaryLanguages: profile.primaryLanguages,
     interestLanguages: sanitizeInterestLanguages(profile.interestLanguages),
     defaultConversationLanguages: profile.defaultConversationLanguages,
+    gender: normalizeProfileGender(profile.gender),
+    age: optionalCount(profile.age),
+    heightCm: optionalCount(profile.heightCm),
     followersCount: profile.followersCount,
     followingCount: profile.followingCount,
     ...(profile.isOfficial ? { isOfficial: true } : {}),
+    memberNumber: optionalCount(profile.memberNumber),
+    ...(profile.blockMaleDms === true ? { blockMaleDms: true } : {}),
+    socialLinks: sanitizeSocialLinks(profile.socialLinks),
   };
 }
 
@@ -203,9 +216,15 @@ export function writeMyPageProfileCache(userId: string, profile: MyPageProfileRe
       primaryLanguages: profile.primaryLanguages,
       interestLanguages: profile.interestLanguages ?? [],
       defaultConversationLanguages: profile.defaultConversationLanguages,
+      gender: profile.gender ?? null,
+      age: profile.age ?? null,
+      heightCm: profile.heightCm ?? null,
       followersCount: profile.followersCount,
       followingCount: profile.followingCount,
       ...(profile.isOfficial ? { isOfficial: true } : {}),
+      memberNumber: profile.memberNumber ?? null,
+      ...(profile.blockMaleDms ? { blockMaleDms: true } : {}),
+      socialLinks: profile.socialLinks ?? {},
     },
   };
   try {

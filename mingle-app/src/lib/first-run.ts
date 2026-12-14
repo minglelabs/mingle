@@ -8,6 +8,8 @@
  * A device that finished the older, longer onboarding never gets these flags,
  * so nothing here changes what existing users see.
  */
+import { readBackgroundedScreenPath, readStoredWebViewStateSnapshot } from '@/lib/webview-state-restore'
+
 export const LS_KEY_FIRST_SPEAK_PENDING = 'mingle_first_speak_pending_v1'
 export const LS_KEY_DISCOVERY_PROMPT_DUE = 'mingle_discovery_prompt_due_v1'
 
@@ -141,6 +143,22 @@ export function shouldGoHomeAfterSignIn(now: number = Date.now(), storage: First
   }
 }
 
+const FEED_PATH_PATTERN = /^\/[^/]+\/feed\/?$/
+
+/**
+ * True when the app last went to the background on the feed, recently enough
+ * for the app shell to reopen it there. The shell reopens the feed at the very
+ * URL of a plain launch, so the saved screen state is the only thing that
+ * tells the two apart.
+ */
+export function wasAppLeftOnFeed(
+  now: number = Date.now(),
+  rawSnapshot: string | null = readStoredWebViewStateSnapshot(),
+): boolean {
+  const path = readBackgroundedScreenPath(rawSnapshot, now)
+  return path !== null && FEED_PATH_PATTERN.test(path)
+}
+
 /**
  * The feed page's launch move to home (the explore tab): only when this page
  * was loaded on the feed itself (owner, 2026-12-01: back from a profile opened
@@ -161,10 +179,18 @@ export function shouldMoveFeedLaunchToHome(input: {
   navigationType?: string | null
   /** The feed reached by the tab bar (`nativeTabRoot=1`), never the app's launch URL. */
   isTabRoot?: boolean
+  /**
+   * The app was left on the feed and is reopened there after it was closed in
+   * the background: the person gets the screen they left, like a room or the
+   * conversation list (QA 12-12: a relaunch from the feed showed explore).
+   * Read from the saved screen state when not given.
+   */
+  leftOnFeed?: boolean
 }): boolean {
   if (input.navigationType === 'back_forward' || input.navigationType === 'reload') return false
   if (input.isTabRoot) return false
-  return input.launchHome && input.isNativeApp && input.launchedOnFeed && !input.hasPostTarget
+  if (!(input.launchHome && input.isNativeApp && input.launchedOnFeed && !input.hasPostTarget)) return false
+  return !(input.leftOnFeed ?? wasAppLeftOnFeed())
 }
 
 /**
@@ -185,5 +211,5 @@ export function isDocumentLoadedOnFeed(
       // Keep the current path.
     }
   }
-  return /^\/[^/]+\/feed\/?$/.test(pathname)
+  return FEED_PATH_PATTERN.test(pathname)
 }

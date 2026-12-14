@@ -71,7 +71,9 @@ describe("open room call: who is on the stage when they join", () => {
 
   it("keeps no seat for someone the media server lost a while ago", async () => {
     const store = createMemoryVoiceStore();
-    const t0 = new Date("2026-12-12T10:00:00Z");
+    // The store stamps a join with the real clock, and the grace for people
+    // mid-join is counted from that stamp: a fixed date here falls behind it.
+    const t0 = new Date();
     await joinVoiceCall(store, { channelId: CHANNEL, userId: "host", lang: "ko", interpretOn: false, stage, now: t0 });
     await joinVoiceCall(store, { channelId: CHANNEL, userId: "guest", lang: "ko", interpretOn: false, stage, now: t0 });
     await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: "guest" });

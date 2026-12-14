@@ -2,17 +2,18 @@
 
 import type { FeedPostImageDto } from "@/lib/feed-post-dto";
 import { generatePreviewText } from "@/lib/post-preview-text";
-import { resolveViewColors } from "@/components/feed/feed-post-view";
+import { postForegroundTone } from "@/lib/post-backgrounds";
 import FeedPostView from "@/components/feed/feed-post-view";
-import { imageAspectRatio } from "@/components/feed/feed-card-format";
-import { useMemo, type ReactNode } from "react";
+import { FeedAuthorRow, FeedCardAction, type FeedCardAuthor } from "@/components/feed/feed-card-parts";
+import { foregroundTokens, imageAspectRatio } from "@/components/feed/feed-card-format";
+import { useMemo, useState, type ReactNode } from "react";
 
 /**
- * CONTRACT STUB body — the props are frozen; only the body is implemented here.
- *
  * Non-interactive full-screen rendering of an unpublished post. It draws
- * through the same `FeedPostView` layout as a real feed card, so C2's compose
- * preview cannot drift from what actually gets published.
+ * through the same `FeedPostView` layout and the same author row and action
+ * column (`feed-card-parts`) as a real feed card, so the compose preview
+ * cannot drift from what actually gets published. What only exists once the
+ * post is up is left out: the translation flags and the follow badge.
  */
 export type FeedPostPreviewProps = {
   locale: string;
@@ -21,20 +22,25 @@ export type FeedPostPreviewProps = {
   image: FeedPostImageDto | null;
   /** Every photo in order when there are several; the first is `image`. */
   images?: FeedPostImageDto[];
-  author: { name: string | null; handle: string; imageUrl: string | null };
+  /** The flag and the languages are drawn when given, as on the card. */
+  author: { name: string | null; handle: string } & FeedCardAuthor;
+  /** When the post went up (edit); absent: now, as a new post's card will say. */
+  publishedAt?: string;
   /** Under the text, as on the card (the kind of post: a call post's title and button). */
   controlSlot?: ReactNode;
   /** Above the author row, as on the card (a call post's invitation). */
   headerSlot?: ReactNode;
 };
 
-const PREVIEW_CARD_HEIGHT = "100dvh";
+/** Fills the box it is shown in (the compose screen's full-screen layer). */
+const PREVIEW_CARD_HEIGHT = "100%";
 
-export default function FeedPostPreview({ text, backgroundKey, image, images, author, controlSlot, headerSlot }: FeedPostPreviewProps) {
+export default function FeedPostPreview({ locale, text, backgroundKey, image, images, author, publishedAt, controlSlot, headerSlot }: FeedPostPreviewProps) {
   const preview = useMemo(() => generatePreviewText(text), [text]);
-  const colors = useMemo(() => resolveViewColors(backgroundKey, Boolean(image)), [backgroundKey, image]);
+  const tone = postForegroundTone(backgroundKey, Boolean(image));
+  const fg = foregroundTokens(tone);
   const displayName = author.name?.trim() || `@${author.handle}`;
-  const initial = displayName.charAt(0).toUpperCase();
+  const [openedAt] = useState(() => new Date().toISOString());
 
   return (
     <FeedPostView
@@ -50,31 +56,23 @@ export default function FeedPostPreview({ text, backgroundKey, image, images, au
       controlSlot={controlSlot}
       authorSlot={
         <>
-        {headerSlot}
-        <div className="mb-3 flex items-center gap-3">
-          {author.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={author.imageUrl}
-              alt=""
-              className="h-12 w-12 shrink-0 rounded-full object-cover"
-              draggable={false}
-            />
-          ) : (
-            <span
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/20 text-lg font-bold"
-              style={{ color: colors.textColor }}
-            >
-              {initial}
-            </span>
-          )}
-          <span
-            className="truncate text-[17px] font-bold"
-            style={{ color: colors.textColor, textShadow: colors.textShadow }}
-          >
-            {displayName}
-          </span>
-        </div>
+          {headerSlot}
+          <FeedAuthorRow
+            author={author}
+            displayName={displayName}
+            publishedAt={publishedAt ?? openedAt}
+            locale={locale}
+            fg={fg}
+            tone={tone}
+            eagerImage
+          />
+        </>
+      }
+      actionSlot={
+        <>
+          <FeedCardAction kind="like" fg={fg} />
+          <FeedCardAction kind="comment" fg={fg} />
+          <FeedCardAction kind="more" fg={fg} />
         </>
       }
     />

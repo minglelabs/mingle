@@ -34,6 +34,7 @@ import { resolveWomenSafetyCopy } from "@/i18n/women-safety-copy";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
 import { registerNativeEdgeSwipeSuppression } from "@/components/slide-surface";
+import { usePageTopPin } from "@/lib/use-page-top-pin";
 import { isLeftEdgeSwipeBack, isLeftEdgeSwipeStart } from "@/lib/edge-swipe";
 import {
   buildLanguageSelectorItems,
@@ -463,6 +464,9 @@ export default function LanguageOnboardingModal({
   // The native WKWebView edge-swipe would navigate the page underneath, so the
   // modal owns the gesture and maps it to the same step-back as the chevron.
   useEffect(() => registerNativeEdgeSwipeSuppression(), []);
+  // Mounted only while it is open (the first run, the feed's login sheet, the profile
+  // questions): the keyboard of its text fields must not pan the page under it.
+  usePageTopPin(true);
 
   // Keep the opened level question visible when the tapped row sits near the
   // bottom of the list.

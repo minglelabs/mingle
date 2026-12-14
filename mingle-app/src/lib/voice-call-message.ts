@@ -34,3 +34,28 @@ export function resolveVoiceCallMessageState(input: {
   if (!input.liveCallId || input.liveCallId !== input.message.callId) return 'ended'
   return input.joined ? 'joined' : 'joinable'
 }
+
+/** How far a phone's clock and the server's may disagree about when the join's announcement was written. */
+export const VOICE_CALL_JOIN_ANNOUNCEMENT_SLACK_MS = 30_000
+
+/**
+ * The call this phone is joining, before the room's status reports it as live
+ * (the status follows the join by a few seconds, longer on a slow phone): the
+ * announcement the join itself just left in the room. Without it that card
+ * read "Voice talk ended" while the panel still said "Connecting...".
+ * `announcements` are the room's call messages, oldest first.
+ */
+export function resolveJoiningVoiceCallId(input: {
+  /** This phone is joining or in a call. */
+  joined: boolean
+  /** The room's live call as the status reports it. */
+  liveCallId: string | null
+  /** When this phone began joining (its own clock). */
+  joinStartedAtMs: number | null
+  announcements: ReadonlyArray<{ callId: string; createdAtMs: number | null }>
+}): string | null {
+  if (!input.joined || input.liveCallId || input.joinStartedAtMs === null) return null
+  const latest = input.announcements[input.announcements.length - 1]
+  if (!latest || latest.createdAtMs === null) return null
+  return latest.createdAtMs >= input.joinStartedAtMs - VOICE_CALL_JOIN_ANNOUNCEMENT_SLACK_MS ? latest.callId : null
+}

@@ -239,6 +239,7 @@ import { requestProfileBasics } from "@/lib/profile-basics";
 import { feedCopy } from "@/i18n/feed-copy";import { getSpeakerAvatar } from "@/components/LivePhoneDemo/speaker-avatar";
 import { buildNativeAwareTabHref, clearTopLevelTabSwitch, markTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
 import { displayRoomTitle, VOICE_LOUNGE_TITLE } from "@/lib/voice-lounge-title";
+import { localizeFixedMessagePreview } from "@/i18n/fixed-message-preview-copy";
 
 const MingleHome = lazy(() => import("@/components/mingle-home"));
 const SpeakTrial = lazy(() => import("@/components/onboarding/speak-trial"));
@@ -1023,7 +1024,11 @@ function mapConversationSummaryToItem(
 ): ConversationItem {
   const title = displayRoomTitle(conversation.title, locale);
   const normalizedInterimPreview = interimPreview?.preview.trim() || "";
-  const latestMessagePreview = normalizedInterimPreview || conversation.latestMessagePreview || "";
+  // A photo or a voice talk is stored with a fixed English text: the line shows it in the viewer's language.
+  const latestMessagePreview = localizeFixedMessagePreview(
+    normalizedInterimPreview || conversation.latestMessagePreview || "",
+    locale,
+  );
   const latestMessageAt = interimPreview?.createdAt.trim() || conversation.latestMessageAt || conversation.createdAt;
   const latestSpeaker = interimPreview?.speaker?.trim() || conversation.latestSpeaker || null;
   const latestSpeakerAvatarSeed = interimPreview?.speakerAvatarSeed?.trim()
@@ -5182,11 +5187,14 @@ export default function ConversationList({
       return true;
     }
     if (!activeConversation || isCreatingConversation) return false;
-    closeConversationOverlay(activeConversation, { animateExit: true, replaceUrl: true });
+    // The same way out as the room's own back button: the room's history entry
+    // is stepped back from, not turned into a second copy of the list, which
+    // the next press then had to walk through with nothing changing on screen.
+    void handleCloseActiveConversation();
     return true;
   }, 5), [
     activeConversation,
-    closeConversationOverlay,
+    handleCloseActiveConversation,
     closeConversationSurface,
     closeSearchOverlay,
     conversationProfileId,
@@ -5743,6 +5751,10 @@ export default function ConversationList({
   useEffect(() => {
     if (sessionStatus !== "authenticated" || languageOnboardingPhase !== "ready" || isHaveAccountSkipPending()) return;
     saveNativeAccountHint(readLastSignInMethod());
+    // This phone has an account: if its session ends without a sign-out, "Sign in"
+    // goes to sign-in, never to the new device's speak trial with its live
+    // microphone (QA 12-12; the sign-out itself marks it in my-page).
+    markSpeakTrialDone();
   }, [haveAccountChecked, languageOnboardingPhase, sessionStatus]);
 
   // "I already have an account" on the first screen (owner, 2026-11-25): no

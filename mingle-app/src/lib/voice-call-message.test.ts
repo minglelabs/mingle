@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildVoiceCallMessageClientId,
   normalizeVoiceCallMessage,
+  resolveJoiningVoiceCallId,
   resolveVoiceCallMessageState,
 } from './voice-call-message'
 
@@ -25,5 +26,31 @@ describe('voice call message', () => {
     // The call ended, or a later call is live now.
     expect(resolveVoiceCallMessageState({ message, liveCallId: null, joined: false })).toBe('ended')
     expect(resolveVoiceCallMessageState({ message, liveCallId: 'c2', joined: true })).toBe('ended')
+  })
+})
+
+describe('the call this phone is joining', () => {
+  const joinStartedAtMs = 1_000_000
+  const old = { callId: 'old', createdAtMs: joinStartedAtMs - 600_000 }
+  const mine = { callId: 'mine', createdAtMs: joinStartedAtMs + 400 }
+
+  it('is the announcement the join just left, while the status does not call it live yet', () => {
+    expect(resolveJoiningVoiceCallId({ joined: true, liveCallId: null, joinStartedAtMs, announcements: [old, mine] })).toBe('mine')
+    // The server clock may run a little behind the phone's.
+    expect(resolveJoiningVoiceCallId({
+      joined: true, liveCallId: null, joinStartedAtMs,
+      announcements: [old, { callId: 'mine', createdAtMs: joinStartedAtMs - 5_000 }],
+    })).toBe('mine')
+  })
+
+  it('never brings back an old call, also before the new announcement has arrived', () => {
+    expect(resolveJoiningVoiceCallId({ joined: true, liveCallId: null, joinStartedAtMs, announcements: [old] })).toBeNull()
+    expect(resolveJoiningVoiceCallId({ joined: true, liveCallId: null, joinStartedAtMs, announcements: [] })).toBeNull()
+    expect(resolveJoiningVoiceCallId({ joined: true, liveCallId: null, joinStartedAtMs, announcements: [{ callId: 'x', createdAtMs: null }] })).toBeNull()
+  })
+
+  it('steps aside once the status knows the call, and when this phone is not joining', () => {
+    expect(resolveJoiningVoiceCallId({ joined: true, liveCallId: 'live', joinStartedAtMs, announcements: [mine] })).toBeNull()
+    expect(resolveJoiningVoiceCallId({ joined: false, liveCallId: null, joinStartedAtMs: null, announcements: [mine] })).toBeNull()
   })
 })

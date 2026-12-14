@@ -35,7 +35,9 @@ describe('hash rush started from the room, like a voice talk', () => {
     expect(layer).toContain('data-qa="hash-rush-stop-round"')
     expect(layer).toContain('onClick={() => { const alone = confirmQuit ? confirmQuit.alone : false; setConfirmQuit(null); onQuit(alone) }}')
     // The last one out ends the room's game now.
-    expect(liveDemo).toContain('if (alone ?? hashRushOthersHereRef.current === 0) void leaveHashRushRoomGame()')
+    // One that never connected cannot say who else is in: it ends too, and a
+    // phone still playing brings the game back with its next heartbeat.
+    expect(liveDemo).toContain('if (alone === true || othersHere === 0 || othersHere === null) void leaveHashRushRoomGame()')
     const quit = liveDemo.slice(liveDemo.indexOf('const quitHashRushGame = useCallback((alone?: boolean) => {'))
     expect(quit.slice(0, 400)).toContain('setHashRushGameActive(false)')
     expect(quit.slice(0, 400)).toContain('setDeclinedHashRushSessionId(hashRushLiveSessionId)')

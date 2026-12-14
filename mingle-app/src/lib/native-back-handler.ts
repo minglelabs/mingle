@@ -29,6 +29,20 @@ function resolveNativeBackHandlerWindow(): NativeBackHandlerWindow | null {
   return window as NativeBackHandlerWindow;
 }
 
+/**
+ * False when no entry is behind this one, so a step back would do nothing.
+ * `history.length` also counts the entries ahead: a room or a panel that was
+ * opened and closed leaves one, and the first page then looked as if it had
+ * somewhere to go back to (QA 12-12, Galaxy: back on the Chats list and on My
+ * page did nothing, press after press, and the app never left). The Navigation
+ * API knows the position; without it the length is the best there is.
+ */
+export function canPageStepBack(pageWindow: Pick<Window, "history">): boolean {
+  const navigation = (pageWindow as { navigation?: { canGoBack?: unknown } }).navigation;
+  if (typeof navigation?.canGoBack === "boolean") return navigation.canGoBack;
+  return pageWindow.history.length > 1;
+}
+
 function dispatchNativeBack(bridgeWindow: NativeBackHandlerWindow): boolean {
   const nextHandlers = bridgeWindow[NATIVE_BACK_HANDLER_KEY];
   if (!Array.isArray(nextHandlers)) return false;
@@ -49,7 +63,7 @@ function dispatchNativeBack(bridgeWindow: NativeBackHandlerWindow): boolean {
   // A page with neither (a landing with no history) would swallow the press, so leave from it too.
   try {
     const atTabRoot = new URLSearchParams(bridgeWindow.location.search).get("nativeTabRoot") === "1";
-    if (!atTabRoot && bridgeWindow.history.length <= 1) {
+    if (!atTabRoot && !canPageStepBack(bridgeWindow)) {
       bridgeWindow.ReactNativeWebView?.postMessage?.(JSON.stringify({ type: "native_back_at_tab_root" }));
       return true;
     }
