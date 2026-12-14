@@ -35,9 +35,9 @@ export const BEAMS_MEET = { x: first.x + TIP_U, y: 58, z: (first.z + last.z) / 2
  * stone's west edge it hangs (the blade's face ends at 0.62), `sway` how far its free end moves.
  */
 export const GRATITUDE_FLAG = { width: 1.2, height: 0.8, y: 2.45, x: 0.78, sway: 0.1 };
-/** The plaque's slanted top: it rises from 0.3 m at its front (east) edge to 1 m at the back. */
-const PLAQUE_FRONT = 0.3;
-const PLAQUE_BACK = 1.0;
+/** The plaque's slanted top: it rises from 0.45 m at its front (east) edge to 1.5 m at the back. */
+const PLAQUE_FRONT = 0.45;
+const PLAQUE_BACK = 1.5;
 
 /** A stone's side outline: x runs east from the blade's outer edge, y up. */
 function stoneShape(): THREE.Shape {

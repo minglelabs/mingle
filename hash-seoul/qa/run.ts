@@ -1838,7 +1838,8 @@ async function coreChecks(): Promise<void> {
     const away = await a.until((seen) => seen.spot === null && seen.talk === null, 'no spot on the open square');
     assert.equal(away.seated, false);
     assert.equal(await a.page.getByTestId('spot-chip').count(), 0);
-    assert.equal(await a.page.locator('.spot-tag').count(), SPOTS.length);
+    // Every gathering spot, and the busking stage.
+    assert.equal(await a.page.locator('.spot-tag').count(), SPOTS.length + 1);
     assert.ok(SPOTS.length >= 5, 'the square should have several places to sit');
     // Where the map drops one: outside the ring, the place and its label ahead.
     const arrival = SPOT_ARRIVALS[LAWN.id];
@@ -2956,7 +2957,7 @@ async function coreChecks(): Promise<void> {
 
       // As a link: the picture goes up once, and its page shows it to whoever opens the link, with the way in.
       const link = await copiedLink(c, () => c.page.getByTestId('photo-link').tap());
-      assert.match(link, new RegExp(`^${WORLD.replace('127.0.0.1', 'localhost')}/p/[a-z0-9]{12}$`));
+      assert.match(link, new RegExp(`^${WORLD.replace('127.0.0.1', 'localhost')}/p/[a-z0-9]{12}\\?c=[A-Za-z0-9]+&i=\\d+&x=-?[\\d.]+&z=-?[\\d.]+$`));
       await toastOf(c, en['share.copied']);
       const shared = await (await fetch(link)).text();
       const image = /property="og:image" content="([^"]+)"/.exec(shared)?.[1] ?? '';
@@ -3065,7 +3066,7 @@ async function coreChecks(): Promise<void> {
     await a.still();
     await a.shot('20-busking');
     // Its screen: a YouTube link pasted here is on for everybody before the stage (the player itself is not loaded here).
-    await a.page.route('**://www.youtube-nocookie.com/**', (route) => route.abort());
+    await a.page.route('**://www.youtube-nocookie.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>video</title>' }));
     await a.page.getByTestId('screen-link').fill('not a link');
     await a.page.getByTestId('screen-play').tap();
     await sleep(300);
