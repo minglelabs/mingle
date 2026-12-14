@@ -24,6 +24,7 @@
     "qa:voice": "tsx qa/run.ts --voice"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "livekit-client": "2.26.2",
     "qrcode-generator": "1.4.4",
     "react": "19.3.1",
