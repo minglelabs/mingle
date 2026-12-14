@@ -137,6 +137,22 @@ ul {
   white-space: nowrap;
 }
 
+.tag-ai {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #111827;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+}
+
+.tag-ai[hidden] {
+  display: none;
+}
+
 .tag-name span {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -3002,7 +3002,7 @@ async function coreChecks(): Promise<void> {
   }, [a]);
 
   console.log('\nThe demo visitors');
-  await check('a demo visitor greets whoever walks up, translated and free of charge', async () => {
+  await check('an AI passer-by says hello in a few words to whoever walks up, answers when spoken to, and is marked AI', async () => {
     await a.goto(`/?server=${encodeURIComponent(`ws://localhost:${PORTS.botWorld}`)}&auto=1`);
     const seen = await a.until((state) => state.phase === 'world', 'entering the world with demo visitors', 20_000);
     // The count in the corner is of people: the demo visitors are in the world, not in it.
@@ -3017,9 +3017,18 @@ async function coreChecks(): Promise<void> {
         if (engine.canStand(x + dx, z + dz)) return engine.teleport(x + dx, z + dz, 0);
       }
     }, [bot.x, bot.z] as const);
-    const greeted = await a.until((state) => state.lines.some((line) => !line.mine && line.translated?.startsWith('[ko] ')), 'a translated greeting', 15_000);
+    // A few words, in the visitor's own language (nothing to translate), from somebody marked as an AI.
+    const greeted = await a.until((state) => state.lines.some((line) => !line.mine), 'a greeting', 15_000);
+    const hello = greeted.lines.find((line) => !line.mine)!;
+    assert.ok([...hello.text].length <= 16 && /[가-힣ㅎㅇ]/.test(hello.text), `the greeting should be a few Korean words: "${hello.text}"`);
+    assert.ok(await a.page.locator('.tag-ai:not([hidden])').count() >= 1, 'an AI passer-by should be marked AI beside the name');
     assert.equal(greeted.talk, null, 'demo visitors do not start voice talks');
     assert.equal(greeted.ai.usedSec, 0, 'what a demo visitor says must not use the allowance');
+    // Spoken to, one of them answers (a stock line here: no Anthropic key), briefly.
+    await a.page.evaluate(() => window.__seoul.session.sendChat('안녕 어디서 왔어?'));
+    const answered = await a.until((state) => state.lines.filter((line) => !line.mine).length >= 2, 'an answer from the passer-by', 8000);
+    const answer = answered.lines.filter((line) => !line.mine).at(-1)!;
+    assert.ok([...answer.text].length <= 20, `the answer should be short: "${answer.text}"`);
     await sleep(600);
     await a.shot('14-bot-greeting');
   }, [a]);

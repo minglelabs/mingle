@@ -153,6 +153,7 @@ type Actor = {
   tm: MoveState;
   tag: HTMLDivElement;
   nameEl: HTMLSpanElement;
+  aiEl: HTMLElement;
   /** 🔇 by the name: this person's voice talk is off. */
   quietEl: HTMLSpanElement;
   bubbleEl: HTMLDivElement;
@@ -645,6 +646,7 @@ export class Engine {
     if (existing) this.dropActor(existing);
     const actor = this.makeActor(info.id, flaggedName(info.name, info.country), info.look, info.x, info.z, info.r, info.m, false);
     actor.bot = info.kind === 'bot';
+    actor.aiEl.hidden = !actor.bot;
     this.actors.set(info.id, actor);
     if (info.quiet) this.setQuiet(info.id, true);
     if (arriving) {
@@ -814,7 +816,12 @@ export class Engine {
     quietEl.className = 'tag-quiet';
     quietEl.textContent = '🔇';
     quietEl.hidden = true;
-    row.append(wave, nameEl, quietEl);
+    // An AI passer-by says so beside its name.
+    const aiEl = document.createElement('b');
+    aiEl.className = 'tag-ai';
+    aiEl.textContent = 'AI';
+    aiEl.hidden = true;
+    row.append(wave, nameEl, aiEl, quietEl);
     row.onclick=e=>{
       e.stopPropagation();
       if(!this.photoMode&&this.actors.has(id))this.options.onVisitor?.(id);
@@ -822,7 +829,7 @@ export class Engine {
     tag.append(emoteEl, bubbleEl, row);
     tag.style.visibility = 'hidden';
     this.overlay.append(tag);
-    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, quietEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false, tint: lookColor(look), look, plain: false, hop: -1 };
+    const actor: Actor = { id, avatar, x, y, z, r, m, tx: x, tz: z, tr: r, tm: m, tag, nameEl, aiEl, quietEl, bubbleEl, emoteEl, bubbleTimer: 0, emoteTimer: 0, visible: false, half: 0, bot: false, tint: lookColor(look), look, plain: false, hop: -1 };
     if (this.talkMembers.has(id)) tag.classList.add('in-talk');
     if (this.partyMembers.has(id)) tag.classList.add('party');
     return actor;

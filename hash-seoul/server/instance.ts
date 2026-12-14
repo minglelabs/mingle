@@ -45,7 +45,8 @@ import type { Weather } from '../shared/seoul.ts';
 import type { SeoulTicket } from './ticket.ts';
 import type { AiBudget } from './ai-budget.ts';
 import type { Backend } from './backend.ts';
-import { BotBrain, makeBots } from './bots.ts';
+import { BotBrain, STOCK_LANGS, makeBots } from './bots.ts';
+import { npcLine } from './npc-talk.ts';
 import type { ServerConfig } from './config.ts';
 import type { Attendance } from './attendance.ts';
 import type { Hearts } from './hearts.ts';
@@ -167,6 +168,7 @@ export class Instance {
         vid: `bot-${index}-${id}`,
         name: bot.name,
         lang: bot.lang,
+        country: bot.country,
         look: bot.look,
         x: start.x,
         z: start.z,
@@ -722,9 +724,42 @@ export class Instance {
     }
     sender.lastChatAt = now;
     this.say(sender, text, cid);
+    this.askPasserBy(sender, text, now);
+  }
+
+  /**
+   * One AI passer-by answers what was said near them: whoever is already talking with the speaker, else the nearest
+   * (five answers to one line would bury it). They stand and face the speaker; the line comes from Claude, else stock.
+   */
+  private askPasserBy(sender: Player, text: string, now: number): void {
+    if (sender.kind === 'bot') return;
+    let chosen: Player | null = null;
+    let best = Infinity;
     for (const other of this.players.values()) {
-      if (other.bot && this.inChatReach(sender, other)) other.bot.heard(now);
+      if (!other.bot || !this.inChatReach(sender, other)) continue;
+      const d2 = (other.x - sender.x) ** 2 + (other.z - sender.z) ** 2;
+      const score = other.bot.talkingWith(sender.id, now) ? -1 : d2;
+      if (d2 < 9 * 9 && score < best) {
+        best = score;
+        chosen = other;
+      }
     }
+    const brain = chosen?.bot;
+    if (!chosen || !brain) return;
+    const turns = brain.heard(now, sender.id, text);
+    if (brain.busy) return;
+    brain.busy = true;
+    const speaker = chosen;
+    const lang = sender.lang;
+    // As fast as a person types a few words, never at once.
+    const wait = new Promise((resolve) => setTimeout(resolve, 900 + Math.random() * 900));
+    void Promise.all([npcLine({ name: brain.name, home: brain.home }, lang, turns, now), wait]).then(([line]) => {
+      brain.busy = false;
+      if (this.players.get(speaker.id) !== speaker) return;
+      const answer = line ?? brain.stock(lang);
+      brain.said(Date.now(), answer);
+      this.say(speaker, answer, undefined, line ? lang : STOCK_LANGS.has(lang) ? lang : 'en');
+    });
   }
 
   private near(a: Player, b: Player, radius: number): boolean {
@@ -737,12 +772,14 @@ export class Instance {
   }
 
   /** A message from somebody to everyone standing near them, then its translations as they arrive. */
-  say(sender: Player, text: string, cid?: string): void {
+  /** `lang`: the language the text is in, when not the sender's own (an AI passer-by answers in the speaker's). */
+  say(sender: Player, text: string, cid?: string, lang?: string): void {
+    const said = lang ?? sender.lang;
     const message: ChatMessage = {
       id: `${this.index}-${(++this.chatSeq).toString(36)}`,
       from: sender.id,
       name: sender.name,
-      lang: sender.lang,
+      lang: said,
       text,
       ts: Date.now(),
     };
@@ -771,18 +808,19 @@ export class Instance {
     if (readers.length === 0) return;
     const { backend } = this.deps;
     const text = message.text;
-    const senderBase = languageBase(sender.lang);
+    const said = message.lang;
+    const senderBase = languageBase(said);
     const targets = [...new Set([...readers.map((reader) => reader.lang), 'ko', 'en'])];
     let reply = await backend.translate({ text, sourceLanguage: 'auto', targetLanguages: targets });
     let source = reply?.sourceLanguage;
     if (!reply) {
       // An older HashChat refuses 'auto' (or the call failed): from the sender's language.
       const others = targets.filter((lang) => languageBase(lang) !== senderBase);
-      if (others.length > 0) reply = await backend.translate({ text, sourceLanguage: sender.lang, targetLanguages: others });
-      source = sender.lang;
+      if (others.length > 0) reply = await backend.translate({ text, sourceLanguage: said, targetLanguages: others });
+      source = said;
     }
     if (!reply) return;
-    const src = source ?? sender.lang;
+    const src = source ?? said;
     const translations = reply.translations;
     for (const reader of readers) {
       if (!reader.translating || !this.players.has(reader.id)) continue;
@@ -830,7 +868,7 @@ export class Instance {
       }
       if (!player.bot) continue;
       const step = player.bot.step(dtSec, now, player, this.players.values());
-      if (step.say) this.say(player, step.say);
+      if (step.say) this.say(player, step.say.text, undefined, step.say.lang);
       if (step.moved) player.dirty = true;
     }
     const full = this.tickCount % 20 === 0;

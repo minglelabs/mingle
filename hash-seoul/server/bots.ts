@@ -1,120 +1,179 @@
-// Demo visitors (SEOUL_BOTS=n, off by default): they stroll around the square,
-// greet whoever walks up to them in their own language and answer a message.
-// With them one person can see proximity chat and its translation without a
-// second device. They never join a voice talk.
+// The AI passers-by (SEOUL_BOTS=n, off by default): each has a name and a home
+// country, strolls all over the square on their own, says hello in a few words to
+// whoever comes close, and stops and faces whoever talks to them. What they answer
+// comes from Claude Haiku 5.5 (server/npc-talk.ts), else from a few stock lines.
+// Everything they say is as short as a real stranger's text (the owner: "ㅎㅇ, 안녕,
+// 난 '홍길동'이야, 어디서왔어? 이정도"). They never join a voice talk.
 
 import { christmasSeason } from '../shared/seoul.ts';
 import { WALK_SPEED, type AvatarLook, type MoveState } from '../shared/protocol.ts';
 import { freePointNear, mulberry32, resolveMove } from '../shared/map.ts';
+import type { NpcTurn } from './npc-talk.ts';
 
-type Persona = { name: string; lang: string; look: AvatarLook; greet: string[]; reply: string[] };
+type Persona = { name: string; lang: string; country: string; home: string; look: AvatarLook };
 
 const PERSONAS: Persona[] = [
-  {
-    name: 'Yuki',
-    lang: 'ja',
-    look: { fur: 1, top: 2, bottom: 5, hat: 3 },
-    greet: ['こんにちは！どこから来ましたか？', '景福宮は初めてなんです。きれいですね！'],
-    reply: ['そうなんですね！', 'いいですね、一緒に歩きませんか？', 'ありがとうございます！'],
-  },
-  {
-    name: 'Emma',
-    lang: 'en',
-    look: { fur: 0, top: 4, bottom: 1, hat: 0 },
-    greet: ['Hi there! Is this your first time in Seoul?', 'The palace looks amazing at sunset, right?'],
-    reply: ['Oh nice, tell me more!', 'Haha, I love that.', 'Do you know the way to Gyeonghoeru?'],
-  },
-  {
-    name: 'Carlos',
-    lang: 'es',
-    look: { fur: 3, top: 0, bottom: 3, hat: 1 },
-    greet: ['¡Hola! ¿De dónde eres?', 'Me encanta este lugar, es precioso.'],
-    reply: ['¡Qué bien!', 'Yo también acabo de llegar.', '¿Vamos juntos a la puerta?'],
-  },
-  {
-    name: '小明',
-    lang: 'zh-CN',
-    look: { fur: 2, top: 6, bottom: 2, hat: 4 },
-    greet: ['你好！你也是来旅游的吗？', '这里的樱花真漂亮。'],
-    reply: ['真的吗？太好了！', '哈哈，我也是。', '我们一起去看看宫殿吧。'],
-  },
-  {
-    name: '민지',
-    lang: 'ko',
-    look: { fur: 4, top: 1, bottom: 6, hat: 2 },
-    greet: ['안녕하세요! 어디서 오셨어요?', '한복 입고 걸으니까 기분 좋네요.'],
-    reply: ['오, 그렇군요!', '저도 방금 왔어요.', '근정전 같이 가 볼래요?'],
-  },
-  {
-    name: 'Linh',
-    lang: 'vi',
-    look: { fur: 5, top: 3, bottom: 4, hat: 3 },
-    greet: ['Xin chào! Bạn đến từ đâu vậy?', 'Cung điện đẹp quá nhỉ!'],
-    reply: ['Thật à? Tuyệt quá!', 'Mình cũng mới tới thôi.', 'Cảm ơn bạn nhé!'],
-  },
+  { name: 'Yuki', lang: 'ja', country: 'JP', home: 'Osaka, Japan', look: { fur: 1, top: 2, bottom: 5, hat: 3 } },
+  { name: 'Emma', lang: 'en', country: 'US', home: 'Seattle, USA', look: { fur: 0, top: 4, bottom: 1, hat: 0 } },
+  { name: 'Carlos', lang: 'es', country: 'MX', home: 'Mexico City, Mexico', look: { fur: 3, top: 0, bottom: 3, hat: 1 } },
+  { name: '小明', lang: 'zh-CN', country: 'CN', home: 'Chengdu, China', look: { fur: 2, top: 6, bottom: 2, hat: 4 } },
+  { name: '민지', lang: 'ko', country: 'KR', home: 'Seoul, Korea', look: { fur: 4, top: 1, bottom: 6, hat: 2 } },
+  { name: 'Linh', lang: 'vi', country: 'VN', home: 'Da Nang, Vietnam', look: { fur: 5, top: 3, bottom: 4, hat: 3 } },
+  { name: 'Léa', lang: 'fr', country: 'FR', home: 'Lyon, France', look: { fur: 0, top: 5, bottom: 2, hat: 1 } },
+  { name: '준호', lang: 'ko', country: 'KR', home: 'Busan, Korea', look: { fur: 2, top: 3, bottom: 0, hat: 0 } },
+  { name: 'Aiko', lang: 'ja', country: 'JP', home: 'Fukuoka, Japan', look: { fur: 3, top: 6, bottom: 4, hat: 2 } },
+  { name: 'Noah', lang: 'en', country: 'AU', home: 'Melbourne, Australia', look: { fur: 5, top: 1, bottom: 3, hat: 4 } },
+  { name: '家豪', lang: 'zh-TW', country: 'TW', home: 'Taipei, Taiwan', look: { fur: 1, top: 0, bottom: 6, hat: 1 } },
+  { name: 'Mai', lang: 'th', country: 'TH', home: 'Chiang Mai, Thailand', look: { fur: 4, top: 4, bottom: 5, hat: 3 } },
+  { name: 'Lukas', lang: 'de', country: 'DE', home: 'Hamburg, Germany', look: { fur: 2, top: 2, bottom: 1, hat: 0 } },
+  { name: '서연', lang: 'ko', country: 'KR', home: 'Jeju, Korea', look: { fur: 0, top: 6, bottom: 3, hat: 4 } },
+  { name: 'Putri', lang: 'id', country: 'ID', home: 'Bandung, Indonesia', look: { fur: 5, top: 5, bottom: 0, hat: 2 } },
+  { name: 'Olivia', lang: 'en', country: 'GB', home: 'Manchester, UK', look: { fur: 3, top: 3, bottom: 2, hat: 1 } },
+  { name: 'Hiro', lang: 'ja', country: 'JP', home: 'Sapporo, Japan', look: { fur: 4, top: 0, bottom: 4, hat: 0 } },
+  { name: 'Sofía', lang: 'es', country: 'ES', home: 'Valencia, Spain', look: { fur: 1, top: 4, bottom: 6, hat: 3 } },
+  { name: 'Anh', lang: 'vi', country: 'VN', home: 'Hanoi, Vietnam', look: { fur: 2, top: 1, bottom: 5, hat: 2 } },
+  { name: '도윤', lang: 'ko', country: 'KR', home: 'Daegu, Korea', look: { fur: 5, top: 2, bottom: 1, hat: 4 } },
 ];
 
-type Body = { x: number; z: number; r: number; m: MoveState; kind: string };
+/** Hello, in the language of whoever came close: `{name}` is the passer-by's own. */
+const GREETINGS: Record<string, string[]> = {
+  ko: ['ㅎㅇ', '안녕!', '안녕, 난 {name}야', 'ㅎㅇ 어디서 왔어?', '안녕 ㅎㅎ 난 {name}'],
+  en: ['hi!', 'hey', "hi, I'm {name}", 'hey, where are you from?', 'hi :) {name} here'],
+  ja: ['やあ', 'こんにちは！', 'やあ、{name}だよ', 'どこから来たの？', 'こんにちは、{name}です'],
+  'zh-CN': ['嗨', '你好！', '嗨，我是{name}', '你从哪儿来？', '你好呀，我叫{name}'],
+  'zh-TW': ['嗨', '你好！', '嗨，我是{name}', '你從哪裡來？', '你好呀，我叫{name}'],
+};
+
+/** What they say back when Claude has no line for them. */
+const STOCK: Record<string, string[]> = {
+  ko: ['ㅇㅇ', 'ㅋㅋ 그래?', '오 좋네', '너는 어디서 왔어?', '나도 ㅎㅎ'],
+  en: ['yeah', 'haha really?', 'oh nice', 'where are you from?', 'same here'],
+  ja: ['うん', 'へえ、そうなんだ', 'いいね', 'どこから来たの？', 'わたしも'],
+  'zh-CN': ['嗯嗯', '哈哈真的吗', '不错呀', '你从哪儿来？', '我也是'],
+  'zh-TW': ['嗯嗯', '哈哈真的嗎', '不錯呀', '你從哪裡來？', '我也是'],
+};
+
+export const STOCK_LANGS: ReadonlySet<string> = new Set(Object.keys(STOCK));
+
+const lines = (table: Record<string, string[]>, lang: string): string[] => table[lang] ?? table.en;
+
+type Body = { id: number; x: number; z: number; r: number; m: MoveState; kind: string; lang: string };
+
+/** Nobody is greeted by one passer-by after another: when each person was last said hello to. */
+const greeted = new WeakMap<Body, number>();
+const GREET_SAME_PERSON_MS = 40_000;
+/** How long a passer-by stands with somebody after the last word between them. */
+const TALK_HOLD_MS = 25_000;
+const GREET_HOLD_MS = 9_000;
 
 export class BotBrain {
   readonly name: string;
   readonly lang: string;
+  readonly country: string;
+  readonly home: string;
   readonly look: AvatarLook;
-  private readonly persona: Persona;
   private readonly random: () => number;
   private target: { x: number; z: number } | null = null;
   private pauseUntil = 0;
   private greetAfter = 0;
-  private replyAt = 0;
   private line = 0;
+  /** Whom they are talking with (a player's id), and until when they stand with them. */
+  private partner = 0;
+  private talkUntil = 0;
+  private turns: NpcTurn[] = [];
+  /** An answer is on its way: one at a time. */
+  busy = false;
 
   constructor(persona: Persona, seed: number) {
-    this.persona = persona;
     this.name = persona.name;
     this.lang = persona.lang;
-    // In the Christmas season the demo visitors are dressed as Santa too.
+    this.country = persona.country;
+    this.home = persona.home;
+    // In the Christmas season the passers-by are dressed as Santa too.
     this.look = christmasSeason(Date.now()) ? { ...persona.look, hat: 5, suit: 1 } : persona.look;
     this.random = mulberry32(seed);
   }
 
   start(): { x: number; z: number } {
-    return freePointNear(8 * (this.random() - 0.5) * 4, 236 + (this.random() - 0.5) * 60, 10, this.random);
+    return this.somewhere();
   }
 
-  /** Somebody near typed something: answer in a moment. */
-  heard(now: number): void {
-    if (!this.replyAt) this.replyAt = now + 1400 + this.random() * 1600;
+  /** All over the square, more of them around King Sejong, where newcomers land. */
+  private somewhere(): { x: number; z: number } {
+    const far = this.random() < 0.45;
+    return freePointNear((this.random() - 0.5) * (far ? 50 : 40), far ? 90 + this.random() * 300 : 205 + this.random() * 90, 6, this.random);
   }
 
-  step(dtSec: number, now: number, self: Body, everyone: Iterable<Body>): { moved: boolean; say?: string } {
+  /** Whether they are in a conversation with this person right now. */
+  talkingWith(id: number, now: number): boolean {
+    return this.partner === id && now < this.talkUntil;
+  }
+
+  /** Somebody spoke to them: they stand, face them, and remember what was said. Gives the conversation so far. */
+  heard(now: number, from: number, text: string): NpcTurn[] {
+    // Somebody else, or the same person after a long quiet: a new conversation.
+    if (this.partner !== from || now >= this.talkUntil + 60_000) this.turns = [];
+    this.partner = from;
+    this.talkUntil = now + TALK_HOLD_MS;
+    const last = this.turns[this.turns.length - 1];
+    // Two lines in a row from the same person are one turn.
+    if (last?.role === 'user') last.content += `
+${text}`;
+    else this.turns.push({ role: 'user', content: text });
+    if (this.turns.length > 12) this.turns = this.turns.slice(-12);
+    // A conversation sent to Claude starts with the person's turn.
+    return this.turns[0].role === 'user' ? [...this.turns] : this.turns.slice(1);
+  }
+
+  /** What they said (theirs or Claude's), for the next answer. */
+  said(now: number, text: string): void {
+    this.turns.push({ role: 'assistant', content: text });
+    this.talkUntil = Math.max(this.talkUntil, now + TALK_HOLD_MS);
+  }
+
+  /** A stock answer, in the language of whoever spoke. */
+  stock(lang: string): string {
+    const list = lines(STOCK, lang);
+    return list[this.line++ % list.length];
+  }
+
+  step(dtSec: number, now: number, self: Body, everyone: Iterable<Body>): { moved: boolean; say?: { text: string; lang: string } } {
     let nearest: Body | null = null;
     let nearestD2 = Infinity;
+    let partner: Body | null = null;
     for (const other of everyone) {
       if (other === self || other.kind === 'bot') continue;
       const d2 = (other.x - self.x) ** 2 + (other.z - self.z) ** 2;
+      if (other.id === this.partner && d2 < 12 * 12) partner = other;
       if (d2 < nearestD2) {
         nearest = other;
         nearestD2 = d2;
       }
     }
+    // They walked away, or it has been quiet a while: on with the stroll.
+    if (now < this.talkUntil && !partner) this.talkUntil = 0;
 
-    let say: string | undefined;
-    if (this.replyAt && now >= this.replyAt) {
-      this.replyAt = 0;
-      say = this.persona.reply[this.line++ % this.persona.reply.length];
-      this.greetAfter = now + 45_000;
-    } else if (nearest && nearestD2 < 5.5 * 5.5 && now >= this.greetAfter) {
-      say = this.persona.greet[this.line++ % this.persona.greet.length];
-      this.greetAfter = now + 45_000;
+    let say: { text: string; lang: string } | undefined;
+    if (now >= this.talkUntil && nearest && nearestD2 < 5 * 5 && now >= this.greetAfter && now - (greeted.get(nearest) ?? -Infinity) > GREET_SAME_PERSON_MS) {
+      const list = lines(GREETINGS, nearest.lang);
+      const text = list[Math.floor(this.random() * list.length)].replace('{name}', this.name);
+      say = { text, lang: GREETINGS[nearest.lang] ? nearest.lang : 'en' };
+      greeted.set(nearest, now);
+      this.greetAfter = now + 60_000;
+      if (this.partner !== nearest.id) this.turns = [];
+      this.partner = nearest.id;
+      partner = nearest;
+      this.talkUntil = now + GREET_HOLD_MS;
+      this.turns.push({ role: 'assistant', content: text });
     }
 
-    // With somebody right here: stop and face them.
-    if (nearest && nearestD2 < 6 * 6) {
-      const facing = Math.atan2(-(nearest.x - self.x), -(nearest.z - self.z));
+    // In a conversation: stand still and look at them.
+    if (now < this.talkUntil && partner) {
+      const facing = Math.atan2(-(partner.x - self.x), -(partner.z - self.z));
       const turned = Math.abs(facing - self.r) > 0.05 || self.m !== 0;
       self.r = facing;
       self.m = 0;
-      this.pauseUntil = now + 2500;
+      this.pauseUntil = now + 1500;
       return { moved: turned, say };
     }
 
@@ -123,11 +182,7 @@ export class BotBrain {
       self.m = 0;
       return { moved: stopped, say };
     }
-    if (!this.target) {
-      // Mostly around the King Sejong statue, where newcomers arrive.
-      const far = this.random() < 0.2;
-      this.target = freePointNear((this.random() - 0.5) * (far ? 50 : 40), far ? 90 + this.random() * 220 : 205 + this.random() * 70, 6, this.random);
-    }
+    if (!this.target) this.target = this.somewhere();
     const dx = this.target.x - self.x;
     const dz = this.target.z - self.z;
     const distance = Math.hypot(dx, dz);
