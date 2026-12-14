@@ -562,18 +562,28 @@ export const SPOTS: Spot[] = [
 export const SPOT_BY_ID: Record<string, Spot> = Object.fromEntries(SPOTS.map((spot) => [spot.id, spot]));
 
 /**
- * The busking stage, on the west wing of Gwanghwamun's forecourt (across the road from the square's north tip): a
- * band's instruments and a screen on a low stage against the palace wall, and before it a circle wider than a
- * gathering spot's, where everybody is in one voice talk and watches what is put on the screen (a YouTube link).
- * Not one of SPOTS: nobody sits here, and it is off the square.
+ * The busking stage, at the north tip of the square (the owner: "내가 서 있는 위치를 다 차지하게 존나 크게"): a band's
+ * instruments under a large screen on a low stage, the gate behind it, and before it the whole north end of the
+ * square as one zone, where everybody is in one voice talk and watches what is put on the screen (a YouTube link).
+ * The stage stands east of the crosswalk from the gate, so the way onto the square stays open.
+ * Not one of SPOTS: nobody sits here.
  */
-export const BUSKING = { id: 'busking', x: -21.5, z: 32, r: 11, stage: { x0: -26.5, x1: -16.5, z0: 9.5, z1: 14.5 } as Rect, h: 0.6 };
+const BUSKING_ZONE: Rect = { x0: -16, x1: 19, z0: 104, z1: 160 };
+export const BUSKING = {
+  id: 'busking',
+  zone: BUSKING_ZONE,
+  /** The zone's middle. */
+  x: (BUSKING_ZONE.x0 + BUSKING_ZONE.x1) / 2,
+  z: (BUSKING_ZONE.z0 + BUSKING_ZONE.z1) / 2,
+  stage: { x0: 5, x1: 17, z0: 104.6, z1: 110 } as Rect,
+  h: 0.6,
+};
 blockRects.push(BUSKING.stage);
 
 /** The spot (x, z) is in, if any. `stay` is the spot one was in a moment ago: it holds a little longer. */
 export function spotAt(x: number, z: number, stay: string | null = null): string | null {
-  const reachBusking = BUSKING.r + (stay === BUSKING.id ? SPOT_STAY_MARGIN : 0);
-  if ((x - BUSKING.x) ** 2 + (z - BUSKING.z) ** 2 <= reachBusking * reachBusking) return BUSKING.id;
+  const edge = stay === BUSKING.id ? SPOT_STAY_MARGIN : 0;
+  if (x >= BUSKING.zone.x0 - edge && x <= BUSKING.zone.x1 + edge && z >= BUSKING.zone.z0 - edge && z <= BUSKING.zone.z1 + edge) return BUSKING.id;
   for (const spot of SPOTS) {
     if(spot.id==='neuti' && !inRect(HAECHI_RAMP,x,z))continue;
     if(spot.id==='sup' && (Math.abs(x-spot.x)>2.2 || Math.abs(z-spot.z)>4.1))continue;

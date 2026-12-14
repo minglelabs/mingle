@@ -202,7 +202,7 @@ export const store = createStore<AppState>({
   hintSeen: readFlag(HINT_KEY),
   dressHint: false,
   screen: null,
-  screenShut: false,
+  screenOpen: false,
   feed: [],
   hit: false,
   arriving: false,
@@ -242,7 +242,7 @@ class Session {
     this.music.setStyle(musicStyleAt(self ? self.z : 300, state.carousel === 'riding'));
     this.music.setTalking(!!state.talk);
     // Before the stage, with a video on its screen, the square's own music is silent.
-    const watching = state.spot === 'busking' && !!state.screen && !state.screenShut;
+    const watching = state.spot === 'busking' && !!state.screen && state.screenOpen;
     this.music.setEnabled(state.soundOn && state.phase === 'world' && !state.arriving && !watching);
   }
   private readonly players = new Map<number, PlayerInfo>();
@@ -473,8 +473,15 @@ class Session {
     return true;
   }
 
-  toggleScreen(): void {
-    store.set({ screenShut: !store.get().screenShut });
+  /** The stage's screen, large before the visitor's eyes: only from inside its zone. */
+  openScreen(): boolean {
+    if (store.get().spot !== 'busking') return false;
+    store.set({ screenOpen: true });
+    return true;
+  }
+
+  closeScreen(): void {
+    store.set({ screenOpen: false });
   }
 
   /** From the word after the first talk: the settings, where the clothes, the name and the language are. */
@@ -913,8 +920,7 @@ class Session {
         return;
       }
       case 'screen':
-        // A new video opens the screen again for whoever had folded it away.
-        store.set({ screen: message.video ? { video: message.video, since: Date.now() - message.ago, by: message.by } : null, screenShut: false });
+        store.set({ screen: message.video ? { video: message.video, since: Date.now() - message.ago, by: message.by } : null });
         return;
       case 'hearts': {
         if(store.get().sheet==='give' && message.n!==(store.get().hearts?.n??0))this.loadHearts();

@@ -1108,7 +1108,7 @@ describe('the busking stage', () => {
     // Not from elsewhere on the map.
     one.socket.say({ t: 'screen', url: 'https://youtu.be/dQw4w9WgXcQ' });
     expect(two.socket.last('screen')).toBeUndefined();
-    one.socket.say({ t: 'pos', x: -21.5, z: 30, r: 0, m: 0 });
+    one.socket.say({ t: 'pos', x: 0, z: 140, r: 0, m: 0 });
     instance.tick(0.1);
     one.socket.say({ t: 'screen', url: 'https://example.com/watch?v=dQw4w9WgXcQ' });
     expect(two.socket.last('screen')).toBeUndefined();

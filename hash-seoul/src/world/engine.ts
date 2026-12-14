@@ -5,6 +5,7 @@ import { createPalaceShow } from './palaceShow.ts';
 // name tags and speech bubbles (plain DOM) over the right heads.
 
 import * as THREE from 'three';
+import { BUSKING_SCREEN } from './busking.ts';
 import { DIVE_RATE, AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
 import { BUSKING, BREAD_STALL, HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { REACH, ridePose } from '../../shared/carousel.ts';
@@ -78,6 +79,8 @@ export type EngineOptions = {
   /** Whoever the visitor walks after is suddenly far off (they jumped with the map). */
   onFollowFar?: (id: number) => void;
   onBread?:()=>void;
+  /** The busking stage's screen was tapped. True: it was taken (the visitor stands in its zone). */
+  onScreen?: () => boolean;
   onBerry?:()=>void;
   onNearby?: (nearby: Nearby) => void;
   /** How many people (demo visitors aside) are in each gathering spot, whenever that changes. */
@@ -491,7 +494,7 @@ export class Engine {
       tag.append(textEl, countEl);
       tag.style.visibility = 'hidden';
       this.overlay.append(tag);
-      this.spotTags.push({ id: BUSKING.id, x: BUSKING.x, y: 6.4, z: BUSKING.stage.z0 + 1, tag, textEl, countEl, visible: false });
+      this.spotTags.push({ id: BUSKING.id, x: BUSKING_SCREEN.x, y: 9.6, z: BUSKING.stage.z0 + 1, tag, textEl, countEl, visible: false });
     }
 
     this.shadows = new BlobShadows(80, dotTexture('rgba(40,26,20,0.75)', 'rgba(40,26,20,0)', 64));
@@ -1248,6 +1251,16 @@ export class Engine {
       }
     }
     if (boardHit) return this.selectBoard(boardHit,false);
+    {
+      // The stage's screen, tapped from before it.
+      const screen = BUSKING_SCREEN;
+      const along = ray.direction.z < -0.01 ? (screen.z - ray.origin.z) / ray.direction.z : -1;
+      if (along > 0 && along < 140) {
+        const x = ray.origin.x + ray.direction.x * along;
+        const y = ray.origin.y + ray.direction.y * along;
+        if (Math.abs(x - screen.x) <= screen.w / 2 + 0.4 && Math.abs(y - screen.y) <= screen.h / 2 + 0.4 && this.options.onScreen?.()) return;
+      }
+    }
     if(this.christmas.christmas&&touches(BREAD_STALL.x,BREAD_STALL.z,1.85,2,3.5))return this.options.onBread?.();
     const tower=GIVING_TOWER;
     if(BERRIES.some(p=>touches(p.x,p.z,1,1,2.9))||this.christmas.christmas&&(
