@@ -792,6 +792,60 @@ async function coreChecks(): Promise<void> {
     assert.ok(distance(still, await a.pose()) < 0.3, 'kept walking after letting go');
   }, [a]);
 
+  await check('carols play under everything: shuffled, bright on the square, a gayageum in the palace, a fairground organ on the carousel', async () => {
+    // Chrome runs muted here: what was put on is read, and the sound itself is drawn without playing it.
+    const played = await a.page.waitForFunction(() => (window.__seoul.session.music.played.length ? [...window.__seoul.session.music.played] : null), undefined, { timeout: 8000 }).then((handle) => handle.jsonValue() as Promise<string[]>);
+    assert.ok(played[0].startsWith('square:'), `on the square the bright carols play: ${played}`);
+    const drawn = await a.page.evaluate(async () => {
+      const Music = window.__seoul.session.music.constructor as unknown as { sample: (index: number, style: string, seconds: number, rate: number) => Promise<Float32Array> };
+      const rate = 22050;
+      const result: Array<{ style: string; index: number; peak: number; loud: number; quiet: number }> = [];
+      const wavs: Record<string, string> = {};
+      for (const style of ['square', 'palace', 'fair']) {
+        for (let index = 0; index < 16; index++) {
+          const seconds = index === 0 ? 24 : 5;
+          const data = await Music.sample(index, style, seconds, rate);
+          let peak = 0;
+          let sum = 0;
+          // The quietest half second: a tune with a hole in it would show here.
+          let quiet = Infinity;
+          // (Some tunes open with a bar that is mostly rest: counted from the third second on.)
+          for (let from = rate * 2.5; from + rate / 2 <= rate * 5; from += rate / 2) {
+            let part = 0;
+            for (let at = from; at < from + rate / 2; at++) part += data[at] ** 2;
+            quiet = Math.min(quiet, Math.sqrt(part / (rate / 2)));
+          }
+          for (let at = 0; at < data.length; at++) {
+            peak = Math.max(peak, Math.abs(data[at]));
+            sum += data[at] ** 2;
+          }
+          result.push({ style, index, peak, loud: Math.sqrt(sum / data.length), quiet });
+          if (index === 0) {
+            const bytes = new Uint8Array(44 + data.length * 2);
+            const view = new DataView(bytes.buffer);
+            const tag = (at: number, text: string) => [...text].forEach((letter, offset) => view.setUint8(at + offset, letter.charCodeAt(0)));
+            tag(0, 'RIFF'); view.setUint32(4, bytes.length - 8, true); tag(8, 'WAVEfmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+            view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); tag(36, 'data'); view.setUint32(40, data.length * 2, true);
+            // Written three times as loud as it plays, so that it can be listened to on its own.
+            for (let at = 0; at < data.length; at++) view.setInt16(44 + at * 2, Math.max(-1, Math.min(1, data[at] * 3)) * 32767, true);
+            let text = '';
+            for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+            wavs[style] = btoa(text);
+          }
+        }
+      }
+      return { result, wavs };
+    });
+    for (const [style, wav] of Object.entries(drawn.wavs)) writeFileSync(join(out, `music-${style}.wav`), Buffer.from(wav, 'base64'));
+    for (const one of drawn.result) {
+      assert.ok(one.peak < 0.6, `${one.style} carol ${one.index} is too loud for background music (peak ${one.peak.toFixed(2)})`);
+      assert.ok(one.loud > 0.01 && one.loud < 0.2, `${one.style} carol ${one.index}: loudness ${one.loud.toFixed(3)}`);
+      assert.ok(one.quiet > 0.002, `${one.style} carol ${one.index} falls silent in its first seconds (${one.quiet.toFixed(4)})`);
+    }
+    const by = (style: string) => drawn.result.filter((one) => one.style === style).reduce((sum, one) => sum + one.loud, 0) / 16;
+    console.log(`        loudness: square ${by('square').toFixed(3)}, palace ${by('palace').toFixed(3)}, fair ${by('fair').toFixed(3)}`);
+  }, [a]);
+
   await check('a tap on the ground walks there; a drag turns the view; a pinch zooms', async () => {
     await a.place(MEET.x, MEET.z, 0);
     const from = await a.pose();
