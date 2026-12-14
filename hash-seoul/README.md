@@ -236,6 +236,12 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   them costs nothing); with interpretation off, no free AI left
   or an older HashChat there is no such talk (or no voice, only the written line). Not more than 40 spoken lines
   a minute per copy of the map.
+- **Visit counts** (`server/attendance.ts`, `GET /internal/attendance?date=` for the operator): who is in, per
+  hour, with no account id, name, ticket or address kept. Each visit also keeps how it came in: `via` (our link pages
+  add `photo`, `note`, `invite`, `gift`, `heart`; a link posted elsewhere can carry its own, `?via=threads` or
+  `?utm_source=`; none is `direct`) and `ref`, the host of the site the visitor came from (a link page passes on its
+  own referrer). The report's `sources` counts each day's visitors by both, by their first visit that day. The page
+  drops the tag from its address once inside, and sends it on its first connection only.
 - **Free AI** (`server/ai-budget.ts`): a guest has 10 minutes. An interpreted talk costs one second per second,
   a translated chat message 3 seconds for each reader (not for the sender). When it is used up: interpretation and translation stop (voice and chat
   go on), and a sheet asks to sign in, which opens the HashChat app download. A signed-in HashChat member has no

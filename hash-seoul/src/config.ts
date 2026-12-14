@@ -1,3 +1,4 @@
+import { entryRef, entryVia } from '../shared/protocol.ts';
 // Where the client finds its servers, and the few names and links the whole
 // app shares. The service name lives here alone, so renaming it is one edit.
 
@@ -51,6 +52,22 @@ export const config = {
   /** Which copy of the map to join, when a link names one. */
   instance: query.get('i'),
   local,
+  /**
+   * How this visit came in (for the counts only): the link's own tag (`via`, or `utm_source` on a link posted
+   * elsewhere; an invitation is 'invite'), and the site it came from (`ref` from one of our link pages, else the
+   * browser's referrer when it is another site). Only a host is kept, never a whole address.
+   */
+  entry: (() => {
+    const via = entryVia(query.get('via')) ?? entryVia(query.get('utm_source')) ?? (query.get('join') || query.get('near') ? 'invite' : null);
+    let referrer: string | null = null;
+    try {
+      const from = typeof document !== 'undefined' && document.referrer ? new URL(document.referrer).host : '';
+      referrer = from && from !== host ? from : null;
+    } catch {
+      // no referrer
+    }
+    return { via, ref: entryRef(query.get('ref')) ?? entryRef(referrer) };
+  })(),
   /** The visitor came by somebody's invitation link (`/i` on the world server leads here): that person's code, and where they stood. */
   invited: (() => {
     const code = (query.get('join') ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);

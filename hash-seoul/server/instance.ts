@@ -38,8 +38,7 @@ import {
   type PlayerKind,
   type ServerMessage,
   type TalkState,
-  voiceListenLanguage,
-} from '../shared/protocol.ts';
+  voiceListenLanguage, entryRef, entryVia } from '../shared/protocol.ts';
 import { NOTE_BOARD_BY_PLACE, WORLD_BOUNDS, freePointNear, nearestBoard, spawnPoint, spotAt } from '../shared/map.ts';
 import type { Weather } from '../shared/seoul.ts';
 import type { SeoulTicket } from './ticket.ts';
@@ -306,7 +305,7 @@ export class Instance {
         }
         clearTimeout(helloTimer);
         player = this.join(ws, ticket, ip, message);
-        leave = this.deps.attendance?.enter(ticket,this.index);
+        leave = this.deps.attendance?.enter(ticket, this.index, { via: entryVia(message.via) ?? (typeof message.join === 'string' || message.near ? 'invite' : null), ref: entryRef(message.ref) });
         return;
       }
       this.onMessage(player, message, now);

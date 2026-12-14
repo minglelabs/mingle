@@ -115,7 +115,7 @@ export class WorldClient {
       const fall = hello.fall?.();
       const back = hello.back?.();
       const invited = hello.invited?.();
-      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: hello.name, lang: hello.lang, ...(hello.country ? { country: hello.country } : {}), look: hello.look, interpret:hello.interpret, ...(hello.auto === false ? { auto: false } : {}), ...(typeof fall === 'number' ? { fall: Math.round(fall * 100) / 100 } : {}), ...(back ? { at: back } : {}), ...(invited?.code ? { join: invited.code } : {}), ...(invited?.near ? { near: invited.near } : {}) });
+      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: hello.name, lang: hello.lang, ...(hello.country ? { country: hello.country } : {}), look: hello.look, interpret:hello.interpret, ...(hello.auto === false ? { auto: false } : {}), ...(typeof fall === 'number' ? { fall: Math.round(fall * 100) / 100 } : {}), ...(back ? { at: back } : {}), ...(invited?.code ? { join: invited.code } : {}), ...(invited?.near ? { near: invited.near } : {}), ...(!back && config.entry.via ? { via: config.entry.via } : {}), ...(!back && config.entry.ref ? { ref: config.entry.ref } : {}) });
     };
     socket.onmessage = (event) => {
       let message: ServerMessage;
