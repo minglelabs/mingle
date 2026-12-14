@@ -76,6 +76,7 @@ function Status() {
   const nearbyChat = useStore(store, (state) => state.nearbyChat);
   const dailyDone = useStore(store, (state) => state.dailyDone);
   const typing = useStore(store, (state) => state.typing);
+  const gift=useStore(store,s=>s.gift);
   const bread=useStore(store,s=>s.bread);
   const korean=useStore(store,s=>s.profile.lang==='ko');
   const berry = useStore(store, (state) => state.berry);
@@ -117,11 +118,12 @@ function Status() {
   return (
     <div className="status">
       <ArrivalFeed inTalk={!!talk} />
+      {gift&&<button className="chip find" data-testid="gift-open" onClick={()=>session.openSheet('gift')}>🎁 {gift.name}{korean?'님이 보낸 붕어빵':' · Fish pastry'}</button>}
       {bread&&<button className="chip find" data-testid="bread-stall" onClick={()=>session.openSheet('bread')}>🐟 {korean?'붕어빵 한 마리 · 무료':'Fish pastry · Free'}</button>}
       {carousel && !reconnecting && (
         <button type="button" className="chip find spot" data-testid="ride-chip" onClick={() => session.toggleRide()}>
           <span aria-hidden="true">🎠</span>
-          <span className="find-text">{t('ride.name')}</span>
+          <span className="find-text">{t('ride.name')} · {korean?'8인 대화':'Group voice · 8'}</span>
           <span className="find-go">{t(carousel === 'riding' ? 'ride.off' : 'ride.on')}</span>
         </button>
       )}

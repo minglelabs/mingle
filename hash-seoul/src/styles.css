@@ -2772,3 +2772,10 @@ html.kb .hud {
   flex: none;
   color: var(--primary);
 }
+
+.toast {width: max-content; border-radius: 20px; line-height: 1.55;}
+
+[data-testid="sheet-bread"] .people-panel {width:100%;display:grid;gap:10px}
+[data-testid="sheet-bread"] .person {justify-content:space-between;padding:6px 12px;background:#fff1d6;border-radius:18px}
+[data-testid="sheet-bread"] .sheet-body {overflow-y:auto;justify-content:safe center}
+[data-testid="sheet-bread"] .sheet-body > * {flex-shrink:0}

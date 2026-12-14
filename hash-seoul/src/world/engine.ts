@@ -1039,6 +1039,7 @@ export class Engine {
     this.distance = Math.max(4.6, Math.min(34, this.distance * factor));
   }
 
+  isRider(id:number){return this.rides.has(id)}
   setHearts(total:number){this.christmas.setHearts?.(total)}
 
   private selectBoard(place: string, automatic: boolean): void {

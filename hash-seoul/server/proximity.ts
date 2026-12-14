@@ -76,7 +76,8 @@ export class TalkGroups {
     const sizeBefore = new Map([...this.members].map(([groupId, set]) => [groupId, set.size] as const));
     const byId = new Map(points.map((point) => [point.id, point] as const));
     const sameZone = (a: Point, b: Point) => !!a.zone && a.zone === b.zone;
-    const near = (a: Point, b: Point, radius: number) => linked(a.id, b.id) || sameZone(a, b) || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= radius * radius;
+    const near = (a: Point, b: Point, radius: number) => linked(a.id, b.id) || sameZone(a, b) ||
+      (a.zone !== 'carousel' && b.zone !== 'carousel' && (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= radius * radius);
     /** How many the talk of these people may hold. */
     const room = (...ids: number[]) => (ids.some((id) => byId.get(id)?.zone) ? Math.max(maxSize, zoneMaxSize) : maxSize);
 
@@ -119,7 +120,7 @@ export class TalkGroups {
       for (let j = i + 1; j < points.length; j++) {
         // A pinned talk's people find each other first, then the people of a zone.
         const d2 = linked(points[i].id, points[j].id) ? -1 : sameZone(points[i], points[j]) ? 0 : (points[i].x - points[j].x) ** 2 + (points[i].z - points[j].z) ** 2;
-        if (d2 <= joinRadius * joinRadius) pairs.push({ a: points[i], b: points[j], d2 });
+        if (d2 <= joinRadius * joinRadius && near(points[i],points[j],joinRadius)) pairs.push({ a: points[i], b: points[j], d2 });
       }
     }
     pairs.sort((p, q) => p.d2 - q.d2 || p.a.id - q.a.id || p.b.id - q.b.id);

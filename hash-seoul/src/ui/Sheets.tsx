@@ -170,10 +170,15 @@ function SkyNow() {
 
 // ---------------------------------------------------------------- giving
 
-function BreadSheet({onClose}:{onClose:()=>void}){
+function BreadSheet({onClose,gift}:{onClose:()=>void;gift?:{name:string;cream:boolean}}){
   const ko=useStore(store,s=>s.profile.lang==='ko');
-  const [cream,choose]=useState(false);
-  const [stage,setStage]=useState(0);
+  const friends=useStore(store,s=>s.visitors);
+  const delivery=useStore(store,s=>s.delivery);
+  const [cream,choose]=useState(gift?.cream??false);
+  const [stage,setStage]=useState(gift?2:0);
+  const [sharing,share]=useState(false);
+  const sent=sharing&&delivery==='sent';
+  const waiting=sharing&&delivery==='sending';
   useEffect(()=>{
     if(stage!==1)return;
     const timer=setTimeout(()=>setStage(2),1600);
@@ -194,11 +199,22 @@ function BreadSheet({onClose}:{onClose:()=>void}){
         </g>}
         {stage===4&&<text x="120" y="87" fontSize="70" textAnchor="middle">😋</text>}
       </svg>
-      <strong>{titles[stage]}</strong>
+      <strong>{sent?(ko?'따끈한 선물이 도착했어요!':'Gift delivered!'):titles[stage]}</strong>
+      {gift&&<p>{gift.name} · {cream?(ko?'슈크림':'Custard'):(ko?'팥':'Red bean')}</p>}
       <p>{ko?'한 마리 0원 · 실제 결제 없음':'Free · No payment'}</p>
-      {stage===0?(ko?['팥 붕어빵','슈크림 붕어빵']:['Red bean','Custard']).map((f,i)=><button className={'button '+(i?'outline':'primary')} key={f} onClick={()=>{choose(i===1);setStage(1)}}>{f}</button>)
+      {sent?<button className="button primary" onClick={onClose}>{ko?'광장으로':'Back to square'}</button>:stage===0?(ko?['팥 붕어빵','슈크림 붕어빵']:['Red bean','Custard']).map((f,i)=><button className={'button '+(i?'outline':'primary')} key={f} onClick={()=>{store.set({delivery:'idle'});choose(i===1);setStage(1)}}>{f}</button>)
        :stage===4?<button className="button primary" onClick={onClose}>{ko?'광장으로':'Back to square'}</button>
-       :stage>1&&<button className="button primary" data-testid="bread-eat" onClick={()=>{if(stage===3)session.emote('cheer');setStage(stage+1)}}>{ko?'한 입 먹기':'Take a bite'}</button>}
+       :stage>1&&<button className="button primary" data-testid="bread-eat" disabled={waiting} onClick={()=>{if(gift&&stage===2)session.takePastry();if(stage===3)session.emote('cheer');setStage(stage+1)}}>{ko?'한 입 먹기':'Take a bite'}</button>}
+      {!gift&&stage===2&&!sent&&<section className="people-panel">
+        <button disabled={waiting} data-testid="gift-share" onClick={()=>share(!sharing)}>🎁 {ko?'친구에게 선물하기':'Give to a friend'}</button>
+        {sharing&&<>
+          {!friends.length&&<p>{ko?'광장에 다른 친구가 오면 보낼 수 있어요.':'Wait for another visitor to join.'}</p>}
+          {delivery==='busy'&&<p>{ko?'아직 선물을 받을 수 없어요. 잠시 후 다시 시도해 주세요.':'Try again after the last gift is opened.'}</p>}
+          {delivery==='left'&&<p>{ko?'친구가 떠났어요.':'Your friend left.'}</p>}
+          {delivery==='away'&&<p>{ko?'붕어빵 가게 가까이에서 보내 주세요.':'Come closer to the stall.'}</p>}
+          {friends.map(p=><div className="person" key={p.id}>{p.name}<button disabled={waiting} data-testid={'gift-'+p.id} onClick={()=>session.sendPastry(p.id,cream)}>{ko?'보내기':'Send'}</button></div>)}
+        </>}
+      </section>}
     </div>
   </Sheet>;
 }
@@ -763,6 +779,7 @@ export function Sheets() {
       return <LeaveSheet onClose={close} />;
     case 'notes':
       return <NotesSheet onClose={close} />;
+    case 'gift': return <BreadSheet gift={store.get().gift??undefined} onClose={close}/>;
     case 'bread': return <BreadSheet onClose={close}/>;
     case 'give':
       return <GiveSheet onClose={close} />;

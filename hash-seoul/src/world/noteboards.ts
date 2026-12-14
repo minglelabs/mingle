@@ -9,6 +9,50 @@ import { NOTE_BOARDS, heightAt } from '../../shared/map.ts';
 import { trs, type Batch } from './batch.ts';
 import type { Animated } from './scenery.ts';
 
+const previewSnowMail = typeof location !== 'undefined' && new URLSearchParams(location.search).get('snowmail')==='1';
+
+// Preview only. Use the same anchor, label and hit target as the live guestbook.
+function snowPost(batch:Batch, board:typeof NOTE_BOARDS[number]){
+  const {x,z,r}=board;
+  const origin=new THREE.Matrix4().makeRotationY(r).setPosition(x,heightAt(x,z),z);
+  const sphere=new THREE.SphereGeometry(1,12,8), cube=new THREE.BoxGeometry();
+  const white='#fff9ed',red='#db243d',dark='#382038',green='#11644e',gold='#ffcf62';
+  const shape=(g:THREE.BufferGeometry,u:number,y:number,v:number,w:number,h:number,d:number,c:string,a=0,lit=false)=>
+    batch.add('glow',g,origin.clone().multiply(trs(u,y,v,0,0,a,w,h,d)),c,[1,1],!lit);
+  const ball=(u:number,y:number,v:number,w:number,h:number,d:number,c:string,a=0,lit=false)=>shape(sphere,u,y,v,w,h,d,c,a,lit);
+  const box=(u:number,y:number,v:number,w:number,h:number,d:number,c:string,a=0,lit=false)=>shape(cube,u,y,v,w,h,d,c,a,lit);
+  ball(0,.11,0,1.14,.17,.88,white);
+  ball(0,.85,0,.79,.83,.73,white);
+  ball(0,1.94,0,.68,.62,.63,white);
+  ball(0,1.45,0,.72,.17,.68,green);
+  box(.39,1.15,-.615,.22,.69,.12,green,.19);
+  for(const y of [.89,1.01])box(.44,y,-.681,.22,.044,.02,gold,.19,true);
+  for(const side of [-1,1]){
+    ball(side*.24,2,-.585,.06,.084,.047,dark);
+    ball(side*.24-.013,2.03,-.627,.016,.019,.01,white,0,true);
+    ball(side*.4,1.86,-.498,.109,.065,.055,'#ff9291');
+    ball(side*.78,1.23,-.22,.17,.46,.17,green,-side*.75);
+    ball(side*1.02,1.53,-.29,.21,.19,.22,red);
+    ball(side*.885,1.6,-.41,.085,.104,.104,red);
+  }
+  ball(0,1.9,-.66,.08,.075,.153,'#ff802c');
+  for(let i=-2;i<=2;i++)ball(i*.062,1.75+i*i*.014,-.608,.022,.021,.022,dark);
+  ball(0,2.46,0,.62,.42,.57,red);
+  ball(.34,2.71,0,.41,.19,.33,red,-.39);
+  ball(.68,2.59,0,.172,.172,.172,white,0,true);
+  ball(0,2.36,0,.694,.14,.626,white);
+  for(const v of [-1,1]){
+    box(0,.87,v*.719,.68,.31,.09,red);
+    box(0,.895,v*.77,.5,.079,.025,dark);
+    box(0,.97,v*.794,.57,.042,.09,gold,0,true);
+    // A two-sided cream envelope and wax seal resting on a mitten.
+    box(-1.02,1.87,-.29,.69,.47,.085,'#fff2cf',0,true);
+    for(const side of [-1,1])box(-1.02+side*.165,1.985,-.29+v*.051,.4,.031,.018,red,side*.58);
+    ball(-1.02,1.866,-.29+v*.073,.084,.084,.027,red);
+    ball(-1.02,1.866,-.29+v*.1,.035,.035,.012,gold,0,true);
+  }
+}
+
 const POST_GAP = 2.1;
 const ROPE_HEIGHTS = [1.98, 1.24];
 const SLOTS_PER_ROPE = 6;
@@ -30,6 +74,7 @@ const FILL_ORDER = [2, 9, 4, 7, 0, 11, 5, 6, 1, 10, 3, 8];
 export function addNoteBoardFrames(batch: Batch): void {
   const bulb=new THREE.SphereGeometry(1,8,5);
   for (const board of NOTE_BOARDS) {
+    if(previewSnowMail){snowPost(batch,board);continue}
     const ground = heightAt(board.x, board.z);
     const cos = Math.cos(board.r);
     const sin = Math.sin(board.r);
@@ -117,6 +162,7 @@ export function createNoteBoardSlips(): NoteBoardSlips {
 
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), NOTE_BOARDS.length * SLIPS_MAX);
   mesh.name = 'note-slips';
+  mesh.visible = !previewSnowMail;
   // The slips are spread over the whole map and most are folded away to nothing: not worth a bounding test.
   mesh.frustumCulled = false;
   const shown = NOTE_BOARDS.map(() => 0);

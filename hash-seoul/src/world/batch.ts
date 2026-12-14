@@ -27,7 +27,7 @@ export class Batch {
   }
 
   /** Appends a three.js geometry, moved by `matrix`, tinted `color`. Its own uvs are kept (scaled by uvScale). */
-  add(key: MaterialKey, geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, color: THREE.ColorRepresentation, uvScale: [number, number] = [1, 1]): void {
+  add(key: MaterialKey, geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, color: THREE.ColorRepresentation, uvScale: [number, number] = [1, 1], bakeLight = false): void {
     const bucket = this.bucket(key);
     const source = geometry.index ? geometry.toNonIndexed() : geometry;
     const position = source.getAttribute('position');
@@ -42,7 +42,9 @@ export class Batch {
       if (normal) scratchNormal.fromBufferAttribute(normal, index).applyMatrix3(normalMatrix).normalize();
       else scratchNormal.set(0, 1, 0);
       bucket.normals.push(scratchNormal.x, scratchNormal.y, scratchNormal.z);
-      bucket.colors.push(scratchColor.r, scratchColor.g, scratchColor.b);
+      // Soft top light for self-lit winter decorations, independent of night exposure.
+      const light = bakeLight ? .65 + .32 * scratchNormal.y - .12 * scratchNormal.x : 1;
+      bucket.colors.push(scratchColor.r*light, scratchColor.g*light, scratchColor.b*light);
       bucket.uvs.push(uv ? uv.getX(index) * uvScale[0] : 0, uv ? uv.getY(index) * uvScale[1] : 0);
       bucket.indices.push(base + index);
     }

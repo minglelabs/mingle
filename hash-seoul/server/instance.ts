@@ -49,13 +49,15 @@ import type { Hearts } from './hearts.ts';
 import type { Notes, StoredNote } from './notes.ts';
 import { TalkGroups } from './proximity.ts';
 
-import { CAROUSEL, isFree } from '../shared/map.ts';
+import { BREAD_STALL, CAROUSEL, isFree } from '../shared/map.ts';
 import { HORSES, REACH, ridePose } from '../shared/carousel.ts';
 import { christmasSeason } from '../shared/seoul.ts';
 
 export type Player = {
   /** When their dive out of the sky began (server clock, ms), if they came in diving. */
   diveAt?: number;
+  nextGift?: number;
+  hasGift?: boolean;
   ride?: { slot: number; x: number; z: number };
   id: number;
   sub: string;
@@ -441,6 +443,20 @@ export class Instance {
         this.proximity();
         return;
       }
+      case 'pastry_take':
+        player.hasGift = false;
+        return;
+      case 'pastry_send': {
+        const friend = this.players.get(message.id);
+        const reply = (result: 'sent'|'away'|'busy'|'left') => this.send(player,{t:'pastry_result',result});
+        if (!friend?.ws || friend === player || friend.bot || typeof message.cream !== 'boolean') return reply('left');
+        if (!christmasSeason(now) || Math.hypot(player.x-BREAD_STALL.x,player.z-BREAD_STALL.z)>6.5) return reply('away');
+        if (friend.hasGift || now < (player.nextGift ?? 0)) return reply('busy');
+        player.nextGift = now + 1600;
+        friend.hasGift = true;
+        this.send(friend,{t:'pastry',name:player.name,cream:message.cream});
+        return reply('sent');
+      }
       case 'heart_page': {
         const h=this.deps.hearts;
         if(h && (message.before===undefined || (Number.isSafeInteger(message.before)&&message.before>0&&message.before<=h.total)))this.send(player,{t:'heart_page',...h.page(message.before)});
@@ -802,7 +818,7 @@ export class Instance {
       player.spot = spotAt(player.x, player.z, player.spot);
       // A quiet visitor still shares a spot's chat, but is in no voice talk at all.
       if (player.quiet) continue;
-      points.push({ id: player.id, x: player.x, z: player.z, zone: player.spot });
+      points.push({ id: player.id, x: player.x, z: player.z, zone: player.ride ? 'carousel' : player.spot });
     }
     const { moved, touched } = this.groups.update(points);
     const movedSet = new Set(moved);

@@ -25,7 +25,7 @@ import {
   type TalkState,
   type VoiceGrant,
 } from '../shared/protocol.ts';
-import { NOTE_BOARD_BY_PLACE, PLACES, SPOT_ARRIVALS, freePointNear, pointAround } from '../shared/map.ts';
+import { SEJONG_STATUE, YI_STATUE, NOTE_BOARD_BY_PLACE, PLACES, SPOT_ARRIVALS, freePointNear, pointAround } from '../shared/map.ts';
 import { christmasSeason, parseWeather } from '../shared/seoul.ts';
 import { FireworkSound } from './sound/fireworks.ts';
 import { ARRIVAL_SEC } from './world/arrival.ts';
@@ -133,7 +133,7 @@ export const store = createStore<AppState>({
   profile,
   nameLocked: false,
   me: null,
-  visitors:[],visitor:null,invite:null,heartRows:[],participants:0,moreHearts:false,
+  gift:null,delivery:'idle',visitors:[],visitor:null,invite:null,heartRows:[],participants:0,moreHearts:false,
   translating:(()=>{try{return localStorage.getItem('seoul.interpret')==='1'}catch{return false}})(),
   people: 0,
   ai: { available: false, limitSec: GUEST_AI_LIMIT_SEC, usedSec: 0, exhausted: false },
@@ -505,7 +505,7 @@ class Session {
           me: { id: message.id, kind: message.kind, instance: message.instance },
           nameLocked: message.kind === 'member',
           profile: { ...current, name: message.name, lang: message.lang },
-          invite:null, visitor:null, visitors:this.roster(), people:this.roster().length+1,
+          gift:null, delivery:'idle', invite:null, visitor:null, visitors:this.roster(), people:this.roster().length+1,
           ai: message.ai,
           voiceOffered: message.voice,
           reconnecting: false,
@@ -649,6 +649,12 @@ class Session {
       }
       case 'note_count':
         this.setNoteCount(message.place, message.n);
+        return;
+      case 'pastry':
+        store.set({gift:{name:message.name,cream:message.cream}});
+        return;
+      case 'pastry_result':
+        store.set({delivery:message.result});
         return;
       case 'invited':
         store.set({invite:message.id});
@@ -1045,6 +1051,17 @@ class Session {
     this.client.send({t,id});
     store.set({sheet:null,...(t==='accept'?{invite:null}:{})});
   }
+  sendPastry(id:number,cream:boolean){
+    if(store.get().delivery==='sending'||!this.client.connected)return;
+    store.set({delivery:'sending'});
+    this.client.send({t:'pastry_send',id,cream});
+  }
+
+  takePastry(){
+    store.set({gift:null});
+    this.client.send({t:'pastry_take'});
+  }
+
   toggleTranslation(){
     const on=!store.get().translating;
     store.set({translating:on,...(!on?{interpreting:false,lines:store.get().lines.map(l=>({...l,waitingTranslation:false}))}:{})});
@@ -1276,17 +1293,49 @@ class Session {
     }
   }
 
+  private readonly statueVisits = new Map<string,number>();
+  private greetAtMonument(x:number,z:number,ko:boolean){
+    for(const [id, center, lines] of [
+      ['sejong',SEJONG_STATUE,ko ? [
+        '세종대왕 · 과인은 여러 나라의 말이 궁금하구나. 세 사람에게 그 나라의 인사말을 배워 오겠느냐?',
+        '세종대왕 · 그대가 좋아하는 우리말은 무엇이냐? 곁에 있는 벗에게 그 뜻을 알려 주겠느냐?'
+      ] : [
+        'King Sejong · I love learning languages. Could you ask three visitors how they say hello?',
+        'King Sejong · What word do you love in your language? Teach it to a new friend.'
+      ]],
+      ['yi',YI_STATUE,ko ? [
+        '이순신 · 혼자 노를 저어서는 멀리 갈 수 없지. 저기 혼자 걷는 벗에게 함께 불꽃을 보자고 해 보게.',
+        '이순신 · 내게는 함께한 이들이 큰 힘이 되었네. 오늘 그대에게 힘이 된 한마디를 옆 사람에게도 건네 보게.'
+      ] : [
+        'Admiral Yi · We row farther together. Invite someone walking alone to watch the fireworks.',
+        'Admiral Yi · My companions gave me courage. Share a word of encouragement with someone here.'
+      ]]
+    ] as const){
+      const distance=Math.hypot(x-center.x,z-center.z);
+      if(distance>18){this.statueVisits.delete(id+'-near');continue}
+      if(distance>12 || this.statueVisits.has(id+'-near'))continue;
+      const count=this.statueVisits.get(id)??0;
+      this.statueVisits.set(id+'-near',1);
+      this.statueVisits.set(id,count+1);
+      store.set({toast:{id:++this.toastSeq,text:lines[count%lines.length]}});
+      this.toastTimer=window.setTimeout(()=>store.set({toast:null}),7000);
+    }
+  }
+
   private everySecond(): void {
     const state = store.get();
     const engine = this.engine;
     if (!engine || !state.me) return;
+    const here=engine.self();
+    if(here && state.phase==='world' && !state.arriving && !state.camera && !state.sheet && !state.typing && !state.toast)
+      this.greetAtMonument(here.x,here.z,state.profile.lang==='ko');
     // Voices get quieter toward the edge of the talk.
     if (state.talk && state.voice === 'on') {
       for (const id of state.talk.members) {
         const player = this.players.get(id);
         if (!player) continue;
         // Somebody of the visitor's pinned talk is heard in full wherever they are.
-        if (state.talk.party?.includes(id)) {
+        if (state.talk.party?.includes(id) || (state.carousel==='riding' && engine.isRider(id))) {
           this.voice.setVolume(player.vid, 1);
           continue;
         }

@@ -180,6 +180,8 @@ export type ClientMessage =
   | { t: 'heart'; publish?: boolean }
   | { t:'heart_page'; before?:number }
   | { t:'interpret'; on:boolean }
+  | { t:'pastry_send'; id:number; cream:boolean }
+  | { t:'pastry_take' }
   | { t:'invite'|'accept'; id:number }
   /** The shutter: a picture of whoever is near, in PHOTO_COUNTDOWN_MS. */
   | ({ t: 'photo' } & PhotoView)
@@ -262,6 +264,8 @@ export type ServerMessage =
   | ({ t: 'photo'; id: number; in: number; with: number[]; place: string } & PhotoView)
   /** The square's hearts went up (to everybody); `given` tells the receiver theirs is in today. */
   | { t:'heart_page'; rows:HeartRow[]; participants:number; more:boolean; before?:number }
+  | { t:'pastry'; name:string; cream:boolean }
+  | { t:'pastry_result'; result:'sent'|'away'|'busy'|'left' }
   | { t:'invited'; id:number }
   | { t:'party_error' }
   | { t: 'hearts'; n: number; given?: boolean }

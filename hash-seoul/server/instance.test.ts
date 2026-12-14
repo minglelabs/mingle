@@ -943,6 +943,8 @@ describe('reindeer carousel', () => {
         visitor.socket.say(board);
       }
       const late = enter('en');
+      instance.proximity();
+      expect(first.socket.last('talk')?.talk?.members.slice().sort()).toEqual(riders.slice(0,8).map(p=>p.id).sort());
       const seats = late.socket.of('ride');
       expect(seats).toHaveLength(8);
       expect(new Set(seats.map(s => s.slot)).size).toBe(8);
@@ -973,4 +975,27 @@ describe('reindeer carousel', () => {
       vi.useRealTimers();
     }
   });
+});
+
+it('shares one pastry at a time, only from the stall',()=>{
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-24T11:00:00Z'));
+  try {
+    const {enter}=world();
+    const a=enter('ko'),b=enter('en');
+    const give={t:'pastry_send',id:b.id,cream:true} as const;
+    a.at(0,20);
+    a.socket.say(give);
+    expect(a.socket.last('pastry_result')?.result).toBe('away');
+    a.at(-10,406);
+    a.socket.say(give);
+    expect(b.socket.last('pastry')?.cream).toBe(true);
+    vi.advanceTimersByTime(2000);
+    a.socket.say(give);
+    expect(a.socket.last('pastry_result')?.result).toBe('busy');
+    b.socket.say({t:'pastry_take'});
+    a.socket.say({...give,cream:false});
+    expect(b.socket.of('pastry')).toHaveLength(2);
+    expect(b.socket.last('pastry')?.cream).toBe(false);
+  } finally {vi.useRealTimers()}
 });
