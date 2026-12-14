@@ -1,3 +1,4 @@
+import {createWatch,watchStrength} from './hamsterWatch.ts';
 import * as THREE from 'three';
 import { SEOUL_OFFSET_MS } from '../../shared/seoul.ts';
 import { HALL_BY_ID } from '../../shared/map.ts';
@@ -23,6 +24,7 @@ const fragment=`
   uniform float span;
   uniform float fade;
   uniform float mainGate;
+  uniform float watch;
   float line(float d,float w){
     return 1.-smoothstep(w,w+max(fwidth(d),.012),abs(d));
   }
@@ -74,6 +76,9 @@ const fragment=`
     float seed=randomCell(floor(grid));
     float twinkle=pow(.5+.5*cos(seed*68.+a*11.),7.);
     c+=vec3(1.,.89,.66)*twinkle*(1.-smoothstep(.02,.16,length(fract(grid)-.5)))*step(.6,seed);
+    vec3 wash=mix(vec3(.98,.68,.25),vec3(.12,.54,.39),smoothstep(7.,13.,y));
+    wash+=gold*(line(arch-.31,.105)*step(y,8.6)+line(y-8.64,.1)+.38*sweep);
+    c=mix(c,wash,watch*.92);
     gl_FragColor=vec4(c*incidence*fade,1.);
   }
 `;
@@ -81,12 +86,14 @@ const fragment=`
 export function createPalaceShow(facades:Map<string,THREE.BufferGeometry>,now:()=>number):Animated{
   const object=new THREE.Group();
   object.name='palace-light-show';
+  const watch=typeof document!=='undefined'?createWatch():null;
+  if(watch)object.add(watch.group);
   const targets=Array.from(facades,([id,g],index)=>{
     const hall=HALL_BY_ID[id];
     const uniforms={
       origin:{value:new THREE.Vector3(hall.x,0,hall.z)},
       span:{value:hall.w/2},mainGate:{value:id==='gwanghwamun'?1:0},
-      t:{value:0},fade:{value:0}
+      watch:{value:0},t:{value:0},fade:{value:0}
     };
     const material=new THREE.ShaderMaterial({
       uniforms,vertexShader:vertex,fragmentShader:fragment,
@@ -107,6 +114,10 @@ export function createPalaceShow(facades:Map<string,THREE.BufferGeometry>,now:()
       const distance=Math.hypot(camera.position.x-hall.x,dz);
       const strength=THREE.MathUtils.smoothstep(dz,0,hall.d/2)*(1-THREE.MathUtils.smoothstep(distance,145,205));
       mesh.visible=strength>0;
+      if(hall.id==='gwanghwamun'){
+        uniforms.watch.value=watchStrength(phase);
+        watch?.update(phase,dz,distance);
+      }
       uniforms.fade.value=strength*.88;
       uniforms.t.value=(phase+60-index*2)%60;
     }
