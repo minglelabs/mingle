@@ -520,6 +520,17 @@ function makeSpot(id: string, kind: SpotKind, x: number, z: number, open: Side, 
       }
     }
   }
+  // Solid scenic backdrops on the west side leave the approach and seats clear.
+  if (['sup','neuti','sonamu'].includes(id)) {
+    for(let i=-4;i<=4;i++)spot.solid.push({x:x-3.85,z:z+i*.78,r:id==='sup'?1.02:.52});
+  }
+  if(id==='haechi')spot.solid.push({x:x-5.9,z,r:1.35});
+  if(id==='munhwa')for(const a of [-1,1])for(let j=0;j<4;j++)spot.solid.push({x:x-4.5+j*.84,z:z+4.2*a,r:.47});
+  if(['sonamu','dotjari','chorong'].includes(id))for(const a of [-1,1])spot.solid.push({x:x-2.38,z:z+4.63*a,r:.69});
+  if(id==='sonamu')for(const a of [-1,1])spot.solid.push({x:x-2.43,z:z+3.18*a,r:.56});
+  if(id==='neuti')for(const a of [-1,1])spot.solid.push({x:x-2.4,z:z+2.13*a,r:.53});
+  if(id==='hwaro')for(const a of [-1,1])spot.solid.push({x:x-2.74,z:z+3.42*a,r:.49});
+  if(id==='dotjari')for(const sign of [-1,1])spot.solid.push({x:x-3.7,z:z+sign*3.9,r:.16});
   return spot;
 }
 
@@ -527,22 +538,18 @@ const tree = (x: number, z: number, kind: TreeKind, scale: number, turn: number)
 
 // North to south. The west ones sit in the wood with the way in from the walk; the east ones on the open monument axis.
 export const SPOTS: Spot[] = [
-  makeSpot('sonamu', 'deck', -24, 128, 'east', { tree: tree(-29.6, 123.4, 'pine', 1.5, 0.4) }),
-  makeSpot('dotjari', 'mats', -6, 160, 'east'),
-  makeSpot('noli', 'deck', 7, 205, 'west', { tree: tree(6.4, 200.4, 'zelkova', 1.5, 0.3) }),
-  makeSpot('neuti', 'deck', -24, 214, 'east', { tree: tree(-24.6, 209.4, 'zelkova', 1.5, 0.7) }),
-  makeSpot('chorong', 'lanterns', -24, 262, 'east'),
-  makeSpot('gongwon', 'mats', -82, 266, 'east'),
+  makeSpot('sonamu', 'deck', -24, 128, 'east', {tree:tree(-29.6,123.4,'pine',1.5,.4)}),
+  makeSpot('dotjari', 'mats', -24, 169, 'east'),
+  makeSpot('chorong', 'lanterns', -24, 211, 'east', {tree:tree(-29.6,206.4,'zelkova',1.5,.7)}),
   makeSpot('hwaro', 'fire', 7, 272, 'west'),
-  makeSpot('munhwa', 'table', -24, 346, 'east'),
-  // The big tree in front of King Sejong, where the square puts its Christmas tree and the market round it.
+  makeSpot('sup', 'deck', -14, 316, 'east'),
+  makeSpot('haechi', 'table', -24, 346, 'east'),
+  makeSpot('sejongdan', 'steps', -47, 392, 'south', {face:'east'}),
   makeSpot('tree', 'tree', -10, 395, 'east'),
-  makeSpot('sejongdan', 'steps', -47, 392, 'east'),
-  makeSpot('haechi', 'table', -23, 424, 'east'),
-  makeSpot('saegye', 'deck', -24, 455, 'east', { tree: tree(-27.2, 450.6, 'cherry', 1.35, 1.2) }),
-  makeSpot('gyedan', 'steps', -1, 478, 'north', { face: 'east', tree: tree(-6.2, 473.5, 'zelkova', 1.55, 2.6) }),
+  makeSpot('munhwa', 'table', -23, 425, 'south'),
+  makeSpot('saegye', 'deck', -24, 455, 'east', {tree:tree(-27.2,450.6,'cherry',1.35,1.2)}),
+  makeSpot('neuti', 'deck', -8, 483, 'east'),
   makeSpot('yeolin', 'lanterns', -24, 520, 'east'),
-  makeSpot('sup', 'deck', -19, 566, 'east', { tree: tree(-19.6, 561.4, 'zelkova', 1.6, 1.9) }),
 ];
 export const SPOT_BY_ID: Record<string, Spot> = Object.fromEntries(SPOTS.map((spot) => [spot.id, spot]));
 
@@ -778,8 +785,6 @@ export function openMarket(open: boolean): void {
 }
 
 function hitsStall(x: number, z: number, radius: number): boolean {
-  const stage = SPOT_BY_ID.tree;
-  if(Math.abs(x-stage.x)<2.4+radius && Math.abs(z-stage.z-3)<.81+radius) return true;
   const gate = Math.abs(x-GATE.x);
   if (Math.abs(z-GATE.z)<1.3+radius && (gate<2.5+radius || Math.abs(gate-9)<1.25+radius)) return true;
   if (Math.abs(z-GIVING_TOWER.z)<1+radius && Math.abs(Math.abs(x-GIVING_TOWER.x)-2.25)<.95+radius) return true;

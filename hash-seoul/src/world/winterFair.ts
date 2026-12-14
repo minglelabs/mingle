@@ -159,30 +159,6 @@ export function fieldDecor(group:THREE.Group,b:Batch,tx:number,tz:number){
       if(j%3===0)orb(px,gy-.13,z+1.33,.105,j%2?gold:ruby);
     }
   }
-  // Tree theatre fits inside the ring of seats.
-  clock(b,tx,8.4,tz+1.98,1.04);
-  for(const side of [-1,1]){
-    const u=tx+side*2.14;
-    b.box('flat',u,1.65,tz+2.89,1.05,3.3,1.12,cream);
-    peak(u,3.78,tz+2.89,1.15);
-    b.box('flat',u,1.8,tz+3.47,.66,1.85,.08,ruby);
-    for(let i=0;i<6;i++){
-      b.add('flat',ball,trs(tx+side*(1.62-i*.1),1.72,tz+3.74,0,0,-side*.08,.12,1.57,.18),i%2?'#9a0a24':ruby);
-    }
-    const wx=tx+side*1.68;
-    b.box('flat',wx,5.85,tz+2.2,1,1.45,.21,ruby);
-    b.add('flat',drum,trs(wx,6.55,tz+2.2,Math.PI/2,0,0,.5,.21,.5),ruby);
-    b.add('glow',drum,trs(wx,6.55,tz+2.23,Math.PI/2,0,0,.39,.22,.39),'#9befff');
-    for(const k of [-1,1])for(const j of [0,1])b.box('glow',wx+k*.21,5.53+j*.68,tz+2.34,.36,.61,.06,'#9befff');
-  }
-  b.box('flat',tx,.26,tz+3.33,4,.5,1.35,ruby);
-  b.box('flat',tx,1.77,tz+3.52,3,2.55,.12,'#225a84');
-  for(let i=-2;i<=2;i++){
-    b.add('flat',roof,trs(tx+i*.43,1.34,tz+3.66,0,0,0,.36,1.26-.22*Math.abs(i),.2),pine);
-    orb(tx+i*.43,2.11+.25*Math.sin(i*4),tz+3.70,.058,cream);
-  }
-  panel(group,tx,3.13,tz+4.02,3.89,.59,'Merry Christmas Theater','#811329');
-  for(let i=-13;i<=13;i++)orb(tx+i*.15,3.55-.0006*i*i,tz+4.05,.075,gold);
   for(let i=0;i<12;i++){
     const a=i*2.4,y=4+i*.64,r=3.97-(y-1.75)*.316;
     sparkle(tx+Math.sin(a)*r,y,tz+Math.cos(a)*r,.34,'#ff233b');

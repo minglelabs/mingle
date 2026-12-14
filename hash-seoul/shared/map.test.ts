@@ -374,6 +374,11 @@ describe('the Christmas market', () => {
     openMarket(true);
     try {
       expect(isFree(stall.x, stall.z)).toBe(false);
+      for (const spot of SPOTS) {
+        const arrival = SPOT_ARRIVALS[spot.id];
+        expect(isFree(arrival.x, arrival.z), spot.id + ' winter arrival').toBe(true);
+        for(const seat of spot.seats) expect(isFree(seat.x,seat.z),spot.id+' winter seat').toBe(true);
+      }
       for (const each of MARKET_STALLS) {
         for (const spot of SPOTS) expect(Math.hypot(each.x - spot.x, each.z - spot.z)).toBeGreaterThan(SPOT_RADIUS + 1.5);
       }
