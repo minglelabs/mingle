@@ -36,6 +36,7 @@ import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
 import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
 import { WorldClient, fetchInstances } from './net/client.ts';
 import { createStore, lineLanguages, type AppState, type Line, type Profile, type SheetName } from './store.ts';
+import { randomName } from './names.ts';
 import { composePhoto, photoFileName, photoLine } from './world/photo.ts';
 import { Voice, type Caption } from './voice/voice.ts';
 import type { Engine, Nearby } from './world/engine.ts';
@@ -60,7 +61,6 @@ const FEED_MAX = 4;
 
 const NOTE_REFUSAL: Record<NoteRefusal, CopyKey> = { text: 'notes.err.text', link: 'notes.err.link', limit: 'notes.err.limit', place: 'notes.err.place', far: 'notes.err.far' };
 
-const NAME_PREFIX: Record<string, string> = { ko: '여행자', ja: '旅人', 'zh-CN': '旅人', 'zh-TW': '旅人' };
 
 export function randomLook(): AvatarLook {
   const pick = (count: number) => Math.floor(Math.random() * count);
@@ -76,7 +76,7 @@ export function christmasNow(): boolean {
 
 function loadProfile(): Profile {
   const lang = normalizeLanguage(typeof navigator === 'undefined' ? 'en' : navigator.language, 'en');
-  const fallbackName = `${NAME_PREFIX[lang] ?? 'Traveler'}${100 + Math.floor(Math.random() * 900)}`;
+  const fallbackName = randomName(lang);
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null') as Partial<Profile> | null;
     if (saved && typeof saved === 'object') {
@@ -414,7 +414,7 @@ class Session {
 
   private saveProfile(): Profile {
     const current = store.get().profile;
-    const saved: Profile = { ...current, name: sanitizeName(current.name, `Traveler${100 + Math.floor(Math.random() * 900)}`) };
+    const saved: Profile = { ...current, name: sanitizeName(current.name, randomName(current.lang)) };
     store.set({ profile: saved });
     try {
       localStorage.setItem(PROFILE_KEY, JSON.stringify(saved));
