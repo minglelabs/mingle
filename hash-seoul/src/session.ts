@@ -1033,6 +1033,15 @@ class Session {
       // The first talk is over: now is the time for the clothes and the name (the owner's order: walk, talk, then dress).
       const dressHint = !!previous && !held && !readFlag(DRESS_KEY);
       store.set({ talk: null, interpreting: false, voice: 'off', selfSpeaking: false, speakers: [], ...(dressHint ? { dressHint } : {}) });
+      if (dressHint) {
+        // Said once, for a quarter of a minute: it must not stand in the way of the notices that lead somewhere.
+        try {
+          localStorage.setItem(DRESS_KEY, '1');
+        } catch {
+          // said again next visit
+        }
+        window.setTimeout(() => store.set({ dressHint: false }), 15_000);
+      }
       this.speaking = [];
       this.engine?.setTalk([], []);
       this.engine?.setParty([]);

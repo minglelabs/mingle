@@ -306,7 +306,8 @@ export const SAHEONBU_ROOF = rect(-34, -17, 224, 243);
 export const GRATITUDE_STONE = { length: 3.8, thick: 0.46, height: 6.25, spacing: 1.4 };
 export const GRATITUDE_PILLARS: Array<{ x: number; z: number }> = Array.from({ length: 23 }, (_, index) => ({ x: -26.4, z: 322.4 - index * GRATITUDE_STONE.spacing }));
 /** The low stone in front of them (east), "Thank You for Your Service" cut in its slanted top. */
-export const GRATITUDE_PLAQUE = rect(-20.6, -19.8, 301, 313);
+// Half again as large as it was first built (the owner: its words should read in a picture of the garden).
+export const GRATITUDE_PLAQUE = rect(-20.6, -19.4, 298, 316);
 /** The history stream: a narrow channel along the square's west edge, the years of Seoul cut in its stones. */
 export const HISTORY_STREAM = rect(-33.4, -32.4, 194, 336);
 /** King Sejong's six columns behind the statue, and the way down to the museum under the square. */
