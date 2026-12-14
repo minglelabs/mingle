@@ -29,9 +29,16 @@ const BOX = new THREE.BoxGeometry(1, 1, 1);
 const CONE = new THREE.ConeGeometry(1, 1, 12);
 
 const MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true });
+/**
+ * The hamsters never sink into the dark: whatever light the hour gives them, they get at least this much of
+ * their own colors back. At night (0 by day, 1 at night, set by the engine with the sky) the floor is higher,
+ * so they stay friendly and readable under the lamps (the owner: "밤엔 너무 어둡기만 하잖아").
+ */
+export const AVATAR_NIGHT = { value: 0 };
 MATERIAL.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
-    'outgoingLight += diffuseColor.rgb * max(vec3(0.),vec3(.34,.31,.29)-reflectedLight.indirectDiffuse*1.3);\n#include <opaque_fragment>');
+  shader.uniforms.avatarNight=AVATAR_NIGHT;
+  shader.fragmentShader='uniform float avatarNight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
+    'outgoingLight += diffuseColor.rgb * max(vec3(0.),mix(vec3(.34,.31,.29),vec3(.66,.62,.62),avatarNight)-reflectedLight.indirectDiffuse*1.3-reflectedLight.directDiffuse*.6);\n#include <opaque_fragment>');
 };
 const INK = '#2a2326';
 const BLUSH = '#f7a8a0';

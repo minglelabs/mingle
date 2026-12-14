@@ -10,7 +10,7 @@ import { DIVE_RATE, AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN
 import { BUSKING, BREAD_STALL, HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { REACH, ridePose } from '../../shared/carousel.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
-import { Avatar, BlobShadows, lookColor } from './avatar.ts';
+import { AVATAR_NIGHT, Avatar, BlobShadows, lookColor } from './avatar.ts';
 import { ARRIVAL_LOOK, BODY_CENTER, DRESS_SEC, FALL_SEC, STAND_UP_SEC, WATCHED_FROM, arrivalFov, arrivalView, createComets, placeArrived, placeArriving, type ArrivalPose, type Comets } from './arrival.ts';
 import { createDiveSky, type DiveSky } from './divesky.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
@@ -1352,6 +1352,7 @@ export class Engine {
     const sun = sunPosition(at);
     this.atmosphere.set({ altitude: sun.altitude, azimuth: sun.azimuth, weather: this.weather });
     const night = this.atmosphere.night;
+    AVATAR_NIGHT.value = night;
     const hour = seoulClock(at).hour;
     this.city.setNight(night);
     this.squareMotion.setNight(night);
