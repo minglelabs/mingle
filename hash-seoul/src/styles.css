@@ -426,6 +426,8 @@ ul {
 
 .top {
   position: absolute;
+  /* Above the chat log: open while typing, a long log reaches up under the top bar, whose buttons must stay tappable. */
+  z-index: 3;
   top: calc(var(--safe-top) + 10px);
   left: calc(var(--safe-left) + 10px);
   right: calc(var(--safe-right) + 10px);

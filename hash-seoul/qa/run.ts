@@ -1062,8 +1062,8 @@ async function coreChecks(): Promise<void> {
     // By the palace gate: the only other person is back on the square, some 250 m south.
     await a.place(0, 47, 0);
     const far = await a.until((seen) => seen.nearest > 200, 'the distance to the nearest person', 12_000);
-    // The chip waits for the visitor's first steps; this one was put here.
-    await a.page.evaluate(() => window.__seoul.store.set({ hintSeen: true }));
+    // The chip waits for the visitor's first steps (this one was put here), and gives way for a while to the outfit chip after a first talk.
+    await a.page.evaluate(() => window.__seoul.store.set({ hintSeen: true, dressHint: false }));
     const chip = a.page.getByTestId('find-chip');
     await chip.waitFor({ timeout: 3000 });
     const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
