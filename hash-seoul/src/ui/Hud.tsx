@@ -2,7 +2,7 @@
 // top, who you are talking with, the conversation, the message box, the
 // gestures and the walking stick.
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, useMemo } from 'react';
 import { CHAT_MAX, EMOTES, instanceLabel, type Emote } from '../../shared/protocol.ts';
 import { SPOTS } from '../../shared/map.ts';
 import { dailyQuestionKey } from '../daily.ts';
@@ -510,6 +510,75 @@ function SeatButton() {
   );
 }
 
+/**
+ * Before the busking stage: its screen. A YouTube link pasted here plays for everybody in the circle, from where it
+ * is by now (the video itself is YouTube's own player; the picture on the stage is only a sign of it).
+ */
+function StageScreen({ hidden }: { hidden: boolean }) {
+  const spot = useStore(store, (state) => state.spot);
+  const screen = useStore(store, (state) => state.screen);
+  const shut = useStore(store, (state) => state.screenShut);
+  const [link, setLink] = useState('');
+  const [asking, setAsking] = useState(false);
+  // Where the video is by now, read once when it is put up: the player keeps its own time after that.
+  const from = useMemo(() => (screen ? Math.max(0, Math.floor((Date.now() - screen.since) / 1000)) : 0), [screen, shut, spot]);
+  if (spot !== 'busking' || hidden) return null;
+  const form = (
+    <form
+      className="stage-link"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (session.setScreen(link)) {
+          setLink('');
+          setAsking(false);
+        }
+      }}
+    >
+      <input type="url" inputMode="url" value={link} placeholder={t('screen.paste')} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-testid="screen-link" onChange={(event) => setLink(event.target.value)} />
+      <button type="submit" className="button primary" data-testid="screen-play" disabled={!link.trim()}>
+        ▶
+      </button>
+    </form>
+  );
+  if (!screen) return <div className="stage-screen" data-testid="stage-screen">{form}</div>;
+  if (shut) {
+    return (
+      <div className="stage-screen folded">
+        <button type="button" className="chip" data-testid="screen-open" onClick={() => session.toggleScreen()}>
+          ▶ {t('screen.open')}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="stage-screen" data-testid="stage-screen">
+      <div className="stage-frame">
+        <iframe
+          key={screen.video + screen.since}
+          title="YouTube"
+          data-testid="screen-video"
+          src={`https://www.youtube-nocookie.com/embed/${screen.video}?autoplay=1&playsinline=1&rel=0&start=${from}`}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      </div>
+      {asking ? (
+        form
+      ) : (
+        <div className="stage-row">
+          <span className="stage-by">{t('screen.by', { name: screen.by })}</span>
+          <button type="button" data-testid="screen-change" onClick={() => setAsking(true)}>
+            {t('screen.change')}
+          </button>
+          <button type="button" data-testid="screen-shut" aria-label={t('screen.shut')} onClick={() => session.toggleScreen()}>
+            ✕
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Emotes() {
   const [open, setOpen] = useState(false);
   return (
@@ -647,6 +716,7 @@ export function Hud() {
       <PlaceTitle />
       <Status />
       <SpeakerList hidden={logOpen || typing} />
+      <StageScreen hidden={logOpen || typing} />
       <div ref={bottomRef} className="bottom">
         <ChatLog open={logOpen} onOpen={() => setLogOpen(true)} />
         <div className="controls">

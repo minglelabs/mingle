@@ -156,6 +156,10 @@ export type AppState = {
   spotsSeen: boolean;
   /** The square's hearts so far (null until the server says), and whether the visitor added theirs today. */
   hearts: { n: number; given: boolean } | null;
+  /** The busking stage's screen: the YouTube video on it, when it was put on (this page's clock) and by whom. */
+  screen: { video: string; since: number; by: string } | null;
+  /** The visitor folded the screen away (it plays only while it is open). */
+  screenShut: boolean;
   /** The giving berry the visitor stands next to. */
   bread:boolean;
   berry: string | null;

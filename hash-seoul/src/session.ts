@@ -29,6 +29,7 @@ import { SEJONG_STATUE, YI_STATUE, NOTE_BOARD_BY_PLACE, PLACES, SPOT_ARRIVALS, f
 import { christmasSeason, parseWeather } from '../shared/seoul.ts';
 import { FireworkSound } from './sound/fireworks.ts';
 import { Music, musicStyleAt } from './sound/music.ts';
+import { youtubeId } from '../shared/youtube.ts';
 import { ARRIVAL_SEC } from './world/arrival.ts';
 import { rushMix } from './sound/rush.ts';
 import type { ShellKind } from './world/fireworks.ts';
@@ -198,6 +199,8 @@ export const store = createStore<AppState>({
   typing: false,
   hintSeen: readFlag(HINT_KEY),
   dressHint: false,
+  screen: null,
+  screenShut: false,
   feed: [],
   hit: false,
   arriving: false,
@@ -236,7 +239,9 @@ class Session {
     const self = this.engine?.self();
     this.music.setStyle(musicStyleAt(self ? self.z : 300, state.carousel === 'riding'));
     this.music.setTalking(!!state.talk);
-    this.music.setEnabled(state.soundOn && state.phase === 'world' && !state.arriving);
+    // Before the stage, with a video on its screen, the square's own music is silent.
+    const watching = state.spot === 'busking' && !!state.screen && !state.screenShut;
+    this.music.setEnabled(state.soundOn && state.phase === 'world' && !state.arriving && !watching);
   }
   private readonly players = new Map<number, PlayerInfo>();
   private readonly byVid = new Map<string, number>();
@@ -450,6 +455,20 @@ class Session {
     } catch {
       // the guess from the browser's language stays
     }
+  }
+
+  /** Puts a YouTube link on the busking stage's screen for everybody there. False when it is not a YouTube link. */
+  setScreen(link: string): boolean {
+    if (!youtubeId(link)) {
+      this.toast('screen.bad');
+      return false;
+    }
+    this.client.send({ t: 'screen', url: link.trim() });
+    return true;
+  }
+
+  toggleScreen(): void {
+    store.set({ screenShut: !store.get().screenShut });
   }
 
   /** From the word after the first talk: the settings, where the clothes, the name and the language are. */
@@ -883,6 +902,10 @@ class Session {
         store.set({heartRows:[...rows,...message.rows],participants:message.participants,moreHearts:message.more});
         return;
       }
+      case 'screen':
+        // A new video opens the screen again for whoever had folded it away.
+        store.set({ screen: message.video ? { video: message.video, since: Date.now() - message.ago, by: message.by } : null, screenShut: false });
+        return;
       case 'hearts': {
         if(store.get().sheet==='give' && message.n!==(store.get().hearts?.n??0))this.loadHearts();
         engine?.setHearts(message.n);

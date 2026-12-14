@@ -47,6 +47,7 @@ import type { AiBudget } from './ai-budget.ts';
 import type { Backend } from './backend.ts';
 import { BotBrain, STOCK_LANGS, makeBots } from './bots.ts';
 import { npcLine } from './npc-talk.ts';
+import { youtubeId } from '../shared/youtube.ts';
 import type { ServerConfig } from './config.ts';
 import type { Attendance } from './attendance.ts';
 import type { Hearts } from './hearts.ts';
@@ -55,7 +56,7 @@ import type { Friends } from './friends.ts';
 import type { Notes, StoredNote } from './notes.ts';
 import { TalkGroups } from './proximity.ts';
 
-import { BREAD_STALL, CAROUSEL, isFree } from '../shared/map.ts';
+import { BREAD_STALL, BUSKING, CAROUSEL, isFree } from '../shared/map.ts';
 import { HORSES, REACH, ridePose } from '../shared/carousel.ts';
 import { christmasSeason } from '../shared/seoul.ts';
 
@@ -380,6 +381,8 @@ export class Instance {
     if (host) this.deps.friends?.add(host.sub, player.sub);
     this.tellFriends(player, true);
     if (host) this.partyWith(host, player);
+    // What is on the stage's screen right now.
+    if (this.screen) this.send(player, this.screenMessage(Date.now()));
     return player;
   }
 
@@ -555,6 +558,17 @@ export class Instance {
         const id = typeof message.id === 'string' ? message.id : '';
         const note = message.t === 'note_del' ? notes.remove(id, player.sub) : notes.report(id, player.sub);
         if (note) this.send(player, { t: 'note_gone', id: note.id, place: note.place, canAdd: notes.allowance(player.sub, note.place, player.ip) });
+        return;
+      }
+      case 'screen': {
+        // Only from before the stage, and not one link after another.
+        const now = Date.now();
+        if (spotAt(player.x, player.z, player.spot) !== BUSKING.id || now - this.screenSetAt < 3000) return;
+        const video = message.url === '' ? null : youtubeId(message.url);
+        if (message.url !== '' && !video) return;
+        this.screenSetAt = now;
+        this.screen = video ? { video, at: now, by: player.name } : null;
+        this.broadcast(this.screenMessage(now));
         return;
       }
       case 'heart': {
@@ -853,6 +867,15 @@ export class Instance {
   }
 
   // ---- timers (driven by index.ts) ----
+
+  /** What the busking stage's screen shows, in this copy of the map. A video is taken off after four hours. */
+  private screen: { video: string; at: number; by: string } | null = null;
+  private screenSetAt = 0;
+
+  private screenMessage(now: number): ServerMessage {
+    if (this.screen && now - this.screen.at > 4 * 60 * 60 * 1000) this.screen = null;
+    return this.screen ? { t: 'screen', video: this.screen.video, ago: now - this.screen.at, by: this.screen.by } : { t: 'screen', video: null, ago: 0, by: '' };
+  }
 
   /** 10 times a second: move the bots, tell everybody who moved. */
   tick(dtSec: number): void {
