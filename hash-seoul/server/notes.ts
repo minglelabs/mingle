@@ -90,8 +90,10 @@ export class Notes {
     return entry && entry.day === this.today() ? entry.count : 0;
   }
 
+  /** A note left, taken back, hidden or shown: on disk at once (a server stopped hard before the timer must not lose it). */
   private changed(place: string): void {
     this.dirty = true;
+    this.flush();
     this.onCount?.(place, this.count(place));
   }
 
@@ -188,6 +190,7 @@ export class Notes {
       note.hidden = 'reports';
       this.changed(note.place);
     }
+    this.flush();
     return note;
   }
 

@@ -45,6 +45,7 @@ export class Pastries {
     this.gifts.push(gift);
     if (this.gifts.length > KEPT) this.gifts.splice(0, this.gifts.length - KEPT);
     this.dirty = true;
+    this.flush();
     return gift;
   }
 
@@ -56,6 +57,7 @@ export class Pastries {
     if (reply === 'ate' && !gift.replies.includes('bite')) gift.replies.push('bite');
     gift.replies.push(reply);
     this.dirty = true;
+    this.flush();
     this.onReply?.(gift, reply);
     return gift;
   }

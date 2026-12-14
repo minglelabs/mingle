@@ -157,6 +157,10 @@ describe('the guestbook', () => {
 
       const second = new Notes(dir);
       second.now = () => at('2026-12-11T18:00:00+09:00');
+      // Left and on disk at once, with no save on a timer or at shutdown (a server killed right after loses nothing).
+      const left = second.add({ place: 'yi', sub: 'guest-c', name: 'Mina', lang: 'ko', text: '또 올게요' });
+      if (!('note' in left)) throw new Error('refused');
+      expect(new Notes(dir).list('yi', 'guest-z').map((note) => note.text)).toEqual(['또 올게요']);
       expect(second.list('sejong', 'guest-z').map((note) => [note.text, note.tr.ko, note.name])).toEqual([['I was here', '다녀갑니다', 'Emma']]);
       expect(second.list('sejong', 'guest-b')).toEqual([]);
       expect(second.allowance('guest-a', 'sejong')).toBe('place');
