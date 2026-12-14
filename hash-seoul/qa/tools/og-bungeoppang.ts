@@ -1,11 +1,11 @@
 // Draws the two preview pictures a fish pastry's link shows in a messenger
-// (public/og-bungeoppang-redbean.jpg and -custard.jpg): `pnpm tsx qa/tools/og-bungeoppang.ts`.
+// (public/og-boong-uh-pang-redbean.jpg and -custard.jpg; in English only: a link's preview shows no Korean): `pnpm tsx qa/tools/og-bungeoppang.ts`.
 
 import { chromium } from 'playwright-core';
 import { join } from 'node:path';
 
 const card = (cream: boolean) => `<!doctype html><html><body style="margin:0">
-<div style="width:1200px;height:630px;position:relative;overflow:hidden;font-family:'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+<div style="width:1200px;height:630px;position:relative;overflow:hidden;font-family:-apple-system,'Helvetica Neue',Arial,sans-serif;
   background:radial-gradient(900px 520px at 28% 46%, #fff6dc 0%, #ffe3ae 55%, #f6c57c 100%)">
   ${Array.from({ length: 46 }, (_, i) => {
     const x = (i * 263) % 1200, y = (i * 149) % 630, r = 3 + (i % 4) * 2;
@@ -25,9 +25,9 @@ const card = (cream: boolean) => `<!doctype html><html><body style="margin:0">
     </g>
   </svg>
   <div style="position:absolute;left:700px;top:150px;width:460px;color:#4a2408">
-    <div style="display:inline-block;padding:10px 22px;border-radius:999px;background:${cream ? '#fff3a8' : '#7c2f33'};color:${cream ? '#6b4a00' : '#fff'};font-weight:800;font-size:30px">${cream ? '슈크림' : '팥'} 붕어빵</div>
-    <div style="margin-top:26px;font-size:66px;line-height:1.16;font-weight:900;letter-spacing:-2px">따끈한 선물이<br/>도착했어요</div>
-    <div style="margin-top:24px;font-size:30px;font-weight:600;opacity:.8">식기 전에 광화문 광장에서 받아 가세요</div>
+    <div style="display:inline-block;padding:10px 22px;border-radius:999px;background:${cream ? '#fff3a8' : '#7c2f33'};color:${cream ? '#6b4a00' : '#fff'};font-weight:800;font-size:30px">${cream ? 'Custard' : 'Red bean'} Boong-Uh-Pang</div>
+    <div style="margin-top:26px;font-size:62px;line-height:1.14;font-weight:900;letter-spacing:-1.5px">A warm gift<br/>is here for you</div>
+    <div style="margin-top:24px;font-size:30px;font-weight:600;opacity:.8">Get it at Gwanghwamun Square, Seoul, before it gets cold</div>
   </div>
   <div style="position:absolute;right:44px;bottom:34px;font-size:30px;font-weight:900;color:#4a2408">Hash Seoul <span style="color:#f59e0b">●</span></div>
 </div></body></html>`;
@@ -36,6 +36,6 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
 for (const cream of [false, true]) {
   await page.setContent(card(cream));
-  await page.screenshot({ path: join('public', `og-bungeoppang-${cream ? 'custard' : 'redbean'}.jpg`), type: 'jpeg', quality: 88 });
+  await page.screenshot({ path: join('public', `og-boong-uh-pang-${cream ? 'custard' : 'redbean'}.jpg`), type: 'jpeg', quality: 88 });
 }
 await browser.close();

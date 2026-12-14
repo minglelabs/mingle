@@ -35,7 +35,7 @@ import { rushMix } from './sound/rush.ts';
 import type { ShellKind } from './world/fireworks.ts';
 import { config, serverHttpUrl, siteUrl } from './config.ts';
 import { dailyQuestionKey, isDailyQuestion, seoulDay } from './daily.ts';
-import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
+import { COPY_TABLES, setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
 import { WorldClient, fetchInstances } from './net/client.ts';
 import { createStore, lineLanguages, type AppState, type Line, type Profile, type SheetName } from './store.ts';
 import { randomName } from './names.ts';
@@ -1520,7 +1520,8 @@ class Session {
     store.set({ flash: store.get().flash + 1 });
     const takenAt = Date.now();
     const names = message.with.filter((id) => id !== me.id).map((id) => this.players.get(id)?.name ?? '').filter(Boolean);
-    const finished = composePhoto(shot.picture, shot.tags, { title: 'Hash Seoul', line: photoLine(engine.seoulNow(), t('photo.city')), invite: t('photo.invite'), link: `${location.origin}/` });
+    // The picture is what a link to it shows in a messenger: its words are in English whoever took it (the owner: no Korean in a link's preview).
+    const finished = composePhoto(shot.picture, shot.tags, { title: 'Hash Seoul', line: photoLine(engine.seoulNow(), 'Seoul'), invite: COPY_TABLES.en['photo.invite'] ?? t('photo.invite'), link: `${location.origin}/` });
     finished.toBlob(
       (blob) => {
         if (!blob) {

@@ -50,12 +50,12 @@ describe('links to send outside', () => {
   it('a pastry\'s page names the sender and the filling, walks in with the gift, and lets no markup through', () => {
     const shares = new Shares('');
     const page = ask(shares, `/b?f=c&n=${encodeURIComponent('하늘')}`);
-    expect(page.body).toContain('하늘 님이 슈크림 붕어빵을 보냈어요');
-    expect(page.body).toContain('og-bungeoppang-custard.jpg');
+    expect(page.body).toContain('하늘 sent you a warm custard Boong-Uh-Pang');
+    expect(page.body).toContain('og-boong-uh-pang-custard.jpg');
     expect(page.body).toContain(`location.replace("/?gift=c&from=${encodeURIComponent('하늘')}")`);
     const sly = ask(shares, `/b?n=${encodeURIComponent('"><script>x</script>')}`);
     expect(sly.body).not.toContain('<script>x');
-    expect(sly.body).toContain('og-bungeoppang-redbean.jpg');
+    expect(sly.body).toContain('og-boong-uh-pang-redbean.jpg');
   });
 
   it('a note and a heart have pages of their own', () => {
@@ -63,10 +63,10 @@ describe('links to send outside', () => {
     shares.note = (id) => (id === 'n1' ? { name: 'Emma', text: 'Snow & <lights>' } : null);
     shares.hearts = () => 1234;
     const note = ask(shares, '/n/n1');
-    expect(note.body).toContain('Emma 님이 광화문 광장에 남긴 한 줄');
+    expect(note.body).toContain('A line Emma left at Gwanghwamun Square');
     expect(note.body).toContain('Snow &#38; &#60;lights&#62;');
-    expect(ask(shares, '/n/gone').body).toContain('겨울 우체통');
-    expect(ask(shares, `/h?n=${encodeURIComponent('하늘')}`).body).toContain('1,234개의 마음');
+    expect(ask(shares, '/n/gone').body).toContain('The winter mailbox');
+    expect(ask(shares, `/h?n=${encodeURIComponent('하늘')}`).body).toContain('1,234 hearts so far');
   });
 
   it('knows the address the visitor used', () => {
@@ -85,5 +85,16 @@ describe('links to send outside', () => {
     expect(await page('/h?n=Mina&c=abcDEF12&i=0&x=1&z=300')).toContain('href="/?i=0&#38;join=abcDEF12&#38;near=1,300"');
     expect(await page('/n/abc?c=abcDEF12&i=0&x=1&z=300')).toContain('href="/?i=0&#38;join=abcDEF12&#38;near=1,300"');
     expect(await page('/h?n=Mina')).toContain('href="/"');
+  });
+
+  it('a link\'s preview is in English only: nothing Korean but what a visitor wrote themself', () => {
+    const shares = new Shares(mkdtempSync(join(tmpdir(), 'seoul-shares-')));
+    const { id } = shares.save(jpeg(), '1.1.1.1') as { id: string };
+    shares.hearts = () => 7;
+    for (const path of [`/p/${id}`, '/p/aaaaaaaaaaaa', '/n/none', '/i', '/i?n=Emma', '/h', '/h?n=Emma', '/b', '/b?f=c&n=Emma']) {
+      const head = ask(shares, path).body.split('</head>')[0];
+      expect(head, path).toContain('og:title');
+      expect(/[가-힣]/.test(head), path).toBe(false);
+    }
   });
 });

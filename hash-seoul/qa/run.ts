@@ -1062,6 +1062,8 @@ async function coreChecks(): Promise<void> {
     // By the palace gate: the only other person is back on the square, some 250 m south.
     await a.place(0, 47, 0);
     const far = await a.until((seen) => seen.nearest > 200, 'the distance to the nearest person', 12_000);
+    // The chip waits for the visitor's first steps; this one was put here.
+    await a.page.evaluate(() => window.__seoul.store.set({ hintSeen: true }));
     const chip = a.page.getByTestId('find-chip');
     await chip.waitFor({ timeout: 3000 });
     const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
@@ -2503,7 +2505,7 @@ async function coreChecks(): Promise<void> {
     const link = await copiedLink(a, () => a.menu('invite-link'));
     assert.ok(link.includes('/i?c='), `the invitation is ${link}`);
     const page = await (await fetch(link)).text();
-    assert.ok(page.includes('하늘 님이 광화문 광장에서 기다리고 있어요'), 'the page does not say who waits');
+    assert.ok(page.includes('하늘 is waiting for you at Gwanghwamun Square'), 'the page does not say who waits');
     const into = /location\.replace\("([^"]+)"\)/.exec(page)?.[1] ?? '';
     assert.match(into, /^\/\?i=0&join=[\w-]+&near=/);
     // The one who sent it has walked on meanwhile: the friend lands where they are now.
@@ -3181,9 +3183,9 @@ async function coreChecks(): Promise<void> {
   console.log('\nOther screens');
   await check('a fish pastry sent as a link: its page previews it for a messenger, and whoever opens it walks in with the pastry in hand', async () => {
     const page = await (await fetch(`${WORLD}/b?f=c&n=Emma`)).text();
-    assert.ok(page.includes('Emma 님이 슈크림 붕어빵을 보냈어요'), 'the page does not name the sender and the filling');
-    assert.match(page, /property="og:image" content="[^"]+\/og-bungeoppang-custard\.jpg"/);
-    assert.equal((await fetch(`${BASE}/og-bungeoppang-custard.jpg`)).status, 200, 'the preview picture is not served');
+    assert.ok(page.includes('Emma sent you a warm custard Boong-Uh-Pang'), 'the page does not name the sender and the filling');
+    assert.match(page, /property="og:image" content="[^"]+\/og-boong-uh-pang-custard\.jpg"/);
+    assert.equal((await fetch(`${BASE}/og-boong-uh-pang-custard.jpg`)).status, 200, 'the preview picture is not served');
     await a.goto('/?auto=1&gift=c&from=Emma');
     await a.until((seen) => seen.phase === 'world' && seen.sheet === 'gift', 'the pastry to be in hand after walking in', 25_000);
     assert.ok((await a.page.getByTestId('sheet-bread').innerText()).includes('Emma'));
