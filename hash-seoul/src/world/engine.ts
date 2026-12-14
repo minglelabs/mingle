@@ -1105,8 +1105,8 @@ export class Engine {
         return;
       }
       if (pointer.moved < 6) return;
-      this.yaw += dx * 0.0026; // A drag to the right looks to the left (the owner asked for it this way round).
-      this.pitch = Math.max(LOOK_UP_MOST, Math.min(1.3, this.pitch + dy * 0.002));
+      this.yaw += dx * 0.0039; // A drag to the right looks to the left (the owner asked for it this way round).
+      this.pitch = Math.max(LOOK_UP_MOST, Math.min(1.3, this.pitch + dy * 0.003));
     });
     const release = (event: PointerEvent) => {
       const pointer = this.pointers.get(event.pointerId);

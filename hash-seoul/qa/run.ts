@@ -1406,7 +1406,8 @@ async function coreChecks(): Promise<void> {
     await b.shot('07-gate');
     await b.page.getByTestId('gate-later').tap();
     await b.until((seen) => seen.sheet === null, 'the sheet to close');
-    assert.equal((await b.page.getByTestId('ai-chip').innerText()).trim(), en['ai.done']);
+    // Said once: no "ended" notice is left on the screen.
+    assert.equal(await b.page.getByTestId('ai-chip').count(), 0, 'the "ended" notice stays up');
     await sleep(800);
     await a.say('네 번째');
     await b.until((seen) => seen.lines.some((line) => line.text === '네 번째'), 'the next message to arrive');
@@ -1422,7 +1423,8 @@ async function coreChecks(): Promise<void> {
   await check('"sign in" leads to the HashChat app in the store of the phone in hand', async () => {
     // B has just typed: the chips step aside while the keyboard is up, so put it away first.
     await b.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await b.page.getByTestId('ai-chip').tap();
+    // A press of the translation button says it again.
+    await b.page.evaluate(() => window.__seoul.session.toggleTranslation());
     await b.page.getByTestId('sheet-gate').waitFor();
     await b.page.getByTestId('gate-login').tap();
     await b.page.getByTestId('sheet-download').waitFor();
