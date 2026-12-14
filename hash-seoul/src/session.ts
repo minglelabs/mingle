@@ -1242,6 +1242,9 @@ class Session {
   }
 
   toggleTranslation(){
+    // The free minutes are gone: each press of the button says so (it is not held up on the screen all the while).
+    const now=store.get();
+    if(now.me?.kind==='guest'&&now.ai.exhausted)return store.set({sheet:'gate'});
     const on=!store.get().translating;
     store.set({translating:on,...(!on?{interpreting:false,lines:store.get().lines.map(l=>({...l,waitingTranslation:false}))}:{})});
     try{localStorage.setItem('seoul.interpret',on?'1':'0')}catch{}

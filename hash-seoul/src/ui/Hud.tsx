@@ -256,8 +256,8 @@ function Status() {
           <span className="find-go">{t('quiet.turnOn')}</span>
         </button>
       )}
-      {/* The free minutes matter while talking: only then is their clock up. */}
-      {guest && ai.available && talk && (
+      {/* The free minutes matter while talking: only then is their clock up. Once they are gone it is not held up: the sign-in sheet said so when they ran out, and says so again on each press of the translation button. */}
+      {guest && ai.available && talk && !ai.exhausted && (
         <button type="button" className={ai.exhausted ? 'chip ai done' : left <= 60 ? 'chip ai low' : 'chip ai'} data-testid="ai-chip" onClick={() => session.openSheet(ai.exhausted ? 'gate' : 'ai')}>
           <TranslateIcon />
           {ai.exhausted ? t('ai.done') : t('ai.free', { time: clock(left) })}

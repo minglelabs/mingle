@@ -20,7 +20,7 @@
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.qa.json",
     "test": "vitest run",
     "qa": "tsx qa/run.ts",
-    "qa:smoke": "tsx qa/run.ts \"--only=entering shows|a tap on the ground walks|leaving asks first\"",
+    "qa:smoke": "tsx qa/run.ts \"--only=entering shows|a tap on the ground walks\"",
     "qa:voice": "tsx qa/run.ts --voice"
   },
   "dependencies": {
