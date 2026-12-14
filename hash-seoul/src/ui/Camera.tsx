@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { t } from '../i18n/copy.ts';
 import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
-import { CloseIcon, FlipIcon } from './icons.tsx';
+import { CloseIcon } from './icons.tsx';
 import { useStatusBottom } from './Sheets.tsx';
 
 /** The seconds left to a moment, counting 3, 2, 1 (0 once it has come). */
@@ -29,8 +29,9 @@ function useCountdown(at: number | null): number {
 export function CameraScreen() {
   const counting = useStore(store, (state) => !!state.shutter?.mine);
   const last = useStore(store, (state) => state.photo?.url ?? '');
+  const wide = useStore(store, (state) => state.cameraWide);
   return (
-    <div className={counting ? 'camera counting' : 'camera'} data-testid="camera">
+    <div className={`camera${counting ? ' counting' : ''}${wide ? ' wide' : ''}`} data-testid="camera">
       <div className="camera-frame" data-testid="camera-frame" />
       {!counting && (
         <>
@@ -49,8 +50,9 @@ export function CameraScreen() {
             <button type="button" className="camera-shutter" aria-label={t('photo.shutter')} data-testid="camera-shutter" onClick={() => session.shoot()}>
               <span />
             </button>
-            <button type="button" className="round camera-flip" aria-label={t('photo.flip')} data-testid="camera-flip" onClick={() => session.flipCamera()}>
-              <FlipIcon />
+            {/* Upright or on its side. (The other side of the camera needs no button: a drag turns it.) */}
+            <button type="button" className="round camera-flip" aria-label={t(wide ? 'photo.tall' : 'photo.wide')} aria-pressed={wide} data-testid="camera-wide" onClick={() => session.toggleCameraWide()}>
+              <span className={wide ? 'shape-icon tall' : 'shape-icon'} aria-hidden="true" />
             </button>
           </div>
         </>

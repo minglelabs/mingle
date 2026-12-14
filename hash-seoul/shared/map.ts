@@ -550,7 +550,8 @@ export const SPOTS: Spot[] = [
   makeSpot('sonamu', 'deck', -24, 128, 'east', {tree:tree(-29.6,123.4,'pine',1.5,.4)}),
   makeSpot('dotjari', 'mats', -24, 169, 'east'),
   makeSpot('hwaro', 'fire', 7, 272, 'west'),
-  makeSpot('sup', 'deck', -14, 316, 'east'),
+  // Across the square from the Garden of Gratitude's stones, so nothing stands between them and a camera (the owner).
+  makeSpot('sup', 'deck', 14, 310, 'west'),
   makeSpot('haechi', 'table', -24, 346, 'east'),
   makeSpot('tree', 'tree', -10, 395, 'east'),
   makeSpot('munhwa', 'table', -23, 425, 'south'),

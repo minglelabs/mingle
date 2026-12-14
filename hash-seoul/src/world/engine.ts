@@ -27,7 +27,7 @@ import { createBerries, type Berries } from './giving.ts';
 import { createGratitude, type Gratitude } from './gratitude.ts';
 import { FrameJudge, guessTier, lowerTier, tierSpec, type DeviceHints, type QualitySetting, type Tier } from './quality.ts';
 import { createMaterials, dotTexture } from './textures.ts';
-import { PHOTO_ASPECT, PHOTO_WIDTH, partFov, photoFrame, photoPixelRatio, type PhotoTag } from './photo.ts';
+import { photoAspect, PHOTO_WIDTH, partFov, photoFrame, photoPixelRatio, type PhotoTag } from './photo.ts';
 
 /** The camera's lowest place over the visitor (radians above level); a drag further up tilts the view up instead. */
 /** Walking after somebody: this far behind them, and a jump after them once they are farther than a walk. */
@@ -293,10 +293,12 @@ export class Engine {
   /** The corners still to come after walkTarget, round whatever is in the way. */
   private walkPath: Array<{ x: number; z: number }> = [];
   private stuckFor = 0;
-  private readonly pointers = new Map<number, { x: number; y: number; startX: number; startY: number; startAt: number; moved: number }>();
+  private readonly pointers = new Map<number, { x: number; y: number; startX: number; startY: number; startAt: number; moved: number; away?: boolean }>();
   private pinchDistance = 0;
   /** Framing a picture: the view the visitor had before (they get it back), while the camera looks at their face. */
   private photoMode: { yaw: number; pitch: number; distance: number } | null = null;
+  /** The picture being framed lies on its side (4:3). */
+  private photoWide = false;
   /** The way to turn to while standing still: toward a camera that is about to take a picture. */
   private faceTo: number | null = null;
 
@@ -1074,7 +1076,11 @@ export class Engine {
 
     listen(canvas, 'pointerdown', (event: PointerEvent) => {
       canvas.setPointerCapture?.(event.pointerId);
-      this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, startAt: performance.now(), moved: 0 });
+      // A touch on the world while typing only puts the keyboard away: it is not a tap on the ground or on anything there.
+      const field = document.activeElement;
+      const away = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
+      if (away) field.blur();
+      this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, startAt: performance.now(), moved: 0, away });
       if (this.pointers.size === 2) this.pinchDistance = this.pinchSpan();
     });
     listen(canvas, 'pointermove', (event: PointerEvent) => {
@@ -1101,7 +1107,7 @@ export class Engine {
       this.pinchDistance = 0;
       if (!pointer || event.type === 'pointercancel') return;
       // A short touch that did not travel is a tap: walk there.
-      if (this.pointers.size === 0 && pointer.moved < 10 && performance.now() - pointer.startAt < 400) this.tap(event.clientX, event.clientY);
+      if (this.pointers.size === 0 && !pointer.away && pointer.moved < 10 && performance.now() - pointer.startAt < 400) this.tap(event.clientX, event.clientY);
     };
     listen(canvas, 'pointerup', release);
     listen(canvas, 'pointercancel', release);
@@ -2036,9 +2042,9 @@ export class Engine {
     if (!me) return distance;
     const width = this.canvas.clientWidth || 1;
     const height = this.canvas.clientHeight || 1;
-    const frame = photoFrame(width, height);
+    const frame = photoFrame(width, height, this.photoWide);
     // Half the frame's width, as a slope: what fits at a distance, with a margin at its edges.
-    const reach = Math.tan((this.camera.fov * Math.PI) / 360) * (frame.height / height) * PHOTO_ASPECT * 0.88;
+    const reach = Math.tan((this.camera.fov * Math.PI) / 360) * (frame.height / height) * photoAspect(this.photoWide) * 0.88;
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
     for (const actor of this.actors.values()) {
@@ -2057,9 +2063,14 @@ export class Engine {
     if (this.photoMode) this.yaw += Math.PI;
   }
 
+  /** The picture's shape: on its side (4:3) or upright (3:4). */
+  setPhotoWide(wide: boolean): void {
+    this.photoWide = wide;
+  }
+
   /** What the picture's frame (the upright 3:4 in the middle of the screen) shows now, for everybody who is in it. */
   photoView(): PhotoView {
-    const frame = photoFrame(this.canvas.clientWidth || 1, this.canvas.clientHeight || 1);
+    const frame = photoFrame(this.canvas.clientWidth || 1, this.canvas.clientHeight || 1, this.photoWide);
     const position = this.camera.position;
     const ahead = this.camera.getWorldDirection(new THREE.Vector3());
     const round = (value: number) => Math.round(value * 100) / 100;
@@ -2067,6 +2078,7 @@ export class Engine {
       cam: [round(position.x), round(position.y), round(position.z)],
       look: [round(position.x + ahead.x * 20), round(position.y + ahead.y * 20), round(position.z + ahead.z * 20)],
       fov: round(partFov(this.camera.fov, frame.height / (this.canvas.clientHeight || 1))),
+      ...(this.photoWide ? { wide: true } : {}),
     };
   }
 
@@ -2087,7 +2099,7 @@ export class Engine {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
     if (width < 2 || height < 2) return null;
-    const frame = photoFrame(width, height);
+    const frame = photoFrame(width, height, view.wide);
     const camera = new THREE.PerspectiveCamera(partFov(view.fov, height / frame.height), width / height, this.camera.near, this.camera.far);
     camera.position.set(view.cam[0], view.cam[1], view.cam[2]);
     camera.lookAt(view.look[0], view.look[1], view.look[2]);
@@ -2096,7 +2108,7 @@ export class Engine {
     const sharper = ratio > this.pixelRatio + 0.01;
     const picture = document.createElement('canvas');
     picture.width = Math.round(Math.min(PHOTO_WIDTH, frame.width * ratio));
-    picture.height = Math.round(picture.width / PHOTO_ASPECT);
+    picture.height = Math.round(picture.width / photoAspect(view.wide));
     const helpers = [this.marker.visible, this.talkRing.visible];
     let drawn = false;
     try {

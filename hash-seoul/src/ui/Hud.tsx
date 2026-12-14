@@ -2,7 +2,7 @@
 // top, who you are talking with, the conversation, the message box, the
 // gestures and the walking stick.
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CHAT_MAX, EMOTES, instanceLabel, type Emote } from '../../shared/protocol.ts';
 import { SPOTS } from '../../shared/map.ts';
 import { dailyQuestionKey } from '../daily.ts';
@@ -56,17 +56,12 @@ function TopBar() {
   const me = useStore(store, (state) => state.me);
   const people = useStore(store, (state) => state.people);
   const soundOn = useStore(store, (state) => state.soundOn);
+  const [open, setOpen] = useState(false);
   return (
     <div className="top">
-      <div className="pill">
-        <button type="button" className="icon-button" aria-label={t('hud.leave')} data-testid="leave" onClick={() => session.openSheet('leave')}>
-          <LeaveIcon />
-        </button>
-        <button type="button" className="icon-button" aria-label={t('hud.map')} data-testid="open-map" onClick={() => session.openSheet('map')}>
-          <MapIcon />
-        </button>
-        <button type="button" className="server-button" data-testid="open-servers" onClick={() => session.openSheet('servers')}>
-          {/* The map's name, and under it which Seoul this is (the server). */}
+      {/* One button on the left: the place and how many are here. A tap opens what used to stand in a row (map, people, invite, leave). */}
+      <div className="pill menu-pill">
+        <button type="button" className="server-button" aria-expanded={open} aria-label={t('hud.menu')} data-testid="open-menu" onClick={() => setOpen(!open)}>
           <span className="server-where">
             <span className="server-place" data-testid="place-name">{t('hud.place')}</span>
             <span className="server-name">{t('hud.server', { n: instanceLabel(me?.instance ?? 0) })}</span>
@@ -76,6 +71,29 @@ function TopBar() {
             {people}
           </span>
         </button>
+        {open && (
+          <>
+            <div className="menu-away" onPointerDown={() => setOpen(false)} />
+            <div className="menu-list" data-testid="menu-list" onClick={() => setOpen(false)}>
+              <button type="button" data-testid="open-map" onClick={() => session.openSheet('map')}>
+                <MapIcon />
+                {t('hud.map')}
+              </button>
+              <button type="button" data-testid="open-servers" onClick={() => session.openSheet('servers')}>
+                <PeopleIcon />
+                {t('hud.server', { n: instanceLabel(me?.instance ?? 0) })} · {t('hud.people', { n: people })}
+              </button>
+              <button type="button" data-testid="invite-link" onClick={() => session.shareInvite()}>
+                <PartyIcon />
+                {t('hud.invite')}
+              </button>
+              <button type="button" data-testid="leave" onClick={() => session.openSheet('leave')}>
+                <LeaveIcon />
+                {t('hud.leave')}
+              </button>
+            </div>
+          </>
+        )}
       </div>
       <div className="pill">
         <button type="button" className="icon-button" aria-label={t('hud.sound')} aria-pressed={soundOn} data-testid="toggle-sound" onClick={() => session.toggleSound()}>
@@ -115,7 +133,6 @@ function Status() {
   const spot = useStore(store, (state) => state.spot);
   const carousel = useStore(store, (state) => state.carousel);
   const seated = useStore(store, (state) => state.seated);
-  const spotPeople = useStore(store, (state) => (state.spot ? (state.spotCounts[state.spot] ?? 1) : 0));
   const spotsSeen = useStore(store, (state) => state.spotsSeen);
   // Where people sit together right now: the fullest spot (the first of the list on a tie), as "id:people".
   const gathered = useStore(store, (state) => {
@@ -145,18 +162,69 @@ function Status() {
   const guest = kind === 'guest';
   const left = ai.limitSec === null ? 0 : ai.limitSec - ai.usedSec;
 
+  // One thing at a time under the top bar: the first of these that applies (the owner: too many notices at once).
+  const keys = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const context: ReactNode =
+    soundBlocked ? (
+      <button type="button" className="chip warn" onClick={() => session.unblockSound()}>
+        <SoundOnIcon />
+        {t('hud.sound')}
+      </button>
+    ) : photoBy ? (
+      <button type="button" className="chip find photo" data-testid="photo-chip" onClick={() => session.openPhoto()}>
+        <CameraIcon size={18} />
+        <span className="find-text">{t('photo.taken', { name: photoBy })}</span>
+        <span className="find-go">{t('photo.view')}</span>
+      </button>
+    ) : gift ? (
+      <button className="chip find" data-testid="gift-open" onClick={()=>session.openSheet('gift')}>🎁 {gift.name}</button>
+    ) : invite !== null ? (
+      <button type="button" className="chip find" onClick={()=>session.openSheet('party')}>✉ {inviteName} · {t('party.join')}</button>
+    ) : carousel && !reconnecting ? (
+      <button type="button" className="chip find spot" data-testid="ride-chip" onClick={() => session.toggleRide()}>
+        <span aria-hidden="true">🎠</span>
+        <span className="find-go">{t(carousel === 'riding' ? 'ride.off' : 'ride.on')}{keys ? ' (X)' : ''}</span>
+      </button>
+    ) : spot ? (
+      <button type="button" className={seated ? 'chip find spot seated' : 'chip find spot'} data-testid="spot-chip" onClick={() => session.sitOrStand()}>
+        <SeatIcon />
+        <span className="find-go">{seated ? t('spot.stand') : t('spot.sit')}{keys ? ' (X)' : ''}</span>
+      </button>
+    ) : berry && moved ? (
+      <button type="button" className="chip find give" data-testid="give-chip" onClick={() => session.openGive()}>
+        <HeartIcon />
+        <span className="find-text">{givingName(copyLanguage())}</span>
+        <span className="find-go">{hearts?.given ? t('give.view') : t('give.go')}</span>
+      </button>
+    ) : bread ? (
+      <button className="chip find" data-testid="bread-stall" onClick={()=>session.openSheet('bread')}>🐟 {korean?'붕어빵':'Fish pastry'}</button>
+    ) : !carousel && !talk && !hintSeen ? (
+      <div className="chip hint">{t('hint.move')}</div>
+    ) : free && gatherId ? (
+      /* People sitting together somewhere: that is where to go, rather than to the nearest person. */
+      <button type="button" className="chip find" data-testid="gather-chip" onClick={() => session.goToSpot(gatherId)}>
+        <span className="live-dot" />
+        <span className="find-text">{t('spots.gathered', { name: t(`spot.${gatherId}` as CopyKey), n: gatherPeople })}</span>
+        <span className="find-go">{t('find.go')}</span>
+      </button>
+    ) : free && people <= 1 && moved && !spotsSeen ? (
+      /* Alone on the map: there are places to sit and wait for company. Shown until looked at once. */
+      <button type="button" className="chip find spot" data-testid="spots-chip" onClick={() => session.openSpots()}>
+        <SeatIcon />
+        <span className="find-text">{t('spots.intro', { n: SPOTS.length })}</span>
+        <span className="find-go">{t('spots.view')}</span>
+      </button>
+    ) : !carousel && !talk && hintSeen && people > 1 && nearest >= IN_SIGHT && nearest < Infinity ? (
+      <button type="button" className="chip find" data-testid="find-chip" onClick={() => session.goToPerson()}>
+        <PeopleIcon />
+        <span className="find-text">{t('find.nearest', { m: Math.round(nearest / 10) * 10 })}</span>
+        <span className="find-go">{t('find.go')}</span>
+      </button>
+    ) : null;
+
   return (
     <div className="status">
       <ArrivalFeed inTalk={!!talk} />
-      {gift&&<button className="chip find" data-testid="gift-open" onClick={()=>session.openSheet('gift')}>🎁 {gift.name}{korean?'님이 보낸 붕어빵':' · Fish pastry'}</button>}
-      {bread&&<button className="chip find" data-testid="bread-stall" onClick={()=>session.openSheet('bread')}>🐟 {korean?'붕어빵 한 마리 · 무료':'Fish pastry · Free'}</button>}
-      {carousel && !reconnecting && (
-        <button type="button" className="chip find spot" data-testid="ride-chip" onClick={() => session.toggleRide()}>
-          <span aria-hidden="true">🎠</span>
-          <span className="find-text">{t('ride.name')} · {korean?'8인 대화':'Group voice · 8'}</span>
-          <span className="find-go">{t(carousel === 'riding' ? 'ride.off' : 'ride.on')}</span>
-        </button>
-      )}
       {reconnecting && <div className="chip warn">{t('toast.reconnecting')}</div>}
       {talk && (
         <div className={`chip talk${voice === 'on' ? ' live' : ''}${talk.party ? ' pinned' : ''}`} data-testid="talk-chip">
@@ -174,7 +242,7 @@ function Status() {
             aria-pressed={!!talk.party}
             aria-label={t('party.join')}
             data-testid="pin-button"
-            onClick={() => session.openSheet('party')}
+            onClick={() => (talk.party ? session.openSheet('party') : session.togglePin())}
           >
             <PartyIcon />
             {t('party.join')} {talk.party?.length}
@@ -188,65 +256,14 @@ function Status() {
           <span className="find-go">{t('quiet.turnOn')}</span>
         </button>
       )}
-      {guest && ai.available && (
+      {/* The free minutes matter while talking: only then is their clock up. */}
+      {guest && ai.available && talk && (
         <button type="button" className={ai.exhausted ? 'chip ai done' : left <= 60 ? 'chip ai low' : 'chip ai'} data-testid="ai-chip" onClick={() => session.openSheet(ai.exhausted ? 'gate' : 'ai')}>
           <TranslateIcon />
           {ai.exhausted ? t('ai.done') : t('ai.free', { time: clock(left) })}
         </button>
       )}
-      {photoBy && (
-        <button type="button" className="chip find photo" data-testid="photo-chip" onClick={() => session.openPhoto()}>
-          <CameraIcon size={18} />
-          <span className="find-text">{t('photo.taken', { name: photoBy })}</span>
-          <span className="find-go">{t('photo.view')}</span>
-        </button>
-      )}
-      {soundBlocked && (
-        <button type="button" className="chip warn" onClick={() => session.unblockSound()}>
-          <SoundOnIcon />
-          {t('hud.sound')}
-        </button>
-      )}
-      {!carousel && !talk && !hintSeen && <div className="chip hint">{t('hint.move')}</div>}
-      {approach&&<div className="chip hint fleeting">{t('hint.approach')}</div>}
-      {invite!==null&&<button type="button" className="chip find" onClick={()=>session.openSheet('party')}>✉ {inviteName} · {t('party.join')}</button>}
-      {/* People sitting together somewhere: that is where to go, rather than to the nearest person. */}
-      {free && gatherId && (
-        <button type="button" className="chip find" data-testid="gather-chip" onClick={() => session.goToSpot(gatherId)}>
-          <span className="live-dot" />
-          <span className="find-text">{t('spots.gathered', { name: t(`spot.${gatherId}` as CopyKey), n: gatherPeople })}</span>
-          <span className="find-go">{t('find.go')}</span>
-        </button>
-      )}
-      {/* Alone on the map: there are places to sit and wait for company. Shown until looked at once. */}
-      {free && !gatherId && people <= 1 && moved && !spotsSeen && (
-        <button type="button" className="chip find spot" data-testid="spots-chip" onClick={() => session.openSpots()}>
-          <SeatIcon />
-          <span className="find-text">{t('spots.intro', { n: SPOTS.length })}</span>
-          <span className="find-go">{t('spots.view')}</span>
-        </button>
-      )}
-      {!carousel && !talk && hintSeen && !(gatherId && !spot) && people > 1 && nearest >= IN_SIGHT && nearest < Infinity && (
-        <button type="button" className="chip find" data-testid="find-chip" onClick={() => session.goToPerson()}>
-          <PeopleIcon />
-          <span className="find-text">{t('find.nearest', { m: Math.round(nearest / 10) * 10 })}</span>
-          <span className="find-go">{t('find.go')}</span>
-        </button>
-      )}
-      {berry && moved && (
-        <button type="button" className="chip find give" data-testid="give-chip" onClick={() => session.openGive()}>
-          <HeartIcon />
-          <span className="find-text">{hearts ? t('give.chip', { name: givingName(copyLanguage()), n: hearts.n.toLocaleString() }) : givingName(copyLanguage())}</span>
-          <span className="find-go">{hearts?.given ? t('give.view') : t('give.go')}</span>
-        </button>
-      )}
-      {spot && (
-        <button type="button" className={seated ? 'chip find spot seated' : 'chip find spot'} data-testid="spot-chip" onClick={() => session.sitOrStand()}>
-          <SeatIcon />
-          <span className="find-text">{spotPeople > 1 ? t('spot.chip', { name: t(`spot.${spot}` as CopyKey), n: spotPeople }) : t(`spot.${spot}` as CopyKey)}</span>
-          <span className="find-go">{seated ? t('spot.stand') : t('spot.sit')}</span>
-        </button>
-      )}
+      {context}
       {nearbyChat > 0 && !dailyDone && !typing && <DailyQuestion />}
     </div>
   );

@@ -8,6 +8,7 @@ import { AiBudget } from './ai-budget.ts';
 import type { Backend, BackendStatus } from './backend.ts';
 import type { ServerConfig } from './config.ts';
 import { Instance } from './instance.ts';
+import { Friends } from './friends.ts';
 import { Notes } from './notes.ts';
 import type { SeoulTicket } from './ticket.ts';
 
@@ -73,15 +74,15 @@ function world(limitSec = 600) {
   const backend = new FakeBackend();
   const budget = new AiBudget(limitSec);
   const notes = new Notes();
-  const instance = new Instance(0, { config, backend: backend as unknown as Backend, budget, notes });
+  const instance = new Instance(0, { config, backend: backend as unknown as Backend, budget, notes, friends: new Friends() });
   notes.onCount = (place, count) => instance.noteCount(place, count);
   let guests = 0;
-  const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string; auto?: boolean; fall?: number; back?: { x: number; z: number; r: number } } = {}) => {
+  const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string; auto?: boolean; fall?: number; back?: { x: number; z: number; r: number }; join?: string; near?: { x: number; z: number } } = {}) => {
     const socket = new FakeSocket();
     const kind = options.kind ?? 'guest';
     const sub = options.sub ?? `${kind}-${String(++guests).padStart(8, '0')}`;
     instance.accept(socket as unknown as WebSocket, { sub, kind, name: kind === 'member' ? (options.name ?? '') : '', exp: 0 }, '');
-    socket.say({ t: 'hello', v: PROTOCOL_VERSION, interpret:true, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }), ...(options.fall === undefined ? {} : { fall: options.fall }), ...(options.back ? { at: options.back } : {}) });
+    socket.say({ t: 'hello', v: PROTOCOL_VERSION, interpret:true, name: options.name ?? `P${guests}`, lang, look: { fur: 0, top: 0, bottom: 0, hat: 0 }, ...(options.auto === undefined ? {} : { auto: options.auto }), ...(options.fall === undefined ? {} : { fall: options.fall }), ...(options.back ? { at: options.back } : {}), ...(options.join ? { join: options.join } : {}), ...(options.near ? { near: options.near } : {}) });
     const welcome = socket.last('welcome')!;
     const at = (x: number, z: number) => socket.say({ t: 'pos', x, z, r: 0, m: 0 });
     const joined = () => socket.say({ t: 'voice', state: 'joined', room: socket.last('talk')?.talk?.room ?? '' });
@@ -313,6 +314,53 @@ describe('auto voice off (quiet)', () => {
 });
 
 describe('a pinned voice talk (a party)', () => {
+  it('is carried over a restart of the server: the roll of one process seats the people of the next', async () => {
+    const before = world();
+    const a = before.enter('ko', { sub: 'guest-aaaaaaaa' });
+    const b = before.enter('en', { sub: 'guest-bbbbbbbb' });
+    a.at(-20, 292);
+    b.at(-18, 292);
+    await before.settle();
+    a.socket.say({ t: 'pin' });
+    await before.settle();
+    const roll = before.instance.partyRoll();
+    expect(roll.map((entry) => entry.sub).sort()).toEqual(['guest-aaaaaaaa', 'guest-bbbbbbbb']);
+    const after = world();
+    after.instance.keepParties(roll);
+    const a2 = after.enter('ko', { sub: 'guest-aaaaaaaa', back: { x: -20, z: 292, r: 0 } });
+    const b2 = after.enter('en', { sub: 'guest-bbbbbbbb', back: { x: -20, z: 340, r: 0 } });
+    await after.settle();
+    expect(a2.socket.last('talk')?.talk?.party).toEqual([a2.id, b2.id]);
+    expect(b2.socket.last('talk')?.talk?.party).toEqual([a2.id, b2.id]);
+  });
+
+  it('an invitation lands a friend beside whoever sent it, in their party; with them gone, where they stood', async () => {
+    const { enter, settle } = world();
+    const a = enter('ko');
+    a.at(-20, 340);
+    await settle();
+    expect(a.welcome.invite).toMatch(/^[\w-]{8}$/);
+    const friend = enter('en', { join: a.welcome.invite, near: { x: -20, z: 292 } });
+    expect(Math.hypot(friend.welcome.spawn.x + 20, friend.welcome.spawn.z - 340)).toBeLessThan(4);
+    await settle();
+    expect(a.socket.last('talk')?.talk?.party).toEqual([a.id, friend.id]);
+    expect(friend.socket.last('talk')?.talk?.party).toEqual([a.id, friend.id]);
+    // Friends from now on: both are told, and an invitation between them is a party with no yes.
+    expect(a.socket.last('friends')?.ids).toEqual([friend.id]);
+    expect(friend.socket.last('friends')?.ids).toEqual([a.id]);
+    friend.socket.say({ t: 'unpin' });
+    await settle();
+    expect(a.socket.last('talk')?.talk?.party).toBeUndefined();
+    friend.socket.say({ t: 'invite', id: a.id });
+    await settle();
+    expect(a.socket.last('talk')?.talk?.party?.sort()).toEqual([a.id, friend.id].sort());
+    // A code nobody has: no party, and the place the link names.
+    const late = enter('en', { join: 'nobody-1', near: { x: -20, z: 292 } });
+    expect(Math.hypot(late.welcome.spawn.x + 20, late.welcome.spawn.z - 292)).toBeLessThan(4);
+    await settle();
+    expect(late.socket.last('talk')?.talk?.party ?? null).toBeNull();
+  });
+
   it('keeps the place of somebody who reloads: back in the party, where they stood', async () => {
     const { enter, settle, instance } = world();
     const a = enter('ko', { sub: 'guest-aaaaaaaa' });
