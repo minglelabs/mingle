@@ -120,7 +120,7 @@ async function startCoreStack(): Promise<void> {
     stdio: 'inherit',
     env: { ...process.env, VITE_HASHCHAT_API: `http://localhost:${PORTS.backend}`, VITE_SEOUL_SERVER: `ws://localhost:${PORTS.world}` },
   });
-  const shared = { SEOUL_TICKET_SECRET: TICKET_SECRET, SEOUL_INTERNAL_SECRET: INTERNAL_SECRET, HASHCHAT_API_URL: `http://127.0.0.1:${PORTS.backend}`, SEOUL_DEBUG: '1', SEOUL_WEATHER: 'off' };
+  const shared = { SEOUL_YOUTUBE_SEARCH: `http://127.0.0.1:${PORTS.backend}/youtube/results`, SEOUL_TICKET_SECRET: TICKET_SECRET, SEOUL_INTERNAL_SECRET: INTERNAL_SECRET, HASHCHAT_API_URL: `http://127.0.0.1:${PORTS.backend}`, SEOUL_DEBUG: '1', SEOUL_WEATHER: 'off' };
   start('backend', bin('tsx'), ['qa/fake-backend.ts'], { PORT: String(PORTS.backend), SEOUL_TICKET_SECRET: TICKET_SECRET, SEOUL_INTERNAL_SECRET: INTERNAL_SECRET });
   start('world', bin('tsx'), ['server/index.ts'], { ...shared, PORT: String(PORTS.world), SEOUL_BOTS: '0', SEOUL_GUEST_AI_LIMIT_SEC: String(AI_LIMIT_SEC), SEOUL_DATA_DIR: join(out, 'data') });
   // A second world with the demo visitors in it, to meet one.
@@ -3134,21 +3134,43 @@ async function coreChecks(): Promise<void> {
     });
     await a.page.touchscreen.tap(at.x, at.y);
     await a.page.getByTestId('stage-screen').waitFor({ timeout: 3000 });
-    await a.page.getByTestId('screen-link').fill('not a link');
-    await a.page.getByTestId('screen-play').tap();
-    await sleep(300);
-    assert.equal((await a.page.evaluate(() => window.__seoul.store.get().screen)), null, 'only a YouTube link goes on the screen');
-    await a.page.getByTestId('screen-link').fill('https://youtu.be/dQw4w9WgXcQ?si=x');
-    await a.page.getByTestId('screen-play').tap();
-    await a.page.getByTestId('screen-video').waitFor({ timeout: 5000 });
+    // Nobody has put anything on: the stage's own K-pop plays, and the list is there to pick from.
+    const playing = await a.page.evaluate(() => window.__seoul.store.get().screen);
+    assert.ok(playing && playing.by === '' && playing.title, `the stage's playlist is on: ${JSON.stringify(playing)}`);
+    assert.ok((await a.page.getByTestId('screen-now').innerText()).includes(ko['screen.playlist']));
+    assert.ok((await a.page.getByTestId('screen-item').count()) >= 100, 'a hundred popular K-pop videos to pick from');
+    const picture = await a.box('screen-video');
+    assert.ok(picture.height > picture.width * 0.5, `the picture keeps its shape above the long list: ${JSON.stringify(picture)}`);
+    await sleep(800);
+    await a.shot('20-busking-screen');
+    // A pick from the list goes on for everybody.
+    const item = a.page.getByTestId('screen-item').nth(3);
+    const pick = await item.getAttribute('data-video');
+    await item.tap();
+    await a.page.waitForFunction((id) => window.__seoul.store.get().screen?.video === id, pick, { timeout: 5000 });
     const src = await a.page.getByTestId('screen-video').getAttribute('src');
-    assert.ok(src?.startsWith('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?'), `the screen plays the video: ${src}`);
+    assert.ok(src?.startsWith(`https://www.youtube-nocookie.com/embed/${pick}?`), `the screen plays the pick: ${src}`);
     const frame = await a.box('screen-video');
     assert.ok(frame.width > 330 && frame.x >= 0 && frame.x + frame.width <= 376, `the picture is ${JSON.stringify(frame)}`);
     await sleep(1500);
     assert.equal(await a.page.evaluate(() => window.__seoul.session.music.playing), null, 'the carols are silent while the screen plays');
-    await a.still();
-    await a.shot('20-busking-screen');
+    // A word is looked for on YouTube (a stand-in here): what is not a video to watch (a stream) is left out.
+    await a.page.getByTestId('screen-link').fill('twice');
+    await a.page.getByTestId('screen-play').tap();
+    await a.page.waitForFunction(() => window.__seoul.store.get().screenFound?.items?.length === 2, undefined, { timeout: 8000 });
+    await a.page.getByTestId('screen-popular').waitFor({ timeout: 2000 });
+    await sleep(2500);
+    await a.shot('20-busking-search');
+    await a.page.locator('[data-testid="screen-item"][data-video="dQw4w9WgXcQ"]').tap();
+    await a.page.waitForFunction(() => window.__seoul.store.get().screen?.video === 'dQw4w9WgXcQ', undefined, { timeout: 5000 });
+    assert.ok((await a.page.getByTestId('screen-now').innerText()).includes('twice — the first'), 'the search result keeps its title');
+    // Nothing found says so; back to the popular list.
+    await a.page.getByTestId('screen-link').fill('nothing');
+    await a.page.getByTestId('screen-play').tap();
+    await a.page.waitForFunction(() => window.__seoul.store.get().screenFound?.items?.length === 0, undefined, { timeout: 8000 });
+    assert.ok((await a.page.getByTestId('screen-list').innerText()).includes(ko['screen.none']));
+    await a.page.getByTestId('screen-popular').tap();
+    assert.ok((await a.page.getByTestId('screen-item').count()) >= 100);
     // Closed, a chip brings it back; whoever walks in later finds the video on, and nothing up before them.
     await a.page.getByTestId('screen-shut').tap();
     await a.page.getByTestId('screen-open').waitFor({ timeout: 3000 });

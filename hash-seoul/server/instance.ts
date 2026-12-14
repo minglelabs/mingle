@@ -58,9 +58,13 @@ import { TalkGroups } from './proximity.ts';
 
 import { BREAD_STALL, BUSKING, CAROUSEL, isFree } from '../shared/map.ts';
 import { HORSES, REACH, ridePose } from '../shared/carousel.ts';
+import { KPOP_BY_ID, KPOP_VIDEOS } from '../shared/kpop.ts';
+import type { YouTube } from './youtube.ts';
 import { christmasSeason } from '../shared/seoul.ts';
 
 export type Player = {
+  /** Their last YouTube search for the stage's screen (ms). */
+  searchedAt?: number;
   /** When their dive out of the sky began (server clock, ms), if they came in diving. */
   diveAt?: number;
   nextGift?: number;
@@ -120,7 +124,7 @@ export type Player = {
   bot: BotBrain | null;
 };
 
-export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts; attendance?: Attendance; friends?: Friends; pastries?: Pastries };
+export type InstanceDeps = { youtube?: YouTube; config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts; attendance?: Attendance; friends?: Friends; pastries?: Pastries };
 
 /** A new note is put into these at once, in one request: what most readers use. Any other language is made when its first reader comes. */
 const NOTE_FIRST_LANGUAGES = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW'];
@@ -403,7 +407,8 @@ export class Instance {
     this.tellFriends(player, true);
     if (host) this.partyWith(host, player);
     // What is on the stage's screen right now.
-    if (this.screen) this.send(player, this.screenMessage(Date.now()));
+    if (this.screenOver(Date.now())) this.playNext(Date.now());
+    else this.send(player, this.screenMessage(Date.now()));
     return player;
   }
 
@@ -606,8 +611,30 @@ export class Instance {
         const video = message.url === '' ? null : youtubeId(message.url);
         if (message.url !== '' && !video) return;
         this.screenSetAt = now;
-        this.screen = video ? { video, at: now, by: player.name } : null;
+        if (!video) return this.playNext(now);
+        const known = KPOP_BY_ID[video] ?? this.deps.youtube?.known(video) ?? null;
+        this.screen = { video, at: now, by: player.name, title: known?.title ?? '', sec: known?.sec ?? 0 };
         this.broadcast(this.screenMessage(now));
+        return;
+      }
+      case 'screen_search': {
+        const youtube = this.deps.youtube;
+        const q = typeof message.q === 'string' ? message.q.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+        const now = Date.now();
+        if (!youtube || !q || now - (player.searchedAt ?? 0) < 1500) return;
+        player.searchedAt = now;
+        void youtube.search(q).then((items) => {
+          if (this.players.get(player.id) !== player) return;
+          this.send(player, items ? { t: 'screen_found', q, items } : { t: 'screen_found', q, items: [], failed: true });
+        });
+        return;
+      }
+      case 'screen_len': {
+        // The first page whose player knows the length of what is on tells it; the screen moves on when it is over.
+        const screen = this.screen;
+        const sec = Math.round(Number(message.sec));
+        if (!screen || screen.sec || message.video !== screen.video || !Number.isFinite(sec) || sec < 5 || sec > 4 * 60 * 60) return;
+        screen.sec = sec;
         return;
       }
       case 'heart': {
@@ -907,13 +934,41 @@ export class Instance {
 
   // ---- timers (driven by index.ts) ----
 
-  /** What the busking stage's screen shows, in this copy of the map. A video is taken off after four hours. */
-  private screen: { video: string; at: number; by: string } | null = null;
+  /**
+   * What the busking stage's screen shows, in this copy of the map: what somebody put on, else the stage's own
+   * K-pop, shuffled, one after another. `sec` 0: the length is not known yet (a page's player tells it).
+   */
+  private screen: { video: string; at: number; by: string; title: string; sec: number } | null = null;
   private screenSetAt = 0;
+  private playlist: string[] = [];
+
+  /** The next of the stage's own videos (a fresh shuffle once all have been on). */
+  private playNext(now: number): void {
+    if (!this.playlist.length) {
+      this.playlist = KPOP_VIDEOS.map((video) => video.id);
+      for (let i = this.playlist.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.playlist[i], this.playlist[j]] = [this.playlist[j], this.playlist[i]];
+      }
+      // Not the same one twice in a row across shuffles.
+      if (this.playlist.length > 1 && this.playlist[this.playlist.length - 1] === this.screen?.video) this.playlist.unshift(this.playlist.pop()!);
+    }
+    const video = KPOP_BY_ID[this.playlist.pop()!];
+    this.screen = { video: video.id, at: now, by: '', title: video.title, sec: video.sec };
+    this.broadcast(this.screenMessage(now));
+  }
+
+  /** Over (its length and a breath), or nothing on: the stage's playlist goes on. A length nobody told: 8 minutes. */
+  private screenOver(now: number): boolean {
+    const screen = this.screen;
+    if (!screen) return true;
+    return now - screen.at > ((screen.sec || 8 * 60) + 3) * 1000;
+  }
 
   private screenMessage(now: number): ServerMessage {
-    if (this.screen && now - this.screen.at > 4 * 60 * 60 * 1000) this.screen = null;
-    return this.screen ? { t: 'screen', video: this.screen.video, ago: now - this.screen.at, by: this.screen.by } : { t: 'screen', video: null, ago: 0, by: '' };
+    return this.screen
+      ? { t: 'screen', video: this.screen.video, ago: now - this.screen.at, by: this.screen.by, title: this.screen.title }
+      : { t: 'screen', video: null, ago: 0, by: '', title: '' };
   }
 
   /** Pastries given to AI passers-by: a bite after a moment, then all of it, and thanks (in the giver's language). */
@@ -1336,6 +1391,7 @@ export class Instance {
   second(): void {
     this.secondCount++;
     const now = Date.now();
+    if (this.screenOver(now)) this.playNext(now);
     for (const [sub, seat] of this.seats) {
       if (seat.until >= now) continue;
       this.seats.delete(sub);

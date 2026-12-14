@@ -203,6 +203,7 @@ export const store = createStore<AppState>({
   hintSeen: readFlag(HINT_KEY),
   dressHint: false,
   screen: null,
+  screenFound: null,
   screenOpen: false,
   feed: [],
   hit: false,
@@ -472,6 +473,26 @@ class Session {
     }
     this.client.send({ t: 'screen', url: link.trim() });
     return true;
+  }
+
+  /** The screen's one field: a YouTube link goes on the screen, anything else is looked for on YouTube. */
+  screenInput(text: string): boolean {
+    const query = text.trim();
+    if (!query) return false;
+    if (youtubeId(query) && /youtu|^[A-Za-z0-9_-]{11}$/.test(query)) return this.setScreen(query);
+    store.set({ screenFound: { q: query.replace(/\s+/g, ' ').slice(0, 60), items: null, failed: false } });
+    this.client.send({ t: 'screen_search', q: query });
+    return true;
+  }
+
+  /** Back from a search to the stage's own list. */
+  screenPopular(): void {
+    store.set({ screenFound: null });
+  }
+
+  /** What the page's player says the video on the screen lasts (the server may not know). */
+  screenLength(video: string, sec: number): void {
+    this.client.send({ t: 'screen_len', video, sec });
   }
 
   /** The stage's screen, large before the visitor's eyes: only from inside its zone. */
@@ -931,8 +952,13 @@ class Session {
         return;
       }
       case 'screen':
-        store.set({ screen: message.video ? { video: message.video, since: Date.now() - message.ago, by: message.by } : null });
+        store.set({ screen: message.video ? { video: message.video, since: Date.now() - message.ago, by: message.by, title: message.title ?? '' } : null });
         return;
+      case 'screen_found': {
+        const asked = store.get().screenFound;
+        if (asked && asked.q === message.q) store.set({ screenFound: { q: message.q, items: message.items, failed: !!message.failed } });
+        return;
+      }
       case 'hearts': {
         if(store.get().sheet==='give' && message.n!==(store.get().hearts?.n??0))this.loadHearts();
         engine?.setHearts(message.n);

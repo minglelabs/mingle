@@ -109,6 +109,14 @@ export const SeatIcon = ({ size = 16 }: { size?: number }) => (
   </Icon>
 );
 
+/** A magnifying glass: look for something. */
+export const SearchIcon = () => (
+  <Icon size={20}>
+    <circle cx="11" cy="11" r="6.500" />
+    <path d="m16 16 4.500 4.500" />
+  </Icon>
+);
+
 /** A carousel: the canopy, its poles and a horse on the middle one. */
 export const CarouselIcon = () => (
   <Icon size={20}>

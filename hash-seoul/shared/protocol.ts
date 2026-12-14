@@ -1,3 +1,4 @@
+import type { ScreenVideo } from './kpop.ts';
 import type { Weather } from './seoul.ts';
 // The wire format between the web client and the world server, and the
 // numbers both sides must agree on. JSON over one WebSocket per visitor.
@@ -203,8 +204,12 @@ export type ClientMessage =
   | { t: 'note_report'; id: string }
   /** Adds the visitor's heart at a giving berry (once a Seoul day). */
   | { t: 'heart'; publish?: boolean }
-  /** Before the busking stage: put this YouTube link on its screen ('' takes it off). */
+  /** Before the busking stage: put this YouTube link (or video id) on its screen ('' skips to the stage's own playlist). */
   | { t: 'screen'; url: string }
+  /** Before the busking stage: look for videos on YouTube. */
+  | { t: 'screen_search'; q: string }
+  /** The player on the page says how long the video on the screen is (when the server does not know). */
+  | { t: 'screen_len'; video: string; sec: number }
   | { t:'heart_page'; before?:number }
   | { t:'interpret'; on:boolean }
   | { t:'pastry_send'; id:number; cream:boolean }
@@ -311,8 +316,10 @@ export type ServerMessage =
   | { t:'invited'; id:number }
   | { t:'party_error' }
   | { t: 'hearts'; n: number; given?: boolean }
-  /** What is on the busking stage's screen: a YouTube video's id (null: nothing), how long it has been on (ms), and who put it on. */
-  | { t: 'screen'; video: string | null; ago: number; by: string }
+  /** What is on the busking stage's screen: a YouTube video's id (null: nothing), how long it has been on (ms), who put it on ('' the stage's own playlist), and its title when known. */
+  | { t: 'screen'; video: string | null; ago: number; by: string; title: string }
+  /** What a YouTube search for the screen found (`failed`: YouTube did not answer). */
+  | { t: 'screen_found'; q: string; items: ScreenVideo[]; failed?: boolean }
   | { t: 'pong'; ts: number };
 
 export type InstanceInfo = { index: number; people: number; capacity: number };
