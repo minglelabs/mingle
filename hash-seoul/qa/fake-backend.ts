@@ -50,6 +50,15 @@ const server = http.createServer(async (request, response) => {
     return;
   }
   if (request.method === 'GET' && url.pathname === '/calls') return json(200, { calls });
+  // A stand-in for YouTube's results page (the busking screen's search): "nothing" finds nothing.
+  if (request.method === 'GET' && url.pathname === '/youtube/results') {
+    const query = url.searchParams.get('search_query') ?? '';
+    const video = (id: string, title: string, length: string, views: string) => ({ videoRenderer: { videoId: id, title: { runs: [{ text: title }] }, ownerText: { runs: [{ text: 'QA Channel' }] }, lengthText: { simpleText: length }, viewCountText: { simpleText: views } } });
+    const contents = query === 'nothing' ? [] : [video('dQw4w9WgXcQ', `${query} — the first`, '3:33', '1,234,567 views'), video('aaaaaaaaaaa', `${query} — a stream`, '', '5 watching'), video('bbbbbbbbbbb', `${query} — the second`, '4:05', '23,456,789 views')];
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end(`<html><script>var ytInitialData = ${JSON.stringify({ contents: { list: contents } })};</script></html>`);
+    return;
+  }
   if (request.method !== 'POST') return json(404, { error: 'not_found' });
 
   const body = await readBody(request);

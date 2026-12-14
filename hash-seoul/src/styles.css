@@ -144,8 +144,9 @@ ul {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + 122px);
   left: 50%;
-  /* Large before the eyes: the screen's width, or what the height leaves for a 16:9 picture. */
-  width: min(calc(100% - 12px), 1100px, calc((100dvh - 330px) * 16 / 9));
+  /* Large before the eyes: the screen's width, or what the height leaves for a 16:9 picture and a few videos to pick. */
+  width: min(calc(100% - 12px), 760px, calc((100dvh - 470px) * 16 / 9));
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 122px - 196px - env(safe-area-inset-bottom, 0px));
   min-width: min(calc(100% - 12px), 340px);
   transform: translateX(-50%);
   display: flex;
@@ -168,6 +169,7 @@ ul {
 }
 
 .stage-frame {
+  flex: none;
   aspect-ratio: 16 / 9;
   border-radius: 11px;
   overflow: hidden;
@@ -183,6 +185,7 @@ ul {
 
 .stage-link {
   display: flex;
+  flex: none;
   gap: 6px;
 }
 
@@ -210,6 +213,166 @@ ul {
   color: #fff;
   font-size: 16px;
   font-weight: 700;
+}
+
+.stage-link .button svg {
+  display: block;
+  margin: auto;
+}
+
+/* What is on: its title, and who put it on (or the stage's own playlist). */
+.stage-now {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 4px;
+  color: #fff;
+}
+
+.stage-now-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.stage-now-by {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 11.5px;
+}
+
+/* Videos to pick, as YouTube lists them: the picture with its length, the title, the channel and the views. */
+.stage-list {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stage-list-head {
+  display: flex;
+  align-items: center;
+  padding: 2px 4px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.stage-back {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+}
+
+.stage-item {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 5px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  text-align: left;
+}
+
+.stage-item:active,
+.stage-item.on {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.stage-item.on .stage-item-title {
+  color: var(--accent);
+}
+
+.stage-thumb {
+  position: relative;
+  flex: none;
+  width: 120px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+}
+
+.stage-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stage-len {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.stage-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.stage-item-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.stage-item-sub {
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.stage-list-note {
+  padding: 18px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13px;
+  text-align: center;
+}
+
+.stage-list-note .spinner {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: stage-spin 0.8s linear infinite;
+}
+
+@keyframes stage-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .tag-ai {

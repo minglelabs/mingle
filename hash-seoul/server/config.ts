@@ -13,6 +13,8 @@ export type ServerConfig = {
   host: string;
   /** Empty = any origin (local development). */
   allowedOrigins: string[];
+  /** YouTube's results page, for the busking screen's search (a stand-in in QA). */
+  youtubeSearch: string;
   /** Shared with HashChat. Empty = tickets are not checked and everybody is a guest (local development only). */
   ticketSecret: string;
   /** HashChat's address and the secret for its /api/internal/seoul routes. Empty = no translation, no voice. */
@@ -45,6 +47,7 @@ export function readConfig(): ServerConfig {
     port: int('PORT', 4311, 1, 65535),
     host: text('HOST', '0.0.0.0'),
     allowedOrigins: text('ALLOWED_ORIGINS').split(',').map((origin) => origin.trim()).filter(Boolean),
+    youtubeSearch: text('SEOUL_YOUTUBE_SEARCH', 'https://www.youtube.com/results'),
     ticketSecret: text('SEOUL_TICKET_SECRET'),
     backendUrl: text('HASHCHAT_API_URL').replace(/\/+$/, ''),
     backendSecret: text('SEOUL_INTERNAL_SECRET'),

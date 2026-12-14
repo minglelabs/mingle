@@ -2,6 +2,7 @@
 // writes it; React components read slices of it.
 
 import { useSyncExternalStore } from 'react';
+import type { ScreenVideo } from '../shared/kpop.ts';
 import { languageBase, type AiState, type AvatarLook, type InstanceInfo, type NoteAllowance, type PlaceNote, type PlayerKind } from '../shared/protocol.ts';
 import type { PastryRow } from '../shared/protocol.ts';
 import type { QualitySetting, Tier } from './world/quality.ts';
@@ -160,8 +161,10 @@ export type AppState = {
   spotsSeen: boolean;
   /** The square's hearts so far (null until the server says), and whether the visitor added theirs today. */
   hearts: { n: number; given: boolean } | null;
-  /** The busking stage's screen: the YouTube video on it, when it was put on (this page's clock) and by whom. */
-  screen: { video: string; since: number; by: string } | null;
+  /** The busking stage's screen: the YouTube video on it, when it was put on (this page's clock), by whom ('' the stage's playlist) and its title. */
+  screen: { video: string; since: number; by: string; title: string } | null;
+  /** A YouTube search for the screen: what was asked, and what came back (null: still looking). */
+  screenFound: { q: string; items: ScreenVideo[] | null; failed: boolean } | null;
   /** The visitor has the screen up before their eyes (it plays only then). */
   screenOpen: boolean;
   /** The giving berry the visitor stands next to. */

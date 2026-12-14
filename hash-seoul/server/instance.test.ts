@@ -9,6 +9,8 @@ import { AiBudget } from './ai-budget.ts';
 import type { Backend, BackendStatus } from './backend.ts';
 import type { ServerConfig } from './config.ts';
 import { Instance } from './instance.ts';
+import { YouTube } from './youtube.ts';
+import { KPOP_BY_ID, KPOP_VIDEOS } from '../shared/kpop.ts';
 import { Friends } from './friends.ts';
 import { Notes } from './notes.ts';
 import type { SeoulTicket } from './ticket.ts';
@@ -1167,20 +1169,89 @@ describe('Boong-Uh-Pang from hand to hand', () => {
 });
 
 describe('the busking stage', () => {
-  it('the busking stage\'s screen: a YouTube link from somebody before the stage is on for everybody, and for whoever comes later', () => {
-    const { enter, instance } = world();
-    const one = enter('ko', { name: '하늘' });
-    const two = enter('en', { name: 'Emma' });
-    // Not from elsewhere on the map.
-    one.socket.say({ t: 'screen', url: 'https://youtu.be/dQw4w9WgXcQ' });
-    expect(two.socket.last('screen')).toBeUndefined();
-    one.socket.say({ t: 'pos', x: 0, z: 140, r: 0, m: 0 });
-    instance.tick(0.1);
-    one.socket.say({ t: 'screen', url: 'https://example.com/watch?v=dQw4w9WgXcQ' });
-    expect(two.socket.last('screen')).toBeUndefined();
-    one.socket.say({ t: 'screen', url: 'https://youtu.be/dQw4w9WgXcQ' });
-    expect(two.socket.last('screen')).toMatchObject({ video: 'dQw4w9WgXcQ', by: '하늘' });
-    const late = enter('ja', { name: 'ハル' });
-    expect(late.socket.last('screen')).toMatchObject({ video: 'dQw4w9WgXcQ' });
+  it('the busking stage\'s screen: the stage\'s own K-pop plays shuffled, one after another; a link or a pick from somebody before the stage is on for everybody', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(5_000_000);
+      const { enter, instance } = world();
+      const one = enter('ko', { name: '하늘' });
+      const two = enter('en', { name: 'Emma' });
+      // Nobody has put anything on: the stage's playlist is on, for whoever comes.
+      const first = one.socket.last('screen')!;
+      expect(first.by).toBe('');
+      expect(KPOP_BY_ID[first.video!]?.title).toBe(first.title);
+      expect(two.socket.last('screen')).toMatchObject({ video: first.video, by: '' });
+      // When it is over (its length and a breath), the next one: a different video.
+      vi.setSystemTime(5_000_000 + (KPOP_BY_ID[first.video!].sec + 4) * 1000);
+      instance.second();
+      const next = two.socket.last('screen')!;
+      expect(next.video).not.toBe(first.video);
+      expect(next.by).toBe('');
+      // Not from elsewhere on the map.
+      one.socket.say({ t: 'screen', url: 'https://youtu.be/dQw4w9WgXcQ' });
+      expect(two.socket.last('screen')?.video).toBe(next.video);
+      one.socket.say({ t: 'pos', x: 0, z: 140, r: 0, m: 0 });
+      instance.tick(0.1);
+      one.socket.say({ t: 'screen', url: 'https://example.com/watch?v=dQw4w9WgXcQ' });
+      expect(two.socket.last('screen')?.video).toBe(next.video);
+      one.socket.say({ t: 'screen', url: 'https://youtu.be/dQw4w9WgXcQ' });
+      expect(two.socket.last('screen')).toMatchObject({ video: 'dQw4w9WgXcQ', by: '하늘', title: '' });
+      const late = enter('ja', { name: 'ハル' });
+      expect(late.socket.last('screen')).toMatchObject({ video: 'dQw4w9WgXcQ' });
+      // Its length nobody knew: the first page whose player knows tells it, and the screen moves on after it.
+      one.socket.say({ t: 'screen_len', video: 'dQw4w9WgXcQ', sec: 212.4 });
+      one.socket.say({ t: 'screen_len', video: 'dQw4w9WgXcQ', sec: 9999 });
+      vi.advanceTimersByTime(214_000);
+      instance.second();
+      expect(two.socket.last('screen')?.video).toBe('dQw4w9WgXcQ');
+      vi.advanceTimersByTime(2_000);
+      instance.second();
+      expect(two.socket.last('screen')).toMatchObject({ by: '' });
+      // A pick from the list keeps its title; '' skips back to the playlist.
+      const pick = KPOP_VIDEOS[7];
+      vi.advanceTimersByTime(3_000);
+      one.socket.say({ t: 'screen', url: pick.id });
+      expect(two.socket.last('screen')).toMatchObject({ video: pick.id, by: '하늘', title: pick.title });
+      vi.advanceTimersByTime(3_000);
+      one.socket.say({ t: 'screen', url: '' });
+      expect(two.socket.last('screen')).toMatchObject({ by: '' });
+      expect(two.socket.last('screen')?.video).not.toBe(pick.id);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a whole shuffle of the stage\'s playlist plays every video once before any comes again', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(9_000_000);
+      const { enter, instance } = world();
+      const one = enter('ko', { name: '하늘' });
+      const seen: string[] = [one.socket.last('screen')!.video!];
+      for (let i = 1; i < KPOP_VIDEOS.length; i++) {
+        vi.advanceTimersByTime((KPOP_BY_ID[seen[seen.length - 1]].sec + 4) * 1000);
+        instance.second();
+        seen.push(one.socket.last('screen')!.video!);
+      }
+      expect(new Set(seen).size).toBe(KPOP_VIDEOS.length);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a YouTube search before the stage: what YouTube finds, kept a while, and its lengths known when one is picked', async () => {
+    const pages: string[] = [];
+    const page = (q: string) => `<script>var ytInitialData = ${JSON.stringify({ a: [{ videoRenderer: { videoId: 'qqqqqqqqqq1', title: { runs: [{ text: `${q} one` }] }, ownerText: { runs: [{ text: 'Ch' }] }, lengthText: { simpleText: '4:01' }, viewCountText: { simpleText: '2,000,000 views' } } }, { videoRenderer: { videoId: 'qqqqqqqqqq2', title: { runs: [{ text: 'live' }] } } }] })};</script>`;
+    const youtube = new YouTube('https://yt.test/results', async (url) => {
+      pages.push(url);
+      return { ok: true, text: async () => page(new URL(url).searchParams.get('search_query') ?? '') };
+    });
+    expect(await youtube.search('NewJeans')).toEqual([{ id: 'qqqqqqqqqq1', title: 'NewJeans one', channel: 'Ch', sec: 241, views: 2_000_000 }]);
+    expect(await youtube.search(' newjeans ')).toHaveLength(1);
+    expect(pages).toHaveLength(1);
+    expect(pages[0]).toContain('search_query=NewJeans');
+    expect(youtube.known('qqqqqqqqqq1')?.sec).toBe(241);
+    const down = new YouTube('https://yt.test/results', async () => ({ ok: false, text: async () => '' }));
+    expect(await down.search('x')).toBeNull();
   });
 });

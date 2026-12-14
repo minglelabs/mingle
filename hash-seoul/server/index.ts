@@ -17,6 +17,7 @@ import { SeoulWeather } from './weather.ts';
 import { Attendance, attendanceCsv, seoulDate } from './attendance.ts';
 import { Hearts } from './hearts.ts';
 import { Pastries } from './pastries.ts';
+import { YouTube } from './youtube.ts';
 import { openMarket } from '../shared/map.ts';
 import { christmasSeason } from '../shared/seoul.ts';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -51,6 +52,7 @@ marketSeason();
 setInterval(marketSeason, 10 * 60_000).unref();
 const hearts = new Hearts(config.dataDir);
 const pastries = new Pastries(config.dataDir);
+const youtube = new YouTube(config.youtubeSearch);
 const shares = new Shares(config.dataDir);
 const friends = new Friends(config.dataDir);
 shares.note = (id) => {
@@ -77,7 +79,7 @@ if (PARTIES_FILE) {
   }
 }
 function makeInstance(index: number): Instance {
-  const instance = new Instance(index, { config, backend, budget, notes, weather, hearts, attendance, friends, pastries });
+  const instance = new Instance(index, { config, backend, budget, notes, weather, hearts, attendance, friends, pastries, youtube });
   if (Date.now() - bootAt < PARTY_HOLD_MS) instance.keepParties(keptParties[String(index)] ?? []);
   return instance;
 }

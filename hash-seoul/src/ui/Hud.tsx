@@ -5,6 +5,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, useMemo } from 'react';
 import { CHAT_MAX, EMOTES, instanceLabel, type Emote } from '../../shared/protocol.ts';
 import { SPOTS } from '../../shared/map.ts';
+import { KPOP_VIDEOS } from '../../shared/kpop.ts';
+import { youtubeId } from '../../shared/youtube.ts';
 import { dailyQuestionKey } from '../daily.ts';
 import { copyLanguage, t, type CopyKey } from '../i18n/copy.ts';
 import { givingName } from '../../shared/giving.ts';
@@ -13,7 +15,7 @@ import { lineLanguages, useStore, type Line } from '../store.ts';
 import { nextSpeakers, type SpeakerEntry } from '../speakers.ts';
 import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
-import { CarouselIcon, SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { CarouselIcon, SearchIcon, SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉', thumb: '👍', cry: '😭' };
 
@@ -526,13 +528,41 @@ function StageScreen({ hidden }: { hidden: boolean }) {
   const spot = useStore(store, (state) => state.spot);
   const screen = useStore(store, (state) => state.screen);
   const open = useStore(store, (state) => state.screenOpen);
-  const [link, setLink] = useState('');
+  const found = useStore(store, (state) => state.screenFound);
+  const [text, setText] = useState('');
+  const frame = useRef<HTMLIFrameElement>(null);
   const inside = spot === 'busking';
   useEffect(() => {
     if (!inside) session.closeScreen();
   }, [inside]);
   // Where the video is by now, read once when it is put up: the player keeps its own time after that.
   const from = useMemo(() => (screen ? Math.max(0, Math.floor((Date.now() - screen.since) / 1000)) : 0), [screen, open]);
+  const video = open && inside && !hidden ? screen?.video : undefined;
+  // The player tells this page how long the video is (YouTube's embed messages), and the page tells the server,
+  // which moves the screen on when it is over.
+  useEffect(() => {
+    if (!video) return;
+    let told = false;
+    const listen = () => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), YOUTUBE_ORIGIN);
+    const heard = (event: MessageEvent) => {
+      if (told || event.origin !== YOUTUBE_ORIGIN || typeof event.data !== 'string') return;
+      try {
+        const duration = Number((JSON.parse(event.data) as { info?: { duration?: unknown } }).info?.duration);
+        if (duration > 0) {
+          told = true;
+          session.screenLength(video, duration);
+        }
+      } catch {
+        // not the player's
+      }
+    };
+    window.addEventListener('message', heard);
+    const timer = window.setInterval(listen, 1000);
+    return () => {
+      window.removeEventListener('message', heard);
+      window.clearInterval(timer);
+    };
+  }, [video]);
   if (!inside || hidden) return null;
   if (!open) {
     return (
@@ -543,38 +573,94 @@ function StageScreen({ hidden }: { hidden: boolean }) {
       </div>
     );
   }
+  const items = found ? found.items : KPOP_VIDEOS;
   return (
     <div className="stage-screen" data-testid="stage-screen">
       {screen && (
         <div className="stage-frame">
           <iframe
+            ref={frame}
             key={screen.video + screen.since}
             title="YouTube"
             data-testid="screen-video"
-            src={`https://www.youtube-nocookie.com/embed/${screen.video}?autoplay=1&playsinline=1&rel=0&start=${from}`}
+            src={`${YOUTUBE_ORIGIN}/embed/${screen.video}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&start=${from}&origin=${encodeURIComponent(location.origin)}`}
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
           />
         </div>
       )}
+      {screen && (
+        <div className="stage-now" data-testid="screen-now">
+          <span className="stage-now-title">{screen.title || 'YouTube'}</span>
+          <span className="stage-now-by">{screen.by ? t('screen.by', { name: screen.by }) : t('screen.playlist')}</span>
+        </div>
+      )}
       <form
         className="stage-link"
         onSubmit={(event) => {
           event.preventDefault();
-          if (session.setScreen(link)) setLink('');
+          if (session.screenInput(text) && youtubeId(text)) setText('');
+          (document.activeElement as HTMLElement | null)?.blur();
         }}
       >
-        <input type="url" inputMode="url" value={link} placeholder={t('screen.paste')} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-testid="screen-link" onChange={(event) => setLink(event.target.value)} />
-        <button type="submit" className="button primary" data-testid="screen-play" disabled={!link.trim()}>
-          ▶
+        <input type="search" enterKeyHint="search" value={text} placeholder={t('screen.find')} autoCapitalize="off" autoCorrect="off" spellCheck={false} data-testid="screen-link" onChange={(event) => setText(event.target.value)} />
+        <button type="submit" className="button primary" data-testid="screen-play" aria-label={t('screen.find')} disabled={!text.trim()}>
+          <SearchIcon />
         </button>
         <button type="button" className="stage-shut" data-testid="screen-shut" aria-label={t('screen.shut')} onClick={() => session.closeScreen()}>
           ✕
         </button>
       </form>
+      <div className="stage-list" data-testid="screen-list">
+        <div className="stage-list-head">
+          {found ? (
+            <button type="button" className="stage-back" data-testid="screen-popular" onClick={() => { setText(''); session.screenPopular(); }}>
+              ‹ {t('screen.popular')}
+            </button>
+          ) : (
+            <span>{t('screen.popular')}</span>
+          )}
+        </div>
+        {items === null ? (
+          <div className="stage-list-note"><span className="spinner" /></div>
+        ) : items.length === 0 ? (
+          <div className="stage-list-note">{t(found?.failed ? 'screen.failed' : 'screen.none')}</div>
+        ) : (
+          items.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={item.id === screen?.video ? 'stage-item on' : 'stage-item'}
+              data-testid="screen-item"
+              data-video={item.id}
+              onClick={() => session.setScreen(item.id)}
+            >
+              <span className="stage-thumb">
+                <img src={`https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`} alt="" loading="lazy" />
+                <span className="stage-len">{clock(item.sec)}</span>
+              </span>
+              <span className="stage-item-text">
+                <span className="stage-item-title">{item.title}</span>
+                <span className="stage-item-sub">{item.channel}{item.views ? ` · ${t('screen.views', { n: shortCount(item.views) })}` : ''}</span>
+              </span>
+            </button>
+          ))
+        )}
+      </div>
     </div>
   );
+}
+
+const YOUTUBE_ORIGIN = 'https://www.youtube-nocookie.com';
+
+/** A view count as people say it in the page's language: 21억, 2.1B, 21億. */
+function shortCount(n: number): string {
+  try {
+    return new Intl.NumberFormat(copyLanguage(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  } catch {
+    return String(n);
+  }
 }
 
 function Emotes() {
