@@ -481,3 +481,23 @@ describe('the busking stage at the square\'s north tip', () => {
     for (const spot of SPOTS) expect(spot.x + SPOT_RADIUS < zone.x0 || spot.z - SPOT_RADIUS > zone.z1 || spot.z + SPOT_RADIUS < zone.z0 || spot.x - SPOT_RADIUS > zone.x1).toBe(true);
   });
 });
+
+describe('the palace keeps hours', () => {
+  it('is open from 07:00 to 19:00 Seoul time; shut, nobody stands past the gate\'s doors', async () => {
+    const { PALACE_DOOR_Z, PALACE_HOURS_BOARD, isFree, palaceOpenAt, shutPalace } = await import('./map.ts');
+    expect([6, 7, 12, 18, 19, 23, 0].map(palaceOpenAt)).toEqual([false, true, true, true, false, false, false]);
+    // The board stands in nobody's way onto the gate's platform, and is not walked through.
+    expect(isFree(PALACE_HOURS_BOARD.x, PALACE_HOURS_BOARD.z)).toBe(false);
+    expect(isFree(0, PALACE_HOURS_BOARD.z)).toBe(true);
+    expect(isFree(0, 0)).toBe(true);
+    expect(isFree(0, -30)).toBe(true);
+    shutPalace(true);
+    try {
+      expect(isFree(0, 0)).toBe(false);
+      expect(isFree(0, -30)).toBe(false);
+      expect(isFree(0, PALACE_DOOR_Z + 2)).toBe(true);
+    } finally {
+      shutPalace(false);
+    }
+  });
+});

@@ -839,7 +839,30 @@ function hitsStall(x: number, z: number, radius: number): boolean {
 }
 
 /** Can somebody of this radius stand at (x, z)? */
+/**
+ * Gyeongbokgung's hours here (Seoul time): open from 07:00 to 19:00, shut through the night, so that on a quiet
+ * night whoever is about is on the square (the owner). Not the real palace's hours.
+ */
+export const PALACE_HOURS = { open: 7, shut: 19 };
+export function palaceOpenAt(seoulHour: number): boolean {
+  return seoulHour >= PALACE_HOURS.open && seoulHour < PALACE_HOURS.shut;
+}
+/** Gwanghwamun's doors: shut, nobody stands north of this line. */
+export const PALACE_DOOR_Z = 7;
+/** The board with the hours, before the gate where the crosswalk from the square comes in: its middle and size. */
+export const PALACE_HOURS_BOARD = { x: 7.6, y: 2.3, z: 59, w: 3.4, h: 2.55 };
+let palaceShut = false;
+/** Shuts the palace (the page does, by Seoul's clock) or opens it. */
+export function shutPalace(shut: boolean): void {
+  palaceShut = shut;
+}
+export function palaceIsShut(): boolean {
+  return palaceShut;
+}
+
 export function isFree(x: number, z: number, radius = AVATAR_RADIUS): boolean {
+  if (palaceShut && z < PALACE_DOOR_Z + radius) return false;
+  if (Math.abs(x - PALACE_HOURS_BOARD.x) < PALACE_HOURS_BOARD.w / 2 + radius && Math.abs(z - PALACE_HOURS_BOARD.z) < 0.2 + radius) return false;
   return isFreeIgnoringTrees(x, z, radius) && !hitsTree(x, z, radius) && !(marketOpen && hitsStall(x, z, radius));
 }
 

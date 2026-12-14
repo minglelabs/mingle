@@ -28,6 +28,8 @@ import { createFireworks, type Fireworks, type ShellKind } from './fireworks.ts'
 import { createGuards, type Guards } from './guards.ts';
 import { createBerries, type Berries } from './giving.ts';
 import { createGratitude, type Gratitude } from './gratitude.ts';
+import { createPalaceHours, type PalaceHours } from './palaceHours.ts';
+import { PALACE_DOOR_Z, palaceIsShut, palaceOpenAt, shutPalace } from '../../shared/map.ts';
 import { FrameJudge, guessTier, lowerTier, tierSpec, type DeviceHints, type QualitySetting, type Tier } from './quality.ts';
 import { createMaterials, dotTexture } from './textures.ts';
 import { photoAspect, PHOTO_WIDTH, partFov, photoFrame, photoPixelRatio, type PhotoTag } from './photo.ts';
@@ -79,6 +81,10 @@ export type EngineOptions = {
   /** Whoever the visitor walks after is suddenly far off (they jumped with the map). */
   onFollowFar?: (id: number) => void;
   onBread?:()=>void;
+  /** False: the palace never shuts (QA). */
+  palaceHours?: boolean;
+  /** The palace is shut and the visitor asked to go in, or was seen out. */
+  onPalaceShut?: () => void;
   /** The busking stage's screen was tapped. True: it was taken (the visitor stands in its zone). */
   onScreen?: () => boolean;
   onBerry?:()=>void;
@@ -253,6 +259,7 @@ export class Engine {
   private readonly guards: Guards;
   private readonly berries: Berries;
   private readonly gratitude: Gratitude;
+  private readonly palaceHours: PalaceHours;
   private qualitySetting: QualitySetting;
   private tier: Tier = 'high';
   private readonly deviceHints: DeviceHints;
@@ -431,6 +438,8 @@ export class Engine {
     this.berries = createBerries();
     this.traffic = createTraffic();
     this.gratitude = createGratitude();
+    this.palaceHours = createPalaceHours();
+    this.scene.add(this.palaceHours.object);
     for (const item of [createWater(materials), this.petals, this.traffic, this.squareMotion, this.christmas, this.fireworks, this.guards, this.berries, this.gratitude]) {
       this.animated.push(item);
       this.scene.add(item.object);
@@ -1282,6 +1291,7 @@ export class Engine {
     }
     x = Math.max(WORLD_BOUNDS.x0 + 1, Math.min(WORLD_BOUNDS.x1 - 1, x));
     z = Math.max(WORLD_BOUNDS.z0 + 1, Math.min(WORLD_BOUNDS.z1 - 1, z));
+    if (palaceIsShut() && z < PALACE_DOOR_Z) return this.options.onPalaceShut?.();
     this.walkTo(x, z);
   }
 
@@ -1331,6 +1341,11 @@ export class Engine {
     this.city.setNight(night);
     this.squareMotion.setNight(night);
     this.gratitude.setNight(night, hour);
+    // The palace keeps hours: shut, its doors stand in the gate and whoever is inside is seen out.
+    const shut = this.options.palaceHours !== false && !palaceOpenAt(hour);
+    shutPalace(shut);
+    if (shut !== this.palaceHours.shut()) this.palaceHours.setShut(shut);
+
     this.christmas.setNight(night);
     this.berries.setNight(night);
     // Fireworks on dry, clear-enough nights in Seoul's evening (19:00 to 01:00).
@@ -1361,6 +1376,10 @@ export class Engine {
     for (const item of this.animated) item.update(this.time, dt, this.camera);
     this.skyAge += dt;
     if (this.skyAge > SKY_EVERY_SEC) this.paintSky();
+    if (palaceIsShut() && this.me && this.me.z < PALACE_DOOR_Z && !this.arriving()) {
+      this.teleport(0, 24, Math.PI);
+      this.options.onPalaceShut?.();
+    }
     this.atmosphere.update(this.time, dt, this.camera, this.canvas.height || 1600);
     this.christmas.setViewport(this.canvas.height || 1600);
     this.fireworks.setViewport(this.canvas.height || 1600);
