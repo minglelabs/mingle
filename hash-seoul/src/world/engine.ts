@@ -5,7 +5,7 @@ import { createPalaceShow } from './palaceShow.ts';
 // name tags and speech bubbles (plain DOM) over the right heads.
 
 import * as THREE from 'three';
-import { AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
+import { DIVE_RATE, AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
 import { BREAD_STALL, HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { REACH, ridePose } from '../../shared/carousel.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
@@ -653,10 +653,10 @@ export class Engine {
       // While the visitor is in the air themself, the newcomer falls beside them instead: everybody who walks in
       // at the same time comes down together.
       const own = this.ownDive() ? (this.me ? this.me.id : DIVER) : undefined;
-      const air = typeof info.air === 'number' && Number.isFinite(info.air) ? info.air / 1000 : 0;
+      const air = typeof info.air === 'number' && Number.isFinite(info.air) ? (info.air / 1000) * DIVE_RATE : 0;
       this.comets.launch(info.id, { x: actor.x, y: actor.y, z: actor.z }, info.r + Math.PI, info.id % 2 === 0 ? 1 : -1, actor.tint, { from: Math.max(WATCHED_FROM, air), beside: own });
       this.undress(actor);
-      this.options.onIncoming?.(Math.hypot(actor.x - this.camera.position.x, actor.y - this.camera.position.y, actor.z - this.camera.position.z), FALL_SEC - WATCHED_FROM);
+      this.options.onIncoming?.(Math.hypot(actor.x - this.camera.position.x, actor.y - this.camera.position.y, actor.z - this.camera.position.z), (FALL_SEC - WATCHED_FROM) / DIVE_RATE);
     }
   }
 

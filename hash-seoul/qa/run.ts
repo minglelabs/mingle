@@ -979,7 +979,7 @@ async function coreChecks(): Promise<void> {
     assert.equal((await a.page.locator('.server-people').innerText()).trim(), '2');
     await a.lookAt({ x: MEET.x + 30, z: MEET.z });
     const names = await a.page.locator('.tag-name').allInnerTexts();
-    assert.ok(names.includes('Emma'), `name tags on A's screen: ${names.join(', ')}`);
+    assert.ok(names.some((name) => name.endsWith('Emma')), `name tags on A's screen: ${names.join(', ')}`);
     const seen = await a.seen();
     assert.equal(seen.talk, null, '30 m apart is not a talk');
     assert.equal(seen.nearbyChat, 0);
@@ -2099,7 +2099,8 @@ async function coreChecks(): Promise<void> {
       await comer.page.evaluate((name) => window.__seoul.session.setProfile({ name }), 'Comet');
       await comer.page.getByTestId('enter-nomic').tap();
       // Already diving, over the clouds, while the page is still connecting: no loading screen.
-      await sleep(700);
+      // (The dive is played at twice the pace of its seconds: these waits are half what they were.)
+      await sleep(350);
       const early = await comer.page.evaluate(() => {
         const engine = window.__seoul.session.engine;
         return { phase: window.__seoul.store.get().phase, arriving: window.__seoul.store.get().arriving, falling: engine.arriving(), cam: engine.camera.position.y, cover: !!document.querySelector('.cover'), white: engine.diveSky.white };
@@ -2115,7 +2116,7 @@ async function coreChecks(): Promise<void> {
       const wind = await windOf(comer);
       assert.ok(wind.diving && wind.heard.includes('rush'), `the dive should be heard from the tap on: ${JSON.stringify(wind)}`);
       // The server has still not answered: the dive waits inside the clouds, as high as it was a moment before.
-      await sleep(1900);
+      await sleep(950);
       const waiting = await comer.page.evaluate(() => {
         const engine = window.__seoul.session.engine;
         return { phase: window.__seoul.store.get().phase, cam: engine.camera.position.y, white: engine.diveSky.white, word: !!document.querySelector('[data-testid="arrive-wait"]') };
@@ -2140,7 +2141,7 @@ async function coreChecks(): Promise<void> {
       assert.ok(air.hud < 0.2, `the buttons show (opacity ${air.hud}) while the newcomer is still in the air`);
       // A push on the stick does nothing in the air.
       await comer.page.evaluate(() => window.__seoul.session.engine.setStick(0, 1));
-      await sleep(500);
+      await sleep(250);
       await comer.page.evaluate(() => window.__seoul.session.engine.setStick(0, 0));
       const held = await comer.pose();
       assert.ok(distance(held, air) < 0.05, 'the newcomer walked while still in the air');
@@ -2270,18 +2271,18 @@ async function coreChecks(): Promise<void> {
         await visitor.page.evaluate((lang) => window.__seoul.session.setProfile({ lang }), 'en');
         await visitor.page.evaluate((name) => window.__seoul.session.setProfile({ name }), name);
       }
-      // One taps, the other a second later: the first is well into their dive when the second comes in.
+      // One taps, the other half a second later: the first is well into their dive when the second comes in.
       await one.page.getByTestId('enter-nomic').tap();
-      await sleep(1000);
+      await sleep(500);
       await two.page.getByTestId('enter-nomic').tap();
       await two.until((seen) => seen.phase === 'world', 'the second to be inside', 20_000);
       await one.until((seen) => seen.phase === 'world', 'the first to be inside', 20_000);
       // The other one has slid in beside them.
-      await sleep(1000);
+      await sleep(600);
       const look = (visitor: Visitor, name: string) =>
         visitor.page.evaluate((name) => {
           const engine = window.__seoul.session.engine;
-          const other = [...engine.actors.values()].find((actor: { nameEl: HTMLElement }) => actor.nameEl.textContent === name);
+          const other = [...engine.actors.values()].find((actor: { nameEl: HTMLElement }) => (actor.nameEl.textContent ?? '').replace(/^\p{RI}{2} /u, '') === name);
           if (!other || !engine.me) return null;
           const tag = other.tag.getBoundingClientRect();
           return {
@@ -2290,7 +2291,7 @@ async function coreChecks(): Promise<void> {
             gap: engine.me.avatar.root.position.distanceTo(other.avatar.root.position) as number,
             up: other.avatar.root.position.y as number,
             plain: other.plain as boolean,
-            name: String(other.nameEl.textContent),
+            name: String(other.nameEl.textContent).replace(/^\p{RI}{2} /u, ''),
             tag: other.tag.style.visibility === 'visible',
             tags: Number(getComputedStyle(document.querySelector('.tags')!).opacity),
             x: (tag.left + tag.width / 2) / innerWidth,
@@ -2316,7 +2317,7 @@ async function coreChecks(): Promise<void> {
       for (const [visitor, who, there, name] of [[one, 'the first', spots.two, 'Duri'], [two, 'the second', spots.one, 'Hana']] as const) {
         const down = await visitor.page.evaluate((name) => {
           const engine = window.__seoul.session.engine;
-          const other = [...engine.actors.values()].find((actor: { nameEl: HTMLElement }) => actor.nameEl.textContent === name);
+          const other = [...engine.actors.values()].find((actor: { nameEl: HTMLElement }) => (actor.nameEl.textContent ?? '').replace(/^\p{RI}{2} /u, '') === name);
           const root = other.avatar.root;
           return { arriving: engine.arriving(other.id) as boolean, beside: engine.fallingBeside(other.id) as boolean, plain: other.plain as boolean, x: root.position.x as number, z: root.position.z as number, up: root.position.y as number, tall: root.scale.y as number, together: document.querySelector('.tags')!.classList.contains('together'), tags: Number(getComputedStyle(document.querySelector('.tags')!).opacity) };
         }, name);
@@ -2347,7 +2348,7 @@ async function coreChecks(): Promise<void> {
     assert.ok((await a.page.getByTestId('leave').innerText()).includes((COPY_TABLES.ja as Record<string, string>)['hud.leave']));
     await a.page.touchscreen.tap(300, 500);
     await a.page.getByTestId('menu-list').waitFor({ state: 'detached', timeout: 2000 });
-    await b.page.waitForFunction(() => [...document.querySelectorAll('.tag-name')].some((tag) => tag.textContent === 'ハヌル') || window.__seoul.session.players && [...window.__seoul.session.players.values()].some((player: any) => player.name === 'ハヌル'), undefined, { timeout: 5000 });
+    await b.page.waitForFunction(() => [...document.querySelectorAll('.tag-name')].some((tag) => (tag.textContent ?? '').endsWith('ハヌル')) || window.__seoul.session.players && [...window.__seoul.session.players.values()].some((player: any) => player.name === 'ハヌル'), undefined, { timeout: 5000 });
     // Back to Korean for the rest.
     await a.page.getByTestId('open-settings').tap();
     await a.page.getByTestId('setting-lang').selectOption('ko');

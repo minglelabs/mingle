@@ -9,6 +9,7 @@ import {
   CLOUDS,
   DRESS_SEC,
   FALL_SEC,
+  divePace,
   HOLD_SEC,
   SETTLE_SEC,
   STAND_UP_SEC,
@@ -22,6 +23,9 @@ import {
   placeArriving,
 } from './arrival.ts';
 import { createDiveSky } from './divesky.ts';
+
+// These follow the dive in its own seconds.
+divePace.rate = 1;
 
 describe("a newcomer's way down", () => {
   it('takes five seconds, from high over the clouds behind the landing spot to exactly on it', () => {

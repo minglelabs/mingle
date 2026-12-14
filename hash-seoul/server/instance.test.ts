@@ -116,22 +116,22 @@ describe('a copy of the map', () => {
       vi.setSystemTime(1_000_000);
       const { enter } = world();
       const old = enter('ko', { name: '하늘' });
-      // A dive that began 0.4 s before the connection was up.
+      // A dive 0.4 of its seconds in when the connection was up: 0.2 s on the clock (it is played at twice its pace).
       const first = enter('en', { name: 'Emma', fall: 0.4 });
-      expect(old.socket.last('join')?.p.air).toBe(400);
+      expect(old.socket.last('join')?.p.air).toBe(200);
       vi.setSystemTime(1_001_500);
       const second = enter('ja', { name: 'ハル', fall: 99 });
       const there = Object.fromEntries(second.welcome.players.map((player) => [player.name, player.air]));
-      // Emma is 1.9 s into her dive; whoever did not dive in is not in the air.
-      expect(there).toEqual({ 하늘: undefined, Emma: 1900 });
-      // However long the page says it waited, a dive holds in the clouds at 2.3 s.
-      expect(first.socket.last('join')?.p.air).toBe(2300);
-      vi.setSystemTime(1_003_500);
+      // Emma is 1.7 s into her dive; whoever did not dive in is not in the air.
+      expect(there).toEqual({ 하늘: undefined, Emma: 1700 });
+      // However long the page says it waited, a dive holds in the clouds at 2.3 of its seconds: 1.15 s.
+      expect(first.socket.last('join')?.p.air).toBe(1150);
+      vi.setSystemTime(1_002_000);
       const third = enter('en', { name: 'Third' });
-      expect(Object.fromEntries(third.welcome.players.map((player) => [player.name, player.air]))).toEqual({ 하늘: undefined, Emma: 3900, ハル: 4300 });
+      expect(Object.fromEntries(third.welcome.players.map((player) => [player.name, player.air]))).toEqual({ 하늘: undefined, Emma: 2200, ハル: 1650 });
       // Whoever came in without diving (less motion asked for, or back after a dropped connection) is not in the air.
       expect(first.socket.last('join')?.p.air).toBeUndefined();
-      // Five seconds after it began, a dive is over.
+      // Two and a half seconds after it began, a dive is over.
       vi.setSystemTime(1_004_700);
       const late = enter('en', { name: 'Late' });
       expect(late.welcome.players.map((player) => player.air)).toEqual([undefined, undefined, undefined, undefined]);

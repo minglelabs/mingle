@@ -81,6 +81,12 @@ export type PlayerInfo = {
 
 /** Walking in: a dive out of the sky that takes this long (the page shows it; the server tells who else is in the air). */
 export const DIVE_SEC = 5;
+/**
+ * The dive is played at this many times the pace its seconds are written in: its five seconds take two and a half
+ * (the owner: "5초 너무 길다. 2.5초만에"). Everything about the dive (DIVE_SEC, DIVE_HOLD_SEC, a hello's `fall`) is in
+ * the dive's own seconds; only `air` (ms, on the wall clock) is not.
+ */
+export const DIVE_RATE = 2;
 /** Where a dive waits (seconds in) while the page is still connecting. */
 export const DIVE_HOLD_SEC = 2.3;
 
