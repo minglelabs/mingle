@@ -5,7 +5,6 @@
 // Everything they say is as short as a real stranger's text (the owner: "ㅎㅇ, 안녕,
 // 난 '홍길동'이야, 어디서왔어? 이정도"). A visitor with their microphone on who stands by one is in a voice talk with them (instance.ts): what the visitor says aloud is answered aloud.
 
-import { christmasSeason } from '../shared/seoul.ts';
 import { WALK_SPEED, type AvatarLook, type MoveState } from '../shared/protocol.ts';
 import { freePointNear, mulberry32, resolveMove } from '../shared/map.ts';
 import type { NpcTurn } from './npc-talk.ts';
@@ -92,8 +91,8 @@ export class BotBrain {
     this.country = persona.country;
     this.home = persona.home;
     this.voice = persona.voice;
-    // In the Christmas season the passers-by are dressed as Santa too.
-    this.look = christmasSeason(Date.now()) ? { ...persona.look, hat: 5, suit: 1 } : persona.look;
+    // Each in their own clothes, the whole year: a square where everybody is Santa is a square of one person.
+    this.look = persona.look;
     this.random = mulberry32(seed);
   }
 

@@ -70,8 +70,8 @@ const NOTE_REFUSAL: Record<NoteRefusal, CopyKey> = { text: 'notes.err.text', lin
 
 export function randomLook(): AvatarLook {
   const pick = (count: number) => Math.floor(Math.random() * count);
-  // In the Christmas season everybody starts in Santa's suit and cap (one tap on the picker takes them off).
-  if (christmasNow()) return { fur: pick(6), top: pick(8), bottom: pick(8), hat: 5, suit: 1 };
+  // Everybody starts in clothes of their own. In the Christmas season one newcomer in six is Santa (the picker has the suit for the rest).
+  if (christmasNow() && pick(6) === 0) return { fur: pick(6), top: pick(8), bottom: pick(8), hat: 5, suit: 1 };
   return { fur: pick(6), top: pick(8), bottom: pick(8), hat: pick(5), suit: 0 };
 }
 
@@ -989,10 +989,8 @@ class Session {
     else this.fireworkSound.diveEnd();
   }
 
-  /** Somebody else's comet starts down, to land `distance` m from the camera in `seconds`: heard coming by those near. */
-  onIncoming(distance: number, seconds: number): void {
-    this.fireworkSound.incoming(distance, seconds, store.get().soundOn && store.get().phase === 'world');
-  }
+  /** Somebody else's comet starts down: seen, not heard (the rush of air is for those who fall; the others get a line in the corner feed). */
+  onIncoming(_distance: number, _seconds: number): void {}
 
   /** Somebody's comet has landed (`mine`: the visitor's own, so the buttons show), `distance` m from the camera. */
   onLanding(mine: boolean, distance: number): void {
@@ -1001,7 +999,8 @@ class Session {
       store.set({ arriving: false });
       this.fireworkSound.diveEnd();
     }
-    this.fireworkSound.landing(distance, store.get().soundOn && store.get().phase === 'world');
+    // Only one's own landing is heard.
+    if (mine) this.fireworkSound.landing(distance, store.get().soundOn && store.get().phase === 'world');
   }
 
   /** Somebody walked in: a line in the corner feed for a few seconds (a tap on it goes to meet them), then it fades. */

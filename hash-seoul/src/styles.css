@@ -230,7 +230,7 @@ ul {
   flex: none;
   padding: 1px 5px;
   border-radius: 6px;
-  background: #111827;
+  background: #7c3aed;
   color: #fff;
   font-size: 9px;
   font-weight: 800;
@@ -250,6 +250,14 @@ ul {
 .tag.me .tag-name {
   background: var(--night);
   color: #fff;
+}
+
+/* An AI passer-by: a violet edge around the name, and "AI" beside it. */
+.tag.bot .tag-name {
+  background: #f5f0ff;
+  box-shadow:
+    0 0 0 2px #8b5cf6,
+    0 1px 4px rgba(17, 24, 39, 0.22);
 }
 
 /* Their voice talk is off: nobody hears them, they hear nobody. */
