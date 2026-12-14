@@ -1,7 +1,7 @@
 // The bottom sheets: map, server picker, settings, a place's guestbook, the
 // free-AI explanation, the sign-in gate and the HashChat download that follows it.
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { INSTANCE_CAPACITY, LANGUAGES, MAX_INSTANCES, NAME_MAX, NOTES_SHOWN, NOTE_MAX, NOTE_MIN, instanceLabel, type PlaceNote } from '../../shared/protocol.ts';
 import { PLACES, SPOTS } from '../../shared/map.ts';
 import { guardDuty, seoulClock } from '../../shared/seoul.ts';
@@ -171,9 +171,14 @@ function SkyNow() {
 
 // ---------------------------------------------------------------- giving
 
-function BreadSheet({onClose,gift}:{onClose:()=>void;gift?:{name:string;cream:boolean}}){
+function BreadSheet({onClose,gift:given}:{onClose:()=>void;gift?:{name:string;cream:boolean;gid?:number}}){
   const ko=useStore(store,s=>s.profile.lang==='ko');
-  const friends=useStore(store,s=>s.visitors);
+  const visitors=useStore(store,s=>s.visitors);
+  // Held from the start: the store lets go of it at the first bite.
+  const [gift]=useState(given);
+  const [thanked,thank]=useState(false);
+  // The visitors here, then the AI passers-by nearest first.
+  const friends=useMemo(()=>session.giftable(),[visitors]);
   const delivery=useStore(store,s=>s.delivery);
   const [cream,choose]=useState(gift?.cream??false);
   const [stage,setStage]=useState(gift?2:0);
@@ -204,8 +209,8 @@ function BreadSheet({onClose,gift}:{onClose:()=>void;gift?:{name:string;cream:bo
       {gift&&<p>{gift.name} · {cream?(ko?'슈크림':'Custard'):(ko?'팥':'Red bean')}</p>}
       <p>{ko?'한 마리 0원 · 실제 결제 없음':'Free · No payment'}</p>
       {sent?<button className="button primary" onClick={onClose}>{ko?'광장으로':'Back to square'}</button>:stage===0?(ko?['팥 붕어빵','슈크림 붕어빵']:['Red bean','Custard']).map((f,i)=><button className={'button '+(i?'outline':'primary')} key={f} onClick={()=>{store.set({delivery:'idle'});choose(i===1);setStage(1)}}>{f}</button>)
-       :stage===4?<button className="button primary" onClick={onClose}>{ko?'광장으로':'Back to square'}</button>
-       :stage>1&&<button className="button primary" data-testid="bread-eat" disabled={waiting} onClick={()=>{if(gift&&stage===2)session.takePastry();if(stage===3)session.emote('cheer');setStage(stage+1)}}>{ko?'한 입 먹기':'Take a bite'}</button>}
+       :stage===4?<>{gift?.gid&&<button className="button primary" data-testid="bread-thanks" disabled={thanked} onClick={()=>{thank(true);session.replyPastry(gift.gid,'thanks')}}>💛 {t(thanked?'pastry.thanked':'pastry.thank')}</button>}<button className={'button '+(gift?.gid?'outline':'primary')} onClick={onClose}>{ko?'광장으로':'Back to square'}</button></>
+       :stage>1&&<button className="button primary" data-testid="bread-eat" disabled={waiting} onClick={()=>{if(gift&&stage===2){session.takePastry();session.replyPastry(gift.gid,'bite')}if(stage===3){session.emote('cheer');if(gift)session.replyPastry(gift.gid,'ate')}setStage(stage+1)}}>{ko?'한 입 먹기':'Take a bite'}</button>}
       {!gift&&stage===2&&!sent&&<section className="people-panel">
         <button data-testid="gift-link" onClick={()=>session.sharePastry(cream)}>💌 {t('bread.link')}</button>
         <button disabled={waiting} data-testid="gift-share" onClick={()=>share(!sharing)}>🎁 {ko?'친구에게 선물하기':'Give to a friend'}</button>
@@ -214,11 +219,54 @@ function BreadSheet({onClose,gift}:{onClose:()=>void;gift?:{name:string;cream:bo
           {delivery==='busy'&&<p>{ko?'아직 선물을 받을 수 없어요. 잠시 후 다시 시도해 주세요.':'Try again after the last gift is opened.'}</p>}
           {delivery==='left'&&<p>{ko?'친구가 떠났어요.':'Your friend left.'}</p>}
           {delivery==='away'&&<p>{ko?'붕어빵 가게 가까이에서 보내 주세요.':'Come closer to the stall.'}</p>}
-          {friends.map(p=><div className="person" key={p.id}>{p.name}<button disabled={waiting} data-testid={'gift-'+p.id} onClick={()=>session.sendPastry(p.id,cream)}>{ko?'보내기':'Send'}</button></div>)}
+          {friends.map(p=><div className="person" key={p.id}><strong>{p.name}{p.ai&&<span className="tag-ai inline">AI</span>}</strong><button disabled={waiting} data-testid={'gift-'+p.id} onClick={()=>session.sendPastry(p.id,cream)}>{ko?'보내기':'Send'}</button></div>)}
         </>}
       </section>}
     </div>
   </Sheet>;
+}
+
+/** The visitor's pastries, sent and got, and what became of each. */
+function PastryLogSheet({ onClose }: { onClose: () => void }) {
+  const rows = useStore(store, (state) => state.pastryLog);
+  const when = (at: number) => {
+    const clock = seoulClock(at);
+    const today = seoulClock(Date.now());
+    const two = (value: number) => String(value).padStart(2, '0');
+    return `${clock.day === today.day && clock.month === today.month ? '' : `${clock.month}/${clock.day} `}${two(clock.hour)}:${two(clock.minute)}`;
+  };
+  return (
+    <Sheet title={t('pastry.log')} onClose={onClose} testId="sheet-pastries" tall>
+      <div className="sheet-body">
+        {rows === null ? null : rows.length === 0 ? (
+          <p className="sheet-note">{t('pastry.none')}</p>
+        ) : (
+          <ul className="pastry-log" data-testid="pastry-log">
+            {rows.map((row) => {
+              const last = row.replies.includes('thanks') ? 'thanks' : row.replies.includes('ate') ? 'ate' : row.replies.includes('bite') ? 'bite' : 'waiting';
+              return (
+                <li key={row.id} data-testid="pastry-row" data-sent={row.sent ? '1' : '0'} data-reply={last}>
+                  <span className="pastry-fish" aria-hidden="true">{row.sent ? '🎁' : '🐟'}</span>
+                  <span className="pastry-who">
+                    <strong>
+                      {t(row.sent ? 'pastry.to' : 'pastry.from', { name: row.name })}
+                      {row.ai && <span className="tag-ai inline">AI</span>}
+                    </strong>
+                    <small>
+                      {t(row.cream ? 'pastry.custard' : 'pastry.redbean')} · {when(row.at)}
+                    </small>
+                  </span>
+                  <span className={`pastry-reply ${last}`}>
+                    {row.replies.includes('thanks') && row.replies.includes('ate') ? `${t('pastry.ate')} · ${t('pastry.thanks')}` : t(`pastry.${last}` as CopyKey)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Sheet>
+  );
 }
 
 function GiveSheet({ onClose }: { onClose: () => void }) {
@@ -747,6 +795,7 @@ export function Sheets() {
     case 'notes':
       return <NotesSheet onClose={close} />;
     case 'gift': return <BreadSheet gift={store.get().gift??undefined} onClose={close}/>;
+    case 'pastries': return <PastryLogSheet onClose={close}/>;
     case 'bread': return <BreadSheet onClose={close}/>;
     case 'give':
       return <GiveSheet onClose={close} />;

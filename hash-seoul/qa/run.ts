@@ -418,7 +418,7 @@ class Visitor {
   }
 
   /** The one button in the top left corner opens the list the map, the people, the invitation and the way out are in. */
-  async menu(item: 'leave' | 'open-map' | 'open-servers' | 'invite-link'): Promise<void> {
+  async menu(item: 'leave' | 'open-map' | 'open-servers' | 'invite-link' | 'open-pastries'): Promise<void> {
     await this.page.getByTestId('open-menu').tap();
     await this.page.getByTestId(item).tap();
   }
@@ -3170,6 +3170,61 @@ async function coreChecks(): Promise<void> {
     await sleep(600);
     await a.shot('14-bot-greeting');
   }, [a]);
+
+  await check('a Boong-Uh-Pang from hand to hand: a bite, all of it and a thank-you reach the giver, an AI passer-by takes one too, and both logs keep them', async () => {
+    const bots = `/?server=${encodeURIComponent(`ws://localhost:${PORTS.botWorld}`)}&auto=1`;
+    await b.goto(bots);
+    await b.until((state) => state.phase === 'world', 'B entering the world with demo visitors', 20_000);
+    // A bakes one at the stall and gives it to B.
+    await a.page.evaluate(() => window.__seoul.session.engine.teleport(-10, 406, 0));
+    await b.page.evaluate(() => window.__seoul.session.engine.teleport(-8, 410, 0));
+    const bake = async () => {
+      await a.page.evaluate(() => window.__seoul.session.openSheet('bread'));
+      await a.page.getByTestId('sheet-bread').locator('.button.primary').first().tap();
+      await a.page.getByTestId('gift-share').waitFor({ timeout: 5000 });
+      await a.page.getByTestId('gift-share').tap();
+    };
+    await bake();
+    const human = await b.page.evaluate(() => window.__seoul.store.get().me!.id);
+    // The AI passers-by are offered too, marked AI.
+    await a.page.getByTestId(`gift-${human}`).waitFor({ timeout: 3000 });
+    assert.ok((await a.page.getByTestId('sheet-bread').locator('.tag-ai').count()) >= 1, 'no AI passer-by to give to');
+    await a.shot('22-pastry-people');
+    await a.page.getByTestId(`gift-${human}`).tap();
+    await a.page.waitForFunction(() => window.__seoul.store.get().delivery === 'sent', undefined, { timeout: 5000 });
+    await a.page.getByTestId('sheet-close').tap();
+    await b.page.getByTestId('gift-open').tap();
+    await b.page.getByTestId('bread-eat').tap();
+    await a.page.waitForFunction((word) => window.__seoul.store.get().toast?.text.includes(word) ?? false, '한 입', { timeout: 5000 });
+    await b.page.getByTestId('bread-eat').tap();
+    await a.page.waitForFunction((word) => window.__seoul.store.get().toast?.text.includes(word) ?? false, '다 먹었어요', { timeout: 5000 });
+    await b.page.getByTestId('bread-thanks').tap();
+    await a.page.waitForFunction((word) => window.__seoul.store.get().toast?.text.includes(word) ?? false, '고맙대요', { timeout: 5000 });
+    await a.shot('22-pastry-thanks');
+    await b.page.getByTestId('sheet-close').tap();
+    // And one for the nearest AI passer-by, who eats it and says thanks to the giver.
+    await sleep(1800);
+    await bake();
+    const ai = await a.page.evaluate(() => (window.__seoul.session.giftable() as Array<{ id: number; name: string; ai: boolean }>).find((person) => person.ai)!);
+    await a.page.getByTestId(`gift-${ai.id}`).tap();
+    await a.page.waitForFunction(() => window.__seoul.store.get().delivery === 'sent', undefined, { timeout: 5000 });
+    await a.page.getByTestId('sheet-close').tap();
+    await a.until((state) => state.lines.some((line) => !line.mine && /붕어빵|고마워/.test(line.text)), 'the AI passer-by\'s thanks', 10_000);
+    await sleep(6000);
+    // The giver's log: both, with what became of them; the one who got it has it too.
+    await a.menu('open-pastries');
+    await a.page.getByTestId('pastry-row').first().waitFor({ timeout: 5000 });
+    const rows = await a.page.getByTestId('pastry-row').evaluateAll((items) => items.map((item) => ({ sent: (item as HTMLElement).dataset.sent, reply: (item as HTMLElement).dataset.reply, text: (item as HTMLElement).innerText })));
+    assert.deepEqual(rows.slice(0, 2).map((row) => [row.sent, row.reply]), [['1', 'thanks'], ['1', 'thanks']], `the log reads ${JSON.stringify(rows)}`);
+    assert.ok(rows[0].text.includes(ai.name) && rows[0].text.includes('AI'), `the AI's row reads ${rows[0].text}`);
+    await a.still();
+    await a.shot('22-pastry-log');
+    await a.page.getByTestId('sheet-close').tap();
+    await b.menu('open-pastries');
+    await b.page.getByTestId('pastry-row').first().waitFor({ timeout: 5000 });
+    assert.equal(await b.page.getByTestId('pastry-row').first().getAttribute('data-sent'), '0');
+    await b.page.getByTestId('sheet-close').tap();
+  }, [a, b]);
 
   await check("the day's question can be closed, and stays closed for the day", async () => {
     // A was asked it in an earlier visit and never answered the card: here it is again, next to somebody new.

@@ -45,8 +45,9 @@ import type { Weather } from '../shared/seoul.ts';
 import type { SeoulTicket } from './ticket.ts';
 import type { AiBudget } from './ai-budget.ts';
 import type { Backend } from './backend.ts';
-import { BotBrain, STOCK_LANGS, makeBots } from './bots.ts';
+import { BotBrain, STOCK_LANGS, makeBots, pastryThanks } from './bots.ts';
 import { npcLine } from './npc-talk.ts';
+import type { Gift, Pastries } from './pastries.ts';
 import { youtubeId } from '../shared/youtube.ts';
 import type { ServerConfig } from './config.ts';
 import type { Attendance } from './attendance.ts';
@@ -120,7 +121,7 @@ export type Player = {
   bot: BotBrain | null;
 };
 
-export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts; attendance?: Attendance; friends?: Friends };
+export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts; attendance?: Attendance; friends?: Friends; pastries?: Pastries };
 
 /** A new note is put into these at once, in one request: what most readers use. Any other language is made when its first reader comes. */
 const NOTE_FIRST_LANGUAGES = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW'];
@@ -516,14 +517,26 @@ export class Instance {
       case 'pastry_send': {
         const friend = this.players.get(message.id);
         const reply = (result: 'sent'|'away'|'busy'|'left') => this.send(player,{t:'pastry_result',result});
-        if (!friend?.ws || friend === player || friend.bot || typeof message.cream !== 'boolean') return reply('left');
+        // To a visitor, or to an AI passer-by (who eats it then and there and says thanks).
+        if (!friend || (!friend.ws && !friend.bot) || friend === player || typeof message.cream !== 'boolean') return reply('left');
         if (!christmasSeason(now) || Math.hypot(player.x-BREAD_STALL.x,player.z-BREAD_STALL.z)>6.5) return reply('away');
-        if (friend.hasGift || now < (player.nextGift ?? 0)) return reply('busy');
+        if ((friend.hasGift && !friend.bot) || now < (player.nextGift ?? 0)) return reply('busy');
         player.nextGift = now + 1600;
-        friend.hasGift = true;
-        this.send(friend,{t:'pastry',name:player.name,cream:message.cream});
+        const gift = this.deps.pastries?.give({ sub: player.sub, name: player.name }, { sub: friend.sub, name: friend.name, ai: !!friend.bot }, message.cream);
+        if (friend.bot) {
+          if (gift) this.botPastries.push({ gift, bot: friend.id, lang: player.lang, at: now });
+        } else {
+          friend.hasGift = true;
+          this.send(friend,{t:'pastry',name:player.name,cream:message.cream,...(gift ? { gid: gift.id } : {})});
+        }
         return reply('sent');
       }
+      case 'pastry_reply':
+        if (Number.isSafeInteger(message.gid)) this.deps.pastries?.reply(message.gid, player.sub, message.reply);
+        return;
+      case 'pastry_log':
+        this.send(player, { t: 'pastry_log', rows: this.deps.pastries?.log(player.sub) ?? [] });
+        return;
       case 'heart_page': {
         const h=this.deps.hearts;
         if(h && (message.before===undefined || (Number.isSafeInteger(message.before)&&message.before>0&&message.before<=h.total)))this.send(player,{t:'heart_page',...h.page(message.before)});
@@ -813,8 +826,8 @@ export class Instance {
   }
 
   /** A message from somebody to everyone standing near them, then its translations as they arrive. */
-  /** `lang`: the language the text is in, when not the sender's own (an AI passer-by answers in the speaker's). */
-  say(sender: Player, text: string, cid?: string, lang?: string): void {
+  /** `lang`: the language the text is in, when not the sender's own (an AI passer-by answers in the speaker's). `also`: reaches them wherever they stand. */
+  say(sender: Player, text: string, cid?: string, lang?: string, also?: Player): void {
     const said = lang ?? sender.lang;
     const message: ChatMessage = {
       id: `${this.index}-${(++this.chatSeq).toString(36)}`,
@@ -826,7 +839,7 @@ export class Instance {
     };
     const readers: Player[] = [];
     for (const other of this.players.values()) {
-      if (!other.ws || (sender.bot && !this.inChatReach(sender, other))) continue;
+      if (!other.ws || (sender.bot && other !== also && !this.inChatReach(sender, other))) continue;
       this.send(other, { t: 'chat', m: message, ...(other === sender && cid ? { cid } : {}) });
       // The sender too: they read their own words in a second language as well.
       if(other.translating) readers.push(other);
@@ -904,10 +917,39 @@ export class Instance {
     return this.screen ? { t: 'screen', video: this.screen.video, ago: now - this.screen.at, by: this.screen.by } : { t: 'screen', video: null, ago: 0, by: '' };
   }
 
+  /** Pastries given to AI passers-by: a bite after a moment, then all of it, and thanks (in the giver's language). */
+  private botPastries: Array<{ gift: Gift; bot: number; lang: string; at: number }> = [];
+
+  private feedBots(now: number): void {
+    if (!this.botPastries.length) return;
+    this.botPastries = this.botPastries.filter((pending) => {
+      const after = now - pending.at;
+      const done = pending.gift.replies;
+      const answer = (reply: 'bite' | 'ate' | 'thanks') => this.deps.pastries?.reply(pending.gift.id, pending.gift.to.sub, reply);
+      if (after >= 2500 && !done.includes('bite')) {
+        answer('bite');
+        const bot = this.players.get(pending.bot);
+        const giver = [...this.players.values()].find((other) => other.kind !== 'bot' && other.sub === pending.gift.from.sub);
+        if (bot) this.say(bot, pastryThanks(pending.lang), undefined, STOCK_LANGS.has(pending.lang) ? pending.lang : 'en', giver);
+      }
+      if (after >= 6000 && !done.includes('ate')) answer('ate');
+      if (after >= 7500 && !done.includes('thanks')) answer('thanks');
+      return !done.includes('thanks') && after < 60_000;
+    });
+  }
+
+  /** A pastry this copy's visitor gave was replied to (from any copy of the map). */
+  pastryReplied(gift: Gift, reply: 'bite' | 'ate' | 'thanks'): void {
+    for (const player of this.players.values()) {
+      if (player.kind !== 'bot' && player.ws && player.sub === gift.from.sub) this.send(player, { t: 'pastry_replied', name: gift.to.name, reply });
+    }
+  }
+
   /** 10 times a second: move the bots, tell everybody who moved. */
   tick(dtSec: number): void {
     this.tickCount++;
     const now = Date.now();
+    this.feedBots(now);
     for (const player of this.players.values()) {
       if (player.ride) {
         if (!christmasSeason(now)) this.ride(player, false, now);

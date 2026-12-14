@@ -3,10 +3,11 @@
 
 import { useSyncExternalStore } from 'react';
 import { languageBase, type AiState, type AvatarLook, type InstanceInfo, type NoteAllowance, type PlaceNote, type PlayerKind } from '../shared/protocol.ts';
+import type { PastryRow } from '../shared/protocol.ts';
 import type { QualitySetting, Tier } from './world/quality.ts';
 
 export type Phase = 'entry' | 'connecting' | 'world' | 'error';
-export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | 'give' | 'photo' | 'party' | 'visitor' | 'bread' | 'gift' | null;
+export type SheetName = 'map' | 'servers' | 'settings' | 'ai' | 'gate' | 'download' | 'leave' | 'notes' | 'give' | 'photo' | 'party' | 'visitor' | 'bread' | 'gift' | 'pastries' | null;
 
 /** The guestbook that is open: a place's notes, newest first. */
 export type OpenNotes = {
@@ -85,7 +86,10 @@ export type AppState = {
   translating:boolean;
   visitors:{id:number;name:string;quiet?:boolean}[];
   visitor:number|null;
-  gift: {name:string; cream:boolean} | null;
+  /** A pastry in the visitor's hands: from whom, which, and its number on the server (none for one that came by link). */
+  gift: {name:string; cream:boolean; gid?:number} | null;
+  /** The visitor's pastries, sent and got (null: not asked for yet). */
+  pastryLog: PastryRow[] | null;
   delivery: 'idle'|'sending'|'sent'|'away'|'busy'|'left';
   invite:number|null;
   /** Whom the visitor walks after, wherever they go. */

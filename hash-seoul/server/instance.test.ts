@@ -1,3 +1,4 @@
+import { Pastries } from './pastries.ts';
 import { EventEmitter } from 'node:events';
 import { CAROUSEL, openMarket } from '../shared/map.ts';
 import { describe, expect, it, vi } from 'vitest';
@@ -70,11 +71,12 @@ class FakeBackend {
 const config = { bots: 0, capacity: 50 } as ServerConfig;
 const flush = () => new Promise((done) => setTimeout(done, 0));
 
-function world(limitSec = 600) {
+function world(limitSec = 600, more: { bots?: number; pastries?: Pastries } = {}) {
   const backend = new FakeBackend();
   const budget = new AiBudget(limitSec);
   const notes = new Notes();
-  const instance = new Instance(0, { config, backend: backend as unknown as Backend, budget, notes, friends: new Friends() });
+  const instance = new Instance(0, { config: { ...config, bots: more.bots ?? 0 }, backend: backend as unknown as Backend, budget, notes, friends: new Friends(), pastries: more.pastries });
+  if (more.pastries) more.pastries.onReply = (gift, reply) => instance.pastryReplied(gift, reply);
   notes.onCount = (place, count) => instance.noteCount(place, count);
   let guests = 0;
   const enter = (lang: string, options: { kind?: SeoulTicket['kind']; name?: string; sub?: string; auto?: boolean; fall?: number; back?: { x: number; z: number; r: number }; join?: string; near?: { x: number; z: number } } = {}) => {
@@ -1098,6 +1100,70 @@ it('shares one pastry at a time, only from the stall',()=>{
     expect(b.socket.of('pastry')).toHaveLength(2);
     expect(b.socket.last('pastry')?.cream).toBe(false);
   } finally {vi.useRealTimers()}
+});
+
+describe('Boong-Uh-Pang from hand to hand', () => {
+  it('a visitor who got one takes a bite, eats it all and says thanks: the giver hears each, and both find it in their log', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-24T11:00:00Z'));
+    try {
+      const pastries = new Pastries();
+      const { enter } = world(600, { pastries });
+      const a = enter('ko', { name: '하늘' });
+      const b = enter('en', { name: 'Emma' });
+      a.at(-10, 406);
+      a.socket.say({ t: 'pastry_send', id: b.id, cream: true });
+      const got = b.socket.last('pastry')!;
+      expect(got).toMatchObject({ name: '하늘', cream: true });
+      expect(got.gid).toBeGreaterThan(0);
+      // Only the one who got it replies.
+      a.socket.say({ t: 'pastry_reply', gid: got.gid!, reply: 'thanks' });
+      expect(a.socket.of('pastry_replied')).toHaveLength(0);
+      b.socket.say({ t: 'pastry_reply', gid: got.gid!, reply: 'bite' });
+      b.socket.say({ t: 'pastry_reply', gid: got.gid!, reply: 'bite' });
+      b.socket.say({ t: 'pastry_reply', gid: got.gid!, reply: 'ate' });
+      b.socket.say({ t: 'pastry_reply', gid: got.gid!, reply: 'thanks' });
+      expect(a.socket.of('pastry_replied').map((message) => message.reply)).toEqual(['bite', 'ate', 'thanks']);
+      expect(a.socket.last('pastry_replied')?.name).toBe('Emma');
+      a.socket.say({ t: 'pastry_log' });
+      expect(a.socket.last('pastry_log')?.rows).toEqual([expect.objectContaining({ sent: true, name: 'Emma', cream: true, ai: false, replies: ['bite', 'ate', 'thanks'] })]);
+      b.socket.say({ t: 'pastry_log' });
+      expect(b.socket.last('pastry_log')?.rows).toEqual([expect.objectContaining({ sent: false, name: '하늘', replies: ['bite', 'ate', 'thanks'] })]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an AI passer-by takes one too: a bite and a thank-you in the giver\'s language, then all of it', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-24T11:00:00Z'));
+    try {
+      const pastries = new Pastries();
+      const { enter, instance } = world(600, { bots: 1, pastries });
+      const a = enter('ko', { name: '하늘' });
+      const bot = a.welcome.players.find((player) => player.kind === 'bot')!;
+      expect(bot).toBeDefined();
+      a.at(-10, 406);
+      a.socket.say({ t: 'pastry_send', id: bot.id, cream: false });
+      expect(a.socket.last('pastry_result')?.result).toBe('sent');
+      // Another for them straight after is fine: they never have their hands full.
+      vi.advanceTimersByTime(1700);
+      a.socket.say({ t: 'pastry_send', id: bot.id, cream: true });
+      expect(a.socket.last('pastry_result')?.result).toBe('sent');
+      for (let step = 0; step < 100; step++) {
+        vi.advanceTimersByTime(100);
+        instance.tick(0.1);
+      }
+      // The two overlap: each is answered in turn.
+      expect(a.socket.of('pastry_replied').filter((message) => message.name === bot.name).map((message) => message.reply).sort()).toEqual(['ate', 'ate', 'bite', 'bite', 'thanks', 'thanks']);
+      expect(a.socket.of('chat').some((message) => message.m.from === bot.id && /붕어빵|고마워/.test(message.m.text))).toBe(true);
+      a.socket.say({ t: 'pastry_log' });
+      const rows = a.socket.last('pastry_log')!.rows;
+      expect(rows.map((row) => [row.cream, row.ai, row.replies])).toEqual([[true, true, ['bite', 'ate', 'thanks']], [false, true, ['bite', 'ate', 'thanks']]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('the busking stage', () => {

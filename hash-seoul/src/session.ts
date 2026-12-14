@@ -3,6 +3,7 @@
 // Components call its methods; it never touches React.
 
 import {
+  type PastryReply,
   CHAT_RADIUS,
   EMOTES,
   GUEST_AI_LIMIT_SEC,
@@ -176,7 +177,7 @@ export const store = createStore<AppState>({
   profile,
   nameLocked: false,
   me: null,
-  gift:null,delivery:'idle',visitors:[],visitor:null,invite:null,heartRows:[],participants:0,moreHearts:false,
+  gift:null,pastryLog:null,delivery:'idle',visitors:[],visitor:null,invite:null,heartRows:[],participants:0,moreHearts:false,
   translating:(()=>{try{return localStorage.getItem('seoul.interpret')==='1'}catch{return false}})(),
   people: 0,
   ai: { available: false, limitSec: GUEST_AI_LIMIT_SEC, usedSec: 0, exhausted: false },
@@ -902,7 +903,15 @@ class Session {
         this.setNoteCount(message.place, message.n);
         return;
       case 'pastry':
-        store.set({gift:{name:message.name,cream:message.cream}});
+        store.set({gift:{name:message.name,cream:message.cream,...(message.gid?{gid:message.gid}:{})}});
+        return;
+      case 'pastry_replied':
+        this.toast(`pastry.replied.${message.reply}` as CopyKey, { name: message.name }, 3500);
+        // The log, if it is open, shows it at once.
+        if (store.get().sheet === 'pastries') this.client.send({ t: 'pastry_log' });
+        return;
+      case 'pastry_log':
+        store.set({ pastryLog: message.rows });
         return;
       case 'pastry_result':
         store.set({delivery:message.result});
@@ -1414,6 +1423,32 @@ class Session {
     this.client.send({t:'pastry_take'});
   }
 
+  /** What the visitor did with a pastry they got: its giver hears of it at once, and both find it in their log. */
+  replyPastry(gid: number | undefined, reply: PastryReply) {
+    if (gid) this.client.send({ t: 'pastry_reply', gid, reply });
+    if (reply === 'thanks') this.toast('pastry.thanked');
+  }
+
+  /** The log of pastries, sent and got. */
+  openPastryLog() {
+    store.set({ pastryLog: null, sheet: 'pastries' });
+    this.client.send({ t: 'pastry_log' });
+  }
+
+  /** Whom a pastry can go to: the visitors here, then the AI passers-by nearest first. */
+  giftable(): Array<{ id: number; name: string; ai: boolean }> {
+    const engine = this.engine;
+    const all = [...this.players.values()].filter((player) => player.id !== store.get().me?.id);
+    const people = all.filter((player) => player.kind !== 'bot').map(({ id, name }) => ({ id, name, ai: false }));
+    const ai = all
+      .filter((player) => player.kind === 'bot')
+      .map(({ id, name }) => ({ id, name, ai: true, far: engine?.distanceTo(id) ?? Infinity }))
+      .sort((a, b) => a.far - b.far)
+      .slice(0, 6)
+      .map(({ id, name, ai: flag }) => ({ id, name, ai: flag }));
+    return [...people, ...ai];
+  }
+
   toggleTranslation(){
     // The free minutes are gone: each press of the button says so (it is not held up on the screen all the while).
     const now=store.get();
@@ -1714,10 +1749,10 @@ class Session {
     store.set({ typing });
   }
 
-  toast(key: CopyKey, vars?: Record<string, string | number>): void {
+  toast(key: CopyKey, vars?: Record<string, string | number>, ms = 1800): void {
     window.clearTimeout(this.toastTimer);
     store.set({ toast: { id: ++this.toastSeq, text: t(key, vars) } });
-    this.toastTimer = window.setTimeout(() => store.set({ toast: null }), 1800);
+    this.toastTimer = window.setTimeout(() => store.set({ toast: null }), ms);
   }
 
   private tellHost(type: 'ready' | 'need_login' | 'close'): void {

@@ -94,6 +94,10 @@ function TopBar() {
                 <PeopleIcon />
                 {t('hud.server', { n: instanceLabel(me?.instance ?? 0) })} · {t('hud.people', { n: people })}
               </button>
+              <button type="button" data-testid="open-pastries" onClick={() => session.openPastryLog()}>
+                <span className="menu-emoji" aria-hidden="true">🐟</span>
+                {t('pastry.log')}
+              </button>
               <button type="button" data-testid="invite-link" onClick={() => session.shareInvite()}>
                 <PartyIcon />
                 {t('hud.invite')}

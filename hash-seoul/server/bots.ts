@@ -95,6 +95,20 @@ const STOCK: Record<string, string[]> = {
 
 export const STOCK_LANGS: ReadonlySet<string> = new Set(Object.keys(STOCK));
 
+/** What an AI passer-by says when handed a Boong-Uh-Pang, in the giver's language. */
+const PASTRY_THANKS: Record<string, string[]> = {
+  ko: ['와 붕어빵! 고마워 🐟', '헐 따끈하다 ㅎㅎ 고마워!', '붕어빵 최고 ㅠㅠ 잘 먹을게'],
+  en: ['omg a Boong-Uh-Pang! thank you 🐟', "it's still warm, thanks!!", 'yum, thank you so much'],
+  ja: ['わあ、プンオパン！ありがとう 🐟', 'あったかい！ありがとう', 'おいしい〜ありがとう！'],
+  'zh-CN': ['哇，鲫鱼饼！谢谢你 🐟', '还是热的，谢谢！', '好好吃，谢谢你'],
+  'zh-TW': ['哇，鯽魚餅！謝謝你 🐟', '還是熱的，謝謝！', '好好吃，謝謝你'],
+};
+
+export function pastryThanks(lang: string, random: () => number = Math.random): string {
+  const choices = lines(PASTRY_THANKS, lang);
+  return choices[Math.floor(random() * choices.length)];
+}
+
 const lines = (table: Record<string, string[]>, lang: string): string[] => table[lang] ?? table.en;
 
 type Body = { id: number; x: number; z: number; r: number; m: MoveState; kind: string; lang: string };
