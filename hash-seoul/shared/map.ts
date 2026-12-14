@@ -560,8 +560,19 @@ export const SPOTS: Spot[] = [
 ];
 export const SPOT_BY_ID: Record<string, Spot> = Object.fromEntries(SPOTS.map((spot) => [spot.id, spot]));
 
+/**
+ * The busking stage, on the west wing of Gwanghwamun's forecourt (across the road from the square's north tip): a
+ * band's instruments and a screen on a low stage against the palace wall, and before it a circle wider than a
+ * gathering spot's, where everybody is in one voice talk and watches what is put on the screen (a YouTube link).
+ * Not one of SPOTS: nobody sits here, and it is off the square.
+ */
+export const BUSKING = { id: 'busking', x: -21.5, z: 32, r: 11, stage: { x0: -26.5, x1: -16.5, z0: 9.5, z1: 14.5 } as Rect, h: 0.6 };
+blockRects.push(BUSKING.stage);
+
 /** The spot (x, z) is in, if any. `stay` is the spot one was in a moment ago: it holds a little longer. */
 export function spotAt(x: number, z: number, stay: string | null = null): string | null {
+  const reachBusking = BUSKING.r + (stay === BUSKING.id ? SPOT_STAY_MARGIN : 0);
+  if ((x - BUSKING.x) ** 2 + (z - BUSKING.z) ** 2 <= reachBusking * reachBusking) return BUSKING.id;
   for (const spot of SPOTS) {
     if(spot.id==='neuti' && !inRect(HAECHI_RAMP,x,z))continue;
     if(spot.id==='sup' && (Math.abs(x-spot.x)>2.2 || Math.abs(z-spot.z)>4.1))continue;

@@ -461,3 +461,19 @@ it('keeps the train seats in the carriage and the reading area on the lower cour
     if(id==='sup')expect(spotAt(spot.x+4,spot.z)).toBeNull();
   }
 });
+describe('the busking stage before Gwanghwamun', () => {
+  it('stands on the forecourt, off the gathering spots, with room to stand before it', async () => {
+    const { BUSKING, SPOTS, isFree, spotAt } = await import('./map.ts');
+    // Nobody walks through the stage; the paving before it is free.
+    expect(isFree((BUSKING.stage.x0 + BUSKING.stage.x1) / 2, (BUSKING.stage.z0 + BUSKING.stage.z1) / 2)).toBe(false);
+    let free = 0;
+    for (let x = BUSKING.x - 5; x <= BUSKING.x + 5; x += 1) for (let z = BUSKING.z - 8; z <= BUSKING.z + 8; z += 1) if (isFree(x, z)) free++;
+    expect(free).toBeGreaterThan(150);
+    expect(spotAt(BUSKING.x, BUSKING.z)).toBe('busking');
+    expect(spotAt(BUSKING.x, BUSKING.z + BUSKING.r + 0.5)).toBeNull();
+    expect(spotAt(BUSKING.x, BUSKING.z + BUSKING.r + 0.5, 'busking')).toBe('busking');
+    // Wider than a gathering spot, and far from every one of them.
+    expect(BUSKING.r).toBeGreaterThan(7);
+    for (const spot of SPOTS) expect(Math.hypot(spot.x - BUSKING.x, spot.z - BUSKING.z)).toBeGreaterThan(40);
+  });
+});
