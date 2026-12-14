@@ -6,7 +6,7 @@ import { createPalaceShow } from './palaceShow.ts';
 
 import * as THREE from 'three';
 import { DIVE_RATE, AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
-import { BREAD_STALL, HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
+import { BUSKING, BREAD_STALL, HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { REACH, ridePose } from '../../shared/carousel.ts';
 import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { Avatar, BlobShadows, lookColor } from './avatar.ts';
@@ -477,6 +477,21 @@ export class Engine {
       tag.style.visibility = 'hidden';
       this.overlay.append(tag);
       this.spotTags.push({ id: spot.id, x: spot.x, y: spot.id==='neuti' ? heightAt(spot.x,spot.z)+2.25 : SPOT_LABEL_HEIGHT, z: spot.z, tag, textEl, countEl, visible: false });
+    }
+
+    {
+      // The busking stage has its name over it too.
+      const tag = document.createElement('div');
+      tag.className = 'spot-tag';
+      tag.dataset.spot = BUSKING.id;
+      tag.style.setProperty('--spot', '#7c3aed');
+      const textEl = document.createElement('span');
+      const countEl = document.createElement('b');
+      countEl.hidden = true;
+      tag.append(textEl, countEl);
+      tag.style.visibility = 'hidden';
+      this.overlay.append(tag);
+      this.spotTags.push({ id: BUSKING.id, x: BUSKING.x, y: 6.4, z: BUSKING.stage.z0 + 1, tag, textEl, countEl, visible: false });
     }
 
     this.shadows = new BlobShadows(80, dotTexture('rgba(40,26,20,0.75)', 'rgba(40,26,20,0)', 64));

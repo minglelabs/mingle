@@ -3055,6 +3055,17 @@ async function coreChecks(): Promise<void> {
     await a.page.waitForFunction(() => window.__seoul.session.engine.skyNow().weather.kind === 'snow', undefined, { timeout: 5000 });
   }, [a]);
 
+  await check('the busking stage before Gwanghwamun: a band\'s stage with a screen, and a wide circle that is one place', async () => {
+    await a.goto('/?auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering', 20_000);
+    await a.page.evaluate(() => window.__seoul.session.engine.teleport(-21.5, 27, 0));
+    await a.page.waitForFunction(() => window.__seoul.store.get().spot === 'busking', undefined, { timeout: 5000 });
+    assert.equal(await a.page.getByTestId('spot-chip').count(), 0, 'nobody sits before the stage');
+    await a.lookAt({ x: -21.5, z: 10 });
+    await a.still();
+    await a.shot('20-busking');
+  }, [a]);
+
   console.log('\nThe demo visitors');
   await check('an AI passer-by says hello in a few words to whoever walks up, answers when spoken to, and is marked AI', async () => {
     await a.goto(`/?server=${encodeURIComponent(`ws://localhost:${PORTS.botWorld}`)}&auto=1`);

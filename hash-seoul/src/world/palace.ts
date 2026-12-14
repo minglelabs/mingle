@@ -30,6 +30,7 @@ import {
 import { Batch, trs } from './batch.ts';
 import { addNoteBoardFrames } from './noteboards.ts';
 import { addSpots } from './spots.ts';
+import { addBusking } from './busking.ts';
 import { addSquare } from './square.ts';
 import { EAVE_GREEN, RIDGE_WHITE, ROOF_EDGE, ROOF_TILE, addGableRoof, addRoof, beam } from './roof.ts';
 
@@ -664,6 +665,7 @@ export function buildStaticWorld(projections?: Map<string,THREE.BufferGeometry>)
   addNoteBoardFrames(batch);
   addSquare(batch);
   addSpots(batch);
+  addBusking(batch);
   return batch;
 }
 

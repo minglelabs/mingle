@@ -499,7 +499,8 @@ function SeatButton() {
   const spot = useStore(store, (state) => state.spot);
   const seated = useStore(store, (state) => state.seated);
   const riding = useStore(store, (state) => state.carousel);
-  if ((!spot && !seated) || riding) return null;
+  // Before the busking stage everybody stands.
+  if ((!spot && !seated) || riding || (spot === 'busking' && !seated)) return null;
   const keys = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
   return (
     <button type="button" className={seated ? 'round seat seated' : 'round seat'} data-testid="spot-chip" onClick={() => session.sitOrStand()}>
