@@ -13,7 +13,7 @@ import { lineLanguages, useStore, type Line } from '../store.ts';
 import { nextSpeakers, type SpeakerEntry } from '../speakers.ts';
 import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
-import { CameraIcon, ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
 
@@ -32,15 +32,18 @@ function clock(seconds: number): string {
  */
 let titledFor: number | null = null;
 function PlaceTitle() {
-  // Once an arrival: not again when the camera screen gives the view back.
+  // Once an arrival, from the landing on (the buttons are already there, unseen, during the dive);
+  // not again when the camera screen gives the view back.
+  const arriving = useStore(store, (state) => state.arriving);
   const meId = store.get().me?.id ?? null;
   const [shown, setShown] = useState(titledFor !== meId);
   useEffect(() => {
+    if (arriving || !shown) return;
     titledFor = meId;
     const timer = window.setTimeout(() => setShown(false), 4600);
     return () => window.clearTimeout(timer);
-  }, []);
-  if (!shown) return null;
+  }, [arriving, shown, meId]);
+  if (!shown || arriving) return null;
   return (
     <div className="place-title" data-testid="place-title" role="status">
       <strong>{t('arrive.place')}</strong>
@@ -63,12 +66,15 @@ function TopBar() {
           <MapIcon />
         </button>
         <button type="button" className="server-button" data-testid="open-servers" onClick={() => session.openSheet('servers')}>
-          <span className="server-name">{t('hud.server', { n: instanceLabel(me?.instance ?? 0) })}</span>
+          {/* The map's name, and under it which Seoul this is (the server). */}
+          <span className="server-where">
+            <span className="server-place" data-testid="place-name">{t('hud.place')}</span>
+            <span className="server-name">{t('hud.server', { n: instanceLabel(me?.instance ?? 0) })}</span>
+          </span>
           <span className="server-people">
             <PeopleIcon />
             {people}
           </span>
-          <ChevronDown />
         </button>
       </div>
       <div className="pill">

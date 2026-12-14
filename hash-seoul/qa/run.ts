@@ -1688,7 +1688,8 @@ async function coreChecks(): Promise<void> {
     await a.rest();
     const spot = await a.page.evaluate(([cx, cz]) => {
       const engine = window.__seoul.session.engine;
-      for (const [dx, dz] of [[7, 0], [0, 7], [-7, 0], [0, -7], [6.5, 2], [2, 6.5]]) {
+      // Not on the side of the table next to it: its ring is a place of its own.
+      for (const [dx, dz] of [[-7, 0], [0, -7], [-6.5, -2], [-2, -6.5], [0, 7]]) {
         if (engine.canStand(cx + dx, cz + dz)) return { x: cx + dx, z: cz + dz };
       }
       return null;
@@ -2167,7 +2168,8 @@ async function coreChecks(): Promise<void> {
       assert.ok(heard.brightLate > heard.brightEarly * 1.15, `it should grow brighter toward the ground (${heard.brightEarly.toFixed(0)} then ${heard.brightLate.toFixed(0)} sign changes a second)`);
       assert.ok(heard.thump > 0.05 && heard.after < 0.004, `a thump, then silence: ${JSON.stringify({ thump: heard.thump, after: heard.after })}`);
       assert.ok(heard.peak < 0.97, `too loud for a loudspeaker (peak ${heard.peak.toFixed(3)})`);
-      assert.ok(Math.max(...heard.sides) > 1.5 && Math.min(...heard.sides) < 0.67, `the roll should sweep from ear to ear: ${JSON.stringify(heard.sides)}`);
+      // The wind is a different noise in each ear, so the sweep is of a wide sound: clearly to one side, then the other.
+      assert.ok(Math.max(...heard.sides) > 1.25 && Math.min(...heard.sides) < 0.8, `the roll should sweep from ear to ear: ${JSON.stringify(heard.sides)}`);
       const stick = await comer.box('joystick');
       const center = { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 };
       const walk = async (push: number) => {

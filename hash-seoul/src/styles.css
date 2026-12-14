@@ -320,9 +320,9 @@ ul {
 .server-button {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   height: 44px;
-  padding: 0 10px 0 6px;
+  padding: 0 7px 0 4px;
   border-radius: 999px;
   font-size: 14px;
   font-weight: 800;
@@ -330,10 +330,27 @@ ul {
   min-width: 0;
 }
 
-.server-name {
+.server-where {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
+  line-height: 1.15;
+}
+.server-place {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
+}
+.server-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-faint);
 }
 
 .server-button svg,
@@ -2783,7 +2800,7 @@ html.kb .hud {
 /* Where one has landed: the map's name and what it is to Seoul, once, fading by itself. */
 .place-title {
   position: absolute;
-  top: 27%;
+  top: 60%;
   left: 24px;
   right: 24px;
   display: flex;

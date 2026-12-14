@@ -25,7 +25,7 @@ describe('copy', () => {
     setCopyLanguage('vi');
     expect(t('entry.enterMic')).toBe('Enter with mic');
     setCopyLanguage('ko');
-    expect(t('hud.server', { n: '01' })).toBe('광화문 광장 01');
+    expect(t('hud.server', { n: '01' })).toBe('서울 01');
     expect(t('ai.free', { time: '9:41' })).toBe('무료 통역 9:41');
   });
 });
