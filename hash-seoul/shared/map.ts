@@ -276,12 +276,6 @@ const FORECOURT: Rect[] = [rect(-28, 26, 6.5, 57), rect(-12, 11, 55, 66)];
 
 export const SEJONG_STATUE = { x: 9, z: 339 };
 export const YI_STATUE = { x: 12, z: 552 };
-/**
- * A clock tower that tells Seoul's time (the real square has none): at the
- * square's east edge by the avenue, beside where people arrive, clear of the
- * crosswalk's mouth (z 373) and of King Sejong's view.
- */
-export const CLOCK_TOWER = { x: 16, z: 385, half: 1.2 };
 export const HAETAE: Circle[] = [
   { x: -20, z: 58, r: 1.7 },
   { x: 20, z: 58, r: 1.7 },
@@ -366,7 +360,6 @@ for (const spec of WALLS) {
 blockRects.push(around(SEJONG_STATUE.x, SEJONG_STATUE.z, 10, 8), SEJONG_ENTRANCE);
 blockCircles.push(...SEJONG_COLUMNS.map((column) => ({ ...column, r: 0.6 })));
 blockCircles.push({ x: YI_STATUE.x, z: YI_STATUE.z, r: 4.2 });
-blockRects.push(around(CLOCK_TOWER.x, CLOCK_TOWER.z, CLOCK_TOWER.half * 2, CLOCK_TOWER.half * 2));
 blockRects.push(around(YI_STATUE.x, YI_STATUE.z + 4.4, 3.6, 5.6));
 blockRects.push(rect(10.32,11.11,508.2,515.8),rect(17.18,17.98,508.2,515.8),rect(2.1,3,485,489),rect(2.1,3,497,501),...VICTORY_TABLETS,rect(18.22,18.6,440,516),rect(4,18.5,515.6,516.2), ...COURT_RAILS.map(z=>rect(4,10,z-.05,z+.05)), SAHEONBU_PIT, SEJONG_STAIR);
 // Each stone on its own: the gaps between them are wide enough to walk into.

@@ -1,3 +1,4 @@
+import { marketClock } from './clocktower.ts';
 // Christmas on the square, the way Gwanghwamun dresses for it (late November to
 // the first week of January, Seoul's calendar): a tall blue tree of lights in
 // front of King Sejong with a star on top, a market of red-roofed stalls lined up
@@ -265,6 +266,8 @@ export function createChristmas(christmas: boolean): Christmas {
   }
 
   const setHearts=fieldDecor(group,batch,spot.x,spot.z);
+  const clock=marketClock();
+  group.add(clock.group);
   const spin = addFair(group, batch, glow);
   [...MARKET_STALLS, ...PARK_SHOPS].forEach((stall, index) => addStall(batch, bulbs, stall.x, stall.z, stall.turn, index));
   for(const stall of MARKET_STALLS.slice(0,24)){
@@ -353,6 +356,7 @@ export function createChristmas(christmas: boolean): Christmas {
     christmas,
     spin,setHearts,
     update: (time) => {
+      clock.update(Date.now());
       bulbs.uniforms.time.value = time;
       for (const santa of santas) {
         const phase = time * 0.9 + santa.userData.phase;

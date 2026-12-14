@@ -35,9 +35,9 @@ function clock(b:Batch,x:number,y:number,z:number,r:number,wheel=false){
     const a=tau*i/60;
     b.add('flat',box,trs(x+Math.sin(a)*r*.77,y+Math.cos(a)*r*.77,z+.15,0,0,-a,.024,i%5?.04:.18,.035),ruby);
   }
-  for(const a of [0,wheel?tau*8/12:tau*5/12]){
-    const len=wheel?4.3:r*.63;
-    b.add(wheel?'glow':'flat',box,trs(x+Math.sin(a)*len/2,y+Math.cos(a)*len/2,z+.21,0,0,-a,.09,len,.06),wheel?'#91dcff':'#231c24');
+  if(wheel)for(const a of [0,tau*8/12]){
+    const len=4.3;
+    b.add('glow',box,trs(x+Math.sin(a)*len/2,y+Math.cos(a)*len/2,z+.21,0,0,-a,.09,len,.06),'#91dcff');
   }
   b.add('flat',ball,trs(x,y,z+.26,0,0,0,.12),ruby);
 }

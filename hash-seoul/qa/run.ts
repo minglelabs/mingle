@@ -814,36 +814,25 @@ async function coreChecks(): Promise<void> {
     assert.ok(back.pitch >= 0, `walking should bring the view back down (pitch ${back.pitch.toFixed(2)})`);
   }, [a]);
 
-  await check("a clock tower by the avenue tells Seoul's time", async () => {
-    await a.place(7, 399, 0);
-    await a.lookAt({ x: 16, z: 385 });
+  await check("the market entrance tells real Seoul time", async () => {
+    await a.place(-8, 450, 0);
+    await a.lookAt({ x: -8, z: 442 });
     await sleep(600);
     const clock = await a.page.evaluate(() => {
       const engine = window.__seoul.session.engine as unknown as { scene: { getObjectByName: (name: string) => { rotation: { z: number }; getObjectByName: (name: string) => { rotation: { z: number } } | undefined } | undefined }; seoulNow: () => number };
-      const tower = engine.scene.getObjectByName('clock-tower');
+      const tower = engine.scene.getObjectByName('market-clock');
       const minute = tower?.getObjectByName('clock-minute');
       const hour = tower?.getObjectByName('clock-hour');
-      const at = engine.seoulNow();
+      const at = Date.now();
       const seoul = new Date(at + 9 * 3600_000);
       return { found: !!tower, minute: minute?.rotation.z ?? null, hour: hour?.rotation.z ?? null, seoulMinute: seoul.getUTCMinutes() + seoul.getUTCSeconds() / 60, seoulHour: (seoul.getUTCHours() % 12) + seoul.getUTCMinutes() / 60 };
     });
-    assert.ok(clock.found, 'no clock tower in the scene');
+    assert.ok(clock.found, 'no market clock in the scene');
     const turn = (rotation: number) => (((-rotation / (Math.PI * 2)) % 1) + 1) % 1;
     const near = (a1: number, b1: number) => Math.min(Math.abs(a1 - b1), 1 - Math.abs(a1 - b1)) < 0.01;
     assert.ok(clock.minute !== null && near(turn(clock.minute), clock.seoulMinute / 60), `the minute hand says ${(turn(clock.minute ?? 0) * 60).toFixed(1)}, Seoul says ${clock.seoulMinute.toFixed(1)}`);
     assert.ok(clock.hour !== null && near(turn(clock.hour), clock.seoulHour / 12), `the hour hand says ${(turn(clock.hour ?? 0) * 12).toFixed(2)}, Seoul says ${clock.seoulHour.toFixed(2)}`);
-    // The tower beside the visitor, not behind them: its eye-level panel shows too.
-    await a.page.evaluate(() => {
-      (window.__seoul.session.engine as unknown as { yaw: number }).yaw += 0.3;
-    });
-    await sleep(400);
-    await a.shot('05-clock-tower');
-    // And its face from below, looking up.
-    await a.place(14, 391, 0);
-    await a.lookAt({ x: 16, z: 385 });
-    await a.drag([{ x: 200, y: 520 }, { x: 200, y: 420 }, { x: 200, y: 320 }, { x: 200, y: 250 }]);
-    await sleep(300);
-    await a.shot('05-clock-tower-up');
+    await a.shot('05-market-clock');
   }, [a]);
 
   await check('walls stop a walker, and the server knows where everybody stands', async () => {

@@ -24,7 +24,6 @@ import { createChristmas, type Christmas } from './xmas.ts';
 import { createFireworks, type Fireworks, type ShellKind } from './fireworks.ts';
 import { createGuards, type Guards } from './guards.ts';
 import { createBerries, type Berries } from './giving.ts';
-import { createClockTower, type ClockTower } from './clocktower.ts';
 import { createGratitude, type Gratitude } from './gratitude.ts';
 import { FrameJudge, guessTier, lowerTier, tierSpec, type DeviceHints, type QualitySetting, type Tier } from './quality.ts';
 import { createMaterials, dotTexture } from './textures.ts';
@@ -233,7 +232,6 @@ export class Engine {
   private hitCount = 0;
   private readonly guards: Guards;
   private readonly berries: Berries;
-  private readonly clockTower: ClockTower;
   private readonly gratitude: Gratitude;
   private qualitySetting: QualitySetting;
   private tier: Tier = 'high';
@@ -401,9 +399,8 @@ export class Engine {
     this.guards = createGuards(() => this.seoulNow());
     this.berries = createBerries();
     this.traffic = createTraffic();
-    this.clockTower = createClockTower(() => this.seoulNow());
     this.gratitude = createGratitude();
-    for (const item of [createWater(materials), this.petals, this.traffic, this.squareMotion, this.christmas, this.fireworks, this.guards, this.berries, this.clockTower, this.gratitude]) {
+    for (const item of [createWater(materials), this.petals, this.traffic, this.squareMotion, this.christmas, this.fireworks, this.guards, this.berries, this.gratitude]) {
       this.animated.push(item);
       this.scene.add(item.object);
     }
@@ -1175,7 +1172,6 @@ export class Engine {
     this.gratitude.setNight(night, hour);
     this.christmas.setNight(night);
     this.berries.setNight(night);
-    this.clockTower.setNight(night);
     // Fireworks on dry, clear-enough nights in Seoul's evening (19:00 to 01:00).
     const wet = ['rain', 'storm', 'sleet', 'fog'].includes(this.weather.kind);
     this.fireworks.setActive(night > 0.6 && (hour >= 19 || hour < 1) && !wet);
