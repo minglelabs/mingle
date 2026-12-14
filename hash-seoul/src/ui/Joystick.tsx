@@ -35,31 +35,63 @@ export function Joystick() {
       }
       set(dx, dy);
     };
+    // A new touch on the stick takes it over: if the last finger's lift never arrived (a system gesture, the app
+    // going to the background, a web view eating the event), the stick would otherwise keep walking that way for good.
     const down = (event: PointerEvent) => {
-      if (pointerId !== null) return;
       pointerId = event.pointerId;
-      base.setPointerCapture?.(event.pointerId);
+      try {
+        base.setPointerCapture?.(event.pointerId);
+      } catch {
+        // a pointer the page no longer knows: the page-wide listeners below still see its lift
+      }
       const bounds = base.getBoundingClientRect();
       centerX = bounds.left + bounds.width / 2;
       centerY = bounds.top + bounds.height / 2;
       base.classList.add('held');
       move(event);
     };
-    const up = (event: PointerEvent) => {
-      if (event.pointerId !== pointerId) return;
+    const release = () => {
+      if (pointerId === null) return;
       pointerId = null;
       base.classList.remove('held');
       set(0, 0);
+    };
+    const up = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) release();
+    };
+    // No finger left on the screen at all: nothing can be holding the stick.
+    const touchEnd = (event: TouchEvent) => {
+      if (event.touches.length === 0) release();
+    };
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') release();
     };
     base.addEventListener('pointerdown', down);
     base.addEventListener('pointermove', move);
     base.addEventListener('pointerup', up);
     base.addEventListener('pointercancel', up);
+    base.addEventListener('lostpointercapture', up);
+    // The lift may land elsewhere (the capture lost on the way): listened for on the whole page too.
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    document.addEventListener('touchend', touchEnd, { capture: true, passive: true });
+    document.addEventListener('touchcancel', touchEnd, { capture: true, passive: true });
+    window.addEventListener('blur', release);
+    window.addEventListener('pagehide', release);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
       base.removeEventListener('pointerdown', down);
       base.removeEventListener('pointermove', move);
       base.removeEventListener('pointerup', up);
       base.removeEventListener('pointercancel', up);
+      base.removeEventListener('lostpointercapture', up);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      document.removeEventListener('touchend', touchEnd, { capture: true });
+      document.removeEventListener('touchcancel', touchEnd, { capture: true });
+      window.removeEventListener('blur', release);
+      window.removeEventListener('pagehide', release);
+      document.removeEventListener('visibilitychange', hidden);
       session.engine?.setStick(0, 0);
     };
   }, []);

@@ -792,6 +792,24 @@ async function coreChecks(): Promise<void> {
     const still = await a.pose();
     await sleep(400);
     assert.ok(distance(still, await a.pose()) < 0.3, 'kept walking after letting go');
+    // A lift that never arrives (a system gesture, the app sent to the background) must not leave it walking on.
+    const held = () => a.page.evaluate(() => {
+      const engine = window.__seoul.session.engine as unknown as { stickX: number; stickY: number };
+      return Math.hypot(engine.stickX, engine.stickY);
+    });
+    const press = (id: number, type: string, dy: number) =>
+      a.page.evaluate(({ id, type, dy, x, y }) => {
+        document.querySelector('[data-testid="joystick"]')!.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y + dy, bubbles: true, isPrimary: true, pointerType: 'touch' }));
+      }, { id, type, dy, x: center.x, y: center.y });
+    await press(7, 'pointerdown', -44);
+    assert.ok((await held()) > 0.5, 'the stick was not held');
+    await a.page.evaluate(() => document.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true })));
+    assert.equal(await held(), 0, 'no finger left on the screen, and the stick still held');
+    await press(8, 'pointerdown', -44);
+    // Its lift lost: the next touch takes the stick over, and lets it go.
+    await press(9, 'pointerdown', 30);
+    await press(9, 'pointerup', 30);
+    assert.equal(await held(), 0, 'a new touch did not take the stuck stick over');
   }, [a]);
 
   await check('carols play under everything: shuffled, bright on the square, a gayageum in the palace, a fairground organ on the carousel', async () => {
@@ -1818,8 +1836,14 @@ async function coreChecks(): Promise<void> {
     const far = await view();
     assert.ok(far.out > tilted.out + 1.5, `pinching in should zoom out: ${JSON.stringify({ tilted, far })}`);
     await a.shot('13-carousel-view');
-    await a.page.getByTestId('ride-chip').tap();
+    // The ride button stands where the seat button does, and says it is a ride.
+    const [ride, photo] = [await a.box('ride-chip'), await a.box('photo-button')];
+    assert.ok(Math.abs(ride.y + ride.height / 2 - (photo.y + photo.height / 2)) < 80 && ride.x > 150, `the ride button is at ${JSON.stringify(ride)}, the camera at ${JSON.stringify(photo)}`);
+    // X gets off, with Korean input on too (the key types 'ㅌ' then).
+    await a.page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ㅌ', code: 'KeyX', bubbles: true })));
     await a.page.waitForFunction(() => window.__seoul.store.get().carousel !== 'riding', undefined, { timeout: 5000 });
+    await a.page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ㅌ', code: 'KeyX', bubbles: true })));
+    await a.shot('13-carousel-off');
     await a.page.evaluate(() => {
       const engine = window.__seoul.session.engine;
       engine.distance = 9.5;
@@ -3109,9 +3133,13 @@ async function coreChecks(): Promise<void> {
     assert.equal(await a.page.getByTestId('screen-open').count(), 0);
   }, [a]);
 
-  await check('the palace keeps hours: shut from 19:00 to 07:00 with doors in the gate, and a board before it says so', async () => {
+  await check('the palace keeps hours: shut from 19:00 to 07:00 with doors in the gate, a board before it says so, and the light show on its gate all the while', async () => {
     const doors = () => a.page.evaluate(() => window.__seoul.session.engine.scene.getObjectByName('palace-doors')?.visible ?? null);
-    await a.goto('/?auto=1&palace=hours&time=21:00');
+    const show = () => a.page.evaluate(() => {
+      const scene = window.__seoul.session.engine.scene;
+      return !!scene.getObjectByName('palace-light-show')?.visible && !!scene.getObjectByName('projection-gwanghwamun')?.visible;
+    });
+    await a.goto('/?auto=1&palace=hours&time=23:30');
     await a.until((seen) => seen.phase === 'world', 'entering at night', 20_000);
     await a.page.waitForFunction(() => window.__seoul.session.engine.scene.getObjectByName('palace-doors')?.visible === true, undefined, { timeout: 8000 });
     // Nobody walks in, and whoever is inside is seen out before the gate.
@@ -3124,6 +3152,7 @@ async function coreChecks(): Promise<void> {
     await a.page.evaluate(() => window.__seoul.session.engine.teleport(4, 68, Math.PI));
     await a.lookAt({ x: 4, z: 0 });
     await a.still();
+    assert.equal(await show(), true, 'no light show on the shut gate at 23:30');
     await a.shot('21-palace-shut');
     // By day the doors are away and the way in is open.
     await a.goto('/?auto=1&palace=hours&time=12:00');
@@ -3136,6 +3165,7 @@ async function coreChecks(): Promise<void> {
     await a.page.evaluate(() => window.__seoul.session.engine.teleport(4, 68, Math.PI));
     await a.lookAt({ x: 4, z: 0 });
     await a.still();
+    assert.equal(await show(), false, 'a light show by day');
     await a.shot('21-palace-open');
   }, [a]);
 

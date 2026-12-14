@@ -4,12 +4,14 @@ import {buildStaticWorld} from './palace.ts';
 import {createPalaceShow,showTime} from './palaceShow.ts';
 import {HALL_BY_ID} from '../../shared/map.ts';
 
-it('runs at 18–23 KST and repeats every minute',()=>{
-  const start=Date.UTC(2026,11,14,9);
+it('runs while the palace is shut, 19:00 to 07:00 KST, and repeats every minute',()=>{
+  const start=Date.UTC(2026,11,14,10);
   expect(showTime(start-1).active).toBe(false);
   expect(showTime(start)).toEqual({active:true,phase:0});
   expect(showTime(start+61000).phase).toBe(1);
-  expect(showTime(start+5*3600000).active).toBe(false);
+  expect(showTime(start+5*3600000).active).toBe(true);
+  expect(showTime(start+12*3600000-1).active).toBe(true);
+  expect(showTime(start+12*3600000).active).toBe(false);
 });
 it('uses just the four real palace fronts and fades behind each hall',()=>{
   const surfaces=new Map<string,THREE.BufferGeometry>();
@@ -31,7 +33,7 @@ it('uses just the four real palace fronts and fades behind each hall',()=>{
     show.update(0,0,camera);
     expect(show.object.getObjectByName('projection-'+name)?.visible).toBe(false);
   }
-  now=Date.UTC(2026,11,14,14);
+  now=Date.UTC(2026,11,14,3);
   show.update(0,0,camera);
   expect(show.object.visible).toBe(false);
 });

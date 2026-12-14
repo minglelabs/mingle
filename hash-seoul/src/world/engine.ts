@@ -1169,9 +1169,16 @@ export class Engine {
       const target = event.target as HTMLElement | null;
       return !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
     };
+    // Keys by where they are on the keyboard, not what they type: with Korean input on, X types 'ㅌ' and W 'ㅈ',
+    // and a key pressed in one input mode and let go in the other would stay held (walking on by itself).
+    const keyOf = (event: KeyboardEvent): string => {
+      if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3).toLowerCase();
+      if (event.code === 'Space') return ' ';
+      return event.key.toLowerCase();
+    };
     listen(window, 'keydown', (event: KeyboardEvent) => {
       if (typing(event) || event.metaKey || event.ctrlKey || event.altKey) return;
-      const key = event.key.toLowerCase();
+      const key = keyOf(event);
       if ((key === ' ' || key === 'x') && !event.repeat && this.options.onShortcut?.(key === ' ' ? 'jump' : 'sit')) {
         // The space bar would also press whatever button was touched last.
         event.preventDefault();
@@ -1181,11 +1188,19 @@ export class Engine {
       this.keys.add(key);
     });
     listen(window, 'keyup', (event: KeyboardEvent) => {
-      this.keys.delete(event.key.toLowerCase());
+      // A Mac sends no key-up for the keys let go while ⌘ is down: all of them count as let go with it.
+      if (event.key === 'Meta') this.keys.clear();
+      this.keys.delete(keyOf(event));
     });
     listen(window, 'blur', () => {
       this.keys.clear();
       this.pointers.clear();
+    });
+    listen(window, 'visibilitychange', () => {
+      if (document.visibilityState !== 'hidden') return;
+      this.keys.clear();
+      this.pointers.clear();
+      this.setStick(0, 0);
     });
   }
 

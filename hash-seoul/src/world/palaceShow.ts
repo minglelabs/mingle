@@ -1,12 +1,13 @@
 import {createWatch,watchStrength} from './hamsterWatch.ts';
 import * as THREE from 'three';
 import { SEOUL_OFFSET_MS } from '../../shared/seoul.ts';
-import { HALL_BY_ID } from '../../shared/map.ts';
+import { HALL_BY_ID, palaceOpenAt } from '../../shared/map.ts';
 import type { Animated } from './scenery.ts';
 
+/** The light show runs while the palace is shut (19:00–07:00 Seoul time), one minute over and over. */
 export function showTime(ms:number){
-  const seconds=((ms+SEOUL_OFFSET_MS)/1000)%86400;
-  return {active:seconds>=18*3600 && seconds<23*3600,phase:seconds%60};
+  const seconds=(((ms+SEOUL_OFFSET_MS)/1000)%86400+86400)%86400;
+  return {active:!palaceOpenAt(Math.floor(seconds/3600)),phase:seconds%60};
 }
 
 // South-facing architectural projection, using actual roof and masonry triangles.
