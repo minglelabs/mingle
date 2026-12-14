@@ -8,6 +8,7 @@ import {
   CHAT_TRANSLATION_COST_SEC,
   EMOTES,
   MAX_PARTY,
+  PARTY_HOLD_MS,
   MAX_TALK_GROUP,
   NOTE_REACH,
   PHOTO_COUNTDOWN_MS,
@@ -130,6 +131,8 @@ export class Instance {
   /** Pinned talks: who is in each, in the order they were pinned. */
   private readonly parties = new Map<string, Set<number>>();
   private partySeq = 0;
+  /** Places kept in a party for people whose connection dropped (by who they are), until they are back or the time is up. */
+  private readonly seats = new Map<string, { party: string; until: number }>();
 
   constructor(index: number, deps: InstanceDeps) {
     this.index = index;
@@ -280,7 +283,9 @@ export class Instance {
       leave?.(code);
       clearTimeout(helloTimer);
       if (!player) return;
-      this.unpin(player);
+      // Walked out on purpose (the page says bye): out of the party. Anything else may be a reload: their place is kept.
+      if (code === 1000) this.unpin(player);
+      else this.holdSeat(player);
       this.players.delete(player.id);
       this.broadcast({ t: 'leave', id: player.id });
       console.log(`[seoul ${this.index}] - (${player.kind}), ${this.people} here`);
@@ -290,7 +295,11 @@ export class Instance {
 
   private join(ws: WebSocket, ticket: SeoulTicket, ip: string, hello: Extract<ClientMessage, { t: 'hello' }>): Player {
     const id = this.nextId++;
-    const spawn = spawnPoint();
+    // A reloaded page stands where it stood, when that is open ground.
+    const at = hello.at;
+    const back = !!at && [at.x, at.z, at.r].every((value) => typeof value === 'number' && Number.isFinite(value))
+      && at.x > WORLD_BOUNDS.x0 && at.x < WORLD_BOUNDS.x1 && at.z > WORLD_BOUNDS.z0 && at.z < WORLD_BOUNDS.z1 && isFree(at.x, at.z);
+    const spawn = back ? { x: round2(at!.x), z: round2(at!.z), r: round2(at!.r) } : spawnPoint();
     const fallback = `Guest${100 + Math.floor(Math.random() * 900)}`;
     const player: Player = {
       id,
@@ -320,7 +329,7 @@ export class Instance {
       grantAt: 0,
       translating:hello.interpret===true,
       quiet: hello.auto === false,
-      ...(typeof hello.fall === 'number' && Number.isFinite(hello.fall) ? { diveAt: Date.now() - Math.max(0, Math.min(DIVE_HOLD_SEC, hello.fall)) * 1000 } : {}),
+      ...(!back && typeof hello.fall === 'number' && Number.isFinite(hello.fall) ? { diveAt: Date.now() - Math.max(0, Math.min(DIVE_HOLD_SEC, hello.fall)) * 1000 } : {}),
       party: null,
       bot: null,
     };
@@ -347,6 +356,7 @@ export class Instance {
     this.players.set(id, player);
     this.broadcast({ t: 'join', p: this.info(player) }, player);
     console.log(`[seoul ${this.index}] + (${player.kind}), ${this.people} here`);
+    this.takeSeat(player);
     return player;
   }
 
@@ -477,7 +487,7 @@ export class Instance {
         const host=message.t==='invite'?player:other;
         const guest=host===player?other:player;
         const team=host.party?this.parties.get(host.party):undefined;
-        if(guest.party || (team?.size??1)>=MAX_PARTY)return fail();
+        if(guest.party || (team?.size??1)+(host.party?this.seatsOf(host.party):0)>=MAX_PARTY)return fail();
         if(message.t==='invite'){
           if(now-(host.lastInvite??-Infinity)<2000)return fail();
           host.lastInvite=now;
@@ -887,7 +897,7 @@ export class Instance {
     if (party) {
       party.delete(player.id);
       for (const id of party) affected.add(id);
-      if (party.size < 2) {
+      if (party.size + this.seatsOf(partyId) < 2) {
         for (const id of party) {
           const other = this.players.get(id);
           if (other) other.party = null;
@@ -896,6 +906,53 @@ export class Instance {
       }
     }
     this.afterParty(affected);
+  }
+
+  private seatsOf(partyId: string): number {
+    let count = 0;
+    for (const seat of this.seats.values()) if (seat.party === partyId) count++;
+    return count;
+  }
+
+  /** The connection of somebody in a party dropped: their place is kept for a while, so a reload does not end the party. */
+  private holdSeat(player: Player): void {
+    const partyId = player.party;
+    const party = partyId ? this.parties.get(partyId) : undefined;
+    if (!partyId || !party) return;
+    player.party = null;
+    party.delete(player.id);
+    // Nobody left to wait: the party ends (unless others of it dropped too, as when a tunnel blinks).
+    if (!party.size && !this.seatsOf(partyId)) {
+      this.parties.delete(partyId);
+      return;
+    }
+    this.seats.set(player.sub, { party: partyId, until: Date.now() + PARTY_HOLD_MS });
+    this.players.delete(player.id);
+    this.afterParty(party);
+  }
+
+  /** Back within the time: into the party again, wherever they stand. */
+  private takeSeat(player: Player): void {
+    const seat = this.seats.get(player.sub);
+    if (!seat) return;
+    this.seats.delete(player.sub);
+    const party = this.parties.get(seat.party);
+    if (!party || seat.until < Date.now() || player.quiet || party.size >= MAX_PARTY) return this.dropParty(seat.party);
+    party.add(player.id);
+    player.party = seat.party;
+    this.afterParty(party);
+  }
+
+  /** A kept place is gone: a party of one with nobody to wait for ends. */
+  private dropParty(partyId: string): void {
+    const party = this.parties.get(partyId);
+    if (!party || party.size + this.seatsOf(partyId) >= 2) return;
+    for (const id of party) {
+      const other = this.players.get(id);
+      if (other) other.party = null;
+    }
+    this.parties.delete(partyId);
+    this.afterParty(party);
   }
 
   /** Who is in which talk may change with a party, and everybody it touched gets their new state. */
@@ -922,7 +979,8 @@ export class Instance {
   /** Tells a person who their talk is with now; `needGrant` also gets them a join token for its room. */
   private sendTalk(player: Player, needGrant: boolean): void {
     const talk = this.talkState(player);
-    this.send(player, { t: 'talk', talk });
+    // Alone while their party waits for somebody who dropped: not the end of the party.
+    this.send(player, { t: 'talk', talk, ...(!talk && player.party ? { held: true } : {}) });
     if (!talk) {
       player.voiceRoom = null;
       player.interpretRoom = null;
@@ -982,6 +1040,12 @@ export class Instance {
   /** Once a second: count AI time for guests whose talk is being interpreted. */
   second(): void {
     this.secondCount++;
+    const now = Date.now();
+    for (const [sub, seat] of this.seats) {
+      if (seat.until >= now) continue;
+      this.seats.delete(sub);
+      this.dropParty(seat.party);
+    }
     const { backend, budget } = this.deps;
     for (const player of this.players.values()) {
       if (!player.translating || player.kind !== 'guest' || !player.interpretRoom) continue;

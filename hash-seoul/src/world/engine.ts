@@ -30,6 +30,9 @@ import { createMaterials, dotTexture } from './textures.ts';
 import { PHOTO_ASPECT, PHOTO_WIDTH, partFov, photoFrame, photoPixelRatio, type PhotoTag } from './photo.ts';
 
 /** The camera's lowest place over the visitor (radians above level); a drag further up tilts the view up instead. */
+/** Walking after somebody: this far behind them, and a jump after them once they are farther than a walk. */
+const FOLLOW_GAP = 2.2;
+const FOLLOW_JUMP = 45;
 const LOWEST_ORBIT = 0.06;
 /** How far up the view can tilt: to the sky over the statues' heads (LOWEST_ORBIT - this, radians). */
 const LOOK_UP_MOST = -0.8;
@@ -63,6 +66,10 @@ export type EngineOptions = {
   /** The visitor walked away from the board whose guestbook was opened. */
   onBoardAway?: (place: string) => void;
   onVisitor?:(id:number)=>void;
+  /** The visitor no longer walks after somebody: they moved by themself, or that person is gone. */
+  onFollowEnd?: () => void;
+  /** Whoever the visitor walks after is suddenly far off (they jumped with the map). */
+  onFollowFar?: (id: number) => void;
   onBread?:()=>void;
   onBerry?:()=>void;
   onNearby?: (nearby: Nearby) => void;
@@ -251,6 +258,10 @@ export class Engine {
   private mySpot: string | null = null;
   private lastSpotsKey = '';
   private openedBoard: string | null = null;
+  /** Whom the visitor walks after, wherever they go; how long until the way there is looked up again; how long they have been out of sight. */
+  private following: number | null = null;
+  private followTick = 0;
+  private followLost = 0;
   private boardInReach: string | null = null;
   private readonly occluders = buildOccluders();
   private readonly actors = new Map<number, Actor>();
@@ -655,7 +666,7 @@ export class Engine {
   clearPlayers(): void {
     if (this.me) {
       const ride = this.rides.get(this.me.id);
-      if (ride) this.teleport(ride.x, ride.z, this.me.r);
+      if (ride) this.teleport(ride.x, ride.z, this.me.r, true);
     }
     this.rides.clear();
     this.lastNearbyKey = '';
@@ -820,6 +831,7 @@ export class Engine {
       }
     }
     if (!best) return false;
+    this.endFollow();
     this.seat = best;
     this.walkTarget = null;
     this.marker.visible = false;
@@ -844,8 +856,10 @@ export class Engine {
     this.stickY = y;
   }
 
-  teleport(x: number, z: number, r: number): void {
+  /** `following`: the jump is part of walking after somebody (or not the visitor's own doing), so that goes on. */
+  teleport(x: number, z: number, r: number, following = false): void {
     if (!this.me) return;
+    if (!following) this.endFollow();
     if (this.arriving()) {
       // Moved before having landed: they simply stand at the new place (and the page shows its buttons, with no thump).
       this.comets.cancel(this.me.id);
@@ -933,16 +947,74 @@ export class Engine {
 
   walkTo(x: number, z: number): void {
     if (!this.me || this.rides.has(this.me.id)) return;
-    const distance = Math.hypot(x - this.me.x, z - this.me.z);
-    // Round the stalls, trees and walls between, corner by corner.
-    const path = findPath(this.me.x, this.me.z, x, z);
-    const first = path.shift()!;
-    this.walkPath = path;
-    this.walkTarget = { x: first.x, z: first.z, run: distance > 11 };
-    this.stuckFor = 0;
+    this.endFollow();
+    this.route(x, z, Math.hypot(x - this.me.x, z - this.me.z) > 11);
     this.marker.position.set(x, heightAt(x, z) + 0.06, z);
     this.marker.visible = true;
     this.markerLife = 1;
+  }
+
+  /** Sets the visitor walking to a point, round the stalls, trees and walls between, corner by corner. */
+  private route(x: number, z: number, run: boolean): void {
+    if (!this.me) return;
+    const path = findPath(this.me.x, this.me.z, x, z);
+    const first = path.shift()!;
+    this.walkPath = path;
+    this.walkTarget = { x: first.x, z: first.z, run };
+    this.stuckFor = 0;
+  }
+
+  /** Walks after somebody wherever they go (null: no longer), until the visitor moves by themself. */
+  follow(id: number | null): void {
+    if (id !== null && (!this.me || !this.actors.has(id))) return;
+    if (this.following !== null && id === null) {
+      this.walkTarget = null;
+      this.walkPath = [];
+    }
+    this.following = id;
+    this.followTick = 0;
+    this.followLost = 0;
+    if (id !== null) this.seat = null;
+  }
+
+  /** The visitor took over (the stick, a tap, a jump, a seat), or whoever they walked after is gone. */
+  private endFollow(): void {
+    if (this.following === null) return;
+    this.following = null;
+    this.options.onFollowEnd?.();
+  }
+
+  /** A step of walking after somebody: a few steps behind them, running to catch up, jumping after a jump. */
+  private stepFollow(me: Actor, dt: number): void {
+    const id = this.following!;
+    const actor = this.actors.get(id);
+    if (!actor) {
+      // Gone for a moment while the connection comes back is not gone.
+      this.followLost += dt;
+      if (this.followLost > 4) this.endFollow();
+      return;
+    }
+    this.followLost = 0;
+    this.followTick -= dt;
+    const away = Math.hypot(actor.tx - me.x, actor.tz - me.z);
+    if (away > FOLLOW_JUMP) {
+      if (this.followTick > 0) return;
+      this.followTick = 1;
+      this.walkTarget = null;
+      this.walkPath = [];
+      this.options.onFollowFar?.(id);
+      return;
+    }
+    if (away <= FOLLOW_GAP) {
+      this.walkTarget = null;
+      this.walkPath = [];
+      return;
+    }
+    // Standing behind them, a small step of theirs does not pull the visitor along; nor does a turn of the carousel.
+    if (this.followTick > 0 || (!this.walkTarget && away < FOLLOW_GAP + 0.9) || (this.rides.has(id) && away < 14)) return;
+    this.followTick = 0.35;
+    const gap = FOLLOW_GAP - 0.4;
+    this.route(actor.tx + ((me.x - actor.tx) / away) * gap, actor.tz + ((me.z - actor.tz) / away) * gap, away > 6);
   }
 
   /** Where the visitor is and everybody the client knows about (map dots, QA). */
@@ -1226,7 +1298,7 @@ export class Engine {
       if (!knock.moved && knock.t > HIT_DARK_SEC) {
         knock.moved = true;
         const spot = roadside(me.x, me.z);
-        this.teleport(spot.x, spot.z, spot.r);
+        this.teleport(spot.x, spot.z, spot.r, true);
         me.avatar.root.rotation.z = 0;
         me.avatar.root.position.y = me.y;
       }
@@ -1285,7 +1357,10 @@ export class Engine {
   private moveSelf(dt: number): void {
     const me = this.me;
     if (!me) return;
-    if (this.moveRider(me, dt)) return;
+    if (this.moveRider(me, dt)) {
+      this.endFollow();
+      return;
+    }
     // While knocked over nobody walks; nor on the way down out of the sky, until they are up from the landing;
     // nor while framing a picture (the drags there turn the camera).
     const arrival = this.comets.count ? this.comets.pose(me.id) : null;
@@ -1300,6 +1375,10 @@ export class Engine {
       if (this.keys.has('a') || this.keys.has('arrowleft')) inputX -= 1;
     }
     const push = Math.min(1, Math.hypot(inputX, inputY));
+    if (this.following !== null && !frozen) {
+      if (push > 0.14) this.endFollow();
+      else this.stepFollow(me, dt);
+    }
     // Walking off while looking up: the view comes down again, slowly, to where the visitor is.
     if (this.pitch < LOWEST_ORBIT && this.pointers.size === 0 && (push > 0.14 || this.walkTarget)) {
       this.pitch = Math.min(LOWEST_ORBIT, this.pitch + dt * 0.7);

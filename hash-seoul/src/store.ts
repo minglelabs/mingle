@@ -87,6 +87,8 @@ export type AppState = {
   gift: {name:string; cream:boolean} | null;
   delivery: 'idle'|'sending'|'sent'|'away'|'busy'|'left';
   invite:number|null;
+  /** Whom the visitor walks after, wherever they go. */
+  following: number | null;
   heartRows:import('../shared/protocol.ts').HeartRow[];
   participants:number;
   moreHearts:boolean;

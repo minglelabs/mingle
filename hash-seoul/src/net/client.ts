@@ -14,6 +14,8 @@ export type Hello = {
   auto?: boolean;
   /** Asked each time a hello goes out: how many seconds into their dive out of the sky the visitor is, or null when they are not diving in. */
   fall?: () => number | null;
+  /** Asked each time a hello goes out: where the visitor already stood (a reload, a dropped connection), or null. */
+  back?: () => { x: number; z: number; r: number } | null;
 };
 
 export type ClientHandlers = {
@@ -108,7 +110,8 @@ export class WorldClient {
     let refused: 'full' | 'ticket' | 'version' | null = null;
     socket.onopen = () => {
       const fall = hello.fall?.();
-      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: hello.name, lang: hello.lang, look: hello.look, interpret:hello.interpret, ...(hello.auto === false ? { auto: false } : {}), ...(typeof fall === 'number' ? { fall: Math.round(fall * 100) / 100 } : {}) });
+      const back = hello.back?.();
+      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: hello.name, lang: hello.lang, look: hello.look, interpret:hello.interpret, ...(hello.auto === false ? { auto: false } : {}), ...(typeof fall === 'number' ? { fall: Math.round(fall * 100) / 100 } : {}), ...(back ? { at: back } : {}) });
     };
     socket.onmessage = (event) => {
       let message: ServerMessage;
