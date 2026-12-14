@@ -470,7 +470,24 @@ function makeSpot(id: string, kind: SpotKind, x: number, z: number, open: Side, 
   const pole = { x: x + dx * (SPOT_RADIUS - 0.4) - dz * 2.5, z: z + dz * (SPOT_RADIUS - 0.4) + dx * 2.5 };
   const face = more.face ?? open;
   const spot: Spot = { id, kind, x, z, open, face, seats: [], pole, solid: [{ ...pole, r: 0.16 }], floors: [], tree: more.tree };
-  if (kind === 'deck') {
+  if(id==='sup'||id==='neuti'){
+    const train=id==='sup';
+    if(train){
+      spot.floors.push({area:around(x,z,4.4,8.2),h:.44});
+      // The engine sits north of the open carriage, clear of the centre doors.
+      for(let i=0;i<4;i++)spot.solid.push({x,z:z-4.9-i*.93,r:1.04});
+      for(const side of [-1,1])for(const end of [-1,1])
+        spot.solid.push({x:x+side*2.03,z:z+end*3.96,r:.15});
+    }else{
+      pole.x=x-3.03; pole.z=z+3.54;
+      spot.solid[0]={...pole,r:.16};
+      for(let i=-3;i<=3;i++)spot.solid.push({x:x+i*.45,z:507.99,r:.36});
+    }
+    // Two facing rows, a gap at the foot of the stairs and a clear centre aisle.
+    for(const side of [-1,1])for(const along of [-3,-1.62,1.62,3]){
+      spot.seats.push(seatFacing(x+side*(train?1.32:1.64),z+along,x,z+along));
+    }
+  } else if (kind === 'deck') {
     spot.floors.push({ area: around(x, z, DECK.w, DECK.d), h: DECK.h });
     spot.solid.push({ x, z, r: 0.6 });
     spot.seats = seatRing(x, z, 8, 2.35, 1.5, Math.PI / 8);
@@ -521,14 +538,13 @@ function makeSpot(id: string, kind: SpotKind, x: number, z: number, open: Side, 
     }
   }
   // Solid scenic backdrops on the west side leave the approach and seats clear.
-  if (['sup','neuti','sonamu'].includes(id)) {
-    for(let i=-4;i<=4;i++)spot.solid.push({x:x-3.85,z:z+i*.78,r:id==='sup'?1.02:.52});
+  if (id==='sonamu') {
+    for(let i=-4;i<=4;i++)spot.solid.push({x:x-3.85,z:z+i*.78,r:.52});
   }
   if(id==='haechi')spot.solid.push({x:x-5.9,z,r:1.35});
   if(id==='munhwa')for(const a of [-1,1])for(let j=0;j<4;j++)spot.solid.push({x:x+4.2*a,z:z-4.5+j*.84,r:.47});
-  if(['sonamu','dotjari','chorong'].includes(id))for(const a of [-1,1])spot.solid.push({x:x-2.38,z:z+4.63*a,r:.69});
+  if(['sonamu','dotjari'].includes(id))for(const a of [-1,1])spot.solid.push({x:x-2.38,z:z+4.63*a,r:.69});
   if(id==='sonamu')for(const a of [-1,1])spot.solid.push({x:x-2.43,z:z+3.18*a,r:.56});
-  if(id==='neuti')for(const a of [-1,1])spot.solid.push({x:x-2.4,z:z+2.13*a,r:.53});
   if(id==='hwaro')for(const a of [-1,1])spot.solid.push({x:x-2.74,z:z+3.42*a,r:.49});
   if(id==='dotjari')for(const sign of [-1,1])spot.solid.push({x:x-3.7,z:z+sign*3.9,r:.16});
   return spot;
@@ -540,22 +556,21 @@ const tree = (x: number, z: number, kind: TreeKind, scale: number, turn: number)
 export const SPOTS: Spot[] = [
   makeSpot('sonamu', 'deck', -24, 128, 'east', {tree:tree(-29.6,123.4,'pine',1.5,.4)}),
   makeSpot('dotjari', 'mats', -24, 169, 'east'),
-  makeSpot('chorong', 'lanterns', -24, 211, 'east', {tree:tree(-29.6,206.4,'zelkova',1.5,.7)}),
   makeSpot('hwaro', 'fire', 7, 272, 'west'),
   makeSpot('sup', 'deck', -14, 316, 'east'),
   makeSpot('haechi', 'table', -24, 346, 'east'),
-  makeSpot('sejongdan', 'steps', -47, 392, 'south', {face:'east'}),
   makeSpot('tree', 'tree', -10, 395, 'east'),
   makeSpot('munhwa', 'table', -23, 425, 'south'),
   makeSpot('saegye', 'deck', -24, 455, 'east', {tree:tree(-27.2,450.6,'cherry',1.35,1.2)}),
-  makeSpot('neuti', 'deck', -8, 483, 'east'),
-  makeSpot('yeolin', 'lanterns', -24, 520, 'east'),
+  makeSpot('neuti', 'deck', 14.15, 503.25, 'north'),
 ];
 export const SPOT_BY_ID: Record<string, Spot> = Object.fromEntries(SPOTS.map((spot) => [spot.id, spot]));
 
 /** The spot (x, z) is in, if any. `stay` is the spot one was in a moment ago: it holds a little longer. */
 export function spotAt(x: number, z: number, stay: string | null = null): string | null {
   for (const spot of SPOTS) {
+    if(spot.id==='neuti' && !inRect(HAECHI_RAMP,x,z))continue;
+    if(spot.id==='sup' && (Math.abs(x-spot.x)>2.2 || Math.abs(z-spot.z)>4.1))continue;
     const reach = spot.id === stay ? SPOT_RADIUS + SPOT_STAY_MARGIN : SPOT_RADIUS;
     if ((x - spot.x) ** 2 + (z - spot.z) ** 2 <= reach * reach) return spot.id;
   }
@@ -1197,7 +1212,7 @@ function spotArrival(spot: Spot): { x: number; z: number; r: number } {
       for (const aside of [0, 1.5, -1.5, 3, -3]) {
         const x = spot.x + dx * (SPOT_RADIUS + away) - dz * aside;
         const z = spot.z + dz * (SPOT_RADIUS + away) + dx * aside;
-        if (isFree(x, z, 0.9) && !hitsStall(x, z, 0.9) && heightAt(x, z) === 0 && spotAt(x, z) === null) return { x, z, r: Math.atan2(-(spot.x - x), -(spot.z - z)) };
+        if (isFree(x, z, 0.9) && !hitsStall(x, z, 0.9) && (heightAt(x, z) === 0 || (spot.id==='neuti' && heightAt(x,z)===-3.6)) && spotAt(x, z) === null) return { x, z, r: Math.atan2(-(spot.x - x), -(spot.z - z)) };
       }
     }
   }

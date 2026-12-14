@@ -414,7 +414,13 @@ describe('the giving berries', () => {
         expect(reachable, berry.id).toBe(true);
       }
   const {heightAt:level, isFree:free,clearLine:walk}=await import('./map.ts');
-  expect(walk(14,439,14,514)).toBe(true);
+  expect(walk(14,439,14,506.85)).toBe(true);
+  expect(free(14,508)).toBe(false);
+  for(const aisle of [11.85,16.45]){
+    expect(walk(14,506.85,aisle,507.1)).toBe(true);
+    expect(walk(aisle,507.1,aisle,514)).toBe(true);
+    expect(walk(aisle,514,14,514)).toBe(true);
+  }
   expect(walk(3.5,495,14,495)).toBe(true);
   expect(level(14,460)).toBeCloseTo(-1.8);
   expect(level(14,514)).toBeCloseTo(-3.6);
@@ -440,4 +446,18 @@ it('keeps winter scenery out of the arrival lane and releases the grounds after 
     expect(isFree(4,590)).toBe(false);
   } finally { openMarket(false); }
   for(const p of centers) expect(isFree(p.x,p.z)).toBe(true);
+});
+
+it('keeps the train seats in the carriage and the reading area on the lower court',()=>{
+  expect(SPOTS.filter(s=>['chorong','yeolin','sejongdan'].includes(s.id))).toHaveLength(0);
+  for(const id of ['sup','neuti']){
+    const spot=SPOTS.find(s=>s.id===id)!;
+    expect(spot.seats).toHaveLength(8);
+    for(const seat of spot.seats){
+      expect(heightAt(seat.x,seat.z)).toBeCloseTo(id==='sup'?.44:-3.6);
+      expect(Math.sign(Math.sin(seat.r))).toBe(Math.sign(seat.x-spot.x));
+      expect(spot.seats.some(other=>other.z===seat.z && other.x!==seat.x)).toBe(true);
+    }
+    if(id==='sup')expect(spotAt(spot.x+4,spot.z)).toBeNull();
+  }
 });

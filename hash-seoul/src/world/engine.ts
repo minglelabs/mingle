@@ -454,7 +454,7 @@ export class Engine {
       tag.append(textEl, countEl);
       tag.style.visibility = 'hidden';
       this.overlay.append(tag);
-      this.spotTags.push({ id: spot.id, x: spot.x, y: SPOT_LABEL_HEIGHT, z: spot.z, tag, textEl, countEl, visible: false });
+      this.spotTags.push({ id: spot.id, x: spot.x, y: spot.id==='neuti' ? heightAt(spot.x,spot.z)+2.25 : SPOT_LABEL_HEIGHT, z: spot.z, tag, textEl, countEl, visible: false });
     }
 
     this.shadows = new BlobShadows(80, dotTexture('rgba(40,26,20,0.75)', 'rgba(40,26,20,0)', 64));
@@ -1038,6 +1038,7 @@ export class Engine {
   }
 
   /** The view's turn when the ride began: drags while riding turn it from there. */
+  private coachView: {yaw:number; pitch:number; distance:number} | null = null;
   private rideYaw: number | null = null;
 
   private zoomBy(factor: number): void {
@@ -1461,6 +1462,21 @@ export class Engine {
       return;
     }
     this.rideYaw = null;
+    const coach = SPOT_BY_ID.sup;
+    if(me && !this.photoMode && this.seat && coach.seats.includes(this.seat) && me.m===3){
+      // Look down the aisle from the opposite end, below the carriage roof.
+      const view=this.coachView ??= {yaw:this.yaw,pitch:this.pitch,distance:this.distance};
+      const turn=this.yaw-view.yaw+(this.seat.z>coach.z?Math.PI:0);
+      const zoom=Math.min(1,Math.max(.48,this.distance/view.distance));
+      const ox=Math.sin(turn), oz=Math.cos(turn);
+      const radius=zoom/Math.max(Math.abs(ox)/1.82,Math.abs(oz)/3.87);
+      const h=Math.min(3.03,Math.max(1.44,2.7+(this.pitch-view.pitch)*2));
+      this.camera.position.set(coach.x+ox*radius,h,coach.z+oz*radius);
+      this.lookAt.set(coach.x,1.25,coach.z);
+      this.camera.lookAt(this.lookAt);
+      return;
+    }
+    this.coachView=null;
     const focusX = me ? me.x : 0;
     const focusY = me ? me.y : 0;
     const focusZ = me ? me.z : 236;

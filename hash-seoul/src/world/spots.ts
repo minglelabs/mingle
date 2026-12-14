@@ -4,8 +4,8 @@ import { trs, type Batch } from './batch.ts';
 
 export const SPOT_LABEL_HEIGHT = 4.8;
 export const SPOT_COLORS:Record<string,string> = {
-  sonamu:'#24604a',dotjari:'#bf3443',chorong:'#614a92',hwaro:'#ac4b24',sup:'#155542',
-  haechi:'#933532',sejongdan:'#932043',tree:'#b42e38',munhwa:'#266645',saegye:'#6263ab',neuti:'#175369',yeolin:'#944022'
+  sonamu:'#24604a',dotjari:'#bf3443',hwaro:'#ac4b24',sup:'#155542',
+  haechi:'#933532',tree:'#b42e38',munhwa:'#266645',saegye:'#6263ab',neuti:'#175369',
 };
 const cube=new THREE.BoxGeometry(), orb=new THREE.SphereGeometry(1,10,7);
 const drum=new THREE.CylinderGeometry(1,1,1,16), cone=new THREE.ConeGeometry(1,1,10);
@@ -30,8 +30,8 @@ export function addSpots(batch:Batch){
 // Local +Z faces the main path to the east. Keep all seats in shared map space.
 function build(b:Batch,s:Spot){
   const {x,z,id}=s;
-  const south=id==='munhwa';
-  const frame=new THREE.Matrix4().makeRotationY(south?0:pi/2).setPosition(x,0,z);
+  const south=id==='munhwa', book=id==='neuti', base=book?heightAt(x,z):0;
+  const frame=new THREE.Matrix4().makeRotationY(south?0:book?-pi/2:pi/2).setPosition(x,base,z);
   function part(g:THREE.BufferGeometry,u:number,h:number,v:number,w:number,d:number,t:number,c:string,rz=0,ry=0,rx=0){
     const matrix=frame.clone().multiply(trs(u,h,v,rx,ry,rz,w,d,t));
     b.add('glow',g,matrix,c,[1,1],c!==light && c!==gold);
@@ -74,14 +74,14 @@ function build(b:Batch,s:Spot){
     for(const a of sides)cyl(u,h+a*.27,v,.235,.075,wood);
     ball(u,h-.37,v,.066,gold,.13);
   }
-  b.add('flat',rim,trs(x,.052,z,-pi/2),gold);
-  const px=south?s.pole.x-x:z-s.pole.z,pz=south?s.pole.z-z:s.pole.x-x;
+  if(!book&&id!=='sup')b.add('flat',rim,trs(x,.052,z,-pi/2),gold);
+  const px=book?s.pole.z-z:south?s.pole.x-x:z-s.pole.z,pz=book?x-s.pole.x:south?s.pole.z-z:s.pole.x-x;
   cyl(px,.38,pz,.089,.76,wood);lantern(px,1.04,pz);bow(px,.69,pz+.12,.2);
   // Seat heights are exactly those used by the walk/sit controller.
   for(const f of s.floors){
     const a=f.area,u=z-(a.z0+a.z1)/2,v=(a.x0+a.x1)/2-x,w=a.z1-a.z0,d=a.x1-a.x0;
-    box(u,f.h/2,v,w,f.h,d,id==='sejongdan'?'#817687':wood);
-    box(u,f.h-.025,v,w-.005,.08,d-.005,id==='sejongdan'?'#eadbc2':oak);
+    box(u,f.h/2,v,w,f.h,d,wood);
+    box(u,f.h-.025,v,w-.005,.08,d-.005,oak);
     box(u,f.h-.15,v+d/2,w,.04,.025,gold);
   }
   if(id==='dotjari'){
@@ -99,9 +99,9 @@ function build(b:Batch,s:Spot){
     cyl(0,.26,0,.42,.52,oak);part(hoop,0,.54,0,.33,.37,.38,wood);
   }
   for(const [i,seat] of s.seats.entries()){
-    const u=south?seat.x-x:z-seat.z,v=south?seat.z-z:seat.x-x,y=heightAt(seat.x,seat.z);
+    const u=book?seat.z-z:south?seat.x-x:z-seat.z,v=book?x-seat.x:south?seat.z-z:seat.x-x,y=heightAt(seat.x,seat.z)-base;
     const c=id==='saegye'?(i%2?'#bf9efa':ice):id==='neuti'?teal:id==='munhwa'?pine:id==='dotjari'&&i%2?snow:red;
-    const r=id==='sejongdan'?.64:.45;
+    const r=.45;
     if(id==='neuti'){
       box(u,y+.06,v,.79,.12,.7,'#ffe2a8',0,seat.r);
       box(u,y+.13,v,.84,.042,.73,teal,0,seat.r);
@@ -113,7 +113,7 @@ function build(b:Batch,s:Spot){
     ball(u,top+.16,v,.047,gold,.014);
     if(id==='hwaro'||id==='dotjari')for(const a of sides)box(u+a*.155,top+.152,v,.041,.012,.51,wine);
   }
-  if(id==='sonamu'||id==='dotjari'||id==='chorong'){
+  if(id==='sonamu'||id==='dotjari'){
     for(const a of sides){
       fir(a*4.63,0,-2.38,.83);
       lantern(a*4.31,.47,1.68);
@@ -183,31 +183,15 @@ function build(b:Batch,s:Spot){
     }
     for(let i=0;i<14;i++)ball(.39*Math.cos(i),1.65+.08*i,.23*Math.sin(i),.033,gold);
   }
-  if(id==='chorong'||id==='yeolin'){
-    const sleigh=id==='yeolin';
-    for(const a of sides){
-      for(const t of sides){
-        cyl(a*2.9,2,t*2.9,.12,4,wood);bow(a*2.9,3.53,t*2.9+.18,.33);
-        star(a*2.9,4.35,t*2.9,.35);
-      }
-      box(a*2.9,3.89,0,.17,.17,6.35,pine);
-      for(let i=-2;i<=2;i++){
-        box(a*2.9,3.62,i*1.08,.027,.56,.027,gold);
-        lantern(a*2.9,3.19,i*1.08,sleigh?light:i%2?'#ff4351':'#5f94ff');
-      }
-      if(sleigh){
-        box(a*2.7,.86,0,.28,1.12,5.44,pine);
-        for(const h of [.29,1.45])box(a*2.7,h,0,.33,.09,5.56,gold);
-        for(const h of [.68,1.72])part(hoop,a*2.7,h,3,.65,.65,.65,gold,0,pi/2);
-        parcel(a*2,.32,-2.36,.73,red);
-      }
-    }
-    garland(3.94,-2.9,5.8);
-    if(sleigh)box(0,.94,-2.79,5.52,1.36,.23,pine);
-    else for(let i=0;i<4;i++)star(0,3.84,-2.4+i*1.6,.25);
-    cyl(0,.52,0,.51,.44,wood);lantern(0,1.16,0);
-  }
   if(id==='neuti'){
+    box(0,.028,0,8.47,.055,5.05,wine);
+    for(const side of sides){
+      box(side*4.08,.061,0,.052,.015,4.91,gold);
+      box(0,.061,side*2.39,8.2,.015,.055,gold);
+      for(const a of sides)lantern(side*3.85,.44,a*2.13);
+    }
+    // Keep the book below the header and leave both side aisles open.
+    frame.makeRotationY(pi).scale(new THREE.Vector3(.44,.44,.44)).setPosition(x,base,506.36);
     for(const a of sides){
       box(a*1.82,2.37,-3.96,3.72,4.58,.23,teal,0,-a*.16);
       box(a*1.8,2.38,-3.8,3.51,4.28,.19,snow,0,-a*.16);
@@ -226,47 +210,63 @@ function build(b:Batch,s:Spot){
         box(u,4.28-.03*i,-3.27,.43,.06,.06,gold);
         ball(u,4.6-.03*i,-3.25,.064,gold);
       }
-      box(side*2.13,.47,-2.4,1.3,.91,.6,wood);
-      for(let j=0;j<7;j++)box(side*2.13+(j-3)*.16,1.16,-2.4,.14,.45+.25*Math.abs(Math.sin(j)),.45,[wine,teal,pine,gold][j%4],j===6?-.17:0);
+      box(side*2.13,.47,-2.84,1.3,.91,.6,wood);
+      for(let j=0;j<7;j++)box(side*2.13+(j-3)*.16,1.16,-2.84,.14,.45+.25*Math.abs(Math.sin(j)),.45,[wine,teal,pine,gold][j%4],j===6?-.17:0);
     }
-    cyl(0,2.34,-3.72,.142,4.69,gold);fir(0,.42,0,.62);
+    cyl(0,2.34,-3.72,.142,4.69,gold);fir(0,0,-2.84,.7);
   }
   if(id==='sup'){
-    // Locomotive and carriage on a short north/south track beside the beams.
-    for(const a of sides)box(0,.12,-3.82+a*.61,9,.136,.12,dark);
-    for(let i=-7;i<=7;i++)box(i*.58,.07,-3.82,.22,.12,1.88,wood);
-    box(0,.8,-3.82,8.41,.34,1.91,wine);
-    for(const u of [-3.55,-2.39,-1.2,.34,1.83,3.39]){
-      for(const [r,v,c] of [[.565,-2.91,dark],[.477,-2.84,gold],[.391,-2.78,red],[.134,-2.72,gold]] as const)
-        part(drum,u,.66,v,r,.085,r,c,0,0,pi/2);
-    }
-    box(-2.14,1.62,-3.82,3.95,1.15,1.6,pine);
-    for(let j=0;j<4;j++)box(-3.95+j*1.22,2.33,-3.12,.11,1.8,.11,gold);
-    box(-2.12,3.29,-3.81,4.18,.24,1.98,red);box(-2.12,3.47,-3.81,4.23,.14,2,snow);
-    for(let j=0;j<=16;j++){
-      const u=-4+j*.239;
-      ball(u,3.22-.39*Math.sin(j*pi/16),-2.77,.149,pine);
-      ball(u,3.14-.39*Math.sin(j*pi/16),-2.662,.064,j%2?gold:red);
-    }
-    bow(-2.1,2.76,-2.65,.41);
-    for(const u of [-3.42,-2.19,-.95]){
-      box(u,2.26,-3.47,1.06,.94,.18,light);
-      box(u,2.26,-3.32,.065,.95,.09,wood);
-    }
+    // Open-sided passenger car. The platform is the shared walkable deck.
     for(const a of sides){
-      box(a*2.45,.71,0,.52,.59,4.03,pine);
-      box(a*2.45,1.06,0,.55,.11,4.1,gold);
+      box(1.96,.055,a*1.52,12.95,.105,.135,dark);
+      for(const end of sides){
+        const u=end*2.33;
+        box(u,.526,a*1.32,2.78,.15,1.07,pine);
+        box(u,.84,a*1.93,2.97,.84,.165,pine);
+        box(u,1.31,a*1.93,3,.115,.215,gold);
+        for(const post of [end*.86,end*3.96]){
+          cyl(post,1.92,a*1.97,.07,3.16,gold);
+          cyl(post,.59,a*1.97,.119,.39,wine);
+        }
+        for(const offset of [-.73,.73]){
+          const wheel=u+offset;
+          for(const [r,v,c] of [[.39,2.17,dark],[.324,2.24,gold],[.262,2.29,red],[.081,2.34,gold]] as const)
+            part(drum,wheel,.417,a*v,r,.087,r,c,0,0,pi/2);
+        }
+        star(u,.889,a*2.035,.27);
+      }
+      // Narrow eaves and open skylight leave a clear view of passengers.
+      box(0,3.48,a*1.93,8.55,.28,.89,pine);
+      box(0,3.67,a*1.93,8.66,.13,.94,snow);
+      box(0,3.31,a*2.37,8.53,.06,.05,gold);
+      garland(3.11,a*2.18,7.32);
+      box(0,.2,a*2.43,1.63,.37,.48,wood);
+      box(0,.36,a*2.6,1.62,.05,.17,gold);
+      box(4*a,1.01,0,.15,1.04,3.92,pine);
+      box(4*a,1.53,0,.21,.11,4.08,gold);
+      box(4*a,3.49,0,.28,.23,4.58,pine);
+      for(const edge of sides)lantern(a*3.68,2.85,edge*1.58);
     }
-    box(.83,2,-3.82,1.69,2.15,1.8,pine);
-    box(.83,2.49,-2.894,1.14,.87,.06,light);box(.83,2.49,-2.85,.086,.87,.06,pine);
-    box(.83,3.29,-3.82,2.05,.28,2.04,wine);box(.83,3.48,-3.82,2.1,.12,2.09,snow);
-    part(drum,2.85,1.79,-3.82,.78,2.42,.78,pine,pi/2);
-    for(const u of [1.84,2.96,3.92])part(drum,u,1.79,-3.82,.804,.12,.804,gold,pi/2);
-    cyl(3.45,2.85,-3.82,.28,1.23,pine);cyl(3.45,3.5,-3.82,.44,.23,gold);
-    ball(4.1,1.79,-3.82,.33,light);bow(.79,1.49,-2.82,.41);
-    for(let i=0;i<4;i++)ball(3.46-i*.28,3.96+i*.41,-3.82,.2+i*.07,snow);
-    cyl(0,.79,0,.57,.76,pine);lantern(0,1.6,0);
+    for(let j=-6;j<12;j++)box(j*.68,.032,0,.18,.062,3.83,wood);
+    for(let j=-2;j<=2;j++)box(j*1.72,3.51,0,.09,.09,3.91,gold);
+    box(6.29,.72,0,4.35,.29,2.46,wine);
+    for(const a of sides){
+      for(const u of [4.85,6.22,7.62]){
+        for(const [r,v,c] of [[.57,1.21,dark],[.49,1.29,gold],[.402,1.35,red],[.124,1.4,gold]] as const)
+          part(drum,u,.615,a*v,r,.085,r,c,0,0,pi/2);
+      }
+      box(4.98,2.33,a*1.12,1.16,.97,.086,light);
+      box(4.98,2.33,a*1.19,.08,.97,.079,pine);
+    }
+    box(4.98,1.97,0,1.61,2.27,2.19,pine);
+    box(4.98,3.2,0,1.98,.23,2.47,wine);box(4.98,3.37,0,2.02,.12,2.49,snow);
+    part(drum,7.03,1.81,0,.94,2.54,.94,pine,pi/2);
+    for(const u of [5.95,7,8.22])part(drum,u,1.81,0,.975,.113,.975,gold,pi/2);
+    cyl(7.51,3.01,0,.32,1.27,pine);cyl(7.51,3.66,0,.44,.214,gold);
+    ball(8.35,1.83,0,.38,light);bow(5,1.39,1.16,.4);
+    for(let i=0;i<4;i++)ball(7.5-i*.29,4.04+i*.41,0,.19+i*.07,snow);
   }
+
   if(id==='tree'){
     cyl(0,.28,0,2.3,.56,pine);
     for(let j=0;j<28;j++){
@@ -277,23 +277,6 @@ function build(b:Batch,s:Spot){
       box(u,h-.54,v,.338,.57,.045,snow,.14,a);
     }
     for(let i=0;i<11;i++)parcel(Math.sin(i*2.4)*1.91,.56,Math.cos(i*2.4)*1.91,.68,i%2?red:mint);
-  }
-  if(id==='sejongdan'){
-    box(0,3.31,-3.21,11.9,4.55,.25,wine);
-    box(0,3.28,-3,8.49,4,.21,'#221c45');
-    for(let j=-4;j<=4;j++){
-      const h=1+Math.cos(j*4)*.51;
-      box(j*.79,1.25+h/2,-2.81,.72,h,.21,j%2?wine:teal);
-      box(j*.79,1.37+h,-2.79,.54,.54,.23,snow,pi/4);
-      box(j*.79,1.31+h*.6,-2.67,.28,.41,.04,gold);
-      star(j*.88,3.92+.41*Math.sin(j*14),-2.8,.133);
-    }
-    for(const a of sides){
-      for(let i=0;i<6;i++)ball(a*(4.06+.31*i),3.46,-2.91,.245,i%2?wine:red,2.25,.26);
-      box(a*4.82,3.35,-2.63,1.88,.17,.15,gold);
-    }
-    for(let j=-22;j<=22;j++)ball(j*.265,5.51-.34*Math.cos(j*.26),-2.69,.095,light);
-    bow(0,5.39,-2.53,.89);
   }
   if(id==='haechi'){
     cyl(0,.64,0,1.19,1.28,red);cyl(0,1.29,0,1.21,.11,snow);cyl(0,1.35,0,1.11,.046,dark);

@@ -1,3 +1,4 @@
+import { snowScreen } from './snowScreen.ts';
 // Gwanghwamun Square's own furniture, as it stands since the 2022 redesign:
 // the paving of the open monument axis, King Sejong's six columns and the way
 // down to the museum under him, the Hangeul and Myeongnyang floor fountains,
@@ -299,7 +300,8 @@ export function createSquareMotion(winter=false): SquareMotion {
       }
     `,
   });
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(28,2.55),screenMaterial);
+  const greeting=winter?snowScreen():null;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(28,2.55),greeting?.material??screenMaterial);
   screen.position.set(18.19,-1.77,497);
   screen.rotation.y=-Math.PI/2;
   const frame=new THREE.Mesh(new THREE.BoxGeometry(.18,2.76,28.3),new THREE.MeshLambertMaterial({color:'#403932'}));
@@ -338,7 +340,8 @@ export function createSquareMotion(winter=false): SquareMotion {
 
   return {
     object: group,
-    update: (time) => {
+    update: (time,_dt,camera) => {
+      if(greeting && Math.hypot(camera.position.x-18,camera.position.z-497)<60)greeting.update(time);
       if(!winter){ hangeul.update(time); myeongnyang.update(time); }
       archMaterial.opacity = 0.32 + 0.1 * Math.sin(time * 2.2);
       screenMaterial.uniforms.time.value = time;
