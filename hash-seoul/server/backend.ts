@@ -120,6 +120,13 @@ export class Backend {
     return reply?.ok === true;
   }
 
+  /** A passer-by's line, spoken (Gemini TTS at HashChat): a whole clip; null when it cannot be had (an older HashChat, no key). */
+  async npcSpeech(request: { text: string; lang: string; voice: string }): Promise<{ audio: string; mime: string } | null> {
+    if (!this.remote || !this.status.ai) return null;
+    const reply = await this.post<{ audio?: string; mime?: string }>('/api/internal/seoul/npc-tts', request, 10_000);
+    return reply?.audio && reply.mime ? { audio: reply.audio, mime: reply.mime } : null;
+  }
+
   /**
    * A typed message into each target language; null when it could not be
    * translated. sourceLanguage 'auto' has HashChat find out what the text is

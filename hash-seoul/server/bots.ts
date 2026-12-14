@@ -3,36 +3,37 @@
 // whoever comes close, and stops and faces whoever talks to them. What they answer
 // comes from Claude Haiku 5.5 (server/npc-talk.ts), else from a few stock lines.
 // Everything they say is as short as a real stranger's text (the owner: "ㅎㅇ, 안녕,
-// 난 '홍길동'이야, 어디서왔어? 이정도"). They never join a voice talk.
+// 난 '홍길동'이야, 어디서왔어? 이정도"). A visitor with their microphone on who stands by one is in a voice talk with them (instance.ts): what the visitor says aloud is answered aloud.
 
 import { christmasSeason } from '../shared/seoul.ts';
 import { WALK_SPEED, type AvatarLook, type MoveState } from '../shared/protocol.ts';
 import { freePointNear, mulberry32, resolveMove } from '../shared/map.ts';
 import type { NpcTurn } from './npc-talk.ts';
 
-type Persona = { name: string; lang: string; country: string; home: string; look: AvatarLook };
+/** `voice`: the Gemini voice they speak with in a voice talk. */
+type Persona = { name: string; lang: string; country: string; home: string; voice: string; look: AvatarLook };
 
 const PERSONAS: Persona[] = [
-  { name: 'Yuki', lang: 'ja', country: 'JP', home: 'Osaka, Japan', look: { fur: 1, top: 2, bottom: 5, hat: 3 } },
-  { name: 'Emma', lang: 'en', country: 'US', home: 'Seattle, USA', look: { fur: 0, top: 4, bottom: 1, hat: 0 } },
-  { name: 'Carlos', lang: 'es', country: 'MX', home: 'Mexico City, Mexico', look: { fur: 3, top: 0, bottom: 3, hat: 1 } },
-  { name: '小明', lang: 'zh-CN', country: 'CN', home: 'Chengdu, China', look: { fur: 2, top: 6, bottom: 2, hat: 4 } },
-  { name: '민지', lang: 'ko', country: 'KR', home: 'Seoul, Korea', look: { fur: 4, top: 1, bottom: 6, hat: 2 } },
-  { name: 'Linh', lang: 'vi', country: 'VN', home: 'Da Nang, Vietnam', look: { fur: 5, top: 3, bottom: 4, hat: 3 } },
-  { name: 'Léa', lang: 'fr', country: 'FR', home: 'Lyon, France', look: { fur: 0, top: 5, bottom: 2, hat: 1 } },
-  { name: '준호', lang: 'ko', country: 'KR', home: 'Busan, Korea', look: { fur: 2, top: 3, bottom: 0, hat: 0 } },
-  { name: 'Aiko', lang: 'ja', country: 'JP', home: 'Fukuoka, Japan', look: { fur: 3, top: 6, bottom: 4, hat: 2 } },
-  { name: 'Noah', lang: 'en', country: 'AU', home: 'Melbourne, Australia', look: { fur: 5, top: 1, bottom: 3, hat: 4 } },
-  { name: '家豪', lang: 'zh-TW', country: 'TW', home: 'Taipei, Taiwan', look: { fur: 1, top: 0, bottom: 6, hat: 1 } },
-  { name: 'Mai', lang: 'th', country: 'TH', home: 'Chiang Mai, Thailand', look: { fur: 4, top: 4, bottom: 5, hat: 3 } },
-  { name: 'Lukas', lang: 'de', country: 'DE', home: 'Hamburg, Germany', look: { fur: 2, top: 2, bottom: 1, hat: 0 } },
-  { name: '서연', lang: 'ko', country: 'KR', home: 'Jeju, Korea', look: { fur: 0, top: 6, bottom: 3, hat: 4 } },
-  { name: 'Putri', lang: 'id', country: 'ID', home: 'Bandung, Indonesia', look: { fur: 5, top: 5, bottom: 0, hat: 2 } },
-  { name: 'Olivia', lang: 'en', country: 'GB', home: 'Manchester, UK', look: { fur: 3, top: 3, bottom: 2, hat: 1 } },
-  { name: 'Hiro', lang: 'ja', country: 'JP', home: 'Sapporo, Japan', look: { fur: 4, top: 0, bottom: 4, hat: 0 } },
-  { name: 'Sofía', lang: 'es', country: 'ES', home: 'Valencia, Spain', look: { fur: 1, top: 4, bottom: 6, hat: 3 } },
-  { name: 'Anh', lang: 'vi', country: 'VN', home: 'Hanoi, Vietnam', look: { fur: 2, top: 1, bottom: 5, hat: 2 } },
-  { name: '도윤', lang: 'ko', country: 'KR', home: 'Daegu, Korea', look: { fur: 5, top: 2, bottom: 1, hat: 4 } },
+  { name: 'Yuki', lang: 'ja', country: 'JP', home: 'Osaka, Japan', voice: 'Leda', look: { fur: 1, top: 2, bottom: 5, hat: 3 } },
+  { name: 'Emma', lang: 'en', country: 'US', home: 'Seattle, USA', voice: 'Aoede', look: { fur: 0, top: 4, bottom: 1, hat: 0 } },
+  { name: 'Carlos', lang: 'es', country: 'MX', home: 'Mexico City, Mexico', voice: 'Puck', look: { fur: 3, top: 0, bottom: 3, hat: 1 } },
+  { name: '小明', lang: 'zh-CN', country: 'CN', home: 'Chengdu, China', voice: 'Fenrir', look: { fur: 2, top: 6, bottom: 2, hat: 4 } },
+  { name: '민지', lang: 'ko', country: 'KR', home: 'Seoul, Korea', voice: 'Kore', look: { fur: 4, top: 1, bottom: 6, hat: 2 } },
+  { name: 'Linh', lang: 'vi', country: 'VN', home: 'Da Nang, Vietnam', voice: 'Leda', look: { fur: 5, top: 3, bottom: 4, hat: 3 } },
+  { name: 'Léa', lang: 'fr', country: 'FR', home: 'Lyon, France', voice: 'Aoede', look: { fur: 0, top: 5, bottom: 2, hat: 1 } },
+  { name: '준호', lang: 'ko', country: 'KR', home: 'Busan, Korea', voice: 'Orus', look: { fur: 2, top: 3, bottom: 0, hat: 0 } },
+  { name: 'Aiko', lang: 'ja', country: 'JP', home: 'Fukuoka, Japan', voice: 'Kore', look: { fur: 3, top: 6, bottom: 4, hat: 2 } },
+  { name: 'Noah', lang: 'en', country: 'AU', home: 'Melbourne, Australia', voice: 'Charon', look: { fur: 5, top: 1, bottom: 3, hat: 4 } },
+  { name: '家豪', lang: 'zh-TW', country: 'TW', home: 'Taipei, Taiwan', voice: 'Puck', look: { fur: 1, top: 0, bottom: 6, hat: 1 } },
+  { name: 'Mai', lang: 'th', country: 'TH', home: 'Chiang Mai, Thailand', voice: 'Leda', look: { fur: 4, top: 4, bottom: 5, hat: 3 } },
+  { name: 'Lukas', lang: 'de', country: 'DE', home: 'Hamburg, Germany', voice: 'Fenrir', look: { fur: 2, top: 2, bottom: 1, hat: 0 } },
+  { name: '서연', lang: 'ko', country: 'KR', home: 'Jeju, Korea', voice: 'Aoede', look: { fur: 0, top: 6, bottom: 3, hat: 4 } },
+  { name: 'Putri', lang: 'id', country: 'ID', home: 'Bandung, Indonesia', voice: 'Kore', look: { fur: 5, top: 5, bottom: 0, hat: 2 } },
+  { name: 'Olivia', lang: 'en', country: 'GB', home: 'Manchester, UK', voice: 'Leda', look: { fur: 3, top: 3, bottom: 2, hat: 1 } },
+  { name: 'Hiro', lang: 'ja', country: 'JP', home: 'Sapporo, Japan', voice: 'Orus', look: { fur: 4, top: 0, bottom: 4, hat: 0 } },
+  { name: 'Sofía', lang: 'es', country: 'ES', home: 'Valencia, Spain', voice: 'Aoede', look: { fur: 1, top: 4, bottom: 6, hat: 3 } },
+  { name: 'Anh', lang: 'vi', country: 'VN', home: 'Hanoi, Vietnam', voice: 'Kore', look: { fur: 2, top: 1, bottom: 5, hat: 2 } },
+  { name: '도윤', lang: 'ko', country: 'KR', home: 'Daegu, Korea', voice: 'Charon', look: { fur: 5, top: 2, bottom: 1, hat: 4 } },
 ];
 
 /** Hello, in the language of whoever came close: `{name}` is the passer-by's own. */
@@ -71,6 +72,7 @@ export class BotBrain {
   readonly lang: string;
   readonly country: string;
   readonly home: string;
+  readonly voice: string;
   readonly look: AvatarLook;
   private readonly random: () => number;
   private target: { x: number; z: number } | null = null;
@@ -89,6 +91,7 @@ export class BotBrain {
     this.lang = persona.lang;
     this.country = persona.country;
     this.home = persona.home;
+    this.voice = persona.voice;
     // In the Christmas season the passers-by are dressed as Santa too.
     this.look = christmasSeason(Date.now()) ? { ...persona.look, hat: 5, suit: 1 } : persona.look;
     this.random = mulberry32(seed);
@@ -107,6 +110,28 @@ export class BotBrain {
   /** Whether they are in a conversation with this person right now. */
   talkingWith(id: number, now: number): boolean {
     return this.partner === id && now < this.talkUntil;
+  }
+
+  /** With nobody right now. */
+  free(now: number): boolean {
+    return now >= this.talkUntil;
+  }
+
+  /** A visitor with their microphone on stands by them: they stop and face them for a while, waiting for a word. False when they are with somebody else. */
+  attend(now: number, from: number, holdMs: number): boolean {
+    if (this.partner !== from && now < this.talkUntil) return false;
+    if (this.partner !== from) this.turns = [];
+    this.partner = from;
+    this.talkUntil = Math.max(this.talkUntil, now + holdMs);
+    return true;
+  }
+
+  /** Hello, in the visitor's language (and which language it came out in). */
+  hello(lang: string): { text: string; lang: string } {
+    const list = lines(GREETINGS, lang);
+    const text = list[Math.floor(this.random() * list.length)].replace('{name}', this.name);
+    this.turns.push({ role: 'assistant', content: text });
+    return { text, lang: GREETINGS[lang] ? lang : 'en' };
   }
 
   /** Somebody spoke to them: they stand, face them, and remember what was said. Gives the conversation so far. */

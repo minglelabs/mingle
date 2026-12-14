@@ -85,6 +85,9 @@ const server = http.createServer(async (request, response) => {
       for (const language of targets) if (language.split('-')[0] === found.split('-')[0]) translations[language] = text;
       return json(200, { translations, sourceLanguage: found });
     }
+    case 'npc-tts':
+      // A passer-by's line aloud: an empty WAV stands in for the clip.
+      return json(200, { audio: 'UklGRiQAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQAAAAA=', mime: 'audio/wav' });
     default:
       return json(404, { error: 'not_found' });
   }

@@ -179,6 +179,10 @@ export type TtsSynthesisInput = {
   text: string
   /** Normalized base language code (e.g. "ko"), or null. */
   language: string | null
+  /** A Gemini voice instead of the language's (a Hash Seoul passer-by has their own). */
+  voiceId?: string
+  /** A delivery style instead of the language's; null sends none. */
+  style?: string | null
 }
 
 type GeminiAudioContent = {
@@ -391,8 +395,8 @@ export async function synthesizeWithGemini(
   input: TtsSynthesisInput & { modelId: string },
 ): Promise<TtsSynthesisResult> {
   const modelId = input.modelId
-  const voiceId = getGeminiTtsVoice(input.language)
-  const style = getGeminiTtsStyle(input.language)
+  const voiceId = input.voiceId || getGeminiTtsVoice(input.language)
+  const style = input.style !== undefined ? input.style : getGeminiTtsStyle(input.language)
   const apiKey = (process.env.GEMINI_API_KEY || '').trim()
   if (!apiKey) {
     return { ok: false, provider: 'gemini', reason: 'missing_credentials', modelId, voiceId }

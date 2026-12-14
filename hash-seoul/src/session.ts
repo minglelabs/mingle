@@ -45,6 +45,8 @@ import { Voice, type Caption } from './voice/voice.ts';
 import type { Engine, Nearby } from './world/engine.ts';
 import { QUALITY_SETTINGS, type QualitySetting, type Tier } from './world/quality.ts';
 
+/** After an AI passer-by's voice ends: what the microphone still hears of it is not the visitor's. */
+const NPC_ECHO_MS = 600;
 const PROFILE_KEY = 'hash-seoul:profile';
 const HINT_KEY = 'hash-seoul:hint';
 const DRESS_KEY = 'hash-seoul:dress-hint';
@@ -246,6 +248,9 @@ class Session {
   private readonly players = new Map<number, PlayerInfo>();
   private readonly byVid = new Map<string, number>();
   private speaking: number[] = [];
+  /** The AI passer-by's voice that is playing, and until when the visitor's own words are not sent on to them (the microphone hears that voice). */
+  private npcAudio: HTMLAudioElement | null = null;
+  private npcDeafUntil = 0;
   private toastSeq = 0;
   private toastTimer = 0;
   private arrivalSeq = 0;
@@ -310,6 +315,7 @@ class Session {
       onCaption: (caption) => this.onCaption(caption),
       onMicDenied: () => {
         store.set({ micOn: false, micDenied: true });
+        this.tellMic();
         this.toast('toast.micDenied');
       },
       onPlaybackBlocked: (blocked) => store.set({ soundBlocked: blocked && store.get().soundOn }),
@@ -680,6 +686,7 @@ class Session {
         break;
       }
       case 'welcome': {
+        this.tellMic();
         const weather = parseWeather(message.weather);
         if (weather) engine?.setWeather(weather);
         engine?.setHearts(message.hearts?.n??0);
@@ -840,6 +847,9 @@ class Session {
       case 'talk':
         this.onTalk(message.talk, message.grant, message.held === true);
         if (message.talk && message.interpret !== undefined) store.set({ interpreting: message.interpret });
+        return;
+      case 'npc_voice':
+        this.playNpcVoice(message.from, message.mime, message.audio);
         return;
       case 'ai':
         store.set({ ai: message.ai });
@@ -1025,6 +1035,7 @@ class Session {
   private onTalk(talk: TalkState | null, grant?: VoiceGrant, held = false): void {
     const previous = store.get().talk;
     if (!talk) {
+      this.quietNpc();
       this.voice.leave();
       // The party only waits for somebody who dropped (a reload): nothing ended.
       if (held) void 0;
@@ -1038,10 +1049,11 @@ class Session {
       this.engine?.setParty([]);
       return;
     }
+    if (!talk.npc) this.quietNpc();
     const names = this.talkNames(talk.members);
     const changedRoom = !previous || previous.room !== talk.room;
     const party = talk.party && talk.party.length > 1 ? talk.party : undefined;
-    store.set({ talk: { room: talk.room, members: talk.members, names, ...(party ? { party } : {}) } });
+    store.set({ talk: { room: talk.room, members: talk.members, names, ...(party ? { party } : {}), ...(talk.npc ? { npc: talk.npc } : {}) } });
     const me = store.get().me;
     if (party && !previous?.party) {
       const pinner = party[0] === me?.id ? null : this.players.get(party[0]);
@@ -1115,6 +1127,8 @@ class Session {
 
 
     if (expect) window.setTimeout(() => this.patchLine(finalId, { waitingTranslation: false }), 9000);
+    // Said aloud to the AI passer-by of this talk: they answer it.
+    if (mine && state.talk?.npc && Date.now() >= this.npcDeafUntil) this.client.send({ t: 'npc_say', text });
   }
 
 
@@ -1163,6 +1177,43 @@ class Session {
     const next = !store.get().micOn;
     store.set({ micOn: next, micDenied: false });
     this.voice.setMic(next);
+    this.tellMic();
+  }
+
+  private quietNpc(): void {
+    this.npcAudio?.pause();
+    this.npcAudio = null;
+    this.npcDeafUntil = 0;
+  }
+
+  /** The server knows whether the microphone is on: with it on, an AI passer-by the visitor stands by talks with them aloud. */
+  private tellMic(): void {
+    if (this.client.connected) this.client.send({ t: 'mic', on: store.get().micOn });
+  }
+
+  /** The AI passer-by of the visitor's talk says their line aloud (while the page's sound is on). */
+  private playNpcVoice(from: number, mime: string, audio: string): void {
+    const state = store.get();
+    if (!state.soundOn || state.talk?.npc !== from) return;
+    this.npcAudio?.pause();
+    const clip = new Audio(`data:${mime};base64,${audio}`);
+    this.npcAudio = clip;
+    // What the visitor's own microphone picks up of it is not theirs to answer: nothing they "say" until it is over.
+    this.npcDeafUntil = Date.now() + 15_000;
+    const over = () => {
+      if (this.npcAudio !== clip) return;
+      this.npcAudio = null;
+      this.npcDeafUntil = Date.now() + NPC_ECHO_MS;
+      this.speaking = this.speaking.filter((id) => id !== from);
+      this.engine?.setTalk(store.get().talk?.members ?? [], this.speaking);
+    };
+    clip.addEventListener('ended', over);
+    clip.addEventListener('error', over);
+    clip.play().then(() => {
+      if (this.npcAudio !== clip) return;
+      if (!this.speaking.includes(from)) this.speaking = [...this.speaking, from];
+      this.engine?.setTalk(store.get().talk?.members ?? [], this.speaking);
+    }, over);
   }
 
   /** Joining voice talks with whoever is near, on or off (remembered on this device). */

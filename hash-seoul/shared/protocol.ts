@@ -106,6 +106,8 @@ export type TalkState = {
   members: number[];
   /** The receiver's pinned talk: these stay in it however far apart they walk (the receiver included). */
   party?: number[];
+  /** A talk with an AI passer-by (their id): what the visitor says aloud is answered aloud. */
+  npc?: number;
 };
 
 export type VoiceGrant = { url: string; token: string; room: string; interpret: boolean };
@@ -182,6 +184,10 @@ export type ClientMessage =
   | { t: 'voice'; state: 'joined' | 'left' | 'failed'; room: string }
   /** Joining voice talks with whoever is near, on or off. */
   | { t: 'voice_auto'; on: boolean }
+  /** The visitor's microphone, on or off: with it on, an AI passer-by they stand by talks with them aloud. */
+  | { t: 'mic'; on: boolean }
+  /** What the visitor just said aloud to the AI passer-by they are in a talk with (the interpreter's words for it). */
+  | { t: 'npc_say'; text: string }
   /** Keeps the visitor's talk together however far apart its people walk (up to MAX_PARTY), or leaves it. */
   | { t: 'pin' }
   | { t: 'unpin' }
@@ -263,6 +269,8 @@ export type ServerMessage =
    * `held`: alone only because the rest of their party dropped out for a moment; the party is kept for them (PARTY_HOLD_MS).
    */
   | { t: 'talk'; talk: TalkState | null; grant?: VoiceGrant; interpret?: boolean; held?: boolean }
+  /** The AI passer-by of the receiver's talk says this aloud: a whole clip (base64), for the line they just wrote. */
+  | { t: 'npc_voice'; from: number; mime: string; audio: string }
   | { t: 'ai'; ai: AiState }
   /** The free AI minutes ran out: show the sign-in sheet. */
   | { t: 'gate'; reason: 'ai_limit' }
