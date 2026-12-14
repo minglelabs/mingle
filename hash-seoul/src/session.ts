@@ -729,11 +729,13 @@ class Session {
         for (const player of message.players) this.addPlayer(player, typeof player.air === 'number' && this.cometsOn());
         this.inviteCode = message.invite ?? '';
         // The invitation is used up: a reload of this address comes back as a reload, not as a newcomer.
-        if (!this.wasInside && config.invited) {
+        if (!this.wasInside && (config.invited || config.entry.via || config.entry.ref)) {
           try {
             const query = new URLSearchParams(location.search);
             query.delete('join');
             query.delete('near');
+            // and so is the tag on the way in: a reload is not another visit by that link
+            for (const key of ['via', 'ref', 'utm_source', 'utm_medium', 'utm_campaign']) query.delete(key);
             history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}${location.hash}`);
           } catch {
             // the address keeps it

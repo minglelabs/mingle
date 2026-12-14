@@ -28,6 +28,18 @@ it('separates sessions from people across KST midnight, reconnects, maps and shu
   a.shutdown();
 });
 
+it('counts each day\'s visitors by the way and the site they came in by (their first visit that day)',()=>{
+  let now=Date.parse('2026-12-15T10:00:00+09:00');
+  const a=new Attendance('', 'test',()=>now);
+  const guest=(sub:string)=>({sub,name:'',kind:'guest' as const,exp:1});
+  a.enter(guest('a'),0,{via:'photo',ref:'threads.net'});
+  now+=1000; a.enter(guest('a'),0);
+  now+=1000; a.enter(guest('b'),0,{via:'threads'});
+  now+=1000; a.enter(guest('c'),0);
+  expect(a.report('2026-12-15')!.sources).toEqual({via:{photo:1,threads:1,direct:1},ref:{'threads.net':1,none:2}});
+  a.shutdown();
+});
+
 it('persists closing times on graceful restart and estimates interruptions from the last pulse',()=>{
   const dir=mkdtempSync(join(tmpdir(),'seoul-visits-'));
   let now=Date.parse('2026-12-13T10:00:00+09:00');

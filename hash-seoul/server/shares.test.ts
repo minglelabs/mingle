@@ -42,7 +42,7 @@ describe('links to send outside', () => {
     const page = ask(shares, `/p/${id}`);
     expect(page.status).toBe(200);
     expect(page.body).toContain(`<meta property="og:image" content="https://hashseoul.example/photo/${id}.jpg" />`);
-    expect(page.body).toContain('href="/"');
+    expect(page.body).toContain('href="/?via=photo"');
     expect(ask(shares, '/p/aaaaaaaaaaaa').status).toBe(404);
     expect(ask(shares, '/health').handled).toBe(false);
   });
@@ -52,7 +52,7 @@ describe('links to send outside', () => {
     const page = ask(shares, `/b?f=c&n=${encodeURIComponent('하늘')}`);
     expect(page.body).toContain('하늘 sent you a warm custard Boong-Uh-Pang');
     expect(page.body).toContain('og-boong-uh-pang-custard.jpg');
-    expect(page.body).toContain(`location.replace("/?gift=c&from=${encodeURIComponent('하늘')}")`);
+    expect(page.body).toContain(`location.replace("/?gift=c&from=${encodeURIComponent('하늘')}&via=gift")`);
     const sly = ask(shares, `/b?n=${encodeURIComponent('"><script>x</script>')}`);
     expect(sly.body).not.toContain('<script>x');
     expect(sly.body).toContain('og-boong-uh-pang-redbean.jpg');
@@ -81,10 +81,23 @@ describe('links to send outside', () => {
       shares.handle({ method: 'GET', headers: { host: 'seoul.test' } } as never, response as never, new URL(`http://seoul.test${path}`), '1.1.1.1', {});
       return body;
     };
-    expect(await page('/b?f=r&n=Mina&c=abcDEF12&i=2&x=-20.04&z=292')).toContain('location.replace("/?i=2&join=abcDEF12&near=-20,292&gift=r&from=Mina")');
-    expect(await page('/h?n=Mina&c=abcDEF12&i=0&x=1&z=300')).toContain('href="/?i=0&#38;join=abcDEF12&#38;near=1,300"');
-    expect(await page('/n/abc?c=abcDEF12&i=0&x=1&z=300')).toContain('href="/?i=0&#38;join=abcDEF12&#38;near=1,300"');
-    expect(await page('/h?n=Mina')).toContain('href="/"');
+    expect(await page('/b?f=r&n=Mina&c=abcDEF12&i=2&x=-20.04&z=292')).toContain('location.replace("/?i=2&join=abcDEF12&near=-20,292&gift=r&from=Mina&via=gift")');
+    expect(await page('/h?n=Mina&c=abcDEF12&i=0&x=1&z=300')).toContain('href="/?i=0&#38;join=abcDEF12&#38;near=1,300&#38;via=heart"');
+    expect(await page('/n/abc?c=abcDEF12&i=0&x=1&z=300')).toContain('href="/?i=0&#38;join=abcDEF12&#38;near=1,300&#38;via=note"');
+    expect(await page('/h?n=Mina')).toContain('href="/?via=heart"');
+  });
+
+  it('a link page passes on which link it was and the site that sent the visitor to it (the host only)', () => {
+    const shares = new Shares('');
+    let body = '';
+    const response = { writeHead: () => undefined, end: (text?: string) => { body = text ?? ''; } };
+    const open = (path: string, referer?: string) => {
+      shares.handle({ method: 'GET', headers: { host: 'seoul.test', ...(referer ? { referer } : {}) } } as never, response as never, new URL(`http://seoul.test${path}`), '1.1.1.1', {});
+      return body;
+    };
+    expect(open('/i?c=abcDEF12&i=1&x=1&z=2', 'https://www.threads.net/@someone/post/123?x=secret')).toContain('location.replace("/?i=1&join=abcDEF12&near=1,2&via=invite&ref=threads.net")');
+    expect(open('/i?c=abcDEF12', 'http://seoul.test/p/aaaaaaaaaaaa')).toContain('location.replace("/?i=0&join=abcDEF12&via=invite")');
+    expect(open('/h', 'not a url')).toContain('href="/?via=heart"');
   });
 
   it('a link\'s preview is in English only: nothing Korean but what a visitor wrote themself', () => {

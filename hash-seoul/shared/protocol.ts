@@ -177,7 +177,7 @@ export type ClientMessage =
   /** `fall`: they are diving in out of the sky (it began on the tap, before the connection), this many seconds so far. */
   /** `join`: they came by somebody's invitation link (that person's `invite` code): they land beside them, in their party. `near`: where that person stood, should they be gone. */
   /** `at`: the page was reloaded: where they stood, to stand there again (the server checks it is open ground). */
-  | { t: 'hello'; v: number; name: string; lang: string; country?: string; look: AvatarLook; auto?: boolean; interpret?: boolean; fall?: number; at?: { x: number; z: number; r: number }; join?: string; near?: { x: number; z: number } }
+  | { t: 'hello'; v: number; name: string; lang: string; country?: string; look: AvatarLook; auto?: boolean; interpret?: boolean; fall?: number; at?: { x: number; z: number; r: number }; join?: string; near?: { x: number; z: number }; via?: string; ref?: string }
   | { t: 'ride'; board: boolean }
   | { t: 'pos'; x: number; z: number; r: number; m: MoveState }
   | { t: 'chat'; text: string; cid: string }
@@ -459,4 +459,19 @@ export function sanitizeLook(value: unknown): AvatarLook {
 
 export function instanceLabel(index: number): string {
   return String(index + 1).padStart(2, '0');
+}
+
+/**
+ * How a visitor came in, for the attendance counts: `via` names the way (a link of ours: photo, note, invite, gift,
+ * heart; or a tag put on a link posted elsewhere, `?via=threads`), `ref` the site the visit came from (its host only).
+ */
+export function entryVia(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const via = value.trim().toLowerCase();
+  return /^[a-z0-9_-]{1,24}$/.test(via) ? via : null;
+}
+export function entryRef(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const host = value.trim().toLowerCase().replace(/^www\./, '');
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && host.length <= 80 ? host : null;
 }

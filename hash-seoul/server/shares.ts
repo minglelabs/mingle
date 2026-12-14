@@ -14,7 +14,7 @@ import { randomBytes } from 'node:crypto';
 import { createReadStream, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import { sanitizeName } from '../shared/protocol.ts';
+import { sanitizeName, entryRef } from '../shared/protocol.ts';
 
 /** A picture is a 3:4 JPEG of a phone's screen: well under this. */
 export const PHOTO_MAX_BYTES = 900 * 1024;
@@ -176,7 +176,17 @@ export class Shares {
     const place = [url.searchParams.get('x'), url.searchParams.get('z')].map((value) => (value === null ? NaN : Math.round(Number(value) * 10) / 10));
     const beside = `${code ? `&join=${code}` : ''}${place.every(Number.isFinite) ? `&near=${place[0]},${place[1]}` : ''}`;
     /** The way into the square from a page: beside the sender when the link says where. */
-    const way = (more = '') => (beside ? `/?i=${copy}${beside}${more}` : more ? `/?${more.slice(1)}` : '/');
+    // Which of our links it was, and the site that sent the visitor to it (the host only): counted, nothing else.
+    const sent = (() => {
+      try {
+        const from = new URL(String(request.headers.referer ?? '')).host;
+        return from && from !== String(request.headers.host ?? '') ? entryRef(from) : null;
+      } catch {
+        return null;
+      }
+    })();
+    const tag = (via: string) => `&via=${via}${sent ? `&ref=${encodeURIComponent(sent)}` : ''}`;
+    const way = (via: string, more = '') => `/?${(beside ? `i=${copy}${beside}` : '') + more + tag(via)}`.replace('/?&', '/?');
     const picture = /^\/photo\/([a-z0-9]{12})\.jpg$/.exec(url.pathname);
     if (picture) {
       const path = this.file(picture[1]);
@@ -195,7 +205,7 @@ export class Shares {
       }
       const image = `${origin}/photo/${shown[1]}.jpg`;
       html(200, page({ title: 'A photo from Gwanghwamun Square · Hash Seoul', description: 'Walk Gwanghwamun Square and Gyeongbokgung Palace and take photos with friends from around the world.', image, width: 1080, height: 1656, url: `${origin}/p/${shown[1]}` },
-        `<main><img src="/photo/${shown[1]}.jpg" alt="" /><h1>A photo from Gwanghwamun Square, Seoul</h1><a href="${escapeHtml(way())}" data-testid="enter">Enter</a></main>`));
+        `<main><img src="/photo/${shown[1]}.jpg" alt="" /><h1>A photo from Gwanghwamun Square, Seoul</h1><a href="${escapeHtml(way('photo'))}" data-testid="enter">Enter</a></main>`));
       return true;
     }
     const winter = { image: `${origin}/og-seoul-winter-v1.jpg`, width: 1734, height: 907 };
@@ -205,12 +215,12 @@ export class Shares {
       const title = note ? `A line ${note.name} left at Gwanghwamun Square` : 'The winter mailbox at Gwanghwamun Square';
       const line = note ? `“${note.text}”` : 'Visitors to Gwanghwamun Square each left a line here.';
       html(200, page({ title, description: `${line} · Come to Gwanghwamun Square in Seoul and leave yours.`, ...winter, url: `${origin}/n/${noted[1]}` },
-        `<main><h1>${escapeHtml(title)}</h1><h1>${escapeHtml(line)}</h1><p>A line left at Gwanghwamun Square, Seoul</p><a href="${escapeHtml(way())}" data-testid="enter">Leave yours</a></main>`));
+        `<main><h1>${escapeHtml(title)}</h1><h1>${escapeHtml(line)}</h1><p>A line left at Gwanghwamun Square, Seoul</p><a href="${escapeHtml(way('note'))}" data-testid="enter">Leave yours</a></main>`));
       return true;
     }
     if (url.pathname === '/i') {
       const name = sanitizeName(url.searchParams.get('n'), '');
-      const into = `/?i=${copy}${beside}`;
+      const into = `/?i=${copy}${beside}${tag('invite')}`;
       const title = name ? `${name} is waiting for you at Gwanghwamun Square` : 'Meet me at Gwanghwamun Square';
       html(200, page({ title, description: 'Open the link to land right beside them at Gwanghwamun Square, Seoul.', ...winter, url: `${origin}/i` },
         `<main><h1>${escapeHtml(title)}</h1><p>Open to land right beside them at Gwanghwamun Square</p><a href="${escapeHtml(into)}" data-testid="enter">Join</a></main><script>location.replace(${JSON.stringify(into)})</script>`));
@@ -222,7 +232,7 @@ export class Shares {
       const title = name ? `${name} gave a heart to the Giving Berry at Gwanghwamun ❤️` : 'Hearts are gathering at the Giving Berry at Gwanghwamun ❤️';
       const description = `${total > 0 ? `${total.toLocaleString('en-US')} ${total === 1 ? 'heart' : 'hearts'} so far. ` : ''}Come to Gwanghwamun Square in Seoul and add yours.`;
       html(200, page({ title, description, ...winter, url: `${origin}/h${name ? `?n=${encodeURIComponent(name)}` : ''}` },
-        `<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><a href="${escapeHtml(way())}" data-testid="enter">Add yours</a></main>`));
+        `<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><a href="${escapeHtml(way('heart'))}" data-testid="enter">Add yours</a></main>`));
       return true;
     }
     if (url.pathname === '/b') {
@@ -230,7 +240,7 @@ export class Shares {
       const name = sanitizeName(url.searchParams.get('n'), '');
       const filling = cream ? 'custard' : 'red bean';
       const title = name ? `${name} sent you a warm ${filling} Boong-Uh-Pang 🐟` : `A warm ${filling} Boong-Uh-Pang is here for you 🐟`;
-      const into = way(`&gift=${cream ? 'c' : 'r'}${name ? `&from=${encodeURIComponent(name)}` : ''}`);
+      const into = way('gift', `&gift=${cream ? 'c' : 'r'}${name ? `&from=${encodeURIComponent(name)}` : ''}`);
       html(200, page({ title, description: 'Come and get it at Gwanghwamun Square in Seoul before it gets cold.', image: `${origin}/og-boong-uh-pang-${cream ? 'custard' : 'redbean'}.jpg`, width: 1200, height: 630, url: `${origin}/b?f=${cream ? 'c' : 'r'}${name ? `&n=${encodeURIComponent(name)}` : ''}` },
         `<main><img src="/og-boong-uh-pang-${cream ? 'custard' : 'redbean'}.jpg" alt="" /><h1>${escapeHtml(title)}</h1><p>A warm Boong-Uh-Pang is waiting for you in Seoul</p><a href="${escapeHtml(into)}" data-testid="enter">Get it</a></main><script>location.replace(${JSON.stringify(into)})</script>`));
       return true;

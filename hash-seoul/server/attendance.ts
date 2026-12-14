@@ -7,7 +7,8 @@ import type { SeoulTicket } from './ticket.ts';
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
 export const seoulDate = (ms: number) => new Date(ms + 9 * HOUR).toISOString().slice(0,10);
-type Row = { visitor: string; kind: string; instance: number; entered: number; exited: number | null; reason: string | null };
+type Row = { visitor: string; kind: string; instance: number; entered: number; exited: number | null; reason: string | null; via: string | null; ref: string | null };
+export type Entry = { via?: string | null; ref?: string | null };
 
 // One writer, like the world itself. No client event, raw account id, name, ticket or address is stored.
 export class Attendance {
@@ -31,6 +32,10 @@ export class Attendance {
       UPDATE visits SET exited=max(entered,coalesce((SELECT ts FROM pulse WHERE id=1),entered)),reason='interrupted'
         WHERE exited IS NULL;
     `);
+    // How each visit came in (added 12-15; older rows have neither).
+    const columns = new Set((this.db.prepare('PRAGMA table_info(visits)').all() as { name: string }[]).map((c) => c.name));
+    if (!columns.has('via')) this.db.exec('ALTER TABLE visits ADD COLUMN via TEXT');
+    if (!columns.has('ref')) this.db.exec('ALTER TABLE visits ADD COLUMN ref TEXT');
     this.pulse();
   }
 
@@ -51,12 +56,12 @@ export class Attendance {
     } catch { this.failure(); }
   }
 
-  enter(ticket: SeoulTicket, instance: number) {
+  enter(ticket: SeoulTicket, instance: number, entry: Entry = {}) {
     if (this.closing) return;
     try {
       const visitor=createHmac('sha256',this.key).update('seoul-visits-v1:'+ticket.kind+':'+ticket.sub).digest('hex');
-      const id=this.db.prepare('INSERT INTO visits(visitor,kind,instance,entered) VALUES(?,?,?,?)')
-        .run(visitor,ticket.kind,instance,this.now()).lastInsertRowid;
+      const id=this.db.prepare('INSERT INTO visits(visitor,kind,instance,entered,via,ref) VALUES(?,?,?,?,?,?)')
+        .run(visitor,ticket.kind,instance,this.now(),entry.via??'direct',entry.ref??null).lastInsertRowid;
       return (code: number) => {
         if (this.closing) return;
         try {
@@ -115,7 +120,12 @@ export class Attendance {
     const hourly=Array.from({length:Math.max(0,Math.min(24,Math.floor((now-start)/HOUR)+1))},(_,hour)=>({
       hour,...bucket(start+hour*HOUR,start+(hour+1)*HOUR)
     }));
-    return {date,timezone:'Asia/Seoul',instance:instance??'all',healthy:this.healthy,summary:bucket(start,start+DAY),hourly};
+    // Visitors who came in that day, by the way their first visit of the day came (people, not reloads).
+    const first=new Map<string,Row>();
+    for(const row of [...rows].sort((a,b)=>a.entered-b.entered)) if(row.entered>=start&&!first.has(row.visitor)) first.set(row.visitor,row);
+    const tally=(pick:(row:Row)=>string)=>{const out:Record<string,number>={};for(const row of first.values()){const key=pick(row);out[key]=(out[key]??0)+1;}return out;};
+    const sources={via:tally((row)=>row.via??'unknown'),ref:tally((row)=>row.ref??'none')};
+    return {date,timezone:'Asia/Seoul',instance:instance??'all',healthy:this.healthy,summary:bucket(start,start+DAY),sources,hourly};
   }
 }
 
