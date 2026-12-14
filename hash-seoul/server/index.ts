@@ -16,6 +16,7 @@
 import { SeoulWeather } from './weather.ts';
 import { Attendance, attendanceCsv, seoulDate } from './attendance.ts';
 import { Hearts } from './hearts.ts';
+import { Pastries } from './pastries.ts';
 import { openMarket } from '../shared/map.ts';
 import { christmasSeason } from '../shared/seoul.ts';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -49,6 +50,7 @@ const marketSeason = () => openMarket(christmasSeason(Date.now()));
 marketSeason();
 setInterval(marketSeason, 10 * 60_000).unref();
 const hearts = new Hearts(config.dataDir);
+const pastries = new Pastries(config.dataDir);
 const shares = new Shares(config.dataDir);
 const friends = new Friends(config.dataDir);
 shares.note = (id) => {
@@ -75,11 +77,14 @@ if (PARTIES_FILE) {
   }
 }
 function makeInstance(index: number): Instance {
-  const instance = new Instance(index, { config, backend, budget, notes, weather, hearts, attendance, friends });
+  const instance = new Instance(index, { config, backend, budget, notes, weather, hearts, attendance, friends, pastries });
   if (Date.now() - bootAt < PARTY_HOLD_MS) instance.keepParties(keptParties[String(index)] ?? []);
   return instance;
 }
 const instances: Instance[] = [makeInstance(0)];
+pastries.onReply = (gift, reply) => {
+  for (const instance of instances) instance.pastryReplied(gift, reply);
+};
 hearts.onChange = (total) => {
   for (const instance of instances) instance.heartsChanged(total);
 };
@@ -245,6 +250,7 @@ const timers = [
     budget.flush();
     notes.flush();
     hearts.flush();
+    pastries.flush();
     attendance?.pulse();
   }, 15_000),
 ];
@@ -256,6 +262,7 @@ function shutdown(signal: string): void {
   budget.flush();
   notes.flush();
   hearts.flush();
+  pastries.flush();
   attendance?.shutdown();
   if (PARTIES_FILE) {
     try {

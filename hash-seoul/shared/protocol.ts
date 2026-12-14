@@ -59,6 +59,10 @@ export type AvatarLook = {
 export type PlayerKind = 'guest' | 'member' | 'bot';
 
 export type HeartRow = { id:number; name:string; ts:number };
+export type PastryReply = 'bite' | 'ate' | 'thanks';
+/** One pastry in a visitor's log: `sent` by them (to `name`) or got (from `name`), and what the one who got it did with it. */
+export type PastryRow = { id: number; at: number; cream: boolean; sent: boolean; name: string; ai: boolean; replies: PastryReply[] };
+
 export type PlayerInfo = {
   id: number;
   /** Where they are from (ISO country, '' or absent when not said): its flag stands before the name. */
@@ -205,6 +209,10 @@ export type ClientMessage =
   | { t:'interpret'; on:boolean }
   | { t:'pastry_send'; id:number; cream:boolean }
   | { t:'pastry_take' }
+  /** The one who got a pastry (`gid`, from the `pastry` message) took a bite, ate it all, or says thanks. */
+  | { t:'pastry_reply'; gid:number; reply:PastryReply }
+  /** This visitor's pastries, sent and got. */
+  | { t:'pastry_log' }
   | { t:'invite'|'accept'; id:number }
   /** The shutter: a picture of whoever is near, in PHOTO_COUNTDOWN_MS. */
   | ({ t: 'photo' } & PhotoView)
@@ -295,7 +303,10 @@ export type ServerMessage =
   | ({ t: 'photo'; id: number; in: number; with: number[]; place: string } & PhotoView)
   /** The square's hearts went up (to everybody); `given` tells the receiver theirs is in today. */
   | { t:'heart_page'; rows:HeartRow[]; participants:number; more:boolean; before?:number }
-  | { t:'pastry'; name:string; cream:boolean }
+  | { t:'pastry'; name:string; cream:boolean; gid?:number }
+  /** Somebody replied to a pastry this visitor gave them. */
+  | { t:'pastry_replied'; name:string; reply:PastryReply }
+  | { t:'pastry_log'; rows:PastryRow[] }
   | { t:'pastry_result'; result:'sent'|'away'|'busy'|'left' }
   | { t:'invited'; id:number }
   | { t:'party_error' }
