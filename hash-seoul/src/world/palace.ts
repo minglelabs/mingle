@@ -636,11 +636,14 @@ function addLanterns(batch: Batch): void {
   }
 }
 
-export function buildStaticWorld(): Batch {
+export function buildStaticWorld(projections?: Map<string,THREE.BufferGeometry>): Batch {
   const batch = new Batch();
   for (const spec of HALLS) {
+    const capture=projections && ['gwanghwamun','heungnyemun','geunjeongmun','geunjeongjeon'].includes(spec.id)
+      ? batch.startProjection() : null;
     if (spec.stoneGate) addStoneGate(batch, spec);
     else addHall(batch, spec, spec.id === 'geunjeongjeon' ? TERRACE.tiers[1].h : spec.id === 'gyeonghoeru' ? 0 : 0);
+    if(capture) projections?.set(spec.id,capture(spec.z));
   }
   // The throne: a red seat before the painted screen of sun, moon and five peaks, seen through the open front.
   const throne = HALL_BY_ID.geunjeongjeon;

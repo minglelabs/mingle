@@ -1,3 +1,4 @@
+import { createPalaceShow } from './palaceShow.ts';
 // The 3D view: builds the square and the palace once, then every frame moves
 // the visitor (joystick, keys or a tap on the ground), eases everybody else
 // toward where the server last saw them, follows with the camera and pins the
@@ -12,7 +13,7 @@ import { Avatar, BlobShadows, lookColor } from './avatar.ts';
 import { ARRIVAL_LOOK, BODY_CENTER, DRESS_SEC, FALL_SEC, STAND_UP_SEC, WATCHED_FROM, arrivalFov, arrivalView, createComets, placeArrived, placeArriving, type ArrivalPose, type Comets } from './arrival.ts';
 import { createDiveSky, type DiveSky } from './divesky.ts';
 import { GROUND_DEPTH, GROUND_WIDTH, paintGround } from './ground.ts';
-import { NOTE_BOARD_LABEL_HEIGHT, createNoteBoardSlips, type NoteBoardSlips } from './noteboards.ts';
+import { NOTE_BOARD_LABEL_HEIGHT } from './noteboards.ts';
 import { addPalaceSigns, buildStaticWorld } from './palace.ts';
 import { SPOT_COLORS, SPOT_LABEL_HEIGHT } from './spots.ts';
 import { createCity, type City } from './city.ts';
@@ -257,7 +258,6 @@ export class Engine {
   private weather: Weather = CLEAR_WEATHER;
   private skyAge = Infinity;
   private readonly shadows: BlobShadows;
-  private readonly noteSlips: NoteBoardSlips;
   private readonly boardTags: BoardTag[] = [];
   private readonly spotTags: SpotTag[] = [];
   /** The seat the visitor is on, or on the way to. */
@@ -405,7 +405,11 @@ export class Engine {
     this.scene.add(apron);
 
     addPalaceSigns(this.scene);
-    for (const mesh of buildStaticWorld().build(materials)) this.scene.add(mesh);
+    const facades=new Map<string,THREE.BufferGeometry>();
+    for (const mesh of buildStaticWorld(facades).build(materials)) this.scene.add(mesh);
+    const show=createPalaceShow(facades,()=>this.seoulNow());
+    this.animated.push(show);
+    this.scene.add(show.object);
     this.city = createCity();
     this.lanternGlow = createLanternGlow(heightAt);
     this.scene.add(createHills(), this.city.object, createTrees(), this.lanternGlow);
@@ -433,9 +437,6 @@ export class Engine {
     this.applyTier();
 
     // The guestbooks: paper slips on the ropes, and a label floating over each.
-    this.noteSlips = createNoteBoardSlips();
-    this.animated.push(this.noteSlips);
-    this.scene.add(this.noteSlips.object);
     for (const board of NOTE_BOARDS) {
       const tag = document.createElement('div');
       tag.className = 'board-tag';
@@ -828,7 +829,6 @@ export class Engine {
 
   /** How many notes each place's guestbook holds, and what the labels over the boards say. */
   setNoteBoards(counts: Record<string, number>, label: string): void {
-    this.noteSlips.setCounts(counts);
     for (const board of this.boardTags) {
       const count = counts[board.place] ?? 0;
       board.textEl.textContent = label;

@@ -17,6 +17,26 @@ const normalMatrix = new THREE.Matrix3();
 export class Batch {
   private readonly buckets = new Map<MaterialKey, Bucket>();
 
+  /** Record only triangles added between a landmark's start and end.
+   * Reuse its silhouette and doorways for the additive light pass. */
+  startProjection() {
+    const starts = new Map([...this.buckets].map(([key,b])=>[key,b.indices.length]));
+    return (centerZ:number) => {
+      const points:number[]=[];
+      for(const [key,b] of this.buckets){
+        for(let i=starts.get(key)??0;i<b.indices.length;i+=3){
+          const a=b.indices[i]*3, d=b.indices[i+1]*3, e=b.indices[i+2]*3;
+          if(Math.max(b.positions[a+2],b.positions[d+2],b.positions[e+2])<=centerZ) continue;
+          for(const j of [a,d,e]) points.push(b.positions[j],b.positions[j+1],b.positions[j+2]);
+        }
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+      g.computeBoundingSphere();
+      return g;
+    };
+  }
+
   private bucket(key: MaterialKey): Bucket {
     let bucket = this.buckets.get(key);
     if (!bucket) {
