@@ -3064,6 +3064,28 @@ async function coreChecks(): Promise<void> {
     await a.lookAt({ x: -21.5, z: 10 });
     await a.still();
     await a.shot('20-busking');
+    // Its screen: a YouTube link pasted here is on for everybody before the stage (the player itself is not loaded here).
+    await a.page.route('**://www.youtube-nocookie.com/**', (route) => route.abort());
+    await a.page.getByTestId('screen-link').fill('not a link');
+    await a.page.getByTestId('screen-play').tap();
+    await sleep(300);
+    assert.equal((await a.page.evaluate(() => window.__seoul.store.get().screen)), null, 'only a YouTube link goes on the screen');
+    await a.page.getByTestId('screen-link').fill('https://youtu.be/dQw4w9WgXcQ?si=x');
+    await a.page.getByTestId('screen-play').tap();
+    await a.page.getByTestId('screen-video').waitFor({ timeout: 5000 });
+    const src = await a.page.getByTestId('screen-video').getAttribute('src');
+    assert.ok(src?.startsWith('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?'), `the screen plays the video: ${src}`);
+    await sleep(1500);
+    assert.equal(await a.page.evaluate(() => window.__seoul.session.music.playing), null, 'the carols are silent while the screen plays');
+    await a.still();
+    await a.shot('20-busking-screen');
+    // Folded away, the square's music is back; whoever walks in later finds the video on.
+    await a.page.getByTestId('screen-shut').tap();
+    await a.page.getByTestId('screen-open').waitFor({ timeout: 3000 });
+    await a.goto('/?auto=1');
+    await a.until((seen) => seen.phase === 'world', 'entering again', 20_000);
+    await a.page.waitForFunction(() => window.__seoul.store.get().screen?.video === 'dQw4w9WgXcQ', undefined, { timeout: 5000 });
+    assert.equal(await a.page.getByTestId('stage-screen').count(), 0, 'the screen shows only before the stage');
   }, [a]);
 
   console.log('\nThe demo visitors');

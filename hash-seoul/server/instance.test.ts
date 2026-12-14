@@ -1099,3 +1099,22 @@ it('shares one pastry at a time, only from the stall',()=>{
     expect(b.socket.last('pastry')?.cream).toBe(false);
   } finally {vi.useRealTimers()}
 });
+
+describe('the busking stage', () => {
+  it('the busking stage\'s screen: a YouTube link from somebody before the stage is on for everybody, and for whoever comes later', () => {
+    const { enter, instance } = world();
+    const one = enter('ko', { name: '하늘' });
+    const two = enter('en', { name: 'Emma' });
+    // Not from elsewhere on the map.
+    one.socket.say({ t: 'screen', url: 'https://youtu.be/dQw4w9WgXcQ' });
+    expect(two.socket.last('screen')).toBeUndefined();
+    one.socket.say({ t: 'pos', x: -21.5, z: 30, r: 0, m: 0 });
+    instance.tick(0.1);
+    one.socket.say({ t: 'screen', url: 'https://example.com/watch?v=dQw4w9WgXcQ' });
+    expect(two.socket.last('screen')).toBeUndefined();
+    one.socket.say({ t: 'screen', url: 'https://youtu.be/dQw4w9WgXcQ' });
+    expect(two.socket.last('screen')).toMatchObject({ video: 'dQw4w9WgXcQ', by: '하늘' });
+    const late = enter('ja', { name: 'ハル' });
+    expect(late.socket.last('screen')).toMatchObject({ video: 'dQw4w9WgXcQ' });
+  });
+});

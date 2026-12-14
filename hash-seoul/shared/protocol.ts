@@ -193,6 +193,8 @@ export type ClientMessage =
   | { t: 'note_report'; id: string }
   /** Adds the visitor's heart at a giving berry (once a Seoul day). */
   | { t: 'heart'; publish?: boolean }
+  /** Before the busking stage: put this YouTube link on its screen ('' takes it off). */
+  | { t: 'screen'; url: string }
   | { t:'heart_page'; before?:number }
   | { t:'interpret'; on:boolean }
   | { t:'pastry_send'; id:number; cream:boolean }
@@ -290,6 +292,8 @@ export type ServerMessage =
   | { t:'invited'; id:number }
   | { t:'party_error' }
   | { t: 'hearts'; n: number; given?: boolean }
+  /** What is on the busking stage's screen: a YouTube video's id (null: nothing), how long it has been on (ms), and who put it on. */
+  | { t: 'screen'; video: string | null; ago: number; by: string }
   | { t: 'pong'; ts: number };
 
 export type InstanceInfo = { index: number; people: number; capacity: number };
