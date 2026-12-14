@@ -25,8 +25,8 @@ describe("the age range slider", () => {
     expect(slider).toContain('data-qa="explore-filter-age-max"');
   });
 
-  it("shows a live talk with level bars on the lounge, the room rows and the stage", () => {
-    expect(read("src/components/voice-rooms/voice-rooms-page.tsx")).toContain('<LiveBars size={12} className="text-emerald-500" />');
+  // 2026-12-15: the lounge card left the voice tab (Hash Seoul's card took its place).
+  it("shows a live talk with level bars on the room rows and the stage", () => {
     expect(read("src/components/search/open-rooms.tsx")).toContain("<LiveBars size={10} />");
     expect(read("src/components/LivePhoneDemo/VoiceRoomStage.tsx")).toContain("<LiveBars");
     const css = read("src/app/globals.css");

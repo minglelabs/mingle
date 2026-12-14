@@ -7,8 +7,9 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 // own route, so each switch mounted the screen again from empty and asked the
 // server for everything at once.
 describe('tab switches start from the last answer', () => {
-  it('keeps the lounge and the open rooms across switches', () => {
-    expect(read('../components/voice-rooms/voice-rooms-page.tsx')).toContain('useState<OpenRoomCard | null>(() => lastLounge)')
+  // 2026-12-15: Hash Seoul took the lounge's card; the lounge's id is still kept (to leave it out of the list).
+  it('keeps the lounge id and the open rooms across switches', () => {
+    expect(read('../components/voice-rooms/voice-rooms-page.tsx')).toContain('useState<string | null>(() => lastLoungeId)')
     expect(read('../components/search/open-rooms.tsx')).toContain('openRoomsCache.get(cacheKey)?.rooms ?? null')
   })
 
