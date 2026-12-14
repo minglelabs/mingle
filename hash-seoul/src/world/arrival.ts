@@ -18,10 +18,12 @@
 // frame, and one flat ring per landing. The clouds are in divesky.ts.
 
 import * as THREE from 'three';
-import { DIVE_HOLD_SEC, DIVE_SEC, type AvatarLook } from '../../shared/protocol.ts';
+import { DIVE_HOLD_SEC, DIVE_RATE, DIVE_SEC, type AvatarLook } from '../../shared/protocol.ts';
 
 /** From high over the clouds to the ground. */
 export const FALL_SEC = DIVE_SEC;
+/** How fast the way down is played (the tests of its five seconds set this to 1). */
+export const divePace = { rate: DIVE_RATE };
 /** After the landing: the bounce, the sparks, the camera coming to rest behind the visitor. */
 export const SETTLE_SEC = 1.15;
 export const ARRIVAL_SEC = FALL_SEC + SETTLE_SEC;
@@ -669,7 +671,9 @@ export function createComets(coarse: boolean, events: { onLand?: (id: number) =>
           comet.t = lead.t;
           comet.since += dt;
         } else {
-          comet.t = comet.hold ? Math.min(HOLD_SEC, comet.t + dt) : comet.t + dt;
+          // The way down runs at the dive's pace; the landing after it on the wall clock.
+          const step = comet.t < FALL_SEC ? dt * divePace.rate : dt;
+          comet.t = comet.hold ? Math.min(HOLD_SEC, comet.t + step) : comet.t + step;
         }
         const pose = arrivalPose(comet.t, comet.yaw, comet.side, !diving(comet));
         if (lead) {

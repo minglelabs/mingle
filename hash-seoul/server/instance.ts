@@ -14,6 +14,7 @@ import {
   NOTE_REACH,
   PHOTO_COUNTDOWN_MS,
   DIVE_HOLD_SEC,
+  DIVE_RATE,
   DIVE_SEC,
   PHOTO_EVERY_MS,
   PHOTO_NOTE_MS,
@@ -223,7 +224,7 @@ export class Instance {
   private air(player: Player): { air?: number } {
     if (player.diveAt === undefined) return {};
     const air = Date.now() - player.diveAt;
-    return air >= 0 && air < DIVE_SEC * 1000 ? { air } : {};
+    return air >= 0 && air < (DIVE_SEC * 1000) / DIVE_RATE ? { air } : {};
   }
 
   private send(player: Player, message: ServerMessage): void {
@@ -343,7 +344,7 @@ export class Instance {
       grantAt: 0,
       translating:hello.interpret===true,
       quiet: hello.auto === false,
-      ...(!back && typeof hello.fall === 'number' && Number.isFinite(hello.fall) ? { diveAt: Date.now() - Math.max(0, Math.min(DIVE_HOLD_SEC, hello.fall)) * 1000 } : {}),
+      ...(!back && typeof hello.fall === 'number' && Number.isFinite(hello.fall) ? { diveAt: Date.now() - (Math.max(0, Math.min(DIVE_HOLD_SEC, hello.fall)) * 1000) / DIVE_RATE } : {}),
       party: null,
       bot: null,
       inviteCode: randomBytes(6).toString('base64url'),
