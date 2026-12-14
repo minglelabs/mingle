@@ -61,6 +61,8 @@ export type PlayerKind = 'guest' | 'member' | 'bot';
 export type HeartRow = { id:number; name:string; ts:number };
 export type PlayerInfo = {
   id: number;
+  /** Where they are from (ISO country, '' or absent when not said): its flag stands before the name. */
+  country?: string;
   /** The LiveKit identity this person joins voice talks with; captions name their speaker by it. */
   vid: string;
   name: string;
@@ -163,14 +165,14 @@ export type ClientMessage =
   /** `fall`: they are diving in out of the sky (it began on the tap, before the connection), this many seconds so far. */
   /** `join`: they came by somebody's invitation link (that person's `invite` code): they land beside them, in their party. `near`: where that person stood, should they be gone. */
   /** `at`: the page was reloaded: where they stood, to stand there again (the server checks it is open ground). */
-  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean; interpret?: boolean; fall?: number; at?: { x: number; z: number; r: number }; join?: string; near?: { x: number; z: number } }
+  | { t: 'hello'; v: number; name: string; lang: string; country?: string; look: AvatarLook; auto?: boolean; interpret?: boolean; fall?: number; at?: { x: number; z: number; r: number }; join?: string; near?: { x: number; z: number } }
   | { t: 'ride'; board: boolean }
   | { t: 'pos'; x: number; z: number; r: number; m: MoveState }
   | { t: 'chat'; text: string; cid: string }
   | { t: 'emote'; e: Emote }
   /** A hop on the spot (the space bar). */
   | { t: 'jump' }
-  | { t: 'profile'; name?: string; lang?: string; look?: AvatarLook }
+  | { t: 'profile'; name?: string; lang?: string; country?: string; look?: AvatarLook }
   | { t: 'voice'; state: 'joined' | 'left' | 'failed'; room: string }
   /** Joining voice talks with whoever is near, on or off. */
   | { t: 'voice_auto'; on: boolean }
@@ -225,7 +227,7 @@ export type ServerMessage =
   | { t: 'leave'; id: number }
   /** [id, x, z, r, m] for everybody but the receiver. */
   | { t: 'state'; ts: number; p: Array<[number, number, number, number, MoveState]> }
-  | { t: 'profile'; id: number; name: string; lang: string; look: AvatarLook }
+  | { t: 'profile'; id: number; name: string; lang: string; country?: string; look: AvatarLook }
   | { t: 'chat'; m: ChatMessage; cid?: string }
   /**
    * A chat message in the receiver's second language (companionLanguage: their own, or Korean /

@@ -48,6 +48,7 @@ import { BotBrain, makeBots } from './bots.ts';
 import type { ServerConfig } from './config.ts';
 import type { Attendance } from './attendance.ts';
 import type { Hearts } from './hearts.ts';
+import { normalizeCountry } from '../shared/country.ts';
 import type { Friends } from './friends.ts';
 import type { Notes, StoredNote } from './notes.ts';
 import { TalkGroups } from './proximity.ts';
@@ -72,6 +73,7 @@ export type Player = {
   vid: string;
   name: string;
   lang: string;
+  country?: string;
   look: AvatarLook;
   x: number;
   z: number;
@@ -202,6 +204,7 @@ export class Instance {
   private info(player: Player): PlayerInfo {
     return {
       id: player.id,
+      ...(player.country ? { country: player.country } : {}),
       vid: player.vid,
       name: player.name,
       lang: player.lang,
@@ -321,6 +324,7 @@ export class Instance {
       // A member walks around under their HashChat name; a guest under the one they typed.
       name: ticket.kind === 'member' && ticket.name ? sanitizeName(ticket.name, fallback) : sanitizeName(hello.name, fallback),
       lang: normalizeLanguage(hello.lang),
+      country: normalizeCountry(hello.country),
       look: sanitizeLook(hello.look),
       x: spawn.x,
       z: spawn.z,
@@ -439,7 +443,8 @@ export class Instance {
         if (message.name !== undefined && player.kind !== 'member') player.name = sanitizeName(message.name, player.name);
         if (message.look !== undefined) player.look = sanitizeLook(message.look);
         player.lang = lang;
-        this.broadcast({ t: 'profile', id: player.id, name: player.name, lang: player.lang, look: player.look });
+        if (message.country !== undefined) player.country = normalizeCountry(message.country);
+        this.broadcast({ t: 'profile', id: player.id, name: player.name, lang: player.lang, ...(player.country ? { country: player.country } : {}), look: player.look });
         const groupId = this.groups.groupIdOf(player.id);
         if (languageChanged && groupId) {
           // The interpreter reads a speaker's language from their join token: issue a new one.

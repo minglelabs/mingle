@@ -12,6 +12,7 @@ import { useStore } from '../store.ts';
 import { MAP_VIEW } from '../world/ground.ts';
 import { SPOT_COLORS } from '../world/spots.ts';
 import { LookPicker } from './LookPicker.tsx';
+import { CountryPicker } from './CountryPicker.tsx';
 import { AppleIcon, CameraIcon, CheckIcon, CloseIcon, HeartIcon, PeopleIcon, PlayIcon, TranslateIcon } from './icons.tsx';
 import { GIVING, givingName } from '../../shared/giving.ts';
 import { QUALITY_SETTINGS } from '../world/quality.ts';
@@ -590,6 +591,10 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
                 </option>
               ))}
             </select>
+          </label>
+          <label className="field">
+            <span>{t('entry.country')}</span>
+            <CountryPicker value={profile.country} lang={profile.lang} onChange={(country) => session.setProfile({ country })} />
           </label>
         </div>
         {!config.embed && (

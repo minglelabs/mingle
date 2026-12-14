@@ -76,7 +76,8 @@ export function lineLanguages(line: Line, readerLang: string): { main: string | 
   return { main: line.text, sub: null, subWaiting: false };
 }
 
-export type Profile = { name: string; lang: string; look: AvatarLook };
+/** `country`: where the visitor is from (ISO code, '' when not said). */
+export type Profile = { name: string; lang: string; country: string; look: AvatarLook };
 
 export type VoiceStatus = 'off' | 'connecting' | 'on' | 'failed';
 
@@ -128,6 +129,8 @@ export type AppState = {
   reconnecting: boolean;
   typing: boolean;
   hintSeen: boolean;
+  /** After the first talk: a word that the clothes and the name can be changed (once, until looked at). */
+  dressHint: boolean;
   /** Somebody just walked in (shown for a few seconds). `near`: already within chat distance, so there is nowhere to go. */
   /** Who just walked in, newest first: the feed in the top right corner. Each entry fades out by itself (`gone` while it does). */
   feed: FeedEntry[];

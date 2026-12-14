@@ -37,6 +37,7 @@ import { setCopyLanguage, t, type CopyKey } from './i18n/copy.ts';
 import { WorldClient, fetchInstances } from './net/client.ts';
 import { createStore, lineLanguages, type AppState, type Line, type Profile, type SheetName } from './store.ts';
 import { randomName } from './names.ts';
+import { countryOfLanguage, flaggedName, normalizeCountry } from '../shared/country.ts';
 import { composePhoto, photoFileName, photoLine } from './world/photo.ts';
 import { Voice, type Caption } from './voice/voice.ts';
 import type { Engine, Nearby } from './world/engine.ts';
@@ -44,6 +45,7 @@ import { QUALITY_SETTINGS, type QualitySetting, type Tier } from './world/qualit
 
 const PROFILE_KEY = 'hash-seoul:profile';
 const HINT_KEY = 'hash-seoul:hint';
+const DRESS_KEY = 'hash-seoul:dress-hint';
 const SPOTS_KEY = 'hash-seoul:spots';
 const DAILY_KEY = 'hash-seoul:daily';
 const MAX_LINES = 500;
@@ -74,18 +76,32 @@ export function christmasNow(): boolean {
   return config.sky.christmas ?? christmasSeason(config.sky.at ?? Date.now());
 }
 
+/** A first guess at the visitor's country, from the browser's language ('en-NA' → NA). The server's look at where they connect from comes after (`locateCountry`). */
+function guessCountry(): string {
+  return typeof navigator === 'undefined' ? '' : countryOfLanguage(navigator.language);
+}
+
+/** Has the visitor a country they picked (or kept) on an earlier visit? */
+function countrySaved(): boolean {
+  try {
+    return !!normalizeCountry((JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null') as Partial<Profile> | null)?.country);
+  } catch {
+    return false;
+  }
+}
+
 function loadProfile(): Profile {
   const lang = normalizeLanguage(typeof navigator === 'undefined' ? 'en' : navigator.language, 'en');
   const fallbackName = randomName(lang);
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null') as Partial<Profile> | null;
     if (saved && typeof saved === 'object') {
-      return { name: sanitizeName(saved.name, fallbackName), lang: normalizeLanguage(saved.lang, lang), look: saved.look ? sanitizeLook(saved.look) : randomLook() };
+      return { name: sanitizeName(saved.name, fallbackName), lang: normalizeLanguage(saved.lang, lang), country: normalizeCountry(saved.country) || guessCountry(), look: saved.look ? sanitizeLook(saved.look) : randomLook() };
     }
   } catch {
     // a broken or blocked storage: start fresh
   }
-  return { name: fallbackName, lang, look: randomLook() };
+  return { name: fallbackName, lang, country: guessCountry(), look: randomLook() };
 }
 
 const QUALITY_KEY = 'hash-seoul:quality';
@@ -180,6 +196,7 @@ export const store = createStore<AppState>({
   reconnecting: false,
   typing: false,
   hintSeen: readFlag(HINT_KEY),
+  dressHint: false,
   feed: [],
   hit: false,
   arriving: false,
@@ -229,6 +246,7 @@ class Session {
   private photoTimers: number[] = [];
 
   constructor() {
+    void this.locateCountry();
     this.client = new WorldClient({
       onMessage: (message) => this.onMessage(message),
       onReconnecting: (reconnecting) => {
@@ -401,13 +419,44 @@ class Session {
 
   // ------------------------------------------------------------ entering and leaving
 
+  /** The visitor chose their country themself (or has one from before): the server's guess does not replace it. */
+  private countryPicked = countrySaved();
+
+  /**
+   * Asks the world server which country the visitor connects from, and has it chosen for them
+   * (somebody from Namibia finds Namibia already picked), unless they chose one themself.
+   */
+  async locateCountry(): Promise<void> {
+    if (this.countryPicked) return;
+    try {
+      const data = (await (await fetch(`${serverHttpUrl()}/geo`)).json()) as { country?: string };
+      const country = normalizeCountry(data.country);
+      if (!country || this.countryPicked) return;
+      store.set({ profile: { ...store.get().profile, country } });
+    } catch {
+      // the guess from the browser's language stays
+    }
+  }
+
+  /** From the word after the first talk: the settings, where the clothes, the name and the language are. */
+  openDress(): void {
+    store.set({ dressHint: false, sheet: 'settings' });
+    try {
+      localStorage.setItem(DRESS_KEY, '1');
+    } catch {
+      // said again next visit
+    }
+  }
+
   setProfile(patch: Partial<Profile>): void {
     const current = store.get().profile;
     const next: Profile = {
       name: patch.name !== undefined ? patch.name : current.name,
       lang: patch.lang !== undefined ? normalizeLanguage(patch.lang, current.lang) : current.lang,
+      country: patch.country !== undefined ? normalizeCountry(patch.country) : current.country,
       look: patch.look !== undefined ? sanitizeLook(patch.look) : current.look,
     };
+    if (patch.country !== undefined) this.countryPicked = true;
     store.set({ profile: next });
     if (patch.lang !== undefined) setCopyLanguage(next.lang);
   }
@@ -440,13 +489,13 @@ class Session {
       }
     }
     this.voice.setMic(store.get().micOn);
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, country: saved.country, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, config.instance ?? 'auto');
   }
 
   retry(): void {
     const saved = store.get().profile;
     store.set({ phase: 'connecting', errorCode: null, arriving: this.startDive() });
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, country: saved.country, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, config.instance ?? 'auto');
   }
 
   /** Whether this page load is a reload of a visit: App then walks straight back in. */
@@ -469,7 +518,7 @@ class Session {
     const saved = store.get().profile;
     store.set({ phase: 'connecting', errorCode: null, micOn: back.mic, micDenied: false, lines: [], sheet: null, arriving: false });
     this.voice.setMic(back.mic);
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret: store.get().translating, auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, back.i);
+    this.client.connect({ name: saved.name, lang: saved.lang, country: saved.country, look: saved.look, interpret: store.get().translating, auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, back.i);
   }
 
   /** The invitation this visit began with: only the first walk in goes by it. */
@@ -565,7 +614,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.setTalk([], []);
     store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, feed: [], notes: null });
-    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look, interpret:state.translating,auto: state.autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, index);
+    this.client.connect({ name: state.profile.name, lang: state.profile.lang, country: state.profile.country, look: state.profile.look, interpret:state.translating,auto: state.autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, index);
   }
 
   /** A silent blip inside the tap, so voices may play later without another touch. */
@@ -610,7 +659,7 @@ class Session {
           this.arrivedAt = { x: pose.x, z: pose.z };
           store.set({ moved: false });
         }
-        engine?.setSelf(message.id, message.name, current.look, pose);
+        engine?.setSelf(message.id, flaggedName(message.name, current.country), current.look, pose);
         // Walking in (not coming back after a dropped connection): down out of the sky like a comet.
         const arriving = !this.wasInside && !this.resumeAt && !!engine && this.cometsOn();
         this.resumeAt = null;
@@ -690,10 +739,11 @@ class Session {
         if (player) {
           player.name = message.name;
           player.lang = message.lang;
+          player.country = message.country;
           player.look = message.look;
         }
         store.set({visitors:this.roster()});
-        engine?.updateProfile(message.id, message.name, message.look);
+        engine?.updateProfile(message.id, flaggedName(message.name, message.country), message.look);
         this.refreshTalkNames();
         return;
       }
@@ -941,7 +991,9 @@ class Session {
       if (held) void 0;
       // Turning auto voice off ends the talk on purpose: nothing to say.
       else if (previous?.party && store.get().autoVoice) this.toast('toast.partyEnded');
-      store.set({ talk: null, interpreting: false, voice: 'off', selfSpeaking: false, speakers: [] });
+      // The first talk is over: now is the time for the clothes and the name (the owner's order: walk, talk, then dress).
+      const dressHint = !!previous && !held && !readFlag(DRESS_KEY);
+      store.set({ talk: null, interpreting: false, voice: 'off', selfSpeaking: false, speakers: [], ...(dressHint ? { dressHint } : {}) });
       this.speaking = [];
       this.engine?.setTalk([], []);
       this.engine?.setParty([]);
@@ -1531,9 +1583,9 @@ class Session {
   applyProfile(): void {
     const saved = this.saveProfile();
     this.showNoteBoards();
-    this.client.send({ t: 'profile', name: saved.name, lang: saved.lang, look: saved.look });
+    this.client.send({ t: 'profile', name: saved.name, lang: saved.lang, country: saved.country, look: saved.look });
     const me = store.get().me;
-    if (me) this.engine?.updateProfile(me.id, saved.name, saved.look);
+    if (me) this.engine?.updateProfile(me.id, flaggedName(saved.name, saved.country), saved.look);
   }
 
   openSheet(sheet: SheetName): void {

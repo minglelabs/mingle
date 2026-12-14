@@ -142,6 +142,7 @@ function Status() {
   const hearts = useStore(store, (state) => state.hearts);
   const moved = useStore(store, (state) => state.moved);
   const spot = useStore(store, (state) => state.spot);
+  const dressHint = useStore(store, (state) => state.dressHint);
   const carousel = useStore(store, (state) => state.carousel);
   const spotsSeen = useStore(store, (state) => state.spotsSeen);
   // Where people sit together right now: the fullest spot (the first of the list on a tie), as "id:people".
@@ -203,6 +204,11 @@ function Status() {
       </button>
     ) : bread ? (
       <button className="chip find" data-testid="bread-stall" onClick={()=>session.openSheet('bread')}>🐟 {korean?'붕어빵':'Boong-Uh-Pang'}</button>
+    ) : dressHint && !talk ? (
+      <button type="button" className="chip find" data-testid="dress-chip" onClick={() => session.openDress()}>
+        <span aria-hidden="true">👕</span>
+        <span className="find-go">{t('hint.dress')}</span>
+      </button>
     ) : !carousel && !talk && !hintSeen ? (
       <div className="chip hint">{t('hint.move')}</div>
     ) : free && gatherId ? (
