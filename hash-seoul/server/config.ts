@@ -54,7 +54,7 @@ export function readConfig(): ServerConfig {
     guestAiLimitSec: int('SEOUL_GUEST_AI_LIMIT_SEC', GUEST_AI_LIMIT_SEC, 1, 24 * 60 * 60),
     guestAiIpFactor: int('SEOUL_GUEST_AI_IP_FACTOR', 6, 0, 1000),
     dataDir: text('SEOUL_DATA_DIR'),
-    bots: int('SEOUL_BOTS', 0, 0, 20),
+    bots: int('SEOUL_BOTS', 0, 0, 60),
     staticDir: text('SEOUL_STATIC_DIR'),
     weather: text('SEOUL_WEATHER', 'met').toLowerCase(),
     weatherUserAgent: text('SEOUL_WEATHER_UA', 'seoul-world-weather/1.0'),
