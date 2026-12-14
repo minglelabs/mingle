@@ -109,6 +109,23 @@ export const SeatIcon = ({ size = 16 }: { size?: number }) => (
   </Icon>
 );
 
+/** Somebody on a chair. */
+export const SitIcon = () => (
+  <Icon size={20}>
+    <circle cx="10" cy="4.5" r="2.2" />
+    <path d="M10 7.500v6h6v6.500" />
+    <path d="M5 9v11M5 16h9M13.500 16v4" />
+  </Icon>
+);
+
+/** Somebody on their feet. */
+export const StandIcon = () => (
+  <Icon size={20}>
+    <circle cx="12" cy="4" r="2.2" />
+    <path d="M12 6.500v8M12 14.500l-3 6M12 14.500l3 6M8 10h8" />
+  </Icon>
+);
+
 export const PeopleIcon = () => (
   <Icon size={15}>
     <circle cx="9" cy="8.5" r="3" />

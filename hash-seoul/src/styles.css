@@ -298,12 +298,6 @@ ul {
   position: relative;
 }
 
-.menu-away {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-}
-
 .menu-list {
   position: absolute;
   top: calc(100% + 6px);
@@ -2532,6 +2526,24 @@ html.kb .hud {
   align-items: flex-end;
   gap: 8px;
   pointer-events: auto;
+}
+
+.round.seat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 14px 0 12px;
+  border-radius: 24px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.round.seat.seated {
+  background: var(--accent);
+  color: #fff;
 }
 
 .round.photo {

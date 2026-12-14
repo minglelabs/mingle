@@ -432,8 +432,8 @@ class Session {
     store.set({ phase: 'connecting', errorCode: null, micOn: withMic, micDenied: false, lines: [], sheet: null, arriving: this.startDive() });
     if (withMic) {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        for (const track of stream.getTracks()) track.stop();
+        // Opened once here and kept: every later talk uses it, so the browser does not ask or announce again.
+        await this.voice.openMic();
       } catch {
         store.set({ micOn: false, micDenied: true });
         this.toast('toast.micDenied');
@@ -521,6 +521,7 @@ class Session {
     this.stopFollowing();
     this.client.close();
     this.voice.leave();
+    this.voice.closeMic();
     this.wasInside = false;
     this.players.clear();
     this.byVid.clear();
@@ -544,6 +545,7 @@ class Session {
     this.stopFollowing();
     this.client.close();
     this.voice.leave();
+    this.voice.closeMic();
     this.wasInside = false;
     this.players.clear();
     this.byVid.clear();
