@@ -86,6 +86,7 @@ export class Hearts {
     this.entries.push({id:this.totalCount,name,ts:this.now(),sub});
     this.participants.add(sub);
     this.dirty = true;
+    this.flush();
     this.onChange?.(this.totalCount);
     return true;
   }

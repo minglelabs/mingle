@@ -60,6 +60,9 @@ if ! docker build --progress=plain --build-arg VITE_HASHCHAT_API="$HASHCHAT" -t 
 fi
 
 run() { # $1 = image
+  # Asked to stop first (SIGTERM): the server writes what it holds (guestbook, hearts, parties) and exits in ~2 s.
+  # A bare `rm -f` kills it at once, and whatever came in since its last save was lost.
+  docker stop -t 15 "$NAME" >/dev/null 2>&1 || true
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   mkdir -p "$HC/seoul-data"
   docker run -d --name "$NAME" --restart unless-stopped --env-file "$HC/seoul.env" \

@@ -14,7 +14,7 @@ describe('the log of pastries', () => {
     expect(one.reply(gift.id, 'c', 'ate')).toBeNull();
     expect(one.reply(gift.id, 'b', 'ate')?.replies).toEqual(['bite', 'ate']);
     expect(one.reply(gift.id, 'b', 'bite')).toBeNull();
-    one.flush();
+    // No save needed: a gift and a reply are on disk at once.
     const two = new Pastries(dir);
     expect(two.log('a').map((row) => [row.sent, row.name, row.cream, row.replies])).toEqual([
       [false, 'Joon', false, []],
