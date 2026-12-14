@@ -30,7 +30,8 @@ export function addSpots(batch:Batch){
 // Local +Z faces the main path to the east. Keep all seats in shared map space.
 function build(b:Batch,s:Spot){
   const {x,z,id}=s;
-  const frame=new THREE.Matrix4().makeRotationY(pi/2).setPosition(x,0,z);
+  const south=id==='munhwa';
+  const frame=new THREE.Matrix4().makeRotationY(south?0:pi/2).setPosition(x,0,z);
   function part(g:THREE.BufferGeometry,u:number,h:number,v:number,w:number,d:number,t:number,c:string,rz=0,ry=0,rx=0){
     const matrix=frame.clone().multiply(trs(u,h,v,rx,ry,rz,w,d,t));
     b.add('glow',g,matrix,c,[1,1],c!==light && c!==gold);
@@ -74,7 +75,7 @@ function build(b:Batch,s:Spot){
     ball(u,h-.37,v,.066,gold,.13);
   }
   b.add('flat',rim,trs(x,.052,z,-pi/2),gold);
-  const px=z-s.pole.z,pz=s.pole.x-x;
+  const px=south?s.pole.x-x:z-s.pole.z,pz=south?s.pole.z-z:s.pole.x-x;
   cyl(px,.38,pz,.089,.76,wood);lantern(px,1.04,pz);bow(px,.69,pz+.12,.2);
   // Seat heights are exactly those used by the walk/sit controller.
   for(const f of s.floors){
@@ -98,7 +99,7 @@ function build(b:Batch,s:Spot){
     cyl(0,.26,0,.42,.52,oak);part(hoop,0,.54,0,.33,.37,.38,wood);
   }
   for(const [i,seat] of s.seats.entries()){
-    const u=z-seat.z,v=seat.x-x,y=heightAt(seat.x,seat.z);
+    const u=south?seat.x-x:z-seat.z,v=south?seat.z-z:seat.x-x,y=heightAt(seat.x,seat.z);
     const c=id==='saegye'?(i%2?'#bf9efa':ice):id==='neuti'?teal:id==='munhwa'?pine:id==='dotjari'&&i%2?snow:red;
     const r=id==='sejongdan'?.64:.45;
     if(id==='neuti'){
@@ -130,6 +131,14 @@ function build(b:Batch,s:Spot){
         box(a*3.18,1.67,back+1.81,.2,3.34,.2,wood);
         for(let j=0;j<4;j++)box(a*3.19,.34+j*.29,back+1.02,.19,.274,1.9,wood);
       }
+    }
+    if(shed){
+      for(const a of sides){
+        box(a*3.61,1.06,back,.97,2.1,.46,pine);
+        for(let j=0;j<3;j++)parcel(a*3.61,.14+j*.67,back+.46,.55,j%2?red:mint);
+      }
+      box(0,3.17,back,width*2,.16,.26,wood);
+      for(let j=-4;j<=4;j++)box(j*.53,2.94,back,.056,1,.056,gold);
     }
     for(const a of sides){
       box(a*width,eave/2,back,.2,eave,.2,wood);

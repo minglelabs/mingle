@@ -525,7 +525,7 @@ function makeSpot(id: string, kind: SpotKind, x: number, z: number, open: Side, 
     for(let i=-4;i<=4;i++)spot.solid.push({x:x-3.85,z:z+i*.78,r:id==='sup'?1.02:.52});
   }
   if(id==='haechi')spot.solid.push({x:x-5.9,z,r:1.35});
-  if(id==='munhwa')for(const a of [-1,1])for(let j=0;j<4;j++)spot.solid.push({x:x-4.5+j*.84,z:z+4.2*a,r:.47});
+  if(id==='munhwa')for(const a of [-1,1])for(let j=0;j<4;j++)spot.solid.push({x:x+4.2*a,z:z-4.5+j*.84,r:.47});
   if(['sonamu','dotjari','chorong'].includes(id))for(const a of [-1,1])spot.solid.push({x:x-2.38,z:z+4.63*a,r:.69});
   if(id==='sonamu')for(const a of [-1,1])spot.solid.push({x:x-2.43,z:z+3.18*a,r:.56});
   if(id==='neuti')for(const a of [-1,1])spot.solid.push({x:x-2.4,z:z+2.13*a,r:.53});
@@ -692,7 +692,7 @@ function spotDoor(spot: Spot): { x: number; z: number } {
 
 /** Trees that are not sown but planted where they stand: the zelkovas over the Gwanghwamun steps, the ginkgos along the avenue's far side. */
 const PLANTED: TreeSpec[] = [
-  ...[449, 459, 497, 507].map((z, index) => tree(z < 470 ? -17.5 : -6.6, z, 'zelkova', 1.4, index * 1.7)),
+  ...[446, 464, 497, 507].map((z, index) => tree(z < 470 ? -17.5 : -6.6, z, 'zelkova', 1.4, index * 1.7)),
   ...Array.from({ length: 37 }, (_, index) => tree(48.5, 104 + index * 14, 'ginkgo', 1.05, index * 2.3)).filter((planted) => planted.z < 612),
 ];
 
