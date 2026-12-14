@@ -34,7 +34,7 @@ describe('the rush of air of a dive', () => {
   it('is muffled inside the clouds and wide open under them', () => {
     const clear = rushMix(2.3, 0);
     const inside = rushMix(2.3, 1);
-    expect(clear.openHz).toBeGreaterThan(10_000);
+    expect(clear.openHz).toBeGreaterThan(8_000);
     expect(inside.openHz).toBeLessThan(800);
     expect(inside.level).toBeLessThan(clear.level);
     expect(inside.level).toBeGreaterThan(0.25);
@@ -44,7 +44,7 @@ describe('the rush of air of a dive', () => {
     expect(deepest.cloud).toBeGreaterThan(0.95);
     expect(deepest.t).toBeGreaterThan(1.8);
     expect(deepest.t).toBeLessThan(2.9);
-    expect(steps.filter((step) => step.t > 3.6).every((step) => step.mix.openHz > 9000)).toBe(true);
+    expect(steps.filter((step) => step.t > 3.6).every((step) => step.mix.openHz > 8000)).toBe(true);
   });
 
   it('sweeps from ear to ear with the roll, and stays in the middle otherwise', () => {

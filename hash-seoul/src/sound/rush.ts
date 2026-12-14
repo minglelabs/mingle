@@ -4,12 +4,14 @@
 // roll), so a dive that waits in the clouds for the server keeps blowing
 // softly there, and the landing cuts it off.
 //
-// Three layers of one noise: the wind's body (a wide band that climbs), the
-// air (the hiss over it: what makes it feel fast and cool) and two whistles
-// (narrow bands that climb with the fall, as wind past the ears does). Over
-// all of them: a flutter (the buffeting), a filter that shuts inside the
-// clouds (muffled there, wide open the moment they are through) and a sweep
-// from ear to ear with the roll.
+// A soft wind rather than a hiss: it is filtered from pink noise (as much in
+// every octave, as real wind has; white noise is all top and sounds like a
+// radio between stations), a different noise in each ear so it is wide. Four
+// wide bands of it: the wind's body (which climbs with the fall), a breath
+// over it and a soft song (both drift up and down by themselves, slowly, as
+// gusts do; neither is narrow enough to whine) and the air on top. Over all of
+// them: slow gusts, a filter that shuts inside the clouds (muffled there,
+// open the moment they are through) and a sweep from ear to ear with the roll.
 //
 // What it sounds like at a moment is a plain function (`rushMix`, tested
 // without a sound card); `startRush` is the voice that plays it.
@@ -58,13 +60,13 @@ export function rushMix(t: number, cloud = 0, twirl = 0): RushMix {
   const inCloud = clamp01(cloud);
   return {
     level: smooth(t / 0.18) * Math.min(1, (0.5 + 0.5 * rise + 0.22 * jump + 0.2 * swoosh) * (1 - 0.25 * inCloud)),
-    bodyHz: glide(430, 1150, k) * (1 + 0.2 * swoosh),
+    bodyHz: glide(330, 880, k) * (1 + 0.2 * swoosh),
     air: clamp01(0.2 + 0.55 * rise + 0.3 * jump + 0.25 * swoosh),
-    whistleHz: glide(1150, 2900, k * k * 0.6 + k * 0.4) * (1 + 0.22 * swoosh),
+    whistleHz: glide(900, 2100, k * k * 0.6 + k * 0.4) * (1 + 0.22 * swoosh),
     whistle: clamp01(0.12 + 0.5 * rise + 0.3 * swoosh),
-    openHz: glide(13000, 650, inCloud),
+    openHz: glide(9000, 600, inCloud),
     flutter: 0.1 + 0.16 * k,
-    pan: Math.max(-1, Math.min(1, 0.7 * Math.sin(twirl) + 0.1 * Math.sin(t * 1.9))),
+    pan: Math.max(-1, Math.min(1, 0.92 * Math.sin(twirl) + 0.08 * Math.sin(t * 1.9))),
   };
 }
 
@@ -77,20 +79,51 @@ export function passMix(u: number, loud: number): RushMix {
   const k = clamp01(u);
   return {
     level: clamp01(loud) * k * k * 0.85,
-    bodyHz: glide(520, 1400, k),
+    bodyHz: glide(400, 1000, k),
     air: 0.25 + 0.45 * k,
-    whistleHz: glide(1300, 3100, k),
+    whistleHz: glide(1000, 2300, k),
     whistle: 0.2 + 0.5 * k * k,
-    openHz: 13000,
+    openHz: 9000,
     flutter: 0.06,
     pan: 0,
   };
 }
 
-/** How loud each layer is next to the others: a narrow band of noise carries little, the open hiss a lot. */
-const TRIM = { body: 2.1, air: 0.34, whistle: 3.4, second: 1.5, all: 1.15 };
-/** The second whistle sings this much higher than the first (a fourth), softer. */
-const SECOND = 1.335;
+/** How loud each layer is next to the others. */
+const TRIM = { body: 2.6, breath: 1.5, air: 0.9, whistle: 1.3, all: 1.2 };
+/** The breath sits this much over the body (a little more than an octave). */
+const BREATH = 2.3;
+
+/**
+ * Four seconds of pink noise, a different one in each ear: what the wind is
+ * filtered from (Paul Kellet's filter over white noise).
+ */
+export function windNoise(context: BaseAudioContext): AudioBuffer {
+  const length = Math.floor(context.sampleRate * 4);
+  const noise = context.createBuffer(2, length, context.sampleRate);
+  for (let channel = 0; channel < 2; channel++) {
+    const data = noise.getChannelData(channel);
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    let b3 = 0;
+    let b4 = 0;
+    let b5 = 0;
+    let b6 = 0;
+    for (let index = 0; index < length; index++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.969 * b2 + white * 0.153852;
+      b3 = 0.8665 * b3 + white * 0.3104856;
+      b4 = 0.55 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.016898;
+      data[index] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+      b6 = white * 0.115926;
+    }
+  }
+  return noise;
+}
 
 export type RushVoice = {
   /** How it sounds from `at` on (the context's clock; now by default), reached within about `ease` seconds. */
@@ -100,72 +133,70 @@ export type RushVoice = {
   readonly over: boolean;
 };
 
-/** Starts the rush, silent until its first `set`. `noise`: a second or two of white noise. */
+/** Starts the rush, silent until its first `set`. `noise`: what `windNoise` makes. */
 export function startRush(context: BaseAudioContext, out: AudioNode, noise: AudioBuffer, at = context.currentTime): RushVoice {
   const source = context.createBufferSource();
   source.buffer = noise;
   source.loop = true;
 
-  const body = context.createBiquadFilter();
-  body.type = 'bandpass';
-  body.Q.value = 0.65;
-  body.frequency.value = 430;
-  const bodyGain = context.createGain();
-  bodyGain.gain.value = TRIM.body;
+  const band = (hz: number, q: number) => {
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = q;
+    filter.frequency.value = hz;
+    return filter;
+  };
+  const gain = (value: number) => {
+    const node = context.createGain();
+    node.gain.value = value;
+    return node;
+  };
 
-  const air = context.createBiquadFilter();
-  air.type = 'highpass';
-  air.frequency.value = 3400;
-  const airGain = context.createGain();
-  airGain.gain.value = 0;
+  const body = band(330, 0.8);
+  const bodyGain = gain(TRIM.body);
+  const breath = band(330 * BREATH, 1.3);
+  const breathGain = gain(TRIM.breath);
+  const air = band(4800, 0.5);
+  const airGain = gain(0);
+  const whistle = band(900, 3.2);
+  const whistleGain = gain(0);
 
-  const whistle = context.createBiquadFilter();
-  whistle.type = 'bandpass';
-  whistle.Q.value = 10;
-  whistle.frequency.value = 1150;
-  const second = context.createBiquadFilter();
-  second.type = 'bandpass';
-  second.Q.value = 13;
-  second.frequency.value = 1150 * SECOND;
-  const secondTrim = context.createGain();
-  secondTrim.gain.value = TRIM.second / TRIM.whistle;
-  const whistleGain = context.createGain();
-  whistleGain.gain.value = 0;
-
-  // Everything through the filter the clouds shut, the buffeting, the loudness, and from ear to ear.
+  // Everything through the filter the clouds shut, the gusts, the loudness, and from ear to ear.
   const open = context.createBiquadFilter();
   open.type = 'lowpass';
   open.Q.value = 0.5;
-  open.frequency.value = 13000;
-  const buffet = context.createGain();
-  buffet.gain.value = 1;
-  const level = context.createGain();
-  level.gain.value = 0;
+  open.frequency.value = 9000;
+  const buffet = gain(1);
+  const level = gain(0);
   const pan = typeof context.createStereoPanner === 'function' ? context.createStereoPanner() : null;
 
   source.connect(body).connect(bodyGain).connect(open);
+  source.connect(breath).connect(breathGain).connect(open);
   source.connect(air).connect(airGain).connect(open);
-  source.connect(whistle).connect(whistleGain);
-  source.connect(second).connect(secondTrim).connect(whistleGain);
-  whistleGain.connect(open);
+  source.connect(whistle).connect(whistleGain).connect(open);
   open.connect(buffet).connect(level);
   if (pan) level.connect(pan).connect(out);
   else level.connect(out);
 
-  // The buffeting: three slow waves that never line up twice the same way.
-  const depth = context.createGain();
-  depth.gain.value = 0;
+  const waves: OscillatorNode[] = [];
+  const wave = (hz: number, amount: number, to: AudioNode | AudioParam) => {
+    const oscillator = context.createOscillator();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = hz;
+    oscillator.connect(gain(amount)).connect(to as AudioNode);
+    oscillator.start(at);
+    waves.push(oscillator);
+  };
+  // The gusts: slow swells that never line up twice the same way (nothing fast: that would be a motor).
+  const depth = gain(0);
   depth.connect(buffet.gain);
-  const waves = [6.3, 9.7, 0.83].map((hz, index) => {
-    const wave = context.createOscillator();
-    wave.type = 'sine';
-    wave.frequency.value = hz;
-    const share = context.createGain();
-    share.gain.value = index === 2 ? 0.6 : 0.5;
-    wave.connect(share).connect(depth);
-    wave.start(at);
-    return wave;
-  });
+  wave(0.71, 0.6, depth);
+  wave(1.63, 0.45, depth);
+  wave(2.9, 0.25, depth);
+  // The breath and the song wander in pitch by themselves (in cents), each at its own pace.
+  wave(0.37, 260, breath.detune);
+  wave(0.23, 170, whistle.detune);
+  wave(0.53, 90, whistle.detune);
   source.start(at, Math.random() * Math.max(0, noise.duration - 0.1));
 
   let over = false;
@@ -178,9 +209,9 @@ export function startRush(context: BaseAudioContext, out: AudioNode, noise: Audi
       const to = (param: AudioParam, value: number) => param.setTargetAtTime(value, when, ease);
       to(level.gain, mix.level * TRIM.all);
       to(body.frequency, mix.bodyHz);
+      to(breath.frequency, mix.bodyHz * BREATH);
       to(airGain.gain, mix.air * TRIM.air);
       to(whistle.frequency, mix.whistleHz);
-      to(second.frequency, mix.whistleHz * SECOND);
       to(whistleGain.gain, mix.whistle * TRIM.whistle);
       to(open.frequency, mix.openHz);
       to(depth.gain, mix.flutter);
@@ -193,7 +224,7 @@ export function startRush(context: BaseAudioContext, out: AudioNode, noise: Audi
       level.gain.setTargetAtTime(0, when, fade / 4);
       const end = when + fade + 0.05;
       source.stop(end);
-      for (const wave of waves) wave.stop(end);
+      for (const oscillator of waves) oscillator.stop(end);
     },
   };
 }

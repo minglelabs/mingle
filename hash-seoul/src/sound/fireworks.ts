@@ -10,7 +10,7 @@
 
 import { FALL_SEC, arrivalPose, cloudiness } from '../world/arrival.ts';
 import type { ShellKind } from '../world/fireworks.ts';
-import { passMix, rushMix, startRush, type RushMix, type RushVoice } from './rush.ts';
+import { passMix, rushMix, startRush, windNoise, type RushMix, type RushVoice } from './rush.ts';
 
 const SPEED_OF_SOUND = 343;
 /** About one burst in three is heard. */
@@ -37,6 +37,8 @@ function whiteNoise(context: BaseAudioContext): AudioBuffer {
 export class FireworkSound {
   private context: AudioContext | null = null;
   private noise: AudioBuffer | null = null;
+  /** What the wind of a dive is filtered from. */
+  private wind: AudioBuffer | null = null;
   private master: GainNode | null = null;
   private lastAt = -Infinity;
   private rush: RushVoice | null = null;
@@ -56,6 +58,7 @@ export class FireworkSound {
         this.master.gain.value = MASTER;
         this.master.connect(this.context.destination);
         this.noise = whiteNoise(this.context);
+        this.wind = windNoise(this.context);
       }
       void this.context.resume().catch(() => undefined);
     } catch {
@@ -92,7 +95,7 @@ export class FireworkSound {
       return;
     }
     if (!this.rush || this.rush.over) {
-      this.rush = startRush(context, this.master, this.noise);
+      this.rush = startRush(context, this.master, this.wind ?? this.noise);
       this.note('rush');
     }
     this.rush.set(mix);
@@ -129,7 +132,7 @@ export class FireworkSound {
     const loud = Math.max(0.15, Math.min(0.8, 9 / Math.max(1, distance)));
     const length = Math.min(PASS_SEC, seconds);
     const from = now + seconds - length;
-    const voice = startRush(context, this.master, this.noise, from);
+    const voice = startRush(context, this.master, this.wind ?? this.noise, from);
     for (let step = 0; step <= 24; step++) voice.set(passMix(step / 24, loud), from + (step / 24) * length, 0.04);
     voice.stop(from + length, 0.08);
     this.note('pass');
@@ -147,7 +150,7 @@ export class FireworkSound {
     const master = context.createGain();
     master.gain.value = MASTER;
     master.connect(context.destination);
-    const voice = startRush(context, master, noise, 0);
+    const voice = startRush(context, master, windNoise(context), 0);
     for (let t = 0; t < FALL_SEC; t += 1 / 30) {
       const pose = arrivalPose(t, 0, 1);
       voice.set(rushMix(t, cloudiness(pose.y + 3), pose.twirl), t, 0.06);
