@@ -13,7 +13,7 @@ import { lineLanguages, useStore, type Line } from '../store.ts';
 import { nextSpeakers, type SpeakerEntry } from '../speakers.ts';
 import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
-import { SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { CarouselIcon, SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉', thumb: '👍', cry: '😭' };
 
@@ -178,7 +178,6 @@ function Status() {
   const left = ai.limitSec === null ? 0 : ai.limitSec - ai.usedSec;
 
   // One thing at a time under the top bar: the first of these that applies (the owner: too many notices at once).
-  const keys = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
   const context: ReactNode =
     soundBlocked ? (
       <button type="button" className="chip warn" onClick={() => session.unblockSound()}>
@@ -195,11 +194,6 @@ function Status() {
       <button className="chip find" data-testid="gift-open" onClick={()=>session.openSheet('gift')}>🎁 {gift.name}</button>
     ) : invite !== null ? (
       <button type="button" className="chip find" onClick={()=>session.openSheet('party')}>✉ {inviteName} · {t('party.join')}</button>
-    ) : carousel && !reconnecting ? (
-      <button type="button" className="chip find spot" data-testid="ride-chip" onClick={() => session.toggleRide()}>
-        <span aria-hidden="true">🎠</span>
-        <span className="find-go">{t(carousel === 'riding' ? 'ride.off' : 'ride.on')}{keys ? ' (X)' : ''}</span>
-      </button>
     ) : berry && moved ? (
       <button type="button" className="chip find give" data-testid="give-chip" onClick={() => session.openGive()}>
         <HeartIcon />
@@ -503,9 +497,18 @@ function SeatButton() {
   const spot = useStore(store, (state) => state.spot);
   const seated = useStore(store, (state) => state.seated);
   const riding = useStore(store, (state) => state.carousel);
-  // Before the busking stage everybody stands.
-  if ((!spot && !seated) || riding || (spot === 'busking' && !seated)) return null;
   const keys = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+  // By the carousel: on and off its horses, from the same place as a seat (and the same key).
+  if (riding) {
+    return (
+      <button type="button" className={riding === 'riding' ? 'round seat seated' : 'round seat'} data-testid="ride-chip" onClick={() => session.toggleRide()}>
+        <CarouselIcon />
+        <span>{t(riding === 'riding' ? 'ride.off' : 'ride.on')}{keys ? ' (X)' : ''}</span>
+      </button>
+    );
+  }
+  // Before the busking stage everybody stands.
+  if ((!spot && !seated) || (spot === 'busking' && !seated)) return null;
   return (
     <button type="button" className={seated ? 'round seat seated' : 'round seat'} data-testid="spot-chip" onClick={() => session.sitOrStand()}>
       {seated ? <StandIcon /> : <SitIcon />}

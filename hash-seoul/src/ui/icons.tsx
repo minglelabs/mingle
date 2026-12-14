@@ -109,6 +109,19 @@ export const SeatIcon = ({ size = 16 }: { size?: number }) => (
   </Icon>
 );
 
+/** A carousel: the canopy, its poles and a horse on the middle one. */
+export const CarouselIcon = () => (
+  <Icon size={20}>
+    <path d="M3 8 12 3l9 5Z" />
+    <path d="M4.500 8v12M19.500 8v12M12 8v4.500M7.800 13.600 6.600 15" />
+    <path
+      fill="currentColor"
+      stroke="none"
+      d="M7.800 13.400c.6-.6 1.500-.9 2.700-.9h2.900l1.500-2c.3-.3.700-.4 1-.2l1.500 1c.3.2.4.600.1.900l-.7.9c-.2.300-.6.400-.9.300l-.6-.2-.5 1.100v1.300l.6 2.900h-1.500l-.8-2.400h-3.500l-.9 2.400H8.200l.4-2.600c-.7-.4-1.100-1-.8-2.500Z"
+    />
+  </Icon>
+);
+
 /** Somebody on a chair. */
 export const SitIcon = () => (
   <Icon size={20}>
