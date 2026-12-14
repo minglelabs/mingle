@@ -3043,7 +3043,7 @@ async function coreChecks(): Promise<void> {
     await a.page.getByTestId('give-done').waitFor({ timeout: 4000 });
     const heartLink = await copiedLink(a, () => a.page.getByTestId('give-share').tap());
     assert.ok(heartLink.includes('/h?n='), `the heart's link is ${heartLink}`);
-    assert.ok((await (await fetch(heartLink)).text()).includes('마음의 열매'), "the heart's page does not say what it is");
+    assert.ok((await (await fetch(heartLink)).text()).includes('the Giving Berry at Gwanghwamun'), "the heart's page does not say what it is");
     assert.match(await a.page.getByTestId('give-count').innerText(), new RegExp(String(before.n + 1)));
     assert.equal(await a.page.getByTestId('give-pay').isDisabled(), true, 'payments are not open yet');
     await b.page.waitForFunction((n) => window.__seoul.store.get().hearts?.n === n, before.n + 1, { timeout: 4000 });
