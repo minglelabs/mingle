@@ -1,0 +1,6 @@
+# Hash Seoul: a free 3D Gwanghwamun Square in the browser. Search engines and AI crawlers are welcome.
+User-agent: *
+Allow: /
+Disallow: /internal/
+
+Sitemap: https://hashseoul-win.minglelabs.app/sitemap.xml

@@ -19,11 +19,21 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.map': 'application/json',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.webmanifest': 'application/manifest+json',
 };
 
-/** The file a request path names inside `root`, or null when it names nothing there. */
+/**
+ * The file a request path names inside `root`, or null when it names nothing there. A path without an
+ * extension also finds its page: `/about` is `about/index.html` (the plain-text pages for readers and crawlers).
+ */
 export function staticFile(root: string, pathname: string): string | null {
+  const exact = fileAt(root, pathname);
+  if (exact || pathname.endsWith('/') || extname(pathname)) return exact;
+  return fileAt(root, `${pathname}/`);
+}
+
+function fileAt(root: string, pathname: string): string | null {
   let decoded: string;
   try {
     decoded = decodeURIComponent(pathname);

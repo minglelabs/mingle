@@ -4,7 +4,7 @@
 // English is the default. Each language's pages live in blogs/<lang>/ and the rewrites in
 // public/legal/vercel.json serve them at /blogs/<slug>?lang=<lang>, so each language has its
 // own static <head> (title, OG image) for link previews. Nothing may sit at
-// blogs/<slug>.html itself except the two hand-written English articles: Vercel serves a
+// blogs/<slug>.html itself except the hand-written English articles: Vercel serves a
 // matching file before any rewrite.
 //
 // The words live in scripts/legal-blog-i18n/<lang>.json (ui, author, decks, articles).
@@ -100,6 +100,7 @@ ${items.join("\n")}
 
 // Hand-written English articles (blogs/<slug>.html); their translations sit in blogs/<lang>/<slug>.html.
 const ARTICLES = [
+  { slug: "hash-seoul", date: "2026-12-15", logos: ["logo-hash-seoul.png", "logo-mingle.png"] },
   { slug: "hashchat-social-network", date: "2026-11-02",
     logos: ["logo-mingle.png", "logo-line.png", "logo-wechat.jpg", "logo-hellotalk.png", "logo-instagram.png", "logo-discord.png"] },
   { slug: "ai-translators-comparison", date: "2026-04-20",
@@ -414,7 +415,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (i > 0) {
     // the header, footer and picker script for the article localizer
     const lang = process.argv[i + 1];
-    process.stdout.write(JSON.stringify({ header: siteHeader(lang, "blog"), footer: footer(lang), script: LANGUAGE_SCRIPT, alternates: { "hashchat-social-network": alternates("/blogs/hashchat-social-network"), "ai-translators-comparison": alternates("/blogs/ai-translators-comparison") } }));
+    process.stdout.write(JSON.stringify({ header: siteHeader(lang, "blog"), footer: footer(lang), script: LANGUAGE_SCRIPT, alternates: Object.fromEntries(ARTICLES.map((a) => [a.slug, alternates(`/blogs/${a.slug}`)])) }));
   } else {
     for (const { code } of LANGS) {
       write(`blogs/${code}/index.html`, blogIndex(code));

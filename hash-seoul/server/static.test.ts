@@ -25,6 +25,16 @@ describe('the built page, served by the world server', () => {
     expect(staticFile(root, '/world')).toBeNull();
   });
 
+  it('finds a page by its clean address: /about is about/index.html', () => {
+    mkdirSync(join(root, 'about'), { recursive: true });
+    writeFileSync(join(root, 'about', 'index.html'), '<!doctype html>');
+    expect(staticFile(root, '/about')).toBe(join(root, 'about', 'index.html'));
+    expect(staticFile(root, '/about/')).toBe(join(root, 'about', 'index.html'));
+    expect(staticFile(root, '/about.js')).toBeNull();
+    expect(staticFile(root, '/../dist/about')).toBe(join(root, 'about', 'index.html'));
+    expect(staticFile(root, '/..')).toBeNull();
+  });
+
   it('never leaves its folder', () => {
     expect(staticFile(root, '/../secret.txt')).toBeNull();
     expect(staticFile(root, '/%2e%2e/secret.txt')).toBeNull();
