@@ -39,7 +39,7 @@ export const CHAT_TRANSLATION_COST_SEC = 3;
 
 export type MoveState = 0 | 1 | 2 | 3; // idle, walk, run, sitting
 
-export const EMOTES = ['bow', 'heart', 'laugh', 'cheer'] as const;
+export const EMOTES = ['bow', 'heart', 'laugh', 'cheer', 'thumb', 'cry'] as const;
 export type Emote = (typeof EMOTES)[number];
 
 /** How an avatar looks: all small numbers, picked on the entry screen. */

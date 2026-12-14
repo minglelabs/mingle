@@ -186,7 +186,7 @@ type BoardTag = { place: string; x: number; y: number; z: number; tag: HTMLDivEl
 
 type Occluder = Rect & { h: number };
 
-const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
+const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉', thumb: '👍', cry: '😭' };
 const TWO_PI = Math.PI * 2;
 
 function angleDelta(from: number, to: number): number {
