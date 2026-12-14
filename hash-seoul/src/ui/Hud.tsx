@@ -13,7 +13,7 @@ import { lineLanguages, useStore, type Line } from '../store.ts';
 import { nextSpeakers, type SpeakerEntry } from '../speakers.ts';
 import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
-import { CameraIcon, ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, NoteIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { CameraIcon, ChevronDown, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
 
@@ -76,7 +76,6 @@ function Status() {
   const nearbyChat = useStore(store, (state) => state.nearbyChat);
   const dailyDone = useStore(store, (state) => state.dailyDone);
   const typing = useStore(store, (state) => state.typing);
-  const board = useStore(store, (state) => state.board);
   const bread=useStore(store,s=>s.bread);
   const korean=useStore(store,s=>s.profile.lang==='ko');
   const berry = useStore(store, (state) => state.berry);
@@ -202,7 +201,6 @@ function Status() {
           <span className="find-go">{t('find.go')}</span>
         </button>
       )}
-      {board&&moved&&<button type="button" className="chip find notes" data-testid="notes-chip" aria-label={t('notes.title')} onClick={()=>session.openNotes()}><NoteIcon/></button>}
       {berry && moved && (
         <button type="button" className="chip find give" data-testid="give-chip" onClick={() => session.openGive()}>
           <HeartIcon />
@@ -258,7 +256,7 @@ function LineView({ line, faint }: { line: Line; faint?: boolean }) {
   return (
     <div className={['line', line.mine ? 'mine' : '', party ? 'party' : '', faint ? 'faint' : ''].filter(Boolean).join(' ')} data-testid="chat-line" data-via={line.via}>
       <button type="button" disabled={line.mine} className="line-name" onClick={e=>{
-        if(e.currentTarget.closest('.expanded')){e.stopPropagation();session.goToPerson(line.from)}
+        e.stopPropagation();session.goToPerson(line.from)
       }}>{line.via==='voice'&&<MicIcon size={12}/>}{line.name}</button>
       <span className={mainClass}>{main ?? t('chat.translating')}</span>
       {subText !== null && <span className={subClass}>{subText}</span>}
@@ -306,8 +304,7 @@ function SpeakerList({ hidden }: { hidden: boolean }) {
 }
 
 /**
- * The talk so far, on the left. Shut, it keeps only the last line (and the two
- * before it, faint) for a while: the bubbles over the heads carry the talk.
+ * Only the newest line appears briefly.
  * A touch on it, or on the chat field, opens the whole log; a touch anywhere
  * else shuts it again.
  */
@@ -448,46 +445,62 @@ function Emotes() {
  * The part of the screen the on-screen keyboard leaves: its top (a phone
  * scrolls the page up to show the field) and height. null when no keyboard is up.
  */
-function useKeyboardView(typing: boolean): { top: number; height: number } | null {
-  const [view, setView] = useState<{ top: number; height: number } | null>(null);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport || !typing) {
-      setView(null);
-      return;
-    }
-    const update = () => {
-      const covered = window.innerHeight - viewport.height;
-      setView(covered > 80 ? { top: Math.max(0, Math.round(viewport.offsetTop)), height: Math.round(viewport.height) } : null);
-    };
-    update();
-    viewport.addEventListener('resize', update);
-    viewport.addEventListener('scroll', update);
-    return () => {
-      viewport.removeEventListener('resize', update);
-      viewport.removeEventListener('scroll', update);
-    };
-  }, [typing]);
-  // The 3D view and the name tags move down by as much as the page was scrolled up: they stay where they were, behind.
+function useKeyboardView() {
+  const [view, setView] = useState<{height: number} | null>(null);
   useLayoutEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle('kb', !!view);
-    root.style.setProperty('--vv-top', `${view?.top ?? 0}px`);
-    root.style.setProperty('--vv-height', view ? `${view.height}px` : '100dvh');
-  }, [view]);
-  useEffect(
-    () => () => {
-      document.documentElement.classList.remove('kb');
-    },
-    [],
-  );
+    const viewport = window.visualViewport;
+    let width = window.innerWidth;
+    let fullHeight = window.innerHeight;
+    let locked = false;
+    let timer = 0;
+    const update = () => {
+      const editing = document.activeElement?.matches('input:not([type=checkbox]),textarea,[contenteditable=true]');
+      const height = Math.round(viewport?.height ?? window.innerHeight);
+      const top = Math.max(0, Math.round(viewport?.offsetTop ?? 0));
+      if (width !== window.innerWidth) {
+        width = window.innerWidth;
+        fullHeight = window.innerHeight;
+      }
+      // Some WebViews resize the layout viewport too. Keep the pre-focus
+      // canvas dimensions until the keyboard has finished closing.
+      locked = !!editing || (locked && (height < fullHeight - 80 || top > 0));
+      if (!locked) fullHeight = window.innerHeight;
+      const active = locked && (height < fullHeight || top > 0);
+      root.style.setProperty('--world-height', fullHeight + 'px');
+      root.style.setProperty('--vv-top', top + 'px');
+      root.style.setProperty('--vv-height', height + 'px');
+      root.classList.toggle('kb', active);
+      setView(old => active ? (old?.height === height ? old : {height}) : null);
+    };
+    const blur = () => {
+      update();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { locked = false; update(); }, 650);
+    };
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', blur);
+    window.addEventListener('resize', update);
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('focusin', update);
+      document.removeEventListener('focusout', blur);
+      window.removeEventListener('resize', update);
+      viewport?.removeEventListener('resize', update);
+      viewport?.removeEventListener('scroll', update);
+      root.classList.remove('kb');
+      for (const key of ['--world-height','--vv-top','--vv-height']) root.style.removeProperty(key);
+    };
+  }, []);
   return view;
 }
 
 export function Hud() {
   const [typing, setTyping] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  const view = useKeyboardView(typing);
+  const view = useKeyboardView();
   const bottomRef = useRef<HTMLDivElement>(null);
   /** When the last touch inside the log or the chat bar began (a blur right after it is not "done typing"). */
   const touchedInsideAt = useRef(0);

@@ -703,7 +703,8 @@ export class Engine {
       actor.bubbleEl.textContent = clip(text);
     }
     actor.bubbleEl.hidden = false;
-    actor.bubbleTimer = 5.5;
+    actor.bubbleEl.style.opacity = '1';
+    actor.bubbleTimer = 1.8;
     actor.half = 0;
   }
 
@@ -1055,11 +1056,23 @@ export class Engine {
     this.raycaster.setFromCamera(ndc, this.camera);
     const ray=this.raycaster.ray;
     const hit=new THREE.Vector3();
-    let nearest=60, visitor:number|undefined;
+    let nearest=85, visitor:number|undefined;
+    let paddedVisitor: number | undefined;
+    let bestPixels = 22;
     const box=new THREE.Box3();
     for(const actor of this.actors.values()){
       if(actor.bot||!actor.avatar.root.visible)continue;
       const pos=actor.avatar.root.position;
+      // Use a minimum 44 CSS pixel touch target even for distant avatars.
+      // Exact hits and landmarks win over the padding around a small figure.
+      if (actor.visible) {
+        const center = this.projected.set(pos.x,pos.y+1,pos.z).project(this.camera);
+        const pixels = Math.hypot((center.x-ndc.x)*bounds.width/2, (center.y-ndc.y)*bounds.height/2);
+        if (pixels < bestPixels) {
+          bestPixels = pixels;
+          paddedVisitor = actor.id;
+        }
+      }
       box.min.set(pos.x-.54,pos.y,pos.z-.54);
       box.max.set(pos.x+.54,pos.y+2.45,pos.z+.54);
       if(ray.intersectBox(box,hit)&&ray.origin.distanceTo(hit)<nearest){
@@ -1067,6 +1080,7 @@ export class Engine {
       }
     }
     if(visitor!==undefined)return this.options.onVisitor?.(visitor);
+    nearest=60;
     const touches=(x:number,z:number,w:number,d:number,h:number,base=0)=>{
       box.min.set(x-w,base,z-d);box.max.set(x+w,base+h,z+d);
       return ray.intersectBox(box,hit)&&hit.distanceTo(ray.origin)<60;
@@ -1087,6 +1101,7 @@ export class Engine {
     if(BERRIES.some(p=>touches(p.x,p.z,1,1,2.9))||this.christmas.christmas&&(
       touches(tower.x,tower.z,2.35,1.3,9.5,3.35)||[-1,1].some(s=>touches(tower.x+s*2.25,tower.z,1,1.1,3.4))
     ))return this.options.onBerry?.();
+    if (paddedVisitor !== undefined) return this.options.onVisitor?.(paddedVisitor);
     const { origin, direction } = ray;
     if (direction.y > -0.02) return; // the sky
     // The ground is flat except for terraces: meet the plane at the visitor's height, then settle on the real one.
@@ -1564,6 +1579,7 @@ export class Engine {
     const place = (actor: Actor) => {
       if (actor.bubbleTimer > 0) {
         actor.bubbleTimer -= dt;
+        if (actor.bubbleTimer < .6) actor.bubbleEl.style.opacity = String(Math.max(0, actor.bubbleTimer / .6));
         if (actor.bubbleTimer <= 0) {
           actor.bubbleEl.hidden = true;
           actor.half = 0;

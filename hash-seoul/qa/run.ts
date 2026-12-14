@@ -1249,11 +1249,11 @@ async function coreChecks(): Promise<void> {
   }, [a, b]);
 
   await check('the conversation stays small until touched, opens on a tap, and shuts on a tap elsewhere', async () => {
-    // Shut: the last line clear, the ones before it faint.
+    // Shut: only the latest line until it fades.
     const faint = await a.page.locator('[data-testid="chat-log"] .line.faint').count();
     const lines = await a.page.locator('[data-testid="chat-log"] .line').count();
-    assert.ok(lines <= 3 && faint === lines - 1, `the shut log shows ${lines} lines, ${faint} faint`);
-    await a.page.getByTestId('chat-log').tap();
+    assert.ok(lines === 1 && faint === 0, `the shut log shows ${lines} lines, ${faint} faint`);
+    await a.page.locator('.log .line-main').tap();
     await sleep(300);
     assert.ok(await a.page.locator('.log.expanded').count(), 'the log did not expand');
     assert.equal(await a.page.locator('[data-testid="chat-log"] .line.faint').count(), 0, 'the open log should show every line clearly');
@@ -1449,13 +1449,7 @@ async function coreChecks(): Promise<void> {
     const spot = atBoard(-1);
     await a.place(spot.x, spot.z, 0);
     await a.until((seen) => seen.board === 'sejong', 'the board to be in reach');
-    const chip = a.page.getByTestId('notes-chip');
-    await chip.waitFor({ timeout: 3000 });
-    const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
-    assert.ok(text.includes(ko['notes.chipEmpty']) && text.includes(ko['notes.write']), `the chip says "${text}"`);
-    const box = await a.box('notes-chip');
-    assert.ok(box.height >= 39.5, `the chip is ${Math.round(box.height)} px tall, too low to tap`);
-    assert.ok(box.x >= 0 && box.x + box.width <= 375, `the chip sticks out: ${JSON.stringify(box)}`);
+    assert.equal(await a.page.getByTestId('notes-chip').count(), 0);
     // Its label floats over it in the world, marked as the one in reach.
     await a.lookAt(BOARD);
     const label = a.page.locator('.board-tag[data-board="sejong"]');
@@ -1466,7 +1460,8 @@ async function coreChecks(): Promise<void> {
   }, [a, b]);
 
   await check('a line left at a place hangs on its board for everybody', async () => {
-    await a.page.getByTestId('notes-chip').tap();
+    await a.lookAt(BOARD);
+    await a.page.locator('.board-tag[data-board="sejong"]').tap();
     await a.page.getByTestId('sheet-notes').waitFor();
     const opened = await a.until((seen) => seen.sheet === 'notes' && seen.notes?.loading === false, 'the guestbook to open');
     assert.deepEqual(opened.notes?.items, []);
@@ -1500,7 +1495,7 @@ async function coreChecks(): Promise<void> {
     await a.until((seen) => seen.sheet === null, 'the sheet to close');
     // The board now carries a slip and a count, for A and for B across the square.
     assert.equal(left.noteCounts.sejong, 1);
-    assert.equal(await a.page.getByTestId('notes-chip').getAttribute('aria-label'),ko['notes.title']);
+    assert.equal(await a.page.locator('.board-tag[data-board="sejong"] span').textContent(),ko['notes.title']);
     assert.equal((await a.page.locator('.board-tag[data-board="sejong"] b').innerText()).trim(), '1');
     await b.until((seen) => seen.noteCounts.sejong === 1, "B's board to show the note");
     await a.page.getByTestId('toast').waitFor({ state: 'detached', timeout: 5000 });
@@ -1513,8 +1508,9 @@ async function coreChecks(): Promise<void> {
     await b.place(spot.x, spot.z, 0);
     const before = await b.until((seen) => seen.board === 'sejong', 'the board to be in reach');
     assert.equal(before.ai.exhausted, true, 'B has no free interpretation left');
-    assert.equal(await b.page.getByTestId('notes-chip').getAttribute('aria-label'),en['notes.title']);
-    await b.page.getByTestId('notes-chip').tap();
+    assert.equal(await b.page.locator('.board-tag[data-board="sejong"] span').textContent(),en['notes.title']);
+    await b.lookAt(BOARD);
+    await b.page.locator('.board-tag[data-board="sejong"]').tap();
     const read = await b.until((seen) => seen.notes?.items[0]?.tr === `[en] ${KOREAN_NOTE}`, 'the note in English');
     assert.deepEqual({ ...read.notes!.items[0], id: '' }, { id: '', name: '하늘', lang: 'ko', text: KOREAN_NOTE, tr: `[en] ${KOREAN_NOTE}`, mine: false });
     assert.equal(read.notes?.canAdd, 'ok');
@@ -1531,7 +1527,8 @@ async function coreChecks(): Promise<void> {
   }, [a, b]);
 
   await check('the guestbook takes no links or contacts, one line per place a day, and only from beside the board', async () => {
-    await b.page.getByTestId('notes-chip').tap();
+    await b.lookAt(BOARD);
+    await b.page.locator('.board-tag[data-board="sejong"]').tap();
     await b.until((seen) => seen.sheet === 'notes' && seen.notes?.loading === false, 'the guestbook to open');
     const input = b.page.getByTestId('note-input');
     await input.fill('more at www.example.com');
@@ -1599,7 +1596,8 @@ async function coreChecks(): Promise<void> {
     const spot = atBoard(-1);
     await a.place(spot.x, spot.z, 0);
     await a.until((seen) => seen.board === 'sejong', 'the board to be in reach');
-    await a.page.getByTestId('notes-chip').tap();
+    await a.lookAt(BOARD);
+    await a.page.locator('.board-tag[data-board="sejong"]').tap();
     const both = await a.until((seen) => seen.notes?.items.length === 2 && seen.notes.items[0].tr === `[ko] ${ENGLISH_NOTE}`, "both notes, B's in Korean");
     const reported = both.notes!.items[0].id;
     const theirs = a.page.getByTestId('note').first();
@@ -1631,12 +1629,14 @@ async function coreChecks(): Promise<void> {
     await b.until((seen) => seen.noteCounts.sejong === 2, 'the note to be back');
     // Shown again by a person's decision: the reporter sees it again too.
     await a.page.getByTestId('sheet-close').tap();
-    await a.page.getByTestId('notes-chip').tap();
+    await a.lookAt(BOARD);
+    await a.page.locator('.board-tag[data-board="sejong"]').tap();
     await a.until((seen) => seen.notes?.loading === false && seen.notes.items.length === 2, 'both notes again');
   }, [a, b]);
 
   await check('the writer can take their own note back', async () => {
-    await a.page.getByTestId('notes-chip').tap();
+    await a.lookAt(BOARD);
+    await a.page.locator('.board-tag[data-board="sejong"]').tap();
     await a.until((seen) => seen.sheet === 'notes' && seen.notes?.loading === false && seen.notes.items.length === 2, 'the guestbook to open');
     const mine = a.page.getByTestId('note').filter({ has: a.page.getByTestId('note-delete') });
     assert.equal(await mine.count(), 1);
