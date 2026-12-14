@@ -15,7 +15,7 @@ import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
 import { SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
-const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
+const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉', thumb: '👍', cry: '😭' };
 
 /** Up to here the nearest person is in sight and the visitor is told to walk up; farther, they are offered the way there. */
 const IN_SIGHT = 60;
@@ -545,6 +545,7 @@ function useKeyboardView() {
     let width = window.innerWidth;
     let fullHeight = window.innerHeight;
     let locked = false;
+    let shortSince = 0;
     let timer = 0;
     const update = () => {
       const editing = document.activeElement?.matches('input:not([type=checkbox]),textarea,[contenteditable=true]');
@@ -557,8 +558,23 @@ function useKeyboardView() {
       // Some WebViews resize the layout viewport too. Keep the pre-focus
       // canvas dimensions until the keyboard has finished closing.
       locked = !!editing || (locked && (height < fullHeight - 80 || top > 0));
-      if (!locked) fullHeight = window.innerHeight;
+      // A taller page is taken at once. A shorter one only once it has stayed so: an iPhone's page is still
+      // short for a moment after the keyboard has gone, and the world must not shrink and grow back with it.
+      if (!locked) {
+        if (window.innerHeight >= fullHeight) {
+          fullHeight = window.innerHeight;
+          shortSince = 0;
+        } else if (!shortSince) {
+          shortSince = performance.now();
+          window.setTimeout(update, 1300);
+        } else if (performance.now() - shortSince > 1200) {
+          fullHeight = window.innerHeight;
+          shortSince = 0;
+        }
+      } else shortSince = 0;
       const active = locked && (height < fullHeight || top > 0);
+      // The world keeps its full height through all of it (the keyboard covers its foot).
+      root.classList.toggle('kbw', active || window.innerHeight < fullHeight - 40);
       root.style.setProperty('--world-height', fullHeight + 'px');
       root.style.setProperty('--vv-top', top + 'px');
       root.style.setProperty('--vv-height', height + 'px');

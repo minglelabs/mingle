@@ -312,6 +312,26 @@ export class Avatar {
           if (t > 1.55) this.emote = null;
           break;
         }
+        case 'thumb': {
+          // One paw held out in front, with a nod.
+          const up = ease(0, 0.2) * (1 - ease(1.2, 1.5));
+          armRX = -1.5 * up;
+          headX = -Math.max(0, Math.sin(t * 9)) * 0.14 * up;
+          hop = Math.abs(Math.sin(t * 9)) * 0.03 * up;
+          if (t > 1.55) this.emote = null;
+          break;
+        }
+        case 'cry': {
+          // Both paws to the eyes, the head down, the shoulders shaking.
+          const on = ease(0, 0.25) * (1 - ease(1.5, 1.8));
+          armLX = -2.1 * on;
+          armRX = -2.1 * on;
+          headX = (-0.3 + Math.sin(t * 14) * 0.05) * on;
+          leanX = -0.12 * on;
+          leanZ = Math.sin(t * 14) * 0.03 * on;
+          if (t > 1.85) this.emote = null;
+          break;
+        }
       }
     }
 

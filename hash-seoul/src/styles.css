@@ -683,7 +683,9 @@ div.chip.find {
  * the name tags move back down by the scroll, so they stay put behind it.
  */
 html.kb .stage,
-html.kb .tags {
+html.kb .tags,
+html.kbw .stage,
+html.kbw .tags {
   bottom: auto;
   height: var(--world-height);
   transform: translate3d(0, var(--vv-top, 0px), 0);
