@@ -56,6 +56,8 @@ export function App() {
         onNearby: (nearby) => session.onNearby(nearby),
         onSpots: (counts) => session.onSpots(counts),
         sky: config.sky,
+        palaceHours: config.palaceHours,
+        onPalaceShut: () => session.toast('palace.shut'),
         onFirework: (distance, kind) => session.onFirework(distance, kind),
         onHit: (down) => store.set({ hit: down }),
         onLanding: (mine, distance) => session.onLanding(mine, distance),

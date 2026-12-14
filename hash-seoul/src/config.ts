@@ -66,6 +66,8 @@ export const config = {
   intro: override('intro') !== '0',
   /** Previews on a developer's machine: `?time=21:30` (Seoul), `?weather=rain`, `?season=xmas|none`. */
   sky: skyPreview(),
+  /** QA on a developer's machine: `?palace=open` keeps the palace open through the night. */
+  palaceHours: override('palace') !== 'open',
   /** QA on a developer's machine: `?quality=low` draws on that tier whatever the visitor picked. */
   quality: QUALITY_SETTINGS.includes(override('quality') as QualitySetting) ? (override('quality') as QualitySetting) : null,
 };

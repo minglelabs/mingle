@@ -399,7 +399,9 @@ class Visitor {
   async goto(path: string): Promise<void> {
     this.lastPath = path;
     const [beforeHash, hash = ''] = path.split('#');
-    const address = /[?&]intro=/.test(beforeHash) ? path : `${beforeHash}${beforeHash.includes('?') ? '&' : '?'}intro=0${hash ? `#${hash}` : ''}`;
+    // The palace stays open whatever the hour (the check of its hours asks for them).
+    const open = /[?&]palace=/.test(beforeHash) ? beforeHash : `${beforeHash}${beforeHash.includes('?') ? '&' : '?'}palace=open`;
+    const address = /[?&]intro=/.test(open) ? `${open}${hash ? `#${hash}` : ''}` : `${open}&intro=0${hash ? `#${hash}` : ''}`;
     // The translation scenarios below opt in explicitly.
     await this.page.addInitScript(()=>localStorage.setItem('seoul.interpret','1'));
     await this.page.goto(`${BASE}${address}`, { waitUntil: 'domcontentloaded' });
@@ -3103,6 +3105,36 @@ async function coreChecks(): Promise<void> {
     await a.page.waitForFunction(() => window.__seoul.store.get().screen?.video === 'dQw4w9WgXcQ', undefined, { timeout: 5000 });
     assert.equal(await a.page.getByTestId('stage-screen').count(), 0, 'the screen shows only in its zone');
     assert.equal(await a.page.getByTestId('screen-open').count(), 0);
+  }, [a]);
+
+  await check('the palace keeps hours: shut from 19:00 to 07:00 with doors in the gate, and a board before it says so', async () => {
+    const doors = () => a.page.evaluate(() => window.__seoul.session.engine.scene.getObjectByName('palace-doors')?.visible ?? null);
+    await a.goto('/?auto=1&palace=hours&time=21:00');
+    await a.until((seen) => seen.phase === 'world', 'entering at night', 20_000);
+    await a.page.waitForFunction(() => window.__seoul.session.engine.scene.getObjectByName('palace-doors')?.visible === true, undefined, { timeout: 8000 });
+    // Nobody walks in, and whoever is inside is seen out before the gate.
+    await a.page.evaluate(() => window.__seoul.session.engine.walkTo(0, -30));
+    await sleep(600);
+    assert.ok((await a.pose()).z > 300, 'no way into the shut palace');
+    await a.page.evaluate(() => window.__seoul.session.engine.teleport(0, -30, 0));
+    await sleep(800);
+    assert.ok((await a.pose()).z > 7, 'seen out before the gate');
+    await a.page.evaluate(() => window.__seoul.session.engine.teleport(4, 68, Math.PI));
+    await a.lookAt({ x: 4, z: 0 });
+    await a.still();
+    await a.shot('21-palace-shut');
+    // By day the doors are away and the way in is open.
+    await a.goto('/?auto=1&palace=hours&time=12:00');
+    await a.until((seen) => seen.phase === 'world', 'entering by day', 20_000);
+    await sleep(1500);
+    assert.equal(await doors(), false);
+    await a.page.evaluate(() => window.__seoul.session.engine.teleport(0, -30, 0));
+    await sleep(1500);
+    assert.ok((await a.pose()).z < 0, 'inside the open palace');
+    await a.page.evaluate(() => window.__seoul.session.engine.teleport(4, 68, Math.PI));
+    await a.lookAt({ x: 4, z: 0 });
+    await a.still();
+    await a.shot('21-palace-open');
   }, [a]);
 
   console.log('\nThe demo visitors');
