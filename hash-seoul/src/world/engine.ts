@@ -299,6 +299,8 @@ export class Engine {
   private photoMode: { yaw: number; pitch: number; distance: number } | null = null;
   /** The picture being framed lies on its side (4:3). */
   private photoWide = false;
+  /** When a text field was last let go of (a touch that does that is not a tap on the world). */
+  private fieldLeftAt = -Infinity;
   /** The way to turn to while standing still: toward a camera that is about to take a picture. */
   private faceTo: number | null = null;
 
@@ -1074,12 +1076,17 @@ export class Engine {
       this.disposers.push(() => target.removeEventListener(type, handler as EventListener, options));
     };
 
+    listen(window, 'focusout', (event: FocusEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) this.fieldLeftAt = performance.now();
+    });
     listen(canvas, 'pointerdown', (event: PointerEvent) => {
       canvas.setPointerCapture?.(event.pointerId);
       // A touch on the world while typing only puts the keyboard away: it is not a tap on the ground or on anything there.
+      // (The chat bar lets go of its field on the same touch, a moment before this hears of it.)
       const field = document.activeElement;
-      const away = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
-      if (away) field.blur();
+      const typed = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
+      if (typed) field.blur();
+      const away = typed || performance.now() - this.fieldLeftAt < 120;
       this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, startAt: performance.now(), moved: 0, away });
       if (this.pointers.size === 2) this.pinchDistance = this.pinchSpan();
     });
@@ -1098,8 +1105,8 @@ export class Engine {
         return;
       }
       if (pointer.moved < 6) return;
-      this.yaw += dx * 0.0052; // A drag to the right looks to the left (the owner asked for it this way round).
-      this.pitch = Math.max(LOOK_UP_MOST, Math.min(1.3, this.pitch + dy * 0.004));
+      this.yaw += dx * 0.0026; // A drag to the right looks to the left (the owner asked for it this way round).
+      this.pitch = Math.max(LOOK_UP_MOST, Math.min(1.3, this.pitch + dy * 0.002));
     });
     const release = (event: PointerEvent) => {
       const pointer = this.pointers.get(event.pointerId);

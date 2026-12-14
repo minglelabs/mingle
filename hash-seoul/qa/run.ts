@@ -823,12 +823,16 @@ async function coreChecks(): Promise<void> {
       });
     const level = await lookingUp();
     // Half way: the statue's head against the sky.
+    // (Twice: a drag turns the view half as far as it did.)
+    await a.drag([{ x: 200, y: 560 }, { x: 200, y: 480 }, { x: 200, y: 400 }, { x: 200, y: 340 }]);
     await a.drag([{ x: 200, y: 560 }, { x: 200, y: 480 }, { x: 200, y: 400 }, { x: 200, y: 340 }]);
     await sleep(300);
     const tilted = await a.camera();
     assert.ok(tilted.pitch < 0, `the drag should tilt the view up past the lowest camera (pitch ${tilted.pitch.toFixed(2)})`);
     await a.shot('05-look-up-sejong');
     // All the way: well up into the sky.
+    // (Twice: a drag turns the view half as far as it did.)
+    await a.drag([{ x: 200, y: 560 }, { x: 200, y: 440 }, { x: 200, y: 320 }, { x: 200, y: 220 }]);
     await a.drag([{ x: 200, y: 560 }, { x: 200, y: 440 }, { x: 200, y: 320 }, { x: 200, y: 220 }]);
     await sleep(300);
     const up = await lookingUp();
@@ -1737,10 +1741,14 @@ async function coreChecks(): Promise<void> {
     const riding = await view();
     const gap = (one: number, other: number) => Math.abs(Math.atan2(Math.sin(one - other), Math.cos(one - other)));
     assert.ok(gap(riding.turn, before.turn) < 0.08, `left alone the view should go round with the rider: ${JSON.stringify({ before, riding })}`);
+    // (Twice: a drag turns the view half as far as it did.)
+    await a.drag([{ x: 120, y: 420 }, { x: 160, y: 420 }, { x: 210, y: 420 }, { x: 260, y: 420 }]);
     await a.drag([{ x: 120, y: 420 }, { x: 160, y: 420 }, { x: 210, y: 420 }, { x: 260, y: 420 }]);
     await sleep(200);
     const turned = await view();
     assert.ok(gap(turned.turn, riding.turn) > 0.3, `a drag should turn the view round the carousel: ${JSON.stringify({ riding, turned })}`);
+    // (Twice: a drag turns the view half as far as it did.)
+    await a.drag([{ x: 200, y: 360 }, { x: 200, y: 420 }, { x: 200, y: 480 }]);
     await a.drag([{ x: 200, y: 360 }, { x: 200, y: 420 }, { x: 200, y: 480 }]);
     await sleep(200);
     const tilted = await view();
@@ -1798,6 +1806,18 @@ async function coreChecks(): Promise<void> {
       await sleep(600);
       assert.equal((await a.seen()).spot, null, `${spot.id}: the map should drop a visitor outside the ring`);
       const tag = await spotTag(a, spot.id);
+      if (spot.id === 'sup') await a.shot('14-spot-train');
+      if (spot.id === 'sup') {
+        // The stones of the Garden of Gratitude from the square, with nothing before them; and the light trail where it stands now.
+        await a.place(-6, 306, Math.PI / 2);
+        await sleep(700);
+        await a.shot('14-garden-from-square');
+        await a.place(0, 266, 0);
+        await sleep(700);
+        await a.shot('14-light-trail');
+        await a.place(at.x, at.z, at.r);
+        await sleep(600);
+      }
       assert.equal(tag.text, ko[`spot.${spot.id}` as keyof typeof ko]);
       assert.ok(tag.shown && tag.center > 40 && tag.center < 335 && tag.top > 60 && tag.bottom < 700, `arriving at ${spot.id}, its label is out of sight: ${JSON.stringify(tag)}`);
       await a.shot(`14-place-${spot.id}`);
@@ -2452,16 +2472,21 @@ async function coreChecks(): Promise<void> {
   await check('a touch on the world while typing only puts the keyboard away: nobody walks, nothing opens', async () => {
     await a.place(MEET.x, MEET.z, 0);
     const before = await a.pose();
+    // On the view itself: above the conversation, which is as tall as what was said.
+    const above = async () => {
+      const log = await a.page.getByTestId('chat-log').boundingBox();
+      return Math.max(150, Math.min(430, (log?.y ?? 500) - 40));
+    };
     await a.page.getByTestId('chat-input').tap();
     await a.page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'chat-input', undefined, { timeout: 3000 });
     await sleep(300);
-    await a.page.touchscreen.tap(187, 430);
+    await a.page.touchscreen.tap(187, await above());
     await a.page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') !== 'chat-input', undefined, { timeout: 3000 });
     await sleep(900);
     assert.ok(distance(await a.pose(), before) < 0.05, 'the touch that put the keyboard away walked the visitor off');
     assert.equal((await a.seen()).sheet, null);
     // The next one is a tap again.
-    await a.page.touchscreen.tap(187, 430);
+    await a.page.touchscreen.tap(187, await above());
     await a.page.waitForFunction(([x, z]) => {
       const self = window.__seoul.session.engine.self();
       return Math.hypot(self.x - x, self.z - z) > 0.5;
@@ -2716,6 +2741,8 @@ async function coreChecks(): Promise<void> {
     // Further off, looking up: the 23 beams meet in one point.
     await a.place(-10, 352, 0);
     await a.lookAt({ x: -26, z: 307 });
+    // (Twice: a drag turns the view half as far as it did.)
+    await a.drag([{ x: 200, y: 520 }, { x: 200, y: 440 }, { x: 200, y: 370 }]);
     await a.drag([{ x: 200, y: 520 }, { x: 200, y: 440 }, { x: 200, y: 370 }]);
     await sleep(500);
     await a.shot('17-gratitude-beams');
