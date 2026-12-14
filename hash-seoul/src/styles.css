@@ -13,6 +13,9 @@
   /* The visitor's party: its people's names, bubbles, lines and voices. */
   --party: #8b5cf6;
   --party-ink: #6d28d9;
+  /* AI passers-by: sky blue, apart from the party's violet. */
+  --ai: #0ea5e9;
+  --ai-ink: #0369a1;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -213,7 +216,7 @@ ul {
   flex: none;
   padding: 1px 5px;
   border-radius: 6px;
-  background: #7c3aed;
+  background: var(--ai-ink);
   color: #fff;
   font-size: 9px;
   font-weight: 800;
@@ -299,11 +302,11 @@ ul {
   color: #fff;
 }
 
-/* An AI passer-by: a violet edge around the name, and "AI" beside it. */
+/* An AI passer-by: a sky-blue edge around the name, and "AI" beside it (violet is the party's). */
 .tag.bot .tag-name {
-  background: #f5f0ff;
+  background: #f0f9ff;
   box-shadow:
-    0 0 0 2px #8b5cf6,
+    0 0 0 2px var(--ai),
     0 1px 4px rgba(17, 24, 39, 0.22);
 }
 
