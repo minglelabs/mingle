@@ -8,6 +8,7 @@
 //   GET  /b?f=r|c&n=<name>   a pastry's page (red bean or custard), which walks in with the gift
 //   GET  /n/<note id>        a line left in a guestbook
 //   GET  /h?n=<name>         a heart added at a giving berry
+//   GET  /i?c=<code>&i=<n>&x=&z=&n=<name>   an invitation: whoever opens it lands beside the sender, in their party
 
 import { randomBytes } from 'node:crypto';
 import { createReadStream, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -197,6 +198,17 @@ export class Shares {
       const line = note ? `“${note.text}”` : '광화문 광장에 다녀간 사람들이 한 줄씩 남겼어요.';
       html(200, page({ title, description: `${line} · 서울 광화문 광장에 놀러 와서 한 줄 남겨요.`, ...winter, url: `${origin}/n/${noted[1]}` },
         `<main><h1>${escapeHtml(title)}</h1><h1>${escapeHtml(line)}</h1><p>A line left at Gwanghwamun Square, Seoul</p><a href="/" data-testid="enter">나도 남기러 가기 · Enter</a></main>`));
+      return true;
+    }
+    if (url.pathname === '/i') {
+      const name = sanitizeName(url.searchParams.get('n'), '');
+      const code = (url.searchParams.get('c') ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
+      const copy = /^\d{1,3}$/.test(url.searchParams.get('i') ?? '') ? Number(url.searchParams.get('i')) : 0;
+      const place = [url.searchParams.get('x'), url.searchParams.get('z')].map((value) => Math.round(Number(value) * 10) / 10);
+      const into = `/?i=${copy}${code ? `&join=${code}` : ''}${place.every(Number.isFinite) ? `&near=${place[0]},${place[1]}` : ''}`;
+      const title = name ? `${name} 님이 광화문 광장에서 기다리고 있어요` : '광화문 광장에서 만나요';
+      html(200, page({ title, description: '링크를 열면 바로 옆으로 도착해요. 서울 광화문 광장에 놀러 와! Open the link to land right beside them.', ...winter, url: `${origin}/i` },
+        `<main><h1>${escapeHtml(title)}</h1><p>Open to land right beside them at Gwanghwamun Square</p><a href="${escapeHtml(into)}" data-testid="enter">만나러 가기 · Join</a></main><script>location.replace(${JSON.stringify(into)})</script>`));
       return true;
     }
     if (url.pathname === '/h') {

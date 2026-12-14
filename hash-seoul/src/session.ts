@@ -152,6 +152,7 @@ export const store = createStore<AppState>({
   phase: resume ? 'connecting' : 'entry',
   errorCode: null,
   following: null,
+  friends: [],
   profile,
   nameLocked: false,
   me: null,
@@ -195,17 +196,13 @@ export const store = createStore<AppState>({
   hearts: null,
   bread:false, berry: null,
   camera: false,
+  cameraWide: false,
   shutter: null,
   photo: null,
   flash: 0,
   quality: config.quality ?? readQuality(),
   tier: 'high',
 });
-
-function joinNames(names: string[]): string {
-  if (names.length <= 2) return names.join(', ');
-  return `${names.slice(0, 2).join(', ')} ${t('talk.more', { n: names.length - 2 })}`;
-}
 
 class Session {
   engine: Engine | null = null;
@@ -322,7 +319,6 @@ class Session {
     // The first time in a gathering spot: what its circle means.
     if (nearby.spot && !store.get().spot && !this.spotExplained) {
       this.spotExplained = true;
-      this.toast('spot.entered');
       this.spotsKnown();
     }
     store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board, spot: nearby.spot, seated: nearby.seated, carousel: nearby.carousel, bread:nearby.bread, berry: nearby.berry });
@@ -368,12 +364,17 @@ class Session {
     this.client.send({ t: 'ride', board: state === 'near' });
   }
 
-  /** The keys of the walking screen: space hops, x sits down in a gathering spot (or gets up). False: not now. */
+  /** The keys of the walking screen: space hops, x sits down in a gathering spot or gets on the carousel (and up, and off). False: not now. */
   shortcut(kind: 'jump' | 'sit'): boolean {
     const state = store.get();
     if (!this.engine || state.phase !== 'world' || state.sheet || state.camera || state.arriving || state.hit) return false;
     if (kind === 'jump') {
       if (this.engine.jump()) this.client.send({ t: 'jump' });
+      return true;
+    }
+    // One key for whatever is at hand: the carousel's horse, else a seat.
+    if (state.carousel) {
+      this.toggleRide();
       return true;
     }
     if (!state.spot && !state.seated) return false;
@@ -439,13 +440,13 @@ class Session {
       }
     }
     this.voice.setMic(store.get().micOn);
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, config.instance ?? 'auto');
   }
 
   retry(): void {
     const saved = store.get().profile;
     store.set({ phase: 'connecting', errorCode: null, arriving: this.startDive() });
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo }, config.instance ?? 'auto');
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret:store.get().translating,auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, config.instance ?? 'auto');
   }
 
   /** Whether this page load is a reload of a visit: App then walks straight back in. */
@@ -468,7 +469,22 @@ class Session {
     const saved = store.get().profile;
     store.set({ phase: 'connecting', errorCode: null, micOn: back.mic, micDenied: false, lines: [], sheet: null, arriving: false });
     this.voice.setMic(back.mic);
-    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret: store.get().translating, auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo }, back.i);
+    this.client.connect({ name: saved.name, lang: saved.lang, look: saved.look, interpret: store.get().translating, auto: store.get().autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, back.i);
+  }
+
+  /** The invitation this visit began with: only the first walk in goes by it. */
+  private readonly invitedBy = () => (this.wasInside || this.resumeAt ? null : config.invited);
+
+  /** The visitor's code for invitation links (from the server). */
+  private inviteCode = '';
+
+  /** A link for a friend: whoever opens it lands beside the visitor (where they are by then), in their party. */
+  shareInvite(): void {
+    const state = store.get();
+    const here = this.engine?.self();
+    if (!state.me || !here) return;
+    const place = `&x=${here.x.toFixed(1)}&z=${here.z.toFixed(1)}`;
+    void this.shareLink(`${siteUrl()}/i?c=${this.inviteCode}&i=${state.me.instance}${place}&n=${encodeURIComponent(state.profile.name)}`, t('share.invite'));
   }
 
   /** What the hello says of where the visitor already stood: after a reload, or after a dropped connection. */
@@ -534,7 +550,7 @@ class Session {
     this.engine?.clearPlayers();
     this.engine?.setTalk([], []);
     store.set({ phase: 'connecting', talk: null, voice: 'off', sheet: null, lines: [], interpreting: false, feed: [], notes: null });
-    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look, interpret:state.translating,auto: state.autoVoice, fall: this.diveClock, back: this.backTo }, index);
+    this.client.connect({ name: state.profile.name, lang: state.profile.lang, look: state.profile.look, interpret:state.translating,auto: state.autoVoice, fall: this.diveClock, back: this.backTo, invited: this.invitedBy }, index);
   }
 
   /** A silent blip inside the tap, so voices may play later without another touch. */
@@ -597,6 +613,18 @@ class Session {
         // Whoever is still on their way down out of the sky comes down on this screen too: beside the visitor, when
         // the visitor is in the air themself (everybody who walks in at the same time falls together).
         for (const player of message.players) this.addPlayer(player, typeof player.air === 'number' && this.cometsOn());
+        this.inviteCode = message.invite ?? '';
+        // The invitation is used up: a reload of this address comes back as a reload, not as a newcomer.
+        if (!this.wasInside && config.invited) {
+          try {
+            const query = new URLSearchParams(location.search);
+            query.delete('join');
+            query.delete('near');
+            history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}${location.hash}`);
+          } catch {
+            // the address keeps it
+          }
+        }
         this.wasInside = true;
         store.set({
           phase: 'world',
@@ -605,7 +633,7 @@ class Session {
           me: { id: message.id, kind: message.kind, instance: message.instance },
           nameLocked: message.kind === 'member',
           profile: { ...current, name: message.name, lang: message.lang },
-          gift:null, delivery:'idle', invite:null, visitor:null, visitors:this.roster(), people:this.roster().length+1,
+          gift:null, delivery:'idle', invite:null, visitor:null, friends: [], visitors:this.roster(), people:this.roster().length+1,
           ai: message.ai,
           voiceOffered: message.voice,
           reconnecting: false,
@@ -705,6 +733,9 @@ class Session {
       }
       case 'jump':
         engine?.hop(message.id);
+        return;
+      case 'friends':
+        store.set({ friends: message.ids });
         return;
       case 'talk':
         this.onTalk(message.talk, message.grant, message.held === true);
@@ -895,7 +926,6 @@ class Session {
       if (held) void 0;
       // Turning auto voice off ends the talk on purpose: nothing to say.
       else if (previous?.party && store.get().autoVoice) this.toast('toast.partyEnded');
-      else if (previous && store.get().voiceOffered && store.get().autoVoice) this.toast('toast.talkLeft');
       store.set({ talk: null, interpreting: false, voice: 'off', selfSpeaking: false, speakers: [] });
       this.speaking = [];
       this.engine?.setTalk([], []);
@@ -922,7 +952,6 @@ class Session {
     if (grant) {
       store.set({ interpreting: grant.interpret });
       this.voice.join(grant);
-      if (changedRoom || store.get().voice === 'off') this.toast('toast.talkJoined', { names: joinNames(names) });
     }
     this.engine?.setTalk(talk.members, this.speaking);
     this.engine?.setParty(party ?? []);
@@ -1254,8 +1283,11 @@ class Session {
     this.engine?.setPhotoMode(false);
   }
 
-  flipCamera(): void {
-    this.engine?.flipPhoto();
+  /** The picture's shape: upright, or on its side. */
+  toggleCameraWide(): void {
+    const wide = !store.get().cameraWide;
+    store.set({ cameraWide: wide });
+    this.engine?.setPhotoWide(wide);
   }
 
   /** The shutter. The server answers with the countdown, to everybody near and to the visitor too. */
@@ -1302,7 +1334,7 @@ class Session {
     const me = store.get().me;
     if (!engine || !me || store.get().phase !== 'world') return;
     // The photographer's own picture is what their frame shows now (they may have turned it during the countdown).
-    const view: PhotoView = mine && store.get().camera ? engine.photoView() : { cam: message.cam, look: message.look, fov: message.fov };
+    const view: PhotoView = mine && store.get().camera ? engine.photoView() : { cam: message.cam, look: message.look, fov: message.fov, wide: message.wide };
     const shot = engine.snapshot(view);
     if (mine) this.closeCamera();
     if (!shot) {

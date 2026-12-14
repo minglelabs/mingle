@@ -6,17 +6,19 @@ import qrcode from 'qrcode-generator';
 import { seoulClock } from '../../shared/seoul.ts';
 import type { Tier } from './quality.ts';
 
-/** A picture is upright, 3:4 (width / height). */
+/** A picture is upright, 3:4 (width / height), or on its side, 4:3 (`wide`). */
 export const PHOTO_ASPECT = 3 / 4;
+export const photoAspect = (wide = false): number => (wide ? 1 / PHOTO_ASPECT : PHOTO_ASPECT);
 /** How wide the saved picture is at most, in pixels. */
 export const PHOTO_WIDTH = 1080;
 
 export type Frame = { x: number; y: number; width: number; height: number };
 
 /** The picture's frame on a view of this size: the biggest upright 3:4 that fits, in its middle. */
-export function photoFrame(width: number, height: number): Frame {
-  const frameWidth = Math.min(width, height * PHOTO_ASPECT);
-  const frameHeight = frameWidth / PHOTO_ASPECT;
+export function photoFrame(width: number, height: number, wide = false): Frame {
+  const aspect = photoAspect(wide);
+  const frameWidth = Math.min(width, height * aspect);
+  const frameHeight = frameWidth / aspect;
   return { x: (width - frameWidth) / 2, y: (height - frameHeight) / 2, width: frameWidth, height: frameHeight };
 }
 

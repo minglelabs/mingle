@@ -16,6 +16,8 @@ export type Hello = {
   fall?: () => number | null;
   /** Asked each time a hello goes out: where the visitor already stood (a reload, a dropped connection), or null. */
   back?: () => { x: number; z: number; r: number } | null;
+  /** Asked each time a hello goes out: the invitation the visitor walks in by (somebody's code, where they stood), or null. */
+  invited?: () => { code: string; near: { x: number; z: number } | null } | null;
 };
 
 export type ClientHandlers = {
@@ -111,7 +113,8 @@ export class WorldClient {
     socket.onopen = () => {
       const fall = hello.fall?.();
       const back = hello.back?.();
-      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: hello.name, lang: hello.lang, look: hello.look, interpret:hello.interpret, ...(hello.auto === false ? { auto: false } : {}), ...(typeof fall === 'number' ? { fall: Math.round(fall * 100) / 100 } : {}), ...(back ? { at: back } : {}) });
+      const invited = hello.invited?.();
+      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: hello.name, lang: hello.lang, look: hello.look, interpret:hello.interpret, ...(hello.auto === false ? { auto: false } : {}), ...(typeof fall === 'number' ? { fall: Math.round(fall * 100) / 100 } : {}), ...(back ? { at: back } : {}), ...(invited?.code ? { join: invited.code } : {}), ...(invited?.near ? { near: invited.near } : {}) });
     };
     socket.onmessage = (event) => {
       let message: ServerMessage;

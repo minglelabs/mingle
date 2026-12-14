@@ -134,7 +134,8 @@ export const PHOTO_EVERY_MS = 5000;
 export const PHOTO_NOTE_MS = 10 * 60_000;
 
 /** Where the picture is taken from, what it looks at, and the upright angle of its 3:4 frame (degrees). */
-export type PhotoView = { cam: [number, number, number]; look: [number, number, number]; fov: number };
+/** `wide`: the picture lies on its side (4:3) instead of standing upright (3:4). */
+export type PhotoView = { cam: [number, number, number]; look: [number, number, number]; fov: number; wide?: boolean };
 
 export type PlaceNote = {
   id: string;
@@ -160,8 +161,9 @@ export type NoteAllowance = 'ok' | 'limit' | 'place';
 export type ClientMessage =
   /** `auto`: false when the visitor turned off joining voice talks with whoever is near (default on). */
   /** `fall`: they are diving in out of the sky (it began on the tap, before the connection), this many seconds so far. */
+  /** `join`: they came by somebody's invitation link (that person's `invite` code): they land beside them, in their party. `near`: where that person stood, should they be gone. */
   /** `at`: the page was reloaded: where they stood, to stand there again (the server checks it is open ground). */
-  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean; interpret?: boolean; fall?: number; at?: { x: number; z: number; r: number } }
+  | { t: 'hello'; v: number; name: string; lang: string; look: AvatarLook; auto?: boolean; interpret?: boolean; fall?: number; at?: { x: number; z: number; r: number }; join?: string; near?: { x: number; z: number } }
   | { t: 'ride'; board: boolean }
   | { t: 'pos'; x: number; z: number; r: number; m: MoveState }
   | { t: 'chat'; text: string; cid: string }
@@ -206,6 +208,8 @@ export type ServerMessage =
       name: string;
       lang: string;
       spawn: { x: number; z: number; r: number };
+      /** The receiver's code for invitation links: whoever walks in with it lands beside them, in their party. */
+      invite?: string;
       players: PlayerInfo[];
       ai: AiState;
       /** false when voice cannot be offered at all (no HashChat backend / LiveKit). */
@@ -237,6 +241,8 @@ export type ServerMessage =
   | { t: 'chat_src'; id: string; lang: string }
   | { t: 'emote'; id: number; e: Emote }
   | { t: 'jump'; id: number }
+  /** Who of the people here are the receiver's friends (they came by each other's invitation link): no asking to be in a party. */
+  | { t: 'friends'; ids: number[] }
   /** Somebody turned joining voice talks with whoever is near off (quiet) or on again. */
   | { t: 'quiet'; id: number; quiet: boolean }
   /**

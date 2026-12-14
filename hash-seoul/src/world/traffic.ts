@@ -39,7 +39,10 @@ const HARD_BRAKE = 7;
 const GAP = 2.4;
 const LOOK = 45;
 
-type Car = { lane: number; z: number; speed: number; cruise: number; long: boolean };
+/** `dir`: +1 drives south, -1 north. `lane` is the lane it is in or moving into, `x` where it is across the road. */
+type Car = { lane: number; dir: 1 | -1; x: number; z: number; speed: number; cruise: number; long: boolean; wait: number };
+/** The lanes of one direction (0-2 south, 3-6 north); the two either side of the center line are 2 and 3. */
+const homeLane = (car: Car, lane: number) => (car.dir === 1 ? lane <= 2 : lane >= 3);
 
 export function createTraffic(clock: () => number = Date.now): Traffic {
   const batch = new Batch();
@@ -52,7 +55,8 @@ export function createTraffic(clock: () => number = Date.now): Traffic {
   const bodyMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   const lightMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
   const built = batch.build({ flat: bodyMaterial, glow: lightMaterial } as never);
-  const count = 26;
+  // A busy avenue (the owner: many more cars, each at its own speed).
+  const count = 84;
   const from = AVENUE.z0 + 4;
   const to = AVENUE.z1 - 2;
   const group = new THREE.Group();
@@ -65,9 +69,14 @@ export function createTraffic(clock: () => number = Date.now): Traffic {
   });
   const random = mulberry32(8);
   const palette = ['#f2f2f2', '#2f3a4f', '#d9a441', '#c9d2dc', '#3f6fa8', '#b84a3f', '#e8e2d4'];
+  // Spread along each lane (so none starts inside another), from a crawl to a hurry.
+  const perLane = Math.ceil(count / 7);
+  const slot = (to - from) / perLane;
   const cars: Car[] = Array.from({ length: count }, (_, index) => {
-    const cruise = 8 + random() * 5;
-    return { lane: index % 7, z: from + random() * (to - from), speed: cruise, cruise, long: random() < 0.2 };
+    const cruise = 4.5 + random() * random() * 14 + random() * 3;
+    const z = from + (Math.floor(index / 7) + 0.2 + random() * 0.6) * slot;
+    const lane = index % 7;
+    return { lane, dir: lane >= 3 ? -1 : 1, x: LANES_X[lane], z, speed: cruise, cruise, long: random() < 0.2, wait: random() * 6 };
   });
   const tint = new THREE.Color();
   cars.forEach((car, index) => {
@@ -103,13 +112,15 @@ export function createTraffic(clock: () => number = Date.now): Traffic {
   const scale = new THREE.Vector3();
   const south = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
   const north = new THREE.Quaternion();
+  const turn = new THREE.Quaternion();
+  const UP = new THREE.Vector3(0, 1, 0);
   let signal = signalAt(clock());
 
   const half = (car: Car) => HALF_LENGTH * (car.long ? LONG : 1);
 
   /** How far this car may still go before it must stand (Infinity: nothing ahead). */
   const room = (car: Car): number => {
-    const dir = car.lane >= 3 ? -1 : 1;
+    const dir = car.dir;
     const front = car.z + dir * half(car);
     let limit = Infinity;
     if (signal.carsStop) {
@@ -124,13 +135,68 @@ export function createTraffic(clock: () => number = Date.now): Traffic {
     }
     for (let index = 0; index < cars.length; index++) {
       const other = cars[index];
-      if (other === car || other.lane !== car.lane) continue;
+      // In its lane, or still partly in it while moving over.
+      if (other === car || (other.lane !== car.lane && Math.abs(other.x - car.x) > 2 * HALF_WIDTH)) continue;
       // Only the car in front counts (a tie goes to the earlier one), so two never wait on each other.
       const ahead = dir * (other.z - car.z);
       if (ahead < 0 || (ahead === 0 && index > cars.indexOf(car)) || ahead > LOOK + 12) continue;
       limit = Math.min(limit, Math.max(0, ahead - half(other) - half(car) - GAP));
     }
     return limit;
+  };
+
+  /** The car in front in the same lane, if it is close and slower than this one would go. */
+  const held = (car: Car): boolean => {
+    for (const other of cars) {
+      if (other === car || other.lane !== car.lane) continue;
+      const ahead = car.dir * (other.z - car.z) - half(other) - half(car);
+      if (ahead >= 0 && ahead < 16 && other.speed < car.cruise - 1) return true;
+    }
+    return false;
+  };
+
+  /** Is there a hole beside this car in `lane`? `far`: how much clear road ahead it needs (for the wrong side of the road). */
+  const open = (car: Car, lane: number, far: number): boolean => {
+    for (const other of cars) {
+      if (other === car || other.lane !== lane) continue;
+      const ahead = car.dir * (other.z - car.z);
+      const clear = half(other) + half(car) + 1.5;
+      if (ahead >= 0 ? ahead < clear + far : -ahead < clear + (other.dir === car.dir ? other.speed * 0.3 : 0)) return false;
+    }
+    return true;
+  };
+
+  /** Cutting in: past a slower car, now and then for no reason, and once in a while over the center line and back. */
+  const weave = (car: Car, step: number): void => {
+    car.wait -= step;
+    // On the wrong side of the road: back as soon as there is a hole (standing nose to nose with somebody too).
+    if (!homeLane(car, car.lane)) {
+      const back = car.dir === 1 ? 2 : 3;
+      if ((car.wait < 0 || car.speed < 2) && open(car, back, 2)) {
+        car.lane = back;
+        car.wait = 3 + Math.random() * 4;
+      }
+      return;
+    }
+    if (car.wait > 0 || car.speed < 2 || signal.carsStop) return;
+    const stuck = held(car);
+    if (!stuck && Math.random() > step * 0.05) return;
+    car.wait = 1.5 + Math.random() * 5;
+    const sides = Math.random() < 0.5 ? [car.lane - 1, car.lane + 1] : [car.lane + 1, car.lane - 1];
+    for (const lane of sides) {
+      if (lane < 0 || lane > 6) continue;
+      if (homeLane(car, lane)) {
+        if (!open(car, lane, 3)) continue;
+        car.lane = lane;
+        return;
+      }
+      // Over the center line: only when stuck, only sometimes, and only with a long empty stretch coming the other way.
+      if (stuck && !car.long && Math.random() < 0.3 && open(car, lane, 110)) {
+        car.lane = lane;
+        car.wait = 2.5;
+        return;
+      }
+    }
   };
 
   return {
@@ -141,7 +207,7 @@ export function createTraffic(clock: () => number = Date.now): Traffic {
     hits: (x, z, r) => {
       for (const car of cars) {
         if (car.speed < 1.2) continue;
-        if (Math.abs(x - LANES_X[car.lane]) < HALF_WIDTH + r && Math.abs(z - car.z) < half(car) + r) return true;
+        if (Math.abs(x - car.x) < HALF_WIDTH + r && Math.abs(z - car.z) < half(car) + r) return true;
       }
       return false;
     },
@@ -155,15 +221,22 @@ export function createTraffic(clock: () => number = Date.now): Traffic {
         const allowed = room(car);
         const target = Math.min(car.cruise, Math.sqrt(2 * BRAKE * allowed));
         car.speed = target < car.speed ? Math.max(target, car.speed - BRAKE * 2 * step) : Math.min(target, car.speed + ACCEL * step);
-        const northbound = car.lane >= 3;
-        car.z += (northbound ? -1 : 1) * Math.min(car.speed * step, allowed === Infinity ? Infinity : allowed);
+        weave(car, step);
+        const northbound = car.dir === -1;
+        car.z += car.dir * Math.min(car.speed * step, allowed === Infinity ? Infinity : allowed);
+        // Across the road as it rolls forward, nosing the way it goes (a standing car still creeps over, so nobody is left across two lanes).
+        const across = LANES_X[car.lane] - car.x;
+        const slide = Math.sign(across) * Math.min(Math.abs(across), Math.max(1.2, Math.min(2.6, car.speed * 0.3)) * step);
+        car.x += slide;
+        const lean = car.speed > 0.5 && step > 0 ? Math.atan2(slide / step, car.speed) : 0;
         if (car.z < from) car.z = to;
         if (car.z > to) car.z = from;
         // Shrinks away at both ends of the avenue instead of popping.
         const fade = Math.max(0, Math.min(1, (car.z - from) / 10, (to - car.z) / 10));
-        position.set(LANES_X[car.lane], 0, car.z);
+        position.set(car.x, 0, car.z);
         scale.set(fade, fade, fade * (car.long ? LONG : 1));
-        matrix.compose(position, northbound ? north : south, scale);
+        turn.setFromAxisAngle(UP, northbound ? -lean : Math.PI + lean);
+        matrix.compose(position, lean ? turn : northbound ? north : south, scale);
         for (const mesh of meshes) mesh.setMatrixAt(index, matrix);
       });
       for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;

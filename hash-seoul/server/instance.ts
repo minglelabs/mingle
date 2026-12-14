@@ -1,6 +1,7 @@
 // One copy of the map ("Seoul 01") and everybody in it: who is where, who
 // hears whom, and the chat between people standing near each other.
 
+import { randomBytes } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import {
   CHAT_MAX,
@@ -38,7 +39,7 @@ import {
   type TalkState,
   voiceListenLanguage,
 } from '../shared/protocol.ts';
-import { NOTE_BOARD_BY_PLACE, WORLD_BOUNDS, nearestBoard, spawnPoint, spotAt } from '../shared/map.ts';
+import { NOTE_BOARD_BY_PLACE, WORLD_BOUNDS, freePointNear, nearestBoard, spawnPoint, spotAt } from '../shared/map.ts';
 import type { Weather } from '../shared/seoul.ts';
 import type { SeoulTicket } from './ticket.ts';
 import type { AiBudget } from './ai-budget.ts';
@@ -47,6 +48,7 @@ import { BotBrain, makeBots } from './bots.ts';
 import type { ServerConfig } from './config.ts';
 import type { Attendance } from './attendance.ts';
 import type { Hearts } from './hearts.ts';
+import type { Friends } from './friends.ts';
 import type { Notes, StoredNote } from './notes.ts';
 import { TalkGroups } from './proximity.ts';
 
@@ -58,6 +60,8 @@ export type Player = {
   /** When their dive out of the sky began (server clock, ms), if they came in diving. */
   diveAt?: number;
   nextGift?: number;
+  /** Their code for invitation links. */
+  inviteCode?: string;
   hasGift?: boolean;
   ride?: { slot: number; x: number; z: number };
   id: number;
@@ -103,7 +107,7 @@ export type Player = {
   bot: BotBrain | null;
 };
 
-export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts; attendance?: Attendance };
+export type InstanceDeps = { config: ServerConfig; backend: Backend; budget: AiBudget; notes: Notes; weather?: { readonly current: Weather }; hearts?: Hearts; attendance?: Attendance; friends?: Friends };
 
 /** A new note is put into these at once, in one request: what most readers use. Any other language is made when its first reader comes. */
 const NOTE_FIRST_LANGUAGES = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW'];
@@ -299,7 +303,13 @@ export class Instance {
     const at = hello.at;
     const back = !!at && [at.x, at.z, at.r].every((value) => typeof value === 'number' && Number.isFinite(value))
       && at.x > WORLD_BOUNDS.x0 && at.x < WORLD_BOUNDS.x1 && at.z > WORLD_BOUNDS.z0 && at.z < WORLD_BOUNDS.z1 && isFree(at.x, at.z);
-    const spawn = back ? { x: round2(at!.x), z: round2(at!.z), r: round2(at!.r) } : spawnPoint();
+    // By invitation: beside whoever invited them (where that person is now; where they stood, should they be gone).
+    const host = !back && typeof hello.join === 'string' ? [...this.players.values()].find((other) => other.inviteCode === hello.join && !!other.ws) : undefined;
+    const near = host ? { x: host.ride?.x ?? host.x, z: host.ride?.z ?? host.z } : hello.near;
+    const beside = !back && !!near && [near.x, near.z].every((value) => typeof value === 'number' && Number.isFinite(value))
+      && near.x > WORLD_BOUNDS.x0 && near.x < WORLD_BOUNDS.x1 && near.z > WORLD_BOUNDS.z0 && near.z < WORLD_BOUNDS.z1 ? freePointNear(near.x, near.z, 2.5) : null;
+    const spawn = back ? { x: round2(at!.x), z: round2(at!.z), r: round2(at!.r) }
+      : beside && isFree(beside.x, beside.z) ? { x: round2(beside.x), z: round2(beside.z), r: round2(Math.atan2(-(near!.x - beside.x), -(near!.z - beside.z))) } : spawnPoint();
     const fallback = `Guest${100 + Math.floor(Math.random() * 900)}`;
     const player: Player = {
       id,
@@ -332,6 +342,7 @@ export class Instance {
       ...(!back && typeof hello.fall === 'number' && Number.isFinite(hello.fall) ? { diveAt: Date.now() - Math.max(0, Math.min(DIVE_HOLD_SEC, hello.fall)) * 1000 } : {}),
       party: null,
       bot: null,
+      inviteCode: randomBytes(6).toString('base64url'),
     };
     const status = this.deps.backend.current;
     this.send(player, {
@@ -343,6 +354,7 @@ export class Instance {
       name: player.name,
       lang: player.lang,
       spawn,
+      invite: player.inviteCode,
       players: [...this.players.values()].map((other) => this.info(other)),
       ai: this.deps.budget.state(player.sub, player.kind, status.ai, player.ip),
       voice: status.voice,
@@ -357,6 +369,10 @@ export class Instance {
     this.broadcast({ t: 'join', p: this.info(player) }, player);
     console.log(`[seoul ${this.index}] + (${player.kind}), ${this.people} here`);
     this.takeSeat(player);
+    // By invitation: friends from now on, and in the party at once.
+    if (host) this.deps.friends?.add(host.sub, player.sub);
+    this.tellFriends(player, true);
+    if (host) this.partyWith(host, player);
     return player;
   }
 
@@ -491,6 +507,8 @@ export class Instance {
         const guest=host===player?other:player;
         const team=host.party?this.parties.get(host.party):undefined;
         if(guest.party || (team?.size??1)+(host.party?this.seatsOf(host.party):0)>=MAX_PARTY)return fail();
+        // Friends need no asking: the invitation is the party.
+        if(message.t==='invite'&&this.deps.friends?.are(host.sub,guest.sub))return this.partyWith(host,guest);
         if(message.t==='invite'){
           if(now-(host.lastInvite??-Infinity)<2000)return fail();
           host.lastInvite=now;
@@ -609,6 +627,7 @@ export class Instance {
       cam: [round(view.cam[0]), round(view.cam[1]), round(view.cam[2])],
       look: [round(view.look[0]), round(view.look[1]), round(view.look[2])],
       fov: Math.min(100, Math.max(15, round(view.fov))),
+      ...(view.wide === true ? { wide: true } : {}),
     };
     for (const other of people) {
       other.photo = { at: now, place };
@@ -909,6 +928,48 @@ export class Instance {
       }
     }
     this.afterParty(affected);
+  }
+
+  /** Tells a person who of the people here are their friends; `others`: and those friends that this one is here. */
+  private tellFriends(player: Player, others = false): void {
+    const friends = this.deps.friends;
+    if (!friends) return;
+    const here = [...this.players.values()].filter((other) => other !== player && other.kind !== 'bot' && friends.are(player.sub, other.sub));
+    if (here.length) this.send(player, { t: 'friends', ids: here.map((other) => other.id) });
+    if (others) for (const other of here) this.tellFriends(other);
+  }
+
+  /** Somebody walked in by `host`'s invitation link: they are in the host's party at once (the link is the asking and the yes). */
+  private partyWith(host: Player, guest: Player): void {
+    if (host === guest || host.quiet || guest.quiet || guest.party || !this.players.has(host.id)) return;
+    const team = host.party ? this.parties.get(host.party) : undefined;
+    if ((team?.size ?? 1) + (host.party ? this.seatsOf(host.party) : 0) >= MAX_PARTY) return;
+    const id = host.party ?? `p${++this.partySeq}`;
+    const members = team ?? new Set([host.id]);
+    members.add(guest.id);
+    host.party = guest.party = id;
+    this.parties.set(id, members);
+    this.afterParty(members);
+  }
+
+  /** Who is in which party (by who they are), for carrying the parties over a restart of the server. */
+  partyRoll(): Array<{ sub: string; party: string }> {
+    const roll: Array<{ sub: string; party: string }> = [];
+    for (const player of this.players.values()) if (player.party && player.kind !== 'bot') roll.push({ sub: player.sub, party: player.party });
+    for (const [sub, seat] of this.seats) if (seat.until >= Date.now()) roll.push({ sub, party: seat.party });
+    return roll;
+  }
+
+  /** After a restart: the parties of before wait for their people, as for anybody whose connection dropped. */
+  keepParties(roll: Array<{ sub: string; party: string }>): void {
+    const until = Date.now() + PARTY_HOLD_MS;
+    for (const entry of roll) {
+      if (typeof entry?.sub !== 'string' || typeof entry.party !== 'string') continue;
+      // A name of its own, so a party made after the restart never shares one.
+      const party = `r${entry.party}`;
+      if (!this.parties.has(party)) this.parties.set(party, new Set());
+      this.seats.set(entry.sub, { party, until });
+    }
   }
 
   private seatsOf(partyId: string): number {

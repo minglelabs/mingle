@@ -51,6 +51,13 @@ export const config = {
   /** Which copy of the map to join, when a link names one. */
   instance: query.get('i'),
   local,
+  /** The visitor came by somebody's invitation link (`/i` on the world server leads here): that person's code, and where they stood. */
+  invited: (() => {
+    const code = (query.get('join') ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
+    const [x, z] = (query.get('near') ?? '').split(',').map(Number);
+    const near = Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+    return code || near ? { code, near } : null;
+  })(),
   /** The link that brought the visitor carried a fish pastry (`/b` on the world server leads here): its filling and who sent it. */
   gift: query.get('gift') === 'c' || query.get('gift') === 'r' ? { cream: query.get('gift') === 'c', from: (query.get('from') ?? '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 16) } : null,
   /** QA: skip the entry screen. */

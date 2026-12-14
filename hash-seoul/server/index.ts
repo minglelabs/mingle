@@ -20,8 +20,10 @@ import { openMarket } from '../shared/map.ts';
 import { christmasSeason } from '../shared/seoul.ts';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { WebSocketServer } from 'ws';
-import { PROTOCOL_VERSION, TICK_HZ, type InstanceInfo, type ServerMessage } from '../shared/protocol.ts';
+import { PARTY_HOLD_MS, PROTOCOL_VERSION, TICK_HZ, type InstanceInfo, type ServerMessage } from '../shared/protocol.ts';
 import { verifySeoulTicket, type SeoulTicket } from './ticket.ts';
 import { AiBudget } from './ai-budget.ts';
 import { Backend } from './backend.ts';
@@ -30,6 +32,7 @@ import { Instance } from './instance.ts';
 import { Notes } from './notes.ts';
 import { serveStatic } from './static.ts';
 import { Shares } from './shares.ts';
+import { Friends } from './friends.ts';
 
 const config = readConfig();
 const backend = new Backend(config);
@@ -46,6 +49,7 @@ marketSeason();
 setInterval(marketSeason, 10 * 60_000).unref();
 const hearts = new Hearts(config.dataDir);
 const shares = new Shares(config.dataDir);
+const friends = new Friends(config.dataDir);
 shares.note = (id) => {
   const note = notes.get(id);
   return note && !note.hidden ? { name: note.name, text: note.text } : null;
@@ -56,7 +60,25 @@ if (config.dataDir && config.backendSecret) {
   try { attendance = new Attendance(config.dataDir, config.backendSecret); }
   catch { console.error('[attendance] unable to open persistent store'); }
 }
-const instances: Instance[] = [new Instance(0, { config, backend, budget, notes, weather, hearts, attendance })];
+// The parties of before a restart (a deploy) wait for their people: read once, then gone.
+const PARTIES_FILE = config.dataDir ? join(config.dataDir, 'parties.json') : '';
+const bootAt = Date.now();
+let keptParties: Record<string, Array<{ sub: string; party: string }>> = {};
+if (PARTIES_FILE) {
+  try {
+    const saved = JSON.parse(readFileSync(PARTIES_FILE, 'utf8')) as { at?: number; rolls?: typeof keptParties };
+    if (saved.rolls && typeof saved.at === 'number' && Date.now() - saved.at < PARTY_HOLD_MS) keptParties = saved.rolls;
+    rmSync(PARTIES_FILE, { force: true });
+  } catch {
+    // no parties to carry over
+  }
+}
+function makeInstance(index: number): Instance {
+  const instance = new Instance(index, { config, backend, budget, notes, weather, hearts, attendance, friends });
+  if (Date.now() - bootAt < PARTY_HOLD_MS) instance.keepParties(keptParties[String(index)] ?? []);
+  return instance;
+}
+const instances: Instance[] = [makeInstance(0)];
 hearts.onChange = (total) => {
   for (const instance of instances) instance.heartsChanged(total);
 };
@@ -80,13 +102,13 @@ function pickInstance(wanted: string | null): Instance | null {
   if (wanted && wanted !== 'auto') {
     const index = Number(wanted);
     if (!Number.isInteger(index) || index < 0 || index >= config.maxInstances) return null;
-    while (instances.length <= index) instances.push(new Instance(instances.length, { config, backend, budget, notes, weather, hearts, attendance }));
+    while (instances.length <= index) instances.push(makeInstance(instances.length));
     return instances[index].people < config.capacity ? instances[index] : null;
   }
   const open = instances.filter((instance) => instance.people < config.capacity).sort((a, b) => b.people - a.people || a.index - b.index);
   if (open.length) return open[0];
   if (instances.length >= config.maxInstances) return null;
-  const created = new Instance(instances.length, { config, backend, budget, notes, weather, hearts, attendance });
+  const created = makeInstance(instances.length);
   instances.push(created);
   return created;
 }
@@ -228,6 +250,14 @@ function shutdown(signal: string): void {
   notes.flush();
   hearts.flush();
   attendance?.shutdown();
+  if (PARTIES_FILE) {
+    try {
+      const rolls = Object.fromEntries(instances.map((instance) => [String(instance.index), instance.partyRoll()]));
+      writeFileSync(PARTIES_FILE, JSON.stringify({ at: Date.now(), rolls }));
+    } catch {
+      // the parties end with this process
+    }
+  }
   for (const client of wss.clients) client.close(1001, 'server closing');
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();

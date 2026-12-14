@@ -550,7 +550,8 @@ export const SPOTS: Spot[] = [
   makeSpot('sonamu', 'deck', -24, 128, 'east', {tree:tree(-29.6,123.4,'pine',1.5,.4)}),
   makeSpot('dotjari', 'mats', -24, 169, 'east'),
   makeSpot('hwaro', 'fire', 7, 272, 'west'),
-  makeSpot('sup', 'deck', -14, 316, 'east'),
+  // Up the square from the Garden of Gratitude's stones (it stood right before them), so nothing stands between them and a camera (the owner).
+  makeSpot('sup', 'deck', -14, 236, 'east'),
   makeSpot('haechi', 'table', -24, 346, 'east'),
   makeSpot('tree', 'tree', -10, 395, 'east'),
   makeSpot('munhwa', 'table', -23, 425, 'south'),
@@ -760,9 +761,10 @@ export type Stall = { x: number; z: number; turn: number };
 // Two north–south shopping streets and the smaller international market to the west.
 export const GATE = {x:-8,z:442};
 export const GIVING_TOWER = {x:2,z:590};
-// The winter trail starts north of Sejong, looking toward the palace.
-export const LIGHT_PATH = {x:0,z0:280,z1:310,half:4};
-export const LIGHT_SHEEP = {x:LIGHT_PATH.x,z:247};
+// The winter trail, on the palace's side of the Garden of Gratitude: it stood before the garden's stones
+// (z 280-310, the sheep at 247) and hid them from the square (the owner).
+export const LIGHT_PATH = {x:0,z0:226,z1:256,half:4};
+export const LIGHT_SHEEP = {x:LIGHT_PATH.x,z:193};
 export const LIGHT_POSTS = Array.from({length:11},(_,i)=>LIGHT_PATH.z0+i*3);
 export const STALL = { width: 2.6, length: 3.8, counter: 0.5, step: 5 };
 export const MARKET_STALLS: Stall[] = (() => {

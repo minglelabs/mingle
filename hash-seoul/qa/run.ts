@@ -415,6 +415,12 @@ class Visitor {
     await this.until((seen) => seen.phase === 'world', 'entering the world', 20_000);
   }
 
+  /** The one button in the top left corner opens the list the map, the people, the invitation and the way out are in. */
+  async menu(item: 'leave' | 'open-map' | 'open-servers' | 'invite-link'): Promise<void> {
+    await this.page.getByTestId('open-menu').tap();
+    await this.page.getByTestId(item).tap();
+  }
+
   async seen(): Promise<Seen> {
     return this.page.evaluate(() => {
       const state = window.__seoul.store.get();
@@ -726,8 +732,19 @@ async function coreChecks(): Promise<void> {
     assert.deepEqual(seen.ai, { available: true, limitSec: AI_LIMIT_SEC, usedSec: 0, exhausted: false });
     assert.equal(seen.profile.name, '하늘');
     assert.equal((await a.page.locator('.server-name').innerText()).trim(), ko['hud.server'].replace('{n}', '01'));
-    assert.ok((await a.page.getByTestId('ai-chip').innerText()).includes('0:15'));
-    for (const id of ['leave', 'open-map', 'open-servers', 'toggle-sound', 'open-settings', 'joystick', 'emote-toggle', 'chat-input', 'world']) await a.box(id);
+    // Alone, the free minutes' clock is not up: it shows while talking with somebody.
+    assert.equal(await a.page.getByTestId('ai-chip').count(), 0, 'the free-interpretation clock is up with nobody to talk to');
+    for (const id of ['open-menu', 'toggle-sound', 'open-settings', 'joystick', 'emote-toggle', 'chat-input', 'world']) await a.box(id);
+    // The corner's one button opens the map, the people, the invitation and the way out; a touch elsewhere shuts it.
+    assert.equal(await a.page.getByTestId('menu-list').count(), 0);
+    await a.page.getByTestId('open-menu').tap();
+    for (const id of ['open-map', 'open-servers', 'invite-link', 'leave']) {
+      const box = await a.box(id);
+      assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= 375, `${id} in the menu is ${JSON.stringify(box)}`);
+    }
+    await a.shot('02-menu');
+    await a.page.touchscreen.tap(300, 500);
+    await a.page.getByTestId('menu-list').waitFor({ state: 'detached', timeout: 2000 });
     assert.ok(await a.page.getByTestId('chat-input').isEnabled());
     assert.equal(await a.page.getByTestId('chat-input').getAttribute('placeholder'),ko['chat.placeholder']);
     const before = await a.camera();
@@ -806,12 +823,16 @@ async function coreChecks(): Promise<void> {
       });
     const level = await lookingUp();
     // Half way: the statue's head against the sky.
+    // (Twice: a drag turns the view half as far as it did.)
+    await a.drag([{ x: 200, y: 560 }, { x: 200, y: 480 }, { x: 200, y: 400 }, { x: 200, y: 340 }]);
     await a.drag([{ x: 200, y: 560 }, { x: 200, y: 480 }, { x: 200, y: 400 }, { x: 200, y: 340 }]);
     await sleep(300);
     const tilted = await a.camera();
     assert.ok(tilted.pitch < 0, `the drag should tilt the view up past the lowest camera (pitch ${tilted.pitch.toFixed(2)})`);
     await a.shot('05-look-up-sejong');
     // All the way: well up into the sky.
+    // (Twice: a drag turns the view half as far as it did.)
+    await a.drag([{ x: 200, y: 560 }, { x: 200, y: 440 }, { x: 200, y: 320 }, { x: 200, y: 220 }]);
     await a.drag([{ x: 200, y: 560 }, { x: 200, y: 440 }, { x: 200, y: 320 }, { x: 200, y: 220 }]);
     await sleep(300);
     const up = await lookingUp();
@@ -1049,9 +1070,10 @@ async function coreChecks(): Promise<void> {
     assert.equal((await pin.innerText()).trim(), ko['party.join']);
     const box = await a.box('talk-chip');
     assert.ok(box.x >= 0 && box.x + box.width <= 375, `the talk chip with its pin sticks out: ${JSON.stringify(box)}`);
+    // One tap: everybody in the talk is a party.
     await pin.tap();
-    await a.page.getByTestId('social-sheet').getByText(ko['party.form'],{exact:true}).tap();
     await a.until((seen) => seen.talk?.party?.length === 2, 'the talk to be pinned');
+    assert.equal((await a.seen()).sheet, null);
     await b.until((seen) => seen.talk?.party?.length === 2, 'the talk to be pinned for the other too');
     assert.equal(await pin.getAttribute('aria-pressed'),'true');
     assert.ok((await b.page.getByTestId('toast').innerText()).includes(en['toast.partyFormedBy'].replace('{name}', '하늘')), 'the other is not told who formed the party');
@@ -1439,7 +1461,8 @@ async function coreChecks(): Promise<void> {
     assert.equal(seen.ai.exhausted, true);
     assert.equal(seen.profile.name, 'Emma', 'the nickname should be remembered');
     assert.equal(seen.dailyDone, true, "the day's question should stay asked");
-    assert.equal((await b.page.getByTestId('ai-chip').innerText()).trim(), en['ai.done']);
+    // Alone again: the used-up clock is not held up to somebody with nobody to talk to.
+    if (!seen.talk) assert.equal(await b.page.getByTestId('ai-chip').count(), 0);
   }, [b]);
 
   console.log('\nThe guestbook');
@@ -1718,10 +1741,14 @@ async function coreChecks(): Promise<void> {
     const riding = await view();
     const gap = (one: number, other: number) => Math.abs(Math.atan2(Math.sin(one - other), Math.cos(one - other)));
     assert.ok(gap(riding.turn, before.turn) < 0.08, `left alone the view should go round with the rider: ${JSON.stringify({ before, riding })}`);
+    // (Twice: a drag turns the view half as far as it did.)
+    await a.drag([{ x: 120, y: 420 }, { x: 160, y: 420 }, { x: 210, y: 420 }, { x: 260, y: 420 }]);
     await a.drag([{ x: 120, y: 420 }, { x: 160, y: 420 }, { x: 210, y: 420 }, { x: 260, y: 420 }]);
     await sleep(200);
     const turned = await view();
     assert.ok(gap(turned.turn, riding.turn) > 0.3, `a drag should turn the view round the carousel: ${JSON.stringify({ riding, turned })}`);
+    // (Twice: a drag turns the view half as far as it did.)
+    await a.drag([{ x: 200, y: 360 }, { x: 200, y: 420 }, { x: 200, y: 480 }]);
     await a.drag([{ x: 200, y: 360 }, { x: 200, y: 420 }, { x: 200, y: 480 }]);
     await sleep(200);
     const tilted = await view();
@@ -1779,6 +1806,18 @@ async function coreChecks(): Promise<void> {
       await sleep(600);
       assert.equal((await a.seen()).spot, null, `${spot.id}: the map should drop a visitor outside the ring`);
       const tag = await spotTag(a, spot.id);
+      if (spot.id === 'sup') await a.shot('14-spot-train');
+      if (spot.id === 'sup') {
+        // The stones of the Garden of Gratitude from the square, with nothing before them; and the light trail where it stands now.
+        await a.place(-6, 306, Math.PI / 2);
+        await sleep(700);
+        await a.shot('14-garden-from-square');
+        await a.place(0, 266, 0);
+        await sleep(700);
+        await a.shot('14-light-trail');
+        await a.place(at.x, at.z, at.r);
+        await sleep(600);
+      }
       assert.equal(tag.text, ko[`spot.${spot.id}` as keyof typeof ko]);
       assert.ok(tag.shown && tag.center > 40 && tag.center < 335 && tag.top > 60 && tag.bottom < 700, `arriving at ${spot.id}, its label is out of sight: ${JSON.stringify(tag)}`);
       await a.shot(`14-place-${spot.id}`);
@@ -1786,11 +1825,10 @@ async function coreChecks(): Promise<void> {
     // A few steps in: the chip, and once a word on what the ring means.
     await a.place(LAWN.x - SPOT_RADIUS + 1.2, LAWN.z, arrival.r);
     await a.until((seen) => seen.spot === LAWN.id, 'to be in the place');
-    await toastOf(a, ko['spot.entered']);
     const chip = a.page.getByTestId('spot-chip');
     await chip.waitFor({ timeout: 3000 });
     const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
-    assert.ok(text.includes(ko['spot.dotjari']) && text.includes(ko['spot.sit']), `the chip says "${text}"`);
+    assert.ok(text.includes(ko['spot.sit']), `the chip says "${text}"`);
     const box = await a.box('spot-chip');
     assert.ok(box.height >= 39.5, `the chip is ${Math.round(box.height)} px tall, too low to tap`);
     assert.ok(box.x >= 0 && box.x + box.width <= 375, `the chip sticks out: ${JSON.stringify(box)}`);
@@ -1875,8 +1913,7 @@ async function coreChecks(): Promise<void> {
     assert.deepEqual(seenA.talk?.names, ['Emma']);
     // The count: on the chip, and on the label over the place.
     await a.until((seen) => seen.spotCounts[LAWN.id] === 2, 'two people counted in the place');
-    const chip = (await a.page.getByTestId('spot-chip').innerText()).replace(/\s+/g, ' ').trim();
-    assert.ok(chip.includes(ko['spot.chip'].replace('{name}', ko['spot.dotjari']).replace('{n}', '2')), `the chip says "${chip}"`);
+    await a.page.getByTestId('spot-chip').waitFor({ timeout: 3000 });
     assert.equal((await spotTag(a, LAWN.id)).count, '2');
     // Chat reaches the far end.
     await a.until((seen) => seen.nearbyChat >= 1, 'somebody in chat reach');
@@ -1909,7 +1946,7 @@ async function coreChecks(): Promise<void> {
   }, [a, b]);
 
   await check('the map lists the places with who is there now; a tap goes to one', async () => {
-    await a.page.getByTestId('open-map').tap();
+    await a.menu('open-map');
     await a.page.getByTestId('sheet-map').waitFor();
     await a.still();
     assert.equal(await a.page.getByTestId('spot-list').locator('button').count(), SPOTS.length);
@@ -1961,7 +1998,7 @@ async function coreChecks(): Promise<void> {
 
   console.log('\nMap, servers, settings, leaving');
   await check('the map jumps to a landmark', async () => {
-    await a.page.getByTestId('open-map').tap();
+    await a.menu('open-map');
     await a.page.getByTestId('sheet-map').waitFor();
     for (const place of PLACES) assert.equal(await a.page.getByTestId(`place-${place.id}`).count(), 1, `${place.id} is not on the map`);
     assert.equal((await a.page.getByTestId('place-geunjeongjeon').innerText()).trim(), ko['place.geunjeongjeon']);
@@ -2013,7 +2050,7 @@ async function coreChecks(): Promise<void> {
   }, [a]);
 
   await check('the server list shows this copy of the map and lets you move to another', async () => {
-    await a.page.getByTestId('open-servers').tap();
+    await a.menu('open-servers');
     await a.page.getByTestId('server-0').waitFor();
     await sleep(350);
     const row = (await a.page.getByTestId('server-0').innerText()).replace(/\s+/g, ' ');
@@ -2028,7 +2065,7 @@ async function coreChecks(): Promise<void> {
       assert.equal(seen.me?.instance, 1);
       assert.equal(seen.people, 1, 'copy 02 should be empty but for the visitor');
       assert.ok((await c.page.locator('.server-name').innerText()).includes('02'));
-      await c.page.getByTestId('open-servers').tap();
+      await c.menu('open-servers');
       await c.page.getByTestId('server-0').waitFor();
       await c.page.getByTestId('server-0').tap();
       const moved = await c.until((state) => state.phase === 'world' && state.me?.instance === 0, 'moving to copy 01', 15_000);
@@ -2304,7 +2341,10 @@ async function coreChecks(): Promise<void> {
     await a.page.getByTestId('setting-sound').tap();
     await a.page.getByTestId('settings-save').tap();
     await a.until((seen) => seen.sheet === null && seen.profile.lang === 'ja', 'the settings to apply');
-    assert.equal(await a.page.getByTestId('leave').getAttribute('aria-label'), (COPY_TABLES.ja as Record<string, string>)['hud.leave']);
+    await a.page.getByTestId('open-menu').tap();
+    assert.ok((await a.page.getByTestId('leave').innerText()).includes((COPY_TABLES.ja as Record<string, string>)['hud.leave']));
+    await a.page.touchscreen.tap(300, 500);
+    await a.page.getByTestId('menu-list').waitFor({ state: 'detached', timeout: 2000 });
     await b.page.waitForFunction(() => [...document.querySelectorAll('.tag-name')].some((tag) => tag.textContent === 'ハヌル') || window.__seoul.session.players && [...window.__seoul.session.players.values()].some((player: any) => player.name === 'ハヌル'), undefined, { timeout: 5000 });
     // Back to Korean for the rest.
     await a.page.getByTestId('open-settings').tap();
@@ -2395,6 +2435,65 @@ async function coreChecks(): Promise<void> {
     assert.ok(distance(await a.pose(), stopped) < 0.5, 'the visitor still walks after them');
   }, [a, b]);
 
+  await check('an invitation link: its page says who waits, and whoever opens it lands beside them, in their party', async () => {
+    await b.place(MEET.x + 3, MEET.z + 70, 0);
+    await a.place(MEET.x + 6, MEET.z + 40, 0);
+    await a.until((seen) => seen.talk === null, 'to be alone');
+    const link = await copiedLink(a, () => a.menu('invite-link'));
+    assert.ok(link.includes('/i?c='), `the invitation is ${link}`);
+    const page = await (await fetch(link)).text();
+    assert.ok(page.includes('하늘 님이 광화문 광장에서 기다리고 있어요'), 'the page does not say who waits');
+    const into = /location\.replace\("([^"]+)"\)/.exec(page)?.[1] ?? '';
+    assert.match(into, /^\/\?i=0&join=[\w-]+&near=/);
+    // The one who sent it has walked on meanwhile: the friend lands where they are now.
+    await a.place(MEET.x + 6, MEET.z + 52, 0);
+    const host = await a.pose();
+    const c = await Visitor.open('C');
+    try {
+      await c.page.addInitScript(() => localStorage.setItem('hash-seoul:profile', JSON.stringify({ name: 'Mina', lang: 'ja', look: { fur: 1, top: 2, bottom: 3, hat: 0 } })));
+      await c.goto(`${into}&auto=1`);
+      const landed = await c.until((seen) => seen.phase === 'world' && seen.talk?.party?.length === 2, 'the friend to land in the party', 25_000);
+      assert.ok(distance(await c.pose(), host) < 4.5, `the friend landed ${distance(await c.pose(), host).toFixed(1)} m from the one who invited them`);
+      await a.until((seen) => seen.talk?.party?.length === 2 && seen.talk.party.includes(landed.me!.id), 'the party for the one who invited');
+      // Friends from now on: out of the party and asked again, it is a party at once, with no yes to wait for.
+      assert.deepEqual(await a.page.evaluate(() => window.__seoul.store.get().friends), [landed.me!.id]);
+      await a.page.evaluate(() => window.__seoul.session.togglePin());
+      await c.until((seen) => !seen.talk?.party, 'the party to end');
+      await a.page.evaluate((id) => window.__seoul.session.partyAction('invite', id), landed.me!.id);
+      await c.until((seen) => seen.talk?.party?.length === 2, 'friends to be a party again without a yes');
+      assert.ok(!(await c.page.evaluate(() => location.search)).includes('join'), 'the invitation stayed in the address');
+      await a.shot('12-invited');
+    } finally {
+      await c.context.browser()?.close();
+    }
+    await a.until((seen) => seen.people === 2 && seen.talk === null, 'the friend to be gone again', 10_000);
+  }, [a, b]);
+
+  await check('a touch on the world while typing only puts the keyboard away: nobody walks, nothing opens', async () => {
+    await a.place(MEET.x, MEET.z, 0);
+    const before = await a.pose();
+    // On the view itself: above the conversation, which is as tall as what was said.
+    const above = async () => {
+      const log = await a.page.getByTestId('chat-log').boundingBox();
+      return Math.max(150, Math.min(430, (log?.y ?? 500) - 40));
+    };
+    await a.page.getByTestId('chat-input').tap();
+    await a.page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'chat-input', undefined, { timeout: 3000 });
+    await sleep(300);
+    await a.page.touchscreen.tap(187, await above());
+    await a.page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') !== 'chat-input', undefined, { timeout: 3000 });
+    await sleep(900);
+    assert.ok(distance(await a.pose(), before) < 0.05, 'the touch that put the keyboard away walked the visitor off');
+    assert.equal((await a.seen()).sheet, null);
+    // The next one is a tap again.
+    await a.page.touchscreen.tap(187, await above());
+    await a.page.waitForFunction(([x, z]) => {
+      const self = window.__seoul.session.engine.self();
+      return Math.hypot(self.x - x, self.z - z) > 0.5;
+    }, [before.x, before.z] as const, { timeout: 4000 });
+    await a.place(MEET.x, MEET.z, 0);
+  }, [a]);
+
   await check('a reload comes straight back: the same spot, no entry screen, no dive, still in the party', async () => {
     await a.place(MEET.x, MEET.z, 0);
     await b.place(MEET.x + 3, MEET.z, 0);
@@ -2452,13 +2551,13 @@ async function coreChecks(): Promise<void> {
   }, [a]);
 
   await check('leaving asks first, and goes back to the entry screen', async () => {
-    await a.page.getByTestId('leave').tap();
+    await a.menu('leave');
     await a.page.getByTestId('sheet-leave').waitFor();
     await a.still();
     await a.shot('12-leave');
     await a.page.getByTestId('leave-stay').tap();
     await a.until((seen) => seen.sheet === null && seen.phase === 'world', 'staying');
-    await a.page.getByTestId('leave').tap();
+    await a.menu('leave');
     await a.page.getByTestId('leave-go').tap();
     await a.until((seen) => seen.phase === 'entry', 'the entry screen');
     await b.until((seen) => seen.people === 1, 'B to see A gone');
@@ -2481,11 +2580,12 @@ async function coreChecks(): Promise<void> {
     await b.page.getByTestId('sheet-settings').waitFor();
     assert.equal(await b.page.getByTestId('get-app').count(), 0, 'the app is offered inside the app');
     await b.page.getByTestId('sheet-close').tap();
-    await b.page.getByTestId('ai-chip').tap();
+    // Alone, the used-up clock is not on the screen: the sign-in sheet as it opens from it.
+    await b.page.evaluate(() => window.__seoul.session.openSheet('gate'));
     await b.page.getByTestId('gate-login').tap();
     await b.page.waitForFunction(() => window.__posted.includes('need_login'), undefined, { timeout: 5000 });
     assert.equal((await b.seen()).sheet, null, 'the download sheet must not show inside the app');
-    await b.page.getByTestId('leave').tap();
+    await b.menu('leave');
     await b.page.getByTestId('leave-go').tap();
     await b.page.waitForFunction(() => window.__posted.includes('close'), undefined, { timeout: 5000 });
   }, [b]);
@@ -2534,7 +2634,7 @@ async function coreChecks(): Promise<void> {
     await a.place(MEET.x, 330, Math.PI);
     await a.lookAt({ x: 4, z: 420 });
     await a.shot('15-sky-night-rain-square');
-    await a.page.getByTestId('open-map').tap();
+    await a.menu('open-map');
     await a.page.getByTestId('sky-now').waitFor();
     assert.match(await a.page.getByTestId('sky-now').innerText(), /21:30/);
     await a.page.getByTestId('sheet-close').tap();
@@ -2641,6 +2741,8 @@ async function coreChecks(): Promise<void> {
     // Further off, looking up: the 23 beams meet in one point.
     await a.place(-10, 352, 0);
     await a.lookAt({ x: -26, z: 307 });
+    // (Twice: a drag turns the view half as far as it did.)
+    await a.drag([{ x: 200, y: 520 }, { x: 200, y: 440 }, { x: 200, y: 370 }]);
     await a.drag([{ x: 200, y: 520 }, { x: 200, y: 440 }, { x: 200, y: 370 }]);
     await sleep(500);
     await a.shot('17-gratitude-beams');
@@ -2716,15 +2818,24 @@ async function coreChecks(): Promise<void> {
       await sleep(500);
       const still = await c.pose();
       assert.ok(Math.hypot(still.x - stood.x, still.z - stood.z) < 0.05, 'a tap while framing should not walk');
-      for (const id of ['camera-close', 'camera-shutter', 'camera-flip']) {
+      for (const id of ['camera-close', 'camera-shutter', 'camera-wide']) {
         const box = await c.box(id);
         assert.ok(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= 375 && box.y + box.height <= 812, `${id} is ${JSON.stringify(box)}`);
       }
       await c.shot('18-photo-framing');
-      // The other side and back.
-      await c.page.getByTestId('camera-flip').tap();
-      assert.ok(turn((await c.camera()).yaw, -Math.PI / 2) < 0.05, 'the flip should look over the shoulder');
-      await c.page.getByTestId('camera-flip').tap();
+      // On its side: the frame is 4:3, and so is the picture taken through it. Then upright again.
+      await c.page.getByTestId('camera-wide').tap();
+      const lying = await c.box('camera-frame');
+      assert.ok(Math.abs(lying.width / lying.height - 4 / 3) < 0.02 && lying.width <= 375, `the frame on its side is ${JSON.stringify(lying)}`);
+      const wideView = await c.page.evaluate(() => window.__seoul.session.engine.photoView());
+      assert.equal(wideView.wide, true);
+      const wideShot = await c.page.evaluate((view) => {
+        const shot = window.__seoul.session.engine.snapshot(view);
+        return shot ? [shot.picture.width, shot.picture.height] : null;
+      }, wideView);
+      assert.deepEqual(wideShot, [1080, 810], 'the picture on its side is 1080 by 810');
+      await c.shot('18-photo-wide');
+      await c.page.getByTestId('camera-wide').tap();
       await sleep(300);
 
       // The shutter: three seconds for both, each on their own screen.
@@ -2949,7 +3060,7 @@ async function coreChecks(): Promise<void> {
         return {
           top: read('.top'),
           // The ends of the top bar: the first to be pushed off a narrow screen.
-          leave: read('[data-testid="leave"]'),
+          leave: read('[data-testid="open-menu"]'),
           sound: read('[data-testid="toggle-sound"]'),
           settings: read('[data-testid="open-settings"]'),
           stick: read('[data-testid="joystick"]'),

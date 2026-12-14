@@ -294,6 +294,49 @@ ul {
   min-width: 0;
 }
 
+.menu-pill {
+  position: relative;
+}
+
+.menu-away {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255, 253, 247, 0.98);
+  box-shadow: 0 10px 30px rgba(17, 24, 39, 0.22);
+}
+
+.menu-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu-list button:active {
+  background: #fdecc8;
+}
+
 .top .pill:last-child {
   flex: none;
 }
@@ -2516,6 +2559,25 @@ html.kb .hud {
   transform: translate(-50%, -50%);
   border: 2px solid rgba(255, 255, 255, 0.92);
   box-shadow: 0 0 0 100vmax rgba(8, 12, 20, 0.5);
+}
+
+.camera.wide .camera-frame {
+  width: min(100vw, 133.333dvh);
+  aspect-ratio: 4 / 3;
+}
+
+/* The shape the next tap gives: a rectangle on its side, or upright. */
+.shape-icon {
+  display: block;
+  width: 22px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+}
+
+.shape-icon.tall {
+  width: 16px;
+  height: 22px;
 }
 
 .camera.counting .camera-frame {

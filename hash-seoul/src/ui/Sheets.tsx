@@ -449,6 +449,7 @@ function PeoplePanel({mode}:{mode:'party'|'visitor'|'servers'}){
   const invite=useStore(store,s=>s.invite);
   const selected=useStore(store,s=>s.visitor);
   const following=useStore(store,s=>s.following);
+  const friends=useStore(store,s=>s.friends);
   const ai=useStore(store,s=>s.ai);
   const auto=useStore(store,s=>s.autoVoice);
   const on=useStore(store,s=>s.translating);
@@ -461,7 +462,7 @@ function PeoplePanel({mode}:{mode:'party'|'visitor'|'servers'}){
       <button type="button" aria-pressed={on} data-testid="translation-switch" onClick={()=>session.toggleTranslation()}>{on?t('talk.interpretOn'):t('talk.interpretOff')} {ai.limitSec!==null&&clock(Math.max(0,ai.limitSec-ai.usedSec))}</button></div>}
     {!auto&&<button onClick={()=>session.setAutoVoice(true)}>{ko?'음성 대화 허용':'Allow voice'}</button>}
     {sender&&<div className="person">{sender.name}<button disabled={!auto} onClick={()=>session.partyAction('accept',sender.id)}>{ko?'초대 수락':'Accept'}</button><button onClick={()=>store.set({invite:null})}>{ko?'거절':'Decline'}</button></div>}
-    {rows.map(p=><div key={p.id} className="person"><strong>{p.name}</strong>
+    {rows.map(p=><div key={p.id} className="person"><strong>{p.name}{friends.includes(p.id)&&<span className="note-mine" data-testid={'friend-'+p.id}>{ko?'친구':'Friend'}</span>}</strong>
       <button data-testid={'visit-'+p.id} onClick={()=>session.goToPerson(p.id)}>{t('find.go')}</button>
       <button data-testid={'follow-'+p.id} aria-pressed={following===p.id} onClick={()=>{if(following===p.id){session.stopFollowing();session.openSheet(null)}else session.follow(p.id)}}>{following===p.id?t('follow.stop'):t('follow.start')}</button>
       {!party?.includes(p.id)&&auto&&!p.quiet&&<button data-testid={'invite-'+p.id} onClick={()=>session.partyAction('invite',p.id)}>{ko?'파티 초대':'Invite'}</button>}

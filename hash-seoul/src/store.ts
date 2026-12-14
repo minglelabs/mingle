@@ -89,6 +89,8 @@ export type AppState = {
   invite:number|null;
   /** Whom the visitor walks after, wherever they go. */
   following: number | null;
+  /** Who of the people here are the visitor's friends (by an invitation link): a party with them needs no asking. */
+  friends: number[];
   heartRows:import('../shared/protocol.ts').HeartRow[];
   participants:number;
   moreHearts:boolean;
@@ -156,6 +158,8 @@ export type AppState = {
   berry: string | null;
   /** Framing a picture: the camera screen is up instead of the walking controls. */
   camera: boolean;
+  /** The picture being framed lies on its side (4:3), not upright. */
+  cameraWide: boolean;
   /** A picture is about to be taken, by the visitor or by somebody near: whose, and when (the page's clock). */
   shutter: { mine: boolean; name: string; at: number } | null;
   photo: Photo | null;
