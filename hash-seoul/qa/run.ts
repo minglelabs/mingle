@@ -2675,6 +2675,11 @@ async function coreChecks(): Promise<void> {
     await b.menu('leave');
     await b.page.getByTestId('leave-go').tap();
     await b.page.waitForFunction(() => window.__posted.includes('close'), undefined, { timeout: 5000 });
+    // On the entry screen (no browser bar inside the app) a ✕ goes back to the app too.
+    await b.page.getByTestId('entry-close').waitFor({ timeout: 5000 });
+    await b.shot('19-embed-entry');
+    await b.page.getByTestId('entry-close').tap();
+    await b.page.waitForFunction(() => window.__posted.filter((type) => type === 'close').length === 2, undefined, { timeout: 5000 });
   }, [b]);
 
   await check('a signed-in HashChat member walks in under their own name, with no limit', async () => {

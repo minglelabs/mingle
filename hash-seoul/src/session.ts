@@ -1757,6 +1757,11 @@ class Session {
     this.toastTimer = window.setTimeout(() => store.set({ toast: null }), ms);
   }
 
+  /** Inside the HashChat app, before entering: back to the app's own screen. */
+  closeEmbed(): void {
+    this.tellHost('close');
+  }
+
   private tellHost(type: 'ready' | 'need_login' | 'close'): void {
     try {
       window.parent?.postMessage({ source: 'hash-seoul', type }, '*');

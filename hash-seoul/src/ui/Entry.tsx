@@ -2,13 +2,13 @@
 // square is already live behind it.
 
 import { useEffect, useState } from 'react';
-import { SERVICE_NAME } from '../config.ts';
+import { SERVICE_NAME, config } from '../config.ts';
 import { t } from '../i18n/copy.ts';
 import { fetchInstances } from '../net/client.ts';
 import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
 import { CountryPicker } from './CountryPicker.tsx';
-import { MicIcon } from './icons.tsx';
+import { CloseIcon, MicIcon } from './icons.tsx';
 
 /** How many people are inside right now, over every copy of the map. Zero while unknown. */
 function usePeopleInside(): number {
@@ -35,6 +35,12 @@ export function Entry() {
 
   return (
     <div className="entry">
+      {/* Inside the HashChat app there is no browser bar: a way back to the app before walking in (top right, clear of the name). */}
+      {config.embed && (
+        <button type="button" className="entry-close" aria-label={t('close')} data-testid="entry-close" onClick={() => session.closeEmbed()}>
+          <CloseIcon />
+        </button>
+      )}
       <div className="entry-brand">
         <img src="/hamzzi.png" alt="" width={44} height={44} />
         <div>
