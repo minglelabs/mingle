@@ -73,4 +73,17 @@ describe('links to send outside', () => {
     expect(publicOrigin({ headers: { host: 'localhost:4311' } } as never)).toBe('http://localhost:4311');
     expect(publicOrigin({ headers: { host: 'a.example', 'x-forwarded-host': 'hashseoul.example' } } as never)).toBe('https://hashseoul.example');
   });
+  it('every page leads in beside whoever sent it, when the link says where they stood', async () => {
+    const shares = new Shares('');
+    const page = async (path: string) => {
+      let body = '';
+      const response = { writeHead: () => undefined, end: (text?: string) => { body = text ?? ''; } };
+      shares.handle({ method: 'GET', headers: { host: 'seoul.test' } } as never, response as never, new URL(`http://seoul.test${path}`), '1.1.1.1', {});
+      return body;
+    };
+    expect(await page('/b?f=r&n=Mina&c=abcDEF12&i=2&x=-20.04&z=292')).toContain('location.replace("/?i=2&join=abcDEF12&near=-20,292&gift=r&from=Mina")');
+    expect(await page('/h?n=Mina&c=abcDEF12&i=0&x=1&z=300')).toContain('href="/?i=0&#38;join=abcDEF12&#38;near=1,300"');
+    expect(await page('/n/abc?c=abcDEF12&i=0&x=1&z=300')).toContain('href="/?i=0&#38;join=abcDEF12&#38;near=1,300"');
+    expect(await page('/h?n=Mina')).toContain('href="/"');
+  });
 });

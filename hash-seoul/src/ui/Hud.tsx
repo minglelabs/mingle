@@ -202,7 +202,7 @@ function Status() {
         <span className="find-go">{hearts?.given ? t('give.view') : t('give.go')}</span>
       </button>
     ) : bread ? (
-      <button className="chip find" data-testid="bread-stall" onClick={()=>session.openSheet('bread')}>🐟 {korean?'붕어빵':'Fish pastry'}</button>
+      <button className="chip find" data-testid="bread-stall" onClick={()=>session.openSheet('bread')}>🐟 {korean?'붕어빵':'Boong-Uh-Pang'}</button>
     ) : !carousel && !talk && !hintSeen ? (
       <div className="chip hint">{t('hint.move')}</div>
     ) : free && gatherId ? (

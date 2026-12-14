@@ -169,6 +169,14 @@ export class Shares {
       return true;
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+    // Every link somebody sends says where they stood (`c` their invitation, `i` the copy of the map, `x`, `z`):
+    // whoever opens it lands beside them, in their party.
+    const code = (url.searchParams.get('c') ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
+    const copy = /^\d{1,3}$/.test(url.searchParams.get('i') ?? '') ? Number(url.searchParams.get('i')) : 0;
+    const place = [url.searchParams.get('x'), url.searchParams.get('z')].map((value) => (value === null ? NaN : Math.round(Number(value) * 10) / 10));
+    const beside = `${code ? `&join=${code}` : ''}${place.every(Number.isFinite) ? `&near=${place[0]},${place[1]}` : ''}`;
+    /** The way into the square from a page: beside the sender when the link says where. */
+    const way = (more = '') => (beside ? `/?i=${copy}${beside}${more}` : more ? `/?${more.slice(1)}` : '/');
     const picture = /^\/photo\/([a-z0-9]{12})\.jpg$/.exec(url.pathname);
     if (picture) {
       const path = this.file(picture[1]);
@@ -187,7 +195,7 @@ export class Shares {
       }
       const image = `${origin}/photo/${shown[1]}.jpg`;
       html(200, page({ title: '광화문 광장에서 찍은 사진 · Hash Seoul', description: '광화문광장과 경복궁을 거닐며 전 세계 친구들과 사진을 남겨요. A photo from Gwanghwamun Square.', image, width: 1080, height: 1656, url: `${origin}/p/${shown[1]}` },
-        `<main><img src="/photo/${shown[1]}.jpg" alt="" /><h1>광화문 광장에서 찍은 사진</h1><p>A photo from Gwanghwamun Square, Seoul</p><a href="/" data-testid="enter">나도 가 보기 · Enter</a></main>`));
+        `<main><img src="/photo/${shown[1]}.jpg" alt="" /><h1>광화문 광장에서 찍은 사진</h1><p>A photo from Gwanghwamun Square, Seoul</p><a href="${escapeHtml(way())}" data-testid="enter">나도 가 보기 · Enter</a></main>`));
       return true;
     }
     const winter = { image: `${origin}/og-seoul-winter-v1.jpg`, width: 1734, height: 907 };
@@ -197,15 +205,12 @@ export class Shares {
       const title = note ? `${note.name} 님이 광화문 광장에 남긴 한 줄` : '광화문 광장의 겨울 우체통';
       const line = note ? `“${note.text}”` : '광화문 광장에 다녀간 사람들이 한 줄씩 남겼어요.';
       html(200, page({ title, description: `${line} · 서울 광화문 광장에 놀러 와서 한 줄 남겨요.`, ...winter, url: `${origin}/n/${noted[1]}` },
-        `<main><h1>${escapeHtml(title)}</h1><h1>${escapeHtml(line)}</h1><p>A line left at Gwanghwamun Square, Seoul</p><a href="/" data-testid="enter">나도 남기러 가기 · Enter</a></main>`));
+        `<main><h1>${escapeHtml(title)}</h1><h1>${escapeHtml(line)}</h1><p>A line left at Gwanghwamun Square, Seoul</p><a href="${escapeHtml(way())}" data-testid="enter">나도 남기러 가기 · Enter</a></main>`));
       return true;
     }
     if (url.pathname === '/i') {
       const name = sanitizeName(url.searchParams.get('n'), '');
-      const code = (url.searchParams.get('c') ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
-      const copy = /^\d{1,3}$/.test(url.searchParams.get('i') ?? '') ? Number(url.searchParams.get('i')) : 0;
-      const place = [url.searchParams.get('x'), url.searchParams.get('z')].map((value) => Math.round(Number(value) * 10) / 10);
-      const into = `/?i=${copy}${code ? `&join=${code}` : ''}${place.every(Number.isFinite) ? `&near=${place[0]},${place[1]}` : ''}`;
+      const into = `/?i=${copy}${beside}`;
       const title = name ? `${name} 님이 광화문 광장에서 기다리고 있어요` : '광화문 광장에서 만나요';
       html(200, page({ title, description: '링크를 열면 바로 옆으로 도착해요. 서울 광화문 광장에 놀러 와! Open the link to land right beside them.', ...winter, url: `${origin}/i` },
         `<main><h1>${escapeHtml(title)}</h1><p>Open to land right beside them at Gwanghwamun Square</p><a href="${escapeHtml(into)}" data-testid="enter">만나러 가기 · Join</a></main><script>location.replace(${JSON.stringify(into)})</script>`));
@@ -217,7 +222,7 @@ export class Shares {
       const title = name ? `${name} 님이 광화문 마음의 열매에 마음을 보탰어요 ❤️` : '광화문 마음의 열매에 마음이 모이고 있어요 ❤️';
       const description = `${total > 0 ? `지금까지 ${total.toLocaleString('en-US')}개의 마음이 모였어요. ` : ''}서울 광화문 광장에 놀러 와서 마음을 보태요.`;
       html(200, page({ title, description, ...winter, url: `${origin}/h${name ? `?n=${encodeURIComponent(name)}` : ''}` },
-        `<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><a href="/" data-testid="enter">나도 보태러 가기 · Enter</a></main>`));
+        `<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><a href="${escapeHtml(way())}" data-testid="enter">나도 보태러 가기 · Enter</a></main>`));
       return true;
     }
     if (url.pathname === '/b') {
@@ -225,9 +230,9 @@ export class Shares {
       const name = sanitizeName(url.searchParams.get('n'), '');
       const filling = cream ? '슈크림' : '팥';
       const title = name ? `${name} 님이 ${filling} 붕어빵을 보냈어요 🐟` : `따끈한 ${filling} 붕어빵이 도착했어요 🐟`;
-      const into = `/?gift=${cream ? 'c' : 'r'}${name ? `&from=${encodeURIComponent(name)}` : ''}`;
-      html(200, page({ title, description: '식기 전에 광화문 광장에서 받아 가세요. A warm fish pastry is waiting for you in Seoul.', image: `${origin}/og-bungeoppang-${cream ? 'custard' : 'redbean'}.jpg`, width: 1200, height: 630, url: `${origin}/b?f=${cream ? 'c' : 'r'}${name ? `&n=${encodeURIComponent(name)}` : ''}` },
-        `<main><img src="/og-bungeoppang-${cream ? 'custard' : 'redbean'}.jpg" alt="" /><h1>${escapeHtml(title)}</h1><p>A warm fish pastry is waiting for you in Seoul</p><a href="${escapeHtml(into)}" data-testid="enter">받으러 가기 · Get it</a></main><script>location.replace(${JSON.stringify(into)})</script>`));
+      const into = way(`&gift=${cream ? 'c' : 'r'}${name ? `&from=${encodeURIComponent(name)}` : ''}`);
+      html(200, page({ title, description: '식기 전에 광화문 광장에서 받아 가세요. A warm Boong-Uh-Pang is waiting for you in Seoul.', image: `${origin}/og-bungeoppang-${cream ? 'custard' : 'redbean'}.jpg`, width: 1200, height: 630, url: `${origin}/b?f=${cream ? 'c' : 'r'}${name ? `&n=${encodeURIComponent(name)}` : ''}` },
+        `<main><img src="/og-bungeoppang-${cream ? 'custard' : 'redbean'}.jpg" alt="" /><h1>${escapeHtml(title)}</h1><p>A warm Boong-Uh-Pang (붕어빵) is waiting for you in Seoul</p><a href="${escapeHtml(into)}" data-testid="enter">받으러 가기 · Get it</a></main><script>location.replace(${JSON.stringify(into)})</script>`));
       return true;
     }
     return false;
