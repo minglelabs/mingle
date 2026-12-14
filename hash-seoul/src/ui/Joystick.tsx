@@ -1,10 +1,15 @@
 // The walking stick in the bottom-left corner. It writes straight to the
-// engine while the thumb moves (no React re-render per frame).
+// engine while the thumb moves (no React re-render per frame). Two quick taps
+// on it hop, like the space bar on a keyboard (a phone has no space bar).
 
 import { useEffect, useRef } from 'react';
 import { session } from '../session.ts';
 
 const REACH = 42; // px the knob travels from the center
+/** A tap: let go this soon, having moved this little. A second tap this soon after the first one hops. */
+const TAP_MS = 250;
+const TAP_SLOP = 14;
+const DOUBLE_TAP_MS = 320;
 
 export function Joystick() {
   const baseRef = useRef<HTMLDivElement>(null);
@@ -17,6 +22,10 @@ export function Joystick() {
     let pointerId: number | null = null;
     let centerX = 0;
     let centerY = 0;
+    let downAt = 0;
+    let downX = 0;
+    let downY = 0;
+    let tapEnd = 0;
 
     const set = (x: number, y: number) => {
       knob.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
@@ -39,6 +48,15 @@ export function Joystick() {
     // going to the background, a web view eating the event), the stick would otherwise keep walking that way for good.
     const down = (event: PointerEvent) => {
       pointerId = event.pointerId;
+      const now = performance.now();
+      // The second of two quick taps: a hop (and the thumb may stay down and walk on).
+      if (now - tapEnd < DOUBLE_TAP_MS) {
+        tapEnd = 0;
+        session.shortcut('jump');
+      }
+      downAt = now;
+      downX = event.clientX;
+      downY = event.clientY;
       try {
         base.setPointerCapture?.(event.pointerId);
       } catch {
@@ -50,14 +68,18 @@ export function Joystick() {
       base.classList.add('held');
       move(event);
     };
-    const release = () => {
+    // `lift`: the finger's own lift, which may make this a tap (any other release is not one).
+    const release = (lift?: PointerEvent) => {
       if (pointerId === null) return;
       pointerId = null;
+      const tap = lift?.type === 'pointerup' && performance.now() - downAt < TAP_MS && Math.hypot(lift.clientX - downX, lift.clientY - downY) < TAP_SLOP;
+      tapEnd = tap && downAt > tapEnd ? performance.now() : 0;
       base.classList.remove('held');
       set(0, 0);
     };
+    const letGo = () => release();
     const up = (event: PointerEvent) => {
-      if (event.pointerId === pointerId) release();
+      if (event.pointerId === pointerId) release(event);
     };
     // No finger left on the screen at all: nothing can be holding the stick.
     const touchEnd = (event: TouchEvent) => {
@@ -76,8 +98,8 @@ export function Joystick() {
     window.addEventListener('pointercancel', up, true);
     document.addEventListener('touchend', touchEnd, { capture: true, passive: true });
     document.addEventListener('touchcancel', touchEnd, { capture: true, passive: true });
-    window.addEventListener('blur', release);
-    window.addEventListener('pagehide', release);
+    window.addEventListener('blur', letGo);
+    window.addEventListener('pagehide', letGo);
     document.addEventListener('visibilitychange', hidden);
     return () => {
       base.removeEventListener('pointerdown', down);
@@ -89,8 +111,8 @@ export function Joystick() {
       window.removeEventListener('pointercancel', up, true);
       document.removeEventListener('touchend', touchEnd, { capture: true });
       document.removeEventListener('touchcancel', touchEnd, { capture: true });
-      window.removeEventListener('blur', release);
-      window.removeEventListener('pagehide', release);
+      window.removeEventListener('blur', letGo);
+      window.removeEventListener('pagehide', letGo);
       document.removeEventListener('visibilitychange', hidden);
       session.engine?.setStick(0, 0);
     };
