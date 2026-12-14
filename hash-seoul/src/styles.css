@@ -1647,6 +1647,17 @@ html.kb .hud {
   animation: slide-up 0.24s ease-out;
 }
 
+/* The picture's sheet takes nearly the whole screen, and on a wide screen more of its width. */
+.sheet[data-testid="sheet-photo"] {
+  max-height: 96dvh;
+}
+
+@media (min-width: 720px) {
+  .sheet[data-testid="sheet-photo"] {
+    max-width: 680px;
+  }
+}
+
 .sheet-grip {
   width: 40px;
   height: 4px;
@@ -2992,7 +3003,8 @@ html.kb .hud {
   display: block;
   width: auto;
   max-width: 100%;
-  max-height: 33dvh;
+  /* As large as the sheet lets it be (the owner: "사진 찍었을 때 좀 크게 보이게"): the screen less the title, the names and the buttons. */
+  max-height: max(160px, calc(96dvh - 240px - var(--safe-bottom)));
   margin: 2px auto 10px;
   border-radius: 14px;
   box-shadow: 0 6px 22px rgba(17, 24, 39, 0.2);
