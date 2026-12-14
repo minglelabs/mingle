@@ -2,7 +2,7 @@
 
 import { Loader2, X } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
 import { fillPhoneFriendsCopy, type PhoneFriendsCopy } from "@/i18n/phone-friends-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
@@ -16,6 +16,15 @@ import { writeKoreanAnswer } from "@/lib/korean-signup";
 const RESEND_AFTER_MS = 30_000;
 
 type Step = { kind: "phone" } | { kind: "code"; phone: string; sentAt: number };
+
+// A tap on a button takes the focus from the field: the keyboard closes, the sheet
+// drops with it before the finger lifts, and the tap ends beside the button, so
+// nothing is sent (iPhone, QA 12-12). The field keeps its focus instead. iOS sends
+// the tap's mousedown even after a cancelled pointerdown, so both are stopped.
+const keepFieldFocus = {
+  onPointerDown: (event: SyntheticEvent) => event.preventDefault(),
+  onMouseDown: (event: SyntheticEvent) => event.preventDefault(),
+};
 
 /** Fired on `window` when this account's number was just verified (detail: the E.164 number). */
 export const PHONE_VERIFIED_EVENT = "mingle:phone-verified";
@@ -269,6 +278,7 @@ export default function PhoneVerifySheet({
           <button
             type="button"
             disabled={!phone || busy}
+            {...keepFieldFocus}
             onClick={() => { if (phone) void sendCode(phone); }}
             className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FBBC32] text-[15px] font-bold text-slate-950 transition active:bg-[#F5A623] disabled:opacity-40"
           >
@@ -321,6 +331,7 @@ export default function PhoneVerifySheet({
               <button
                 type="submit"
                 disabled={busy || code.length !== 6}
+                {...keepFieldFocus}
                 className="flex h-12 min-w-[84px] shrink-0 items-center justify-center rounded-xl bg-[#FBBC32] px-4 text-[15px] font-bold text-slate-950 transition active:bg-[#F5A623] disabled:opacity-40"
               >
                 {busy ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : copy.confirm}
@@ -330,6 +341,7 @@ export default function PhoneVerifySheet({
               <button
                 type="button"
                 disabled={busy}
+                {...keepFieldFocus}
                 onClick={() => void sendCode(step.phone)}
                 className="mt-2 h-10 text-[13.5px] font-semibold text-blue-600 disabled:opacity-40"
               >

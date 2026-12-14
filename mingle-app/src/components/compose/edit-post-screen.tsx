@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { buildClientApiPath } from '@/lib/api-contract'
 import { postEndpoint } from '@/lib/feed-routes'
 import { homeFeedRootHref } from '@/lib/home-feed-href'
-import type { FeedPostResponse } from '@/lib/feed-post-dto'
+import type { FeedPostImageDto, FeedPostResponse } from '@/lib/feed-post-dto'
+import type { FeedCardAuthor } from '@/components/feed/feed-card-parts'
 import { composeCopy } from '@/i18n/compose-copy'
 import { moderationCopy } from '@/i18n/moderation-copy'
 import { ComposeHeader, ComposeHeaderTextButton, ComposePrimaryButton } from './compose-chrome'
@@ -34,7 +35,10 @@ export default function EditPostScreen({ locale, postId }: { locale: string; pos
   const [loadedBackgroundKey, setLoadedBackgroundKey] = useState<string | null>(null)
   const [bodyVersion, setBodyVersion] = useState<number | null>(null)
   const [image, setImage] = useState<EditImage>({ kind: 'unchanged', url: null, width: null, height: null })
-  const [author, setAuthor] = useState<{ name: string | null; handle: string; imageUrl: string | null }>({
+  // The 2nd and later photos: shown, and left as they are by a save.
+  const [otherPhotos, setOtherPhotos] = useState<FeedPostImageDto[]>([])
+  const [publishedAt, setPublishedAt] = useState<string | undefined>(undefined)
+  const [author, setAuthor] = useState<{ name: string | null; handle: string } & FeedCardAuthor>({
     name: null,
     handle: '',
     imageUrl: null,
@@ -72,7 +76,15 @@ export default function EditPostScreen({ locale, postId }: { locale: string; pos
         width: post.image?.width ?? null,
         height: post.image?.height ?? null,
       })
-      setAuthor({ name: post.author.name, handle: post.author.handle, imageUrl: post.author.imageUrl })
+      setOtherPhotos(post.images?.slice(1) ?? [])
+      setPublishedAt(post.publishedAt)
+      setAuthor({
+        name: post.author.name,
+        handle: post.author.handle,
+        imageUrl: post.author.imageUrl,
+        nationality: post.author.nationality,
+        languages: post.author.languages,
+      })
     } catch {
       setLoadError(true)
     } finally {
@@ -229,6 +241,8 @@ export default function EditPostScreen({ locale, postId }: { locale: string; pos
           onPickImage={handlePickImage}
           onChangeBackground={handleChangeBackground}
           author={author}
+          publishedAt={publishedAt}
+          keptPhotos={otherPhotos}
         />
         {text.length > MAX_POST_LENGTH || (!text.trim() && !hasImage) ? (
           <p role="status" className="px-4 pb-3 text-[13px] text-foreground/55">

@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import PostLanguageChips, { ORIGINAL_CHIP } from '@/components/feed/post-language-chips'
 import { buildClientApiPath } from '@/lib/api-contract'
@@ -10,10 +10,10 @@ import { useViewerLanguages } from '@/lib/use-viewer-languages'
 import { resolveLanguageSearchCopy, resolveMoreLanguagesCopy } from '@/i18n/more-languages-copy'
 import { peekProfileBio, profileBioCacheKey, readProfileBio, rememberProfileBio } from '@/lib/profile-bio-cache'
 
-export default function ProfileBio({ userId, initialBio, locale, dark = false, editing = false, expectTranslate = false }: {
+export default function ProfileBio({ userId, initialBio, locale, dark = false, editing = false, holdFlagsRow = false }: {
   userId: string; initialBio?: string | null; locale: string; dark?: boolean; editing?: boolean
-  /** The bio is probably in another language: keep the translate row's place while it loads, so what sits below does not move. */
-  expectTranslate?: boolean
+  /** Buttons sit below: keep the flags row's place until the first read brings it, so they do not move under a finger. */
+  holdFlagsRow?: boolean
 }) {
   const { data: session } = useSession()
   const viewerId = session?.user?.id
@@ -132,6 +132,23 @@ export default function ProfileBio({ userId, initialBio, locale, dark = false, e
     autoRequestedFor.current = key
     void refresh(true)
   }, [chosenLanguage, editing, refresh, snapshot])
+  // The translation that arrives by itself may be shorter than the original it
+  // replaces: the text keeps the height it had, so nothing below moves up. A flag
+  // the reader taps, or another bio, lets it go.
+  const textRef = useRef<HTMLParagraphElement | null>(null)
+  const heldText = useRef({ bio: '', height: 0, released: false })
+  const shownText = snapshot?.translation && !showOriginal && !requesting ? snapshot.translation : snapshot?.original ?? initialBio ?? ''
+  useLayoutEffect(() => {
+    const element = textRef.current
+    if (!element) return
+    const bio = `${userId}\n${initialBio ?? ''}`
+    if (heldText.current.bio !== bio) heldText.current = { bio, height: 0, released: false }
+    const held = heldText.current
+    element.style.minHeight = ''
+    if (!holdFlagsRow || held.released) return
+    held.height = Math.max(held.height, element.offsetHeight)
+    element.style.minHeight = `${held.height}px`
+  }, [holdFlagsRow, initialBio, shownText, userId])
   if (editing) {
     if (!snapshot?.draft?.original) return null
     return <p role="status" className="mt-2 text-xs text-slate-500">{snapshot.draft.status === 'running' ? copy.processing : snapshot.draft.status === 'failed' ? copy.partial : copy.ready}</p>
@@ -151,8 +168,10 @@ export default function ProfileBio({ userId, initialBio, locale, dark = false, e
   // What can be shown at once; any other flag is faded and translated on its tap.
   const readyChipLanguages = [...(snapshot?.translatedLanguages ?? []), ...(translated && snapshot ? [snapshot.language] : [])]
   const showChips = Boolean(snapshot && !snapshot.detecting && source)
+  // Same box as the flags row below (mt-1 + the chips' h-11).
+  const holdingFlagsRow = holdFlagsRow && Boolean(viewerId) && !showChips && (!snapshot || snapshot.detecting)
   return <div className={`mt-1 min-w-0 ${dark ? 'text-white/85' : 'text-slate-700'}`}>
-    <p dir="auto" className="whitespace-pre-wrap break-words text-[14px] leading-relaxed [overflow-wrap:anywhere]">{translated && !showOriginal && !requesting ? translated : original}</p>
+    <p ref={textRef} dir="auto" className="whitespace-pre-wrap break-words text-[14px] leading-relaxed [overflow-wrap:anywhere]">{shownText}</p>
     {showChips && <div className="mt-1" data-qa="profile-bio-language-chips">
       <PostLanguageChips
         sourceLanguage={snapshot?.sourceLanguage ?? null}
@@ -166,6 +185,8 @@ export default function ProfileBio({ userId, initialBio, locale, dark = false, e
         readyLanguages={readyChipLanguages}
         searchLabel={resolveLanguageSearchCopy(locale)}
         onSelect={(chip) => {
+          heldText.current.released = true
+          if (textRef.current) textRef.current.style.minHeight = ''
           if (chip === ORIGINAL_CHIP) { setShowOriginal(true); return }
           setShowOriginal(false)
           if (chip !== snapshot?.language) setChosenLanguage(chip)
@@ -174,7 +195,7 @@ export default function ProfileBio({ userId, initialBio, locale, dark = false, e
         }}
       />
     </div>}
-    {!snapshot && expectTranslate && viewerId ? <div className="min-h-11" aria-hidden="true" /> : null}
+    {holdingFlagsRow ? <div className="mt-1 h-11" data-qa="profile-bio-flags-hold" aria-hidden="true" /> : null}
     {(error || snapshot?.status === 'failed') && <p role="status" className={`text-xs ${dark ? 'text-white/75' : 'text-slate-500'}`}>{copy.failed}</p>}
   </div>
 }

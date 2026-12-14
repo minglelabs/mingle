@@ -341,7 +341,10 @@ describe('both voice talk entry points', () => {
     expect(handler).toContain('setVoiceTalkLeaveSignal((n) => n + 1)')
     expect(handler).toContain('setVoiceTalkOpenSignal((n) => n + 1)')
     expect(liveDemoSource).toContain('onSelect: handleVoiceTalkPress,')
-    expect(liveDemoSource).toContain('onSelect: closeThen(voiceTalkMenuItem.onSelect)')
+    expect(liveDemoSource).toContain('onSelect: closeThen(() => {')
+    // Cancelling the question gives the keyboard back when the "+" panel had taken it.
+    expect(liveDemoSource).toContain('voiceTalkPromptKeyboardReturnRef.current = composerShown')
+    expect(liveDemoSource).toContain('voiceTalkMenuItem.onSelect()')
   })
 })
 
@@ -372,5 +375,18 @@ describe('seats shown', () => {
     const leaveButton = panelSource.slice(panelSource.indexOf('data-qa="voice-talk-leave"'), panelSource.indexOf('<PhoneOff', panelSource.indexOf('data-qa="voice-talk-leave"')))
     expect(leaveButton).toContain('bg-gray-100')
     expect(leaveButton).not.toContain('rose')
+  })
+})
+
+describe('cancelling the start question', () => {
+  it('tells the room inside the tap, so keyboard mode gets its keyboard back', () => {
+    const panelSource = readFileSync(new URL('./VoiceTalkPanel.tsx', import.meta.url), 'utf8')
+    const cancel = panelSource.slice(panelSource.indexOf('const cancelStartPrompt = useCallback'), panelSource.indexOf('const cancelStartPrompt = useCallback') + 200)
+    expect(cancel).toContain('setStartPrompt(false)')
+    expect(cancel).toContain('onStartPromptCancel?.()')
+    expect(panelSource).toContain('data-qa="voice-talk-start-cancel"\n            onClick={cancelStartPrompt}')
+    expect(liveDemoSource).toContain('onStartPromptCancel={handleVoiceTalkStartPromptCancel}')
+    const handler = liveDemoSource.slice(liveDemoSource.indexOf('const handleVoiceTalkStartPromptCancel = useCallback'), liveDemoSource.indexOf('const handleVoiceTalkStartPromptCancel = useCallback') + 400)
+    expect(handler).toContain('if (composerShown) focusComposerTextarea()')
   })
 })

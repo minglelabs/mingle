@@ -37,12 +37,25 @@ function writeRecord(userId: string, record: InterestPromptRecord) {
  * Asks a signed-in user with no 관심 언어 to pick one, once they have looked
  * at the feed for a moment (see interest-language-prompt.logic.ts).
  */
-export default function InterestLanguagePrompt({ viewerId, locale }: { viewerId: string | null; locale: string }) {
+export default function InterestLanguagePrompt({
+  viewerId,
+  locale,
+  paused = false,
+}: {
+  viewerId: string | null;
+  locale: string;
+  /**
+   * Something is open over the feed (the write screen and its gallery, a
+   * sheet): the question is not asked there, nor does a profile read already
+   * on its way answer into it. The look at the feed starts over once it closes.
+   */
+  paused?: boolean;
+}) {
   // undefined: closed. null/string: open, with that language pre-checked.
   const [initialLanguage, setInitialLanguage] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
-    if (!viewerId) return;
+    if (!viewerId || paused) return;
     const controller = new AbortController();
     // Picked in the first-run onboarding before there was an account:
     // PendingProfileSync saves it, so it is never asked again here.
@@ -73,7 +86,7 @@ export default function InterestLanguagePrompt({ viewerId, locale }: { viewerId:
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [viewerId]);
+  }, [viewerId, paused]);
 
   const save = useCallback(async (language: InterestLanguage) => {
     try {

@@ -5,6 +5,7 @@ import {
   draftImageField,
   draftImagePath,
   draftIsDirty,
+  draftSavedLabel,
   editSaveError,
   generateClientPostId,
   hasMeaningfulText,
@@ -103,5 +104,13 @@ describe('editSaveError', () => {
   it('treats any other failure as generic', async () => {
     await expect(editSaveError(res(403, { error: 'forbidden' }))).resolves.toBe('failed')
     await expect(editSaveError(res(500, {}))).resolves.toBe('failed')
+  })
+})
+
+describe('draftSavedLabel', () => {
+  it('says only the first photo is kept when the post has more than one (QA 12-12)', () => {
+    expect(draftSavedLabel('Draft saved', 'only the first photo is kept', 0)).toBe('Draft saved')
+    expect(draftSavedLabel('Draft saved', 'only the first photo is kept', 1)).toBe('Draft saved')
+    expect(draftSavedLabel('Draft saved', 'only the first photo is kept', 2)).toBe('Draft saved · only the first photo is kept')
   })
 })

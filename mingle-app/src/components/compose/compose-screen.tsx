@@ -33,11 +33,13 @@ import {
   MAX_POST_LENGTH,
   draftImageField,
   draftImagePath,
+  draftSavedLabel,
   generateClientPostId,
   type ComposeDraft,
   type ComposeDraftListResponse,
 } from './compose-state'
 import { createDraftAutosaver, type DraftAutosaver, type DraftSaveState } from './draft-autosave'
+import { blurActiveField, leaveAfterKeyboard } from './keyboard-leave'
 import { isPublishRunning, startPublish } from './publish-store'
 import { feedEvents, trackFeedEvent } from '@/lib/feed-analytics'
 import { prepareComposeImage, type PreparedImage } from './compose-image'
@@ -124,8 +126,11 @@ export default function ComposeScreen({
       name: session?.user?.name ?? null,
       handle: (session?.user as { handle?: string } | undefined)?.handle ?? '',
       imageUrl: ownImage ?? session?.user?.image ?? null,
+      // The flag and languages of the card's author row, for the preview and the call block.
+      nationality: callFacts?.nationality ?? null,
+      languages: callFacts ? { primary: callFacts.primary, interest: callFacts.interest } : undefined,
     }),
-    [session, ownImage],
+    [session, ownImage, callFacts],
   )
 
   const gapCopy = composeGapCopy(locale)
@@ -140,7 +145,7 @@ export default function ComposeScreen({
   const [text, setText] = useState('')
   const [backgroundKey, setBackgroundKey] = useState<string | null>(null)
   const [image, setImageState] = useState<PendingImage>({ kind: 'none' })
-  // The 2nd to 10th photo. A draft keeps only the first photo; these live with the open composer.
+  // The 2nd to 10th photo. A draft keeps only the first photo (the saved line says so); these live with the open composer.
   const [extras, setExtras] = useState<Array<{ id: string; image: Exclude<PendingImage, { kind: 'none' }> }>>([])
   const extraSeq = useRef(0)
   const [saveState, setSaveState] = useState<DraftSaveState>({
@@ -205,6 +210,13 @@ export default function ComposeScreen({
 
   const isSignedIn = status === 'authenticated'
 
+  // The choice of kind comes back without the keyboard: the free form stays
+  // open under it, and a caption left focused kept the keyboard over the rows.
+  const reopenCategoryChoice = useCallback(() => {
+    blurActiveField(document)
+    setCategoryChosen(false)
+  }, [])
+
   // One layer per back: preview → editor, drafts → editor, then the panel.
   useEffect(() => {
     if (!backHandlerRef) return
@@ -215,7 +227,7 @@ export default function ComposeScreen({
       }
       // Nothing written yet: back to the choice of kind.
       if (mode === 'editor' && categoryChosen && !initialDraftId && !latest.current.text && imageRef.current.kind === 'none') {
-        setCategoryChosen(false)
+        reopenCategoryChoice()
         return true
       }
       if (mode === 'drafts') {
@@ -227,9 +239,32 @@ export default function ComposeScreen({
     return () => {
       backHandlerRef.current = null
     }
-  }, [backHandlerRef, previewOpen, mode, categoryChosen, initialDraftId])
+  }, [backHandlerRef, previewOpen, mode, categoryChosen, initialDraftId, reopenCategoryChoice])
   const editorBoxRef = useRef<HTMLDivElement | null>(null)
   const keyboardInset = useKeyboardCover(editorBoxRef)
+
+  // The tallest the page has been while this screen is open: shorter than that
+  // means the keyboard is squeezing the page (Android), see keyboard-leave.
+  const tallestPageRef = useRef(0)
+  useEffect(() => {
+    const note = () => {
+      tallestPageRef.current = Math.max(tallestPageRef.current, window.innerHeight)
+    }
+    note()
+    window.addEventListener('resize', note)
+    return () => window.removeEventListener('resize', note)
+  }, [])
+  const closingRef = useRef(false)
+  /** Closes the screen once the keyboard is out of the way; a second tap meanwhile does nothing more. */
+  function closeScreen(close: () => void) {
+    if (closingRef.current) return
+    closingRef.current = true
+    leaveAfterKeyboard(close, {
+      tallestPx: tallestPageRef.current,
+      win: window,
+      closeKeyboard: () => blurActiveField(document),
+    })
+  }
 
   // A new post gets its random background once, on the client (a draft
   // restores its own below).
@@ -515,7 +550,7 @@ export default function ComposeScreen({
   // false lets the editor open the system photo picker instead. `first`: the
   // gallery opened by itself with the write screen (owner, 2026-11-27, as
   // Instagram): closing it leaves the post, "text only" goes on to writing.
-  function requestNativePhotos(options: { first?: boolean } = {}): boolean {
+  function requestNativePhotos(options: { first?: boolean; onClosed?: () => void } = {}): boolean {
     if (!isNativePhotoGalleryAvailable()) return false
     const room = MAX_POST_PHOTOS - photos.length
     if (room <= 0) return true
@@ -537,11 +572,9 @@ export default function ComposeScreen({
         leave()
         return
       }
-      // "Text only": on to the choice of kind (or the writing, when the kind is picked).
-      if (outcome === 'skipped') return
-      if (!files) return
+      // "Text only" or closed: on to the choice of kind (or back to the writing, when the kind is picked).
       const prepared: PreparedImage[] = []
-      for (const file of files.slice(0, room)) {
+      for (const file of outcome === 'picked' ? files.slice(0, room) : []) {
         try {
           prepared.push(await prepareComposeImage(file))
         } catch {
@@ -549,6 +582,7 @@ export default function ComposeScreen({
         }
       }
       if (prepared.length) handleAddPhotos(prepared)
+      options.onClosed?.()
     })
     return true
   }
@@ -672,9 +706,11 @@ export default function ComposeScreen({
       // A call post: the app starts listening for calls at once (IncomingPostCallGate).
       if (category === 'call') window.dispatchEvent(new Event(POST_CALL_LISTEN_EVENT))
       // Return to the feed; the PublishStatusBanner shows progress there.
-      if (onPublished) onPublished()
-      // Replace: back from the feed must not reopen the composer.
-      else router.replace(homeFeedRootHref(locale))
+      closeScreen(() => {
+        if (onPublished) onPublished()
+        // Replace: back from the feed must not reopen the composer.
+        else router.replace(homeFeedRootHref(locale))
+      })
     } finally {
       publishing.current = false
     }
@@ -683,9 +719,11 @@ export default function ComposeScreen({
   /** Leave compose; what was typed is already (or is now) saved as a draft. */
   function leave() {
     void saver().flush()
-    if (onClose) onClose()
-    else if (typeof window !== 'undefined' && window.history.length > 1) router.back()
-    else router.replace(homeFeedRootHref(locale))
+    closeScreen(() => {
+      if (onClose) onClose()
+      else if (window.history.length > 1) router.back()
+      else router.replace(homeFeedRootHref(locale))
+    })
   }
 
   function openDrafts() {
@@ -807,7 +845,7 @@ export default function ComposeScreen({
     : saveState.error === 'failed'
       ? gapCopy.draftSaveFailed
       : saveState.draftId && !saveState.error
-        ? copy.draftSaved
+        ? draftSavedLabel(copy.draftSaved, photoCopy.draftFirstPhotoOnly, photos.length)
         : ''
 
   return (
@@ -859,7 +897,7 @@ export default function ComposeScreen({
             selected={category}
             open={!categoryChosen}
             onPick={pickCategory}
-            onReopen={() => setCategoryChosen(false)}
+            onReopen={reopenCategoryChoice}
           />
         )}
         {!writeFormOpen && photos.length > 0 ? (
@@ -913,16 +951,12 @@ export default function ComposeScreen({
               postId=""
               locale={locale}
               title={sanitizePostCallTitle(callTitle)}
-              author={{
-                ...author,
-                nationality: callFacts?.nationality ?? null,
-                languages: callFacts ? { primary: callFacts.primary, interest: callFacts.interest } : undefined,
-              }}
+              author={author}
               demo
             />
           ) : undefined}
           toolsNote={category === 'hour' ? <HourDeletesAt locale={locale} template={stepCopy.hourDeletesAt} /> : undefined}
-          onRequestPhotos={requestNativePhotos}
+          onRequestPhotos={(onClosed) => requestNativePhotos({ onClosed })}
           previewOpen={previewOpen}
           onPreviewOpenChange={setPreviewOpen}
         />
@@ -939,9 +973,11 @@ export default function ComposeScreen({
           paddingBottom: keyboardInset > 0 ? '10px' : 'max(env(safe-area-inset-bottom, 0px), 10px)',
         }}
       >
-        {/* Why the button is not ready yet, else how the draft is doing. */}
+        {/* Why the button is not ready yet, else how the draft is doing. A long line
+            wraps (the button under it stays where it is): cut short, it lost the part
+            that says how much is still needed (QA 12-12, English at 360 pt). */}
         <p
-          className={`mb-2 min-h-[18px] truncate text-center text-[13px] ${blockedReason ? 'font-semibold text-amber-700' : 'text-foreground/45'}`}
+          className={`mb-2 min-h-[18px] text-balance text-center text-[13px] leading-[18px] ${blockedReason ? 'font-semibold text-amber-700' : 'text-foreground/45'}`}
           role="status"
           aria-live="polite"
           data-qa="compose-publish-reason"

@@ -1113,7 +1113,7 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
       ) : null}
 
       <FeedToast message={toast} onDismiss={() => setToast(null)} reducedMotion={reducedMotion} />
-      {!isViewer ? <InterestLanguagePrompt viewerId={viewerId} locale={locale} /> : null}
+      {!isViewer ? <InterestLanguagePrompt viewerId={viewerId} locale={locale} paused={anyOverlayOpen} /> : null}
 
       {/* Stubs — bodies belong to other teams; we wire props + swipe blocking. */}
       <CommentSheet

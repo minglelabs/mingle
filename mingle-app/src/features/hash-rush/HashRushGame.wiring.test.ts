@@ -332,4 +332,17 @@ describe('hash rush stage 2 device fixes', () => {
     // Android back puts the composer away before it lowers the game.
     expect(layerSource).toContain('if (chatOpen && closeChat) closeChat()')
   })
+
+  it('floats no old lines when the game opens or comes back, and none over the joining cover (QA 12-12)', () => {
+    // The lines replayed as the game opens go over the hamsters only.
+    const feed = between(gameSource, "// ---- The room's talk ----", '}, [chatEntries])')
+    expect(feed).toContain('if (started) return\n    setFloating((lines) => floatLines(lines, step.posts, now))')
+    // Coming back into sight floats nothing again.
+    const sight = between(gameSource, 'clientRef.current?.setVisible(visible)', '}, [visible])')
+    expect(sight).not.toContain('refloat')
+    // The joining / failed cover is never under a floating line.
+    expect(gameSource).toContain("const coverUp = view.kind === 'connecting' || view.kind === 'failed'")
+    expect(gameSource).toContain('const floatingUp = floating.length > 0 && !coverUp && !(chat && (chatOpen || browsing))')
+    expect(gameSource).toContain(') : chat && floatingUp ? (')
+  })
 })

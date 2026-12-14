@@ -678,7 +678,12 @@ async function selectAndroidAppWindow(state) {
 async function inWebView(state, run) {
   const contexts = await appium(state, 'GET', '/session/:session/contexts');
   const names = contexts.map((context) => (typeof context === 'string' ? context : context.id));
-  const webview = names.filter((name) => name.startsWith('WEBVIEW')).pop() || fail(`No WebView context (got ${names.join(', ')}). Is the app in front, and built with the QA bridge?`);
+  // The phone's own Chrome is a WebView context too while it is open, and it came last on the
+  // Galaxy (12-14): the commands then ran in the owner's browser page. The app's own context first.
+  const webviews = names.filter((name) => name.startsWith('WEBVIEW'));
+  const webview = webviews.find((name) => name.includes(BUNDLE_ID))
+    || webviews.filter((name) => !/chrome/i.test(name)).pop()
+    || fail(`No WebView context (got ${names.join(', ')}). Is the app in front, and built with the QA bridge?`);
   await appium(state, 'POST', '/session/:session/context', { name: webview });
   // Android: every WebView in the app process (the AdMob banner's included) is a window of one
   // chromedriver context, so pick the app page, not the ad page.

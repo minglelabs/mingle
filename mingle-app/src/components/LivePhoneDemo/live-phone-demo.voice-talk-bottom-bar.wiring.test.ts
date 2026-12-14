@@ -23,7 +23,10 @@ describe('voice talk in the bottom bar', () => {
     expect(voiceBar).toContain('data-qa="live-demo-photo-button"')
     const panelItems = between(liveDemoSource, 'const actionPanelItems = useMemo', '  }, [')
     expect(panelItems).toContain("key: 'voice-talk'")
-    expect(panelItems).toContain('onSelect: closeThen(voiceTalkMenuItem.onSelect)')
+    expect(panelItems).toContain('onSelect: closeThen(() => {')
+    // Cancelling the question gives the keyboard back when the "+" panel had taken it.
+    expect(panelItems).toContain('voiceTalkPromptKeyboardReturnRef.current = composerShown')
+    expect(panelItems).toContain('voiceTalkMenuItem.onSelect()')
   })
 
   it('is not in the header', () => {

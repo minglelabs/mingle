@@ -12,7 +12,6 @@ import ProfileBio from "@/components/profile-bio";
 import { ProfileSocialLinks } from "@/components/profile-social-links";
 import { sanitizeSocialLinks } from "@/lib/social-links";
 import { resolveSocialLinksCopy } from "@/i18n/social-links-copy";
-import { sameBioLanguage } from "@/lib/profile-bio";
 import ProfileGenderAgeBadge from "@/components/profile-gender-age-badge";
 import MemberNumberLine from "@/components/member-number-line";
 import type { AppDictionary, AppLocale } from "@/i18n";
@@ -292,6 +291,10 @@ export default function PublicUserProfileScreen({
   // Rollout gate (W4): hide another user's post grid for a pre-2.2.0 client.
   const postingFeedSupported = useIsPostingFeedSupported();
   const [profile, setProfile] = useState<PublicUserProfile | null>(null);
+  // Whose profile `profile` is, as asked for (`userId`): the screen can stay
+  // mounted while another person is opened (ConnectPage), and until that
+  // profile lands the header must not carry the previous person's name.
+  const [profileRequestKey, setProfileRequestKey] = useState("");
   // The profile's real scroller; the post grid restores its offset on return.
   const profileScrollRef = useRef<HTMLDivElement | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -357,6 +360,7 @@ export default function PublicUserProfileScreen({
       .then((data) => {
         if (cancelled) return;
         setProfile(data);
+        setProfileRequestKey(normalizedUserId);
       })
       .catch(() => {
         if (!cancelled) setLoadError(true);
@@ -646,6 +650,8 @@ export default function PublicUserProfileScreen({
   // Read in the viewer's own script by default (owner, 2026-11-25); the original stays beside it.
   const originalName = profile?.name?.trim() || "";
   const name = profile?.readerName?.trim() || originalName || copy.userFallback;
+  // Closing (`userId` already empty) keeps the name while the screen slides away.
+  const headerName = normalizedUserId && profileRequestKey !== normalizedUserId ? copy.userFallback : name;
   const showOriginalName = Boolean(profile?.readerName?.trim() && originalName && profile.readerName.trim() !== originalName);
   const badge = resolveAccountBadge(profile);
   // The name as screen readers hear it: with the badge label.
@@ -716,7 +722,7 @@ export default function PublicUserProfileScreen({
           <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
         </button>
         <h1 className="flex min-w-0 items-center justify-center gap-1.5 text-[17px] font-bold">
-          <span className="truncate">{name}</span>
+          <span className="truncate">{headerName}</span>
           <AccountBadge kind={repeatedNameBadge} locale={locale} tone="dark" />
         </h1>
         <div aria-hidden="true" />
@@ -807,12 +813,7 @@ export default function PublicUserProfileScreen({
                     isOwnProfile={false}
                   />
                 ) : null}
-                <ProfileBio
-                  userId={profile.id}
-                  initialBio={bio}
-                  locale={locale}
-                  expectTranslate={Boolean(bio) && Boolean(languageOption) && !sameBioLanguage(languageOption?.code ?? null, locale)}
-                />
+                <ProfileBio userId={profile.id} initialBio={bio} locale={locale} holdFlagsRow />
                 <ProfileSocialLinks links={sanitizeSocialLinks(profile.socialLinks)} copiedLabel={resolveSocialLinksCopy(locale).copied} className="mt-2.5" />
               </div>
 

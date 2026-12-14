@@ -838,7 +838,7 @@ function ExpandedChatBubbleRow({
         />
       </span>
       {hasText ? (
-        <span data-expanded-bubble-text className="align-middle">
+        <span data-expanded-bubble-text dir="auto" className="align-middle">
           {text}
           <BubbleTtsIndicator
             state={ttsIndicatorState}
@@ -981,9 +981,15 @@ function ChatBubble({
   const [isBubbleExpanded, setIsBubbleExpanded] = useState(
     bubbleDisplayMode === 'expanded',
   )
-  useEffect(() => {
+  // The room's setting changed: taken in this same render, not in an effect a
+  // commit later, so every row already has its new height when the room places
+  // the view (it left a view that followed the latest message far above the
+  // end, QA 12-12).
+  const [syncedBubbleDisplayMode, setSyncedBubbleDisplayMode] = useState(bubbleDisplayMode)
+  if (syncedBubbleDisplayMode !== bubbleDisplayMode) {
+    setSyncedBubbleDisplayMode(bubbleDisplayMode)
     setIsBubbleExpanded(bubbleDisplayMode === 'expanded')
-  }, [bubbleDisplayMode])
+  }
   // The two layouts are separate elements that overlap while they cross-fade.
   const expandedBubbleRef = useRef<HTMLDivElement | null>(null)
   const collapsedBubbleRef = useRef<HTMLDivElement | null>(null)
@@ -1259,7 +1265,7 @@ function ChatBubble({
         </span>
         {activeIsPending ? (
           <>
-            <span data-current-bubble-text-value className="align-middle">{originalDisplayText}</span>
+            <span data-current-bubble-text-value dir="auto" className="align-middle">{originalDisplayText}</span>
             <span
               data-interim-translation-cursor
               className="inline-flex h-4 items-center gap-0.5 align-middle"
@@ -1271,7 +1277,7 @@ function ChatBubble({
             </span>
           </>
         ) : (
-          <span data-current-bubble-text-value className="align-middle">
+          <span data-current-bubble-text-value dir="auto" className="align-middle">
             {activeText}
             <BubbleTtsIndicator
               state={activeTtsIndicatorState}

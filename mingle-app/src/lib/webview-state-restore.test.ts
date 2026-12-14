@@ -4,6 +4,7 @@ import {
   applySavedScrollPosition,
   isScrolledToEnd,
   parseWebViewStateSnapshot,
+  readBackgroundedScreenPath,
   resolveWebViewStateScreenKey,
   shouldRestoreScrollPosition,
 } from "./webview-state-restore";
@@ -63,6 +64,17 @@ describe("webview state restore", () => {
     expect(parseWebViewStateSnapshot(raw, { ...expected, screenKey: "/ko/mypage" })).toBeNull();
     expect(parseWebViewStateSnapshot(raw, { ...expected, nowMs: 1001 + WEBVIEW_STATE_RESTORE_TTL_MS })).toBeNull();
     expect(parseWebViewStateSnapshot("{", expected)).toBeNull();
+  });
+
+  it("tells which screen the app was left on, while the shell would still reopen it", () => {
+    const raw = (screenKey: string) => JSON.stringify({ version: 1, savedAtMs: 1000, accountKey: "user_1", screenKey, scroll: {} });
+    expect(readBackgroundedScreenPath(raw("/ko/feed"), 2000)).toBe("/ko/feed");
+    expect(readBackgroundedScreenPath(raw("/ko/conversations?conversation=c1"), 2000)).toBe("/ko/conversations");
+    expect(readBackgroundedScreenPath(raw("/ko/feed"), 1000 + WEBVIEW_STATE_RESTORE_TTL_MS)).toBe("/ko/feed");
+    expect(readBackgroundedScreenPath(raw("/ko/feed"), 1001 + WEBVIEW_STATE_RESTORE_TTL_MS)).toBeNull();
+    expect(readBackgroundedScreenPath(null, 2000)).toBeNull();
+    expect(readBackgroundedScreenPath("{", 2000)).toBeNull();
+    expect(readBackgroundedScreenPath(JSON.stringify({ version: 1, savedAtMs: 1000 }), 2000)).toBeNull();
   });
 
   it("leaves positions the screen opens at anyway", () => {

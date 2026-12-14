@@ -357,25 +357,23 @@ export default function HashRushGame({ conversationId, publicRoom, viewerKey, pl
   }, [conversationId, publicRoom, loadAttempt])
 
   // The last few lines of the room's talk float up again, crisp for a few
-  // seconds however old: the composer went down, the conversation folded, or
-  // the game came back into sight (#188).
+  // seconds however old: the composer went down or the conversation folded
+  // (#188). Not when the game opens or comes back into sight: those lines were
+  // just read in the room, and they would lie over the joining cover.
   const refloat = useCallback(() => {
     const now = Date.now()
     setFloating(refloatLines(latestRef.current.chatEntries ?? [], now))
     setFloatAt(now)
   }, [])
 
-  const wasVisibleRef = useRef(visible)
   useEffect(() => {
     clientRef.current?.setVisible(visible)
-    const was = wasVisibleRef.current
-    wasVisibleRef.current = visible
     if (!visible) {
       setToolsOpen(false)
       setBoardRound(-1)
       setBrowsing(false)
-    } else if (!was) refloat()
-  }, [refloat, visible])
+    }
+  }, [visible])
 
   useEffect(() => {
     clientRef.current?.setVoice(voiceActive)
@@ -385,6 +383,7 @@ export default function HashRushGame({ conversationId, publicRoom, viewerKey, pl
   // What the game has not heard yet goes up in the bubble over the speaker's
   // hamster, in this viewer's language (a translation landing later only
   // changes its words), and floats over the map in the room's own bubble.
+  // The few replayed as the game opens go over the hamsters only.
   useEffect(() => {
     if (!chatEntries) return
     const now = Date.now()
@@ -402,6 +401,7 @@ export default function HashRushGame({ conversationId, publicRoom, viewerKey, pl
       const mine = post.userId === latestRef.current.viewerKey
       client?.hearRoom(post, { quiet: started || mine, mine: mine && !started })
     }
+    if (started) return
     setFloating((lines) => floatLines(lines, step.posts, now))
     setFloatAt(now)
   }, [chatEntries])
@@ -494,7 +494,9 @@ export default function HashRushGame({ conversationId, publicRoom, viewerKey, pl
 
   // Lines floating over the map: a tap anywhere but on them puts them away at
   // once (a tap on one opens the conversation instead).
-  const floatingUp = floating.length > 0 && !(chat && (chatOpen || browsing))
+  // Never over the joining or failed cover: its words and its retry button are under them.
+  const coverUp = view.kind === 'connecting' || view.kind === 'failed'
+  const floatingUp = floating.length > 0 && !coverUp && !(chat && (chatOpen || browsing))
   useEffect(() => {
     if (!floatingUp) return
     const away = (event: PointerEvent) => {
@@ -890,7 +892,7 @@ export default function HashRushGame({ conversationId, publicRoom, viewerKey, pl
             </div>
           ))}
         </div>
-      ) : chat && floating.length ? (
+      ) : chat && floatingUp ? (
         <div className={styles.talk} data-qa="hash-rush-room-talk" data-open="none">
           {floating.map((line) => (
             <div

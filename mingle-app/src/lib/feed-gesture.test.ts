@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import {
   pointInRect,
@@ -5,6 +7,8 @@ import {
   scrollBoundary,
   shouldBlockOverscroll,
   shouldBlockBodyTouchMove,
+  createInnerListTouchGuard,
+  restsAtScrollEdge,
   isDoubleTap,
   isTapGesture,
   DEFAULT_DOUBLE_TAP_CONFIG,
@@ -217,5 +221,64 @@ describe("shouldBlockBodyTouchMove", () => {
   it("blocks both directions when the body does not scroll at all", () => {
     expect(shouldBlockBodyTouchMove(100, 120, noScroll)).toBe(true);
     expect(shouldBlockBodyTouchMove(300, 280, noScroll)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A short list inside a card (the About me answers), QA 12-12
+// ---------------------------------------------------------------------------
+describe("createInnerListTouchGuard", () => {
+  const atTop = { scrollTop: 0, scrollHeight: 300, clientHeight: 152 };
+  const middle = { scrollTop: 60, scrollHeight: 300, clientHeight: 152 };
+  const atBottom = { scrollTop: 148, scrollHeight: 300, clientHeight: 152 };
+
+  it("leaves a swipe to the feed when it starts with the list already at that end", () => {
+    const guard = createInnerListTouchGuard();
+    guard.start(400);
+    // Finger up at the list's bottom: on to the next post, never cancelled.
+    expect(guard.move(380, atBottom)).toBe(false);
+    expect(guard.move(300, atBottom)).toBe(false);
+    guard.end();
+    guard.start(300);
+    // Finger down at the list's top: back to the previous post.
+    expect(guard.move(320, atTop)).toBe(false);
+    expect(guard.move(400, atTop)).toBe(false);
+  });
+
+  it("keeps a swipe that scrolls the list inside the list, also once it reaches the end", () => {
+    const guard = createInnerListTouchGuard();
+    guard.start(400);
+    expect(guard.move(380, atTop)).toBe(false);
+    expect(guard.move(340, middle)).toBe(false);
+    // The end comes under the same finger: this move would page the feed.
+    expect(guard.move(300, atBottom)).toBe(true);
+    // Back the other way, the list scrolls again.
+    expect(guard.move(330, atBottom)).toBe(false);
+  });
+
+  it("decides anew for every touch, and waits for the first move that goes somewhere", () => {
+    const guard = createInnerListTouchGuard();
+    guard.start(400);
+    expect(guard.move(380, middle)).toBe(false);
+    expect(guard.move(300, atBottom)).toBe(true);
+    guard.end();
+    guard.start(400);
+    expect(guard.move(400, atBottom)).toBe(false);
+    expect(guard.move(380, atBottom)).toBe(false);
+    expect(guard.move(300, atBottom)).toBe(false);
+  });
+
+  it("knows when the list lies at an edge", () => {
+    expect(restsAtScrollEdge(atTop)).toBe(true);
+    expect(restsAtScrollEdge(atBottom)).toBe(true);
+    expect(restsAtScrollEdge(middle)).toBe(false);
+  });
+
+  it("is what the About me answers use, and they let the swipe through only at rest on an edge", () => {
+    const strip = readFileSync(join(process.cwd(), "src/components/feed/post-category-strip.tsx"), "utf8");
+    expect(strip).toContain("const guard = createInnerListTouchGuard();");
+    expect(strip).toContain("if (guard.move(touch.clientY, el) && event.cancelable) event.preventDefault();");
+    expect(strip).toContain('overscrollBehavior: restsAtEdge ? "auto" : "contain"');
+    expect(strip).toContain("settle = setTimeout(() => setRestsAtEdge(restsAtScrollEdge(el)), INNER_LIST_EDGE_SETTLE_MS);");
   });
 });
