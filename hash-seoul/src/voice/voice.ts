@@ -6,7 +6,7 @@
 // livekit-client is loaded on first use, so somebody who only looks around
 // never downloads it.
 
-import type { Participant, RemoteParticipant, RemoteTrack, RemoteTrackPublication, Room } from 'livekit-client';
+import type { LocalAudioTrack, Participant, RemoteParticipant, RemoteTrack, RemoteTrackPublication, Room } from 'livekit-client';
 import type { VoiceGrant } from '../../shared/protocol.ts';
 
 /** What the interpreter agent (mingle-voice-agent) publishes on the "interpreter" data topic. */
@@ -33,6 +33,11 @@ export class Voice {
   private grant: VoiceGrant | null = null;
   private queue: Promise<void> = Promise.resolve();
   private micWanted = false;
+  /**
+   * The microphone, opened once and kept from talk to talk (silent between them). Asking the browser for it
+   * anew at every talk made iPhone Chrome put up its "microphone allowed" notice each time (the owner).
+   */
+  private micTrack: LocalAudioTrack | null = null;
   private soundOn = true;
   private readonly handlers: VoiceHandlers;
   private readonly decoder = new TextDecoder();
@@ -62,8 +67,25 @@ export class Voice {
   setMic(on: boolean): void {
     this.micWanted = on;
     const room = this.room;
-    if (!room) return;
-    void this.applyMic(room);
+    if (room) void this.applyMic(room);
+    // Turned off outside a talk: let go of the microphone itself (the browser's "in use" sign goes out).
+    else if (!on) this.closeMic();
+  }
+
+  /** Opens the microphone (the browser asks here, once). Throws when it may not be used. */
+  async openMic(): Promise<LocalAudioTrack> {
+    if (this.micTrack && this.micTrack.mediaStreamTrack.readyState === 'live') return this.micTrack;
+    const { createLocalAudioTrack } = await import('livekit-client');
+    const track = await createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+    if (!this.room) await track.mute();
+    this.micTrack = track;
+    return track;
+  }
+
+  /** Lets go of the microphone (leaving the square, or turning it off). */
+  closeMic(): void {
+    this.micTrack?.stop();
+    this.micTrack = null;
   }
 
   setSound(on: boolean): void {
@@ -107,7 +129,7 @@ export class Voice {
     this.handlers.onState('connecting', grant.room);
     try {
       const { Room: RoomClass, RoomEvent, Track } = await import('livekit-client');
-      const room = new RoomClass({ adaptiveStream: false, dynacast: false, audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const room = new RoomClass({ adaptiveStream: false, dynacast: false, stopLocalTrackOnUnpublish: false, audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       this.room = room;
 
       const wanted = (publication: RemoteTrackPublication, participant: RemoteParticipant) =>
@@ -147,6 +169,7 @@ export class Voice {
         if (this.room !== room) return;
         this.room = null;
         this.grant = null;
+        void this.micTrack?.mute().catch(() => undefined);
         this.handlers.onSpeakers([]);
         this.handlers.onState('off', grant.room);
       });
@@ -173,7 +196,15 @@ export class Voice {
 
   private async applyMic(room: Room): Promise<void> {
     try {
-      await room.localParticipant.setMicrophoneEnabled(this.micWanted);
+      if (!this.micWanted) {
+        await this.micTrack?.mute();
+        return;
+      }
+      const track = await this.openMic();
+      if (this.room !== room) return;
+      const published = [...room.localParticipant.trackPublications.values()].some((publication) => publication.track === track);
+      if (!published) await room.localParticipant.publishTrack(track);
+      await track.unmute();
     } catch (error) {
       const name = (error as { name?: string } | null)?.name ?? '';
       if (name === 'NotAllowedError' || name === 'NotFoundError' || name === 'SecurityError') this.handlers.onMicDenied();
@@ -188,7 +219,9 @@ export class Voice {
     this.grant = null;
     if (!room) return;
     for (const element of document.querySelectorAll('audio[data-seoul-voice]')) element.remove();
-    await room.disconnect().catch(() => undefined);
+    // The microphone stays open, silent, for the next talk.
+    await this.micTrack?.mute().catch(() => undefined);
+    await room.disconnect(false).catch(() => undefined);
     this.handlers.onSpeakers([]);
     this.handlers.onState('off', grant?.room ?? '');
   }

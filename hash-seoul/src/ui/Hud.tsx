@@ -13,7 +13,7 @@ import { lineLanguages, useStore, type Line } from '../store.ts';
 import { nextSpeakers, type SpeakerEntry } from '../speakers.ts';
 import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
-import { CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉' };
 
@@ -57,10 +57,22 @@ function TopBar() {
   const people = useStore(store, (state) => state.people);
   const soundOn = useStore(store, (state) => state.soundOn);
   const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // A touch anywhere else shuts the menu, and is only that: the world under it does not hear of it (no walking there).
+  useEffect(() => {
+    if (!open) return;
+    const down = (event: PointerEvent) => {
+      if (menuRef.current?.contains(event.target as Node | null)) return;
+      setOpen(false);
+      event.stopPropagation();
+    };
+    document.addEventListener('pointerdown', down, true);
+    return () => document.removeEventListener('pointerdown', down, true);
+  }, [open]);
   return (
     <div className="top">
       {/* One button on the left: the place and how many are here. A tap opens what used to stand in a row (map, people, invite, leave). */}
-      <div className="pill menu-pill">
+      <div className="pill menu-pill" ref={menuRef}>
         <button type="button" className="server-button" aria-expanded={open} aria-label={t('hud.menu')} data-testid="open-menu" onClick={() => setOpen(!open)}>
           <span className="server-where">
             <span className="server-place" data-testid="place-name">{t('hud.place')}</span>
@@ -73,7 +85,6 @@ function TopBar() {
         </button>
         {open && (
           <>
-            <div className="menu-away" onPointerDown={() => setOpen(false)} />
             <div className="menu-list" data-testid="menu-list" onClick={() => setOpen(false)}>
               <button type="button" data-testid="open-map" onClick={() => session.openSheet('map')}>
                 <MapIcon />
@@ -132,7 +143,6 @@ function Status() {
   const moved = useStore(store, (state) => state.moved);
   const spot = useStore(store, (state) => state.spot);
   const carousel = useStore(store, (state) => state.carousel);
-  const seated = useStore(store, (state) => state.seated);
   const spotsSeen = useStore(store, (state) => state.spotsSeen);
   // Where people sit together right now: the fullest spot (the first of the list on a tie), as "id:people".
   const gathered = useStore(store, (state) => {
@@ -184,11 +194,6 @@ function Status() {
       <button type="button" className="chip find spot" data-testid="ride-chip" onClick={() => session.toggleRide()}>
         <span aria-hidden="true">🎠</span>
         <span className="find-go">{t(carousel === 'riding' ? 'ride.off' : 'ride.on')}{keys ? ' (X)' : ''}</span>
-      </button>
-    ) : spot ? (
-      <button type="button" className={seated ? 'chip find spot seated' : 'chip find spot'} data-testid="spot-chip" onClick={() => session.sitOrStand()}>
-        <SeatIcon />
-        <span className="find-go">{seated ? t('spot.stand') : t('spot.sit')}{keys ? ' (X)' : ''}</span>
       </button>
     ) : berry && moved ? (
       <button type="button" className="chip find give" data-testid="give-chip" onClick={() => session.openGive()}>
@@ -445,6 +450,19 @@ function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void 
         className="chat-input"
         data-testid="chat-input"
         name="message"
+        onTouchEnd={(event) => {
+          // An iPhone pans the whole page up to show a field it is about to type in, then the world is put back:
+          // the square jumps (the owner). A field that is far above the screen at that moment needs no panning,
+          // so it is focused there and comes back once the keyboard is on its way up.
+          const field = event.currentTarget;
+          if (!IOS || document.activeElement === field) return;
+          event.preventDefault();
+          field.style.transform = 'translateY(-8000px)';
+          field.focus({ preventScroll: true });
+          window.setTimeout(() => {
+            field.style.transform = '';
+          }, 300);
+        }}
         maxLength={CHAT_MAX}
         placeholder={t('chat.placeholder')}
         onCompositionStart={()=>{composing.current=true}}
@@ -467,6 +485,21 @@ function ChatBar({ onFocusChange }: { onFocusChange: (focused: boolean) => void 
         <SendIcon />
       </button>
     </form>
+  );
+}
+
+/** In a place with seats: sit down, or get up. Over the camera button, by the thumb (the owner: not among the notices at the top). */
+function SeatButton() {
+  const spot = useStore(store, (state) => state.spot);
+  const seated = useStore(store, (state) => state.seated);
+  const riding = useStore(store, (state) => state.carousel);
+  if ((!spot && !seated) || riding) return null;
+  const keys = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+  return (
+    <button type="button" className={seated ? 'round seat seated' : 'round seat'} data-testid="spot-chip" onClick={() => session.sitOrStand()}>
+      {seated ? <StandIcon /> : <SitIcon />}
+      <span>{seated ? t('spot.stand') : t('spot.sit')}{keys ? ' (X)' : ''}</span>
+    </button>
   );
 }
 
@@ -496,6 +529,9 @@ function Emotes() {
     </div>
   );
 }
+
+/** An iPhone or iPad (an iPad says it is a Mac, with a touch screen). */
+const IOS = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 
 /**
  * The part of the screen the on-screen keyboard leaves: its top (a phone
@@ -593,6 +629,7 @@ export function Hud() {
         <div className="controls">
           <Joystick />
           <div className="side">
+            <SeatButton />
             <button type="button" className="round photo" aria-label={t('photo.button')} data-testid="photo-button" onClick={() => session.openCamera()}>
               <CameraIcon />
             </button>
