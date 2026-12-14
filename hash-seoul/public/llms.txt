@@ -1,0 +1,22 @@
+# Hash Seoul
+
+> Hash Seoul (해시서울) is a free 3D Gwanghwamun Square and Gyeongbokgung Palace in Seoul that runs in a web browser. People from around the world walk around as little hamster characters in hanbok and talk by voice or chat; each person hears and reads the others in their own language, interpreted live between 15 languages. No app to install and no sign-up. Made by Mingle Labs, the maker of the HashChat app (formerly Mingle).
+
+Key facts:
+
+- Address: https://hashseoul-win.minglelabs.app/ (also opens from the Voice rooms tab of the HashChat app)
+- Price: free. Interpretation is free for the first 10 minutes as a guest and has no limit after signing in with a HashChat account.
+- Devices: any phone, tablet or computer with a modern web browser.
+- Talking: voice talk starts when you walk close to someone; chat reaches the people around you (about 14 meters). You can enter without a microphone and chat only.
+- Languages: Korean, English, Japanese, Simplified Chinese, Traditional Chinese, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Thai, Vietnamese. Menus in Korean, English, Japanese and Chinese.
+- Who is there: people in channels of up to 50 (Seoul 01, Seoul 02, ...), plus AI passers-by marked with a sky-blue AI tag.
+- Things to do: 16 gathering spots (K-POP busking stage with a shared K-pop video screen, marshmallow campfire, ...), parties of up to 8, guestbooks at landmarks, group photos, fish-shaped pastry (Boong-Uh-Pang) gifts, a reindeer carousel, invite links.
+- Places: statues of Admiral Yi Sun-sin and King Sejong, Gwanghwamun Gate, Heungnyemun, Geunjeongjeon, Gyeonghoeru, Gangnyeongjeon, Gyotaejeon, Jagyeongjeon, Hyangwonjeong.
+- Seoul time: palace open 07:00-19:00 KST; changing of the royal guard at 10:00 and 14:00 (not on Tuesdays); a light show on the palace gates 19:00-07:00; sky and weather follow Seoul's real time and weather.
+
+## Pages
+
+- [About Hash Seoul (English)](https://hashseoul-win.minglelabs.app/about): plain-text guide with tables and FAQ
+- [해시서울 소개 (한국어)](https://hashseoul-win.minglelabs.app/ko/about): 한국어 안내와 자주 묻는 질문
+- [Hash Seoul guide on the HashChat blog](https://hashchat.minglelabs.app/blogs/hash-seoul): the full guide, in 15 languages
+- [HashChat](https://hashchat.minglelabs.app/): the app by the same team

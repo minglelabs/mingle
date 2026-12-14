@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="strict-origin-when-cross-origin" name="referrer"/>
+<title>Hash Seoul: a free 3D Gwanghwamun Square where you talk with the world in your own language</title>
+<meta content="Hash Seoul is a free 3D Gwanghwamun Square and Gyeongbokgung Palace in your web browser. Walk up to anyone and talk by voice or chat, interpreted into your language. How to get in, things to do, landmarks, hours and FAQ." name="description"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul" rel="canonical"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul" hreflang="en" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=ko" hreflang="ko" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=ja" hreflang="ja" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=zh-cn" hreflang="zh-cn" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=zh-tw" hreflang="zh-tw" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=fr" hreflang="fr" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=de" hreflang="de" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=es" hreflang="es" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=pt" hreflang="pt" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=it" hreflang="it" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=ru" hreflang="ru" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=ar" hreflang="ar" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=hi" hreflang="hi" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=th" hreflang="th" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul?lang=vi" hreflang="vi" rel="alternate"/>
+<link href="https://hashchat.minglelabs.app/blogs/hash-seoul" hreflang="x-default" rel="alternate"/>
+
+<meta content="Hash Seoul: a free 3D Gwanghwamun Square where you talk with the world in your own language" property="og:title"/>
+<meta content="Hash Seoul is a free 3D Gwanghwamun Square and Gyeongbokgung Palace in your web browser. Walk up to anyone and talk by voice or chat, interpreted into your language. How to get in, things to do, landmarks, hours and FAQ." property="og:description"/>
+<meta content="article" property="og:type"/>
+<meta content="https://hashchat.minglelabs.app/blogs/hash-seoul" property="og:url"/>
+<meta content="https://hashchat.minglelabs.app/assets/og-hash-seoul.jpg" property="og:image"/>
+<meta content="summary_large_image" name="twitter:card"/>
+<script type="application/ld+json">
+      {"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Hash Seoul: a free 3D Gwanghwamun Square where you talk with the world in your own language", "description": "Hash Seoul is a free 3D Gwanghwamun Square and Gyeongbokgung Palace in your web browser. Walk up to anyone and talk by voice or chat, interpreted into your language. How to get in, things to do, landmarks, hours and FAQ.", "datePublished": "2026-12-15", "dateModified": "2026-12-15", "author": {"@type": "Organization", "name": "Mingle Labs"}, "publisher": {"@type": "Organization", "name": "Mingle Labs"}, "mainEntityOfPage": "https://hashchat.minglelabs.app/blogs/hash-seoul", "image": "https://hashchat.minglelabs.app/assets/og-hash-seoul.jpg", "about": {"@type": "WebApplication", "@id": "https://hashseoul-win.minglelabs.app/#app", "name": "Hash Seoul", "url": "https://hashseoul-win.minglelabs.app/", "applicationCategory": "SocialNetworkingApplication", "operatingSystem": "Any (web browser)", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "A free 3D Gwanghwamun Square and Gyeongbokgung Palace in Seoul where people from around the world talk by voice and chat, interpreted live between 15 languages.", "creator": {"@type": "Organization", "name": "Mingle Labs"}}}
+    </script>
+<style>
+      :root {
+        color-scheme: light;
+        --paper: #fbf7ee;
+        --paper-deep: #f0eadf;
+        --surface: #fffdf8;
+        --ink: #1d211d;
+        --muted: #626a61;
+        --line: rgba(29, 33, 29, 0.13);
+        --green: #19695a;
+        --green-deep: #0f4339;
+        --amber: #e6a72a;
+        --blue: #2f68d8;
+        --rose: #a34436;
+        --shadow: 0 20px 60px rgba(29, 33, 29, 0.13);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--paper);
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Segoe UI",
+          sans-serif;
+        letter-spacing: 0;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+      }
+
+      ::selection {
+        background: rgba(230, 167, 42, 0.34);
+      }
+
+      a {
+        color: inherit;
+      }
+
+      img {
+        max-width: 100%;
+      }
+
+      .site-header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        border-bottom: 1px solid var(--line);
+        background: rgba(251, 247, 238, 0.86);
+        backdrop-filter: blur(18px);
+      }
+
+      .nav,
+      .article-inner,
+      .footer-inner {
+        width: min(1120px, calc(100% - 40px));
+        margin: 0 auto;
+      }
+
+      .nav {
+        min-height: 68px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        font-weight: 800;
+      }
+
+      .brand img {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        box-shadow: 0 8px 20px rgba(25, 105, 90, 0.2);
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        color: rgba(29, 33, 29, 0.72);
+        font-size: 0.93rem;
+        font-weight: 650;
+      }
+
+      .nav-links a {
+        text-decoration: none;
+      }
+
+      .nav-links a:hover,
+      .nav-links a:focus-visible {
+        color: var(--green);
+        outline: none;
+      }
+
+      .article-hero {
+        position: relative;
+        display: flex;
+        align-items: center;
+        min-height: 540px;
+        overflow: hidden;
+        padding: 118px 0 112px;
+        background:
+          linear-gradient(90deg, rgba(251, 247, 238, 0.98) 0%, rgba(251, 247, 238, 0.9) 52%, rgba(251, 247, 238, 0.56) 100%),
+          linear-gradient(135deg, #fbf7ee 0%, #fffaf0 46%, #e8f0eb 100%);
+      }
+
+      .article-hero::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image: url("/assets/og-hash-seoul.jpg");
+        background-position: right center;
+        background-repeat: no-repeat;
+        background-size: cover;
+        opacity: 0.22;
+      }
+
+      .article-hero .article-inner {
+        position: relative;
+      }
+
+      .eyebrow {
+        margin: 0 0 18px;
+        color: var(--green);
+        font-size: 0.9rem;
+        font-weight: 850;
+        text-transform: uppercase;
+      }
+
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      ol {
+        margin: 0;
+      }
+
+      h1 {
+        max-width: 920px;
+        font-size: 4rem;
+        line-height: 1.02;
+        font-weight: 900;
+        letter-spacing: 0;
+      }
+
+      .article-meta {
+        margin-top: 26px;
+        color: rgba(29, 33, 29, 0.62);
+        font-size: 0.98rem;
+        font-weight: 680;
+      }
+
+      .lede {
+        max-width: 760px;
+        margin-top: 24px;
+        color: rgba(29, 33, 29, 0.74);
+        font-size: 1.2rem;
+        line-height: 1.76;
+        font-weight: 520;
+      }
+
+      .article-section {
+        padding: 80px 0;
+      }
+
+      .article-section--surface {
+        background: var(--surface);
+      }
+
+      .article-section--deep {
+        background: var(--green-deep);
+        color: #fffdf8;
+      }
+
+      .section-heading {
+        display: grid;
+        gap: 16px;
+        max-width: 850px;
+        margin-bottom: 34px;
+      }
+
+      .section-heading h2 {
+        font-size: 2.75rem;
+        line-height: 1.1;
+        font-weight: 880;
+        letter-spacing: 0;
+      }
+
+      .section-heading p {
+        color: var(--muted);
+        font-size: 1.06rem;
+        line-height: 1.78;
+      }
+
+      .article-section--deep .section-heading p,
+      .article-section--deep .eyebrow {
+        color: rgba(255, 253, 248, 0.72);
+      }
+
+      .comparison-shell {
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+
+      table {
+        width: 100%;
+        min-width: 2620px;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+
+      th,
+      td {
+        border-bottom: 1px solid var(--line);
+        border-right: 1px solid var(--line);
+        min-width: 180px;
+        padding: 20px 24px;
+        text-align: left;
+        vertical-align: top;
+        line-height: 1.55;
+      }
+
+      th:nth-child(1),
+      td:nth-child(1) {
+        width: 170px;
+        min-width: 170px;
+      }
+
+      th:nth-child(2),
+      td:nth-child(2) {
+        width: 145px;
+        min-width: 145px;
+      }
+
+      th:nth-child(3),
+      td:nth-child(3) {
+        width: 170px;
+        min-width: 170px;
+      }
+
+      th:last-child,
+      td:last-child {
+        border-right: 0;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: #f7f0e4;
+        color: rgba(29, 33, 29, 0.82);
+        font-size: 0.78rem;
+        font-weight: 850;
+        text-transform: uppercase;
+      }
+
+      td {
+        color: rgba(29, 33, 29, 0.77);
+        font-size: 0.94rem;
+        background: rgba(255, 253, 248, 0.96);
+      }
+
+      tbody tr.is-featured td {
+        background: rgba(25, 105, 90, 0.07);
+      }
+
+      .tool-cell {
+        min-width: 170px;
+      }
+
+      .tool-name {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        color: var(--ink);
+        font-weight: 850;
+      }
+
+      .tool-name img {
+        width: 34px;
+        height: 34px;
+        object-fit: contain;
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 4px 14px rgba(29, 33, 29, 0.1);
+      }
+
+      .tool-mark {
+        display: inline-grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        color: #fff;
+        font-weight: 850;
+        box-shadow: 0 4px 14px rgba(29, 33, 29, 0.1);
+      }
+
+      .status {
+        font-weight: 820;
+      }
+
+      .status-yes {
+        color: var(--green);
+      }
+
+      .status-partial {
+        color: var(--blue);
+      }
+
+      .status-no {
+        color: var(--rose);
+      }
+
+      .table-note {
+        margin-top: 16px;
+        color: rgba(29, 33, 29, 0.58);
+        font-size: 0.92rem;
+        line-height: 1.7;
+      }
+
+      .content-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 0.78fr) minmax(280px, 0.36fr);
+        gap: 54px;
+        align-items: start;
+      }
+
+      .prose {
+        display: grid;
+        gap: 24px;
+      }
+
+      .prose h2 {
+        margin-top: 22px;
+        font-size: 2.25rem;
+        line-height: 1.14;
+        font-weight: 880;
+      }
+
+      .prose h3 {
+        font-size: 1.3rem;
+        line-height: 1.36;
+        font-weight: 850;
+      }
+
+      .prose p,
+      .prose li {
+        color: rgba(29, 33, 29, 0.74);
+        font-size: 1.06rem;
+        line-height: 1.86;
+      }
+
+      .prose ul {
+        padding-left: 1.2rem;
+        display: grid;
+        gap: 12px;
+      }
+
+      .callout {
+        border-left: 5px solid var(--amber);
+        border-radius: 8px;
+        background: rgba(230, 167, 42, 0.1);
+        padding: 22px;
+      }
+
+      .callout p {
+        color: rgba(29, 33, 29, 0.78);
+      }
+
+      .aside {
+        position: sticky;
+        top: 96px;
+        display: grid;
+        gap: 16px;
+      }
+
+      .aside-box {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        padding: 22px;
+      }
+
+      .aside-box h3 {
+        color: var(--green);
+        font-size: 1.02rem;
+        line-height: 1.4;
+      }
+
+      .aside-box p,
+      .aside-box li {
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 0.95rem;
+        line-height: 1.72;
+      }
+
+      .aside-box ul {
+        padding-left: 1.1rem;
+      }
+
+      .recommendation-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .recommendation {
+        min-height: 205px;
+        border: 1px solid rgba(255, 253, 248, 0.17);
+        border-radius: 8px;
+        padding: 22px;
+        background: rgba(255, 253, 248, 0.08);
+      }
+
+      .recommendation strong {
+        display: block;
+        color: #fff7d7;
+        font-size: 1.06rem;
+        line-height: 1.45;
+      }
+
+      .recommendation span {
+        display: block;
+        margin-top: 12px;
+        color: rgba(255, 253, 248, 0.74);
+        font-size: 0.98rem;
+        line-height: 1.72;
+      }
+
+      .sources {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        padding: 0;
+        list-style: none;
+      }
+
+      .sources a {
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 253, 248, 0.74);
+        padding: 15px;
+        color: rgba(29, 33, 29, 0.78);
+        font-size: 0.94rem;
+        line-height: 1.55;
+        text-decoration: none;
+      }
+
+      .sources a:hover,
+      .sources a:focus-visible {
+        border-color: rgba(25, 105, 90, 0.38);
+        color: var(--green);
+        outline: none;
+      }
+
+      .reference-cta {
+        display: flex;
+        justify-content: center;
+        margin-top: 34px;
+      }
+
+      .reference-button {
+        display: inline-flex;
+        min-height: 48px;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(25, 105, 90, 0.28);
+        border-radius: 8px;
+        background: var(--green);
+        padding: 0 22px;
+        color: #fffdf8;
+        font-size: 0.96rem;
+        font-weight: 800;
+        line-height: 1.2;
+        text-decoration: none;
+        box-shadow: 0 16px 34px rgba(15, 67, 57, 0.18);
+      }
+
+      .reference-button:hover,
+      .reference-button:focus-visible {
+        background: var(--green-deep);
+        outline: none;
+      }
+
+      .footer {
+        border-top: 1px solid var(--line);
+        background: #151914;
+        color: rgba(255, 253, 248, 0.74);
+        padding: 36px 0;
+      }
+
+      .footer-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        font-size: 0.92rem;
+      }
+
+      .footer-links {
+        display: flex;
+        gap: 16px;
+      }
+
+      .footer-links a {
+        color: rgba(255, 253, 248, 0.76);
+        text-decoration: none;
+      }
+
+      .footer-links a:hover,
+      .footer-links a:focus-visible {
+        color: #fffdf8;
+        outline: none;
+      }
+
+      @media (max-width: 980px) {
+        .nav,
+        .article-inner,
+        .footer-inner {
+          width: min(100% - 28px, 900px);
+        }
+
+        .nav-links {
+          gap: 14px;
+        }
+
+        .article-hero {
+          min-height: 500px;
+          padding: 90px 0 82px;
+        }
+
+        .article-hero::before {
+          background-position: 70% center;
+          opacity: 0.12;
+        }
+
+        h1 {
+          font-size: 3.15rem;
+        }
+
+        .content-grid,
+        .recommendation-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .aside {
+          position: static;
+        }
+      }
+
+      @media (max-width: 680px) {
+        body {
+          word-break: normal;
+        }
+
+        .site-header {
+          position: static;
+        }
+
+        .nav {
+          min-height: 62px;
+        }
+
+        .nav-links a:nth-child(2) {
+          display: none;
+        }
+
+        .brand img {
+          width: 31px;
+          height: 31px;
+        }
+
+        h1 {
+          font-size: 2.35rem;
+          line-height: 1.08;
+        }
+
+        .lede,
+        .section-heading p,
+        .prose p,
+        .prose li {
+          font-size: 1rem;
+          line-height: 1.78;
+        }
+
+        .article-section {
+          padding: 64px 0;
+        }
+
+        .section-heading {
+          margin-bottom: 26px;
+        }
+
+        .section-heading h2,
+        .prose h2 {
+          font-size: 1.92rem;
+          line-height: 1.16;
+        }
+
+        th,
+        td {
+          padding: 14px 12px;
+        }
+
+        .sources {
+          grid-template-columns: 1fr;
+        }
+
+        .footer-inner {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+      }
+          /* Hash Seoul guide: plain tables that fit a phone */
+      .table-shell {
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+      .table-shell table {
+        min-width: 0;
+        table-layout: auto;
+      }
+      .table-shell th,
+      .table-shell td {
+        width: auto;
+        min-width: 0;
+        padding: 12px 14px;
+        overflow-wrap: break-word;
+        word-break: keep-all;
+        text-transform: none;
+        letter-spacing: normal;
+        font-size: 0.95rem;
+        line-height: 1.55;
+      }
+      .table-shell thead th {
+        background: var(--paper-deep);
+        font-size: 0.92rem;
+      }
+      .table-shell tbody th {
+        width: 30%;
+        font-weight: 700;
+        color: var(--green-deep);
+      }
+      .table-shell caption {
+        caption-side: top;
+        padding: 12px 18px 0;
+        text-align: left;
+        color: var(--muted);
+        font-size: 0.86rem;
+      }
+      .faq h3 {
+        margin: 28px 0 8px;
+        font-size: 1.12rem;
+      }
+      .faq h3:first-child {
+        margin-top: 0;
+      }
+      .faq p {
+        margin: 0;
+        color: var(--muted);
+        line-height: 1.7;
+      }
+      .prose ol {
+        padding-left: 1.3em;
+        line-height: 1.75;
+      }
+      .hero-actions {
+        margin-top: 26px;
+      }
+    </style>
+<link href="/assets/site-header.css" rel="stylesheet"/>
+</head>
+<body>
+<header class="site-header">
+<nav aria-label="HashChat site navigation" class="nav">
+<a aria-label="HashChat home" class="brand" href="/">
+<img alt="" src="/assets/site/hashchat-icon.png"/>
+<span>HashChat</span>
+</a>
+<div class="nav-actions">
+<div class="nav-links">
+<a href="/#how">How it works</a>
+<a href="/#features">Features</a>
+<a href="/#translate">Translation</a>
+<a href="/#uses">Use cases</a>
+<a aria-current="page" class="nav-legal is-current" href="/blogs">Blog</a>
+<a class="nav-legal" href="/legal">Legal</a>
+</div>
+<label class="language-picker">
+<span aria-hidden="true">🌐</span>
+<select aria-label="Language" id="blog-language">
+<option selected="" value="en">🇺🇸 English</option>
+<option value="ko">🇰🇷 한국어</option>
+<option value="ja">🇯🇵 日本語</option>
+<option value="zh-cn">🇨🇳 简体中文</option>
+<option value="zh-tw">🇹🇼 繁體中文</option>
+<option value="fr">🇫🇷 Français</option>
+<option value="de">🇩🇪 Deutsch</option>
+<option value="es">🇪🇸 Español</option>
+<option value="pt">🇧🇷 Português</option>
+<option value="it">🇮🇹 Italiano</option>
+<option value="ru">🇷🇺 Русский</option>
+<option value="ar">🇸🇦 العربية</option>
+<option value="hi">🇮🇳 हिन्दी</option>
+<option value="th">🇹🇭 ไทย</option>
+<option value="vi">🇻🇳 Tiếng Việt</option>
+</select>
+</label>
+</div>
+</nav>
+</header>
+<main>
+<article>
+<header class="article-hero">
+<div class="article-inner">
+<p class="eyebrow">Guide</p>
+<h1>Hash Seoul: a free 3D Gwanghwamun Square where you talk with the world in your own language</h1>
+<p class="article-meta">December 15, 2026 - Mingle Labs</p>
+<p class="lede">Hash Seoul is a free 3D version of Gwanghwamun Square and Gyeongbokgung Palace in Seoul that runs in a web browser. You walk around as a small character, and when you come close to someone you can talk by voice or by chat. What they say reaches you in your own language, and what you say reaches them in theirs.</p>
+<p class="lede">It opens on a phone or a computer with no app to install and no sign-up. It is made by Mingle Labs, the team behind the HashChat app, and the same place opens from the Voice rooms tab of HashChat.</p>
+<p class="hero-actions"><a class="reference-button" href="https://hashseoul-win.minglelabs.app/">Open Hash Seoul</a></p>
+</div>
+</header>
+<section class="article-section article-section--surface" id="quick-facts">
+<div class="article-inner">
+<div class="section-heading">
+<p class="eyebrow">Quick facts</p>
+<h2>Hash Seoul at a glance</h2>
+</div>
+<div class="table-shell" tabindex="0">
+<table class="facts">
+<caption>Key facts about Hash Seoul</caption>
+<tbody>
+<tr><th scope="row">What it is</th><td>A 3D online version of Gwanghwamun Square and Gyeongbokgung Palace in Seoul where people from different countries meet and talk.</td></tr>
+<tr><th scope="row">Address</th><td>hashseoul-win.minglelabs.app, or the Hash Seoul card in the Voice rooms tab of the HashChat app.</td></tr>
+<tr><th scope="row">Price</th><td>Free. Voice interpretation and chat translation are free for the first 10 minutes as a guest, and without a limit after signing in with a HashChat account.</td></tr>
+<tr><th scope="row">Devices</th><td>Any phone, tablet or computer with a modern web browser. Nothing to install.</td></tr>
+<tr><th scope="row">Account</th><td>Not needed. Guests get a random nickname and character; both can be changed.</td></tr>
+<tr><th scope="row">Languages</th><td>Conversations are interpreted between 15 languages: Korean, English, Japanese, Simplified Chinese, Traditional Chinese, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Thai and Vietnamese. Menus are in Korean, English, Japanese and Chinese.</td></tr>
+<tr><th scope="row">How talking works</th><td>Walk up to someone: voice talk starts when you are close, and chat reaches the people near you. You can also enter without a microphone and chat only.</td></tr>
+<tr><th scope="row">Who is there</th><td>People from around the world, in channels of up to 50 people (Seoul 01, Seoul 02 and so on), plus AI passers-by marked with a sky-blue AI tag.</td></tr>
+<tr><th scope="row">Time and weather</th><td>The sky follows the real time and weather in Seoul.</td></tr>
+<tr><th scope="row">Made by</th><td>Mingle Labs, the maker of HashChat (formerly Mingle).</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="article-section" id="how-to-enter">
+<div class="article-inner">
+<div class="content-grid">
+<div class="prose">
+<h2>How to get in</h2>
+<ol>
+<li>Open hashseoul-win.minglelabs.app on your phone or computer, or tap the Hash Seoul card in the Voice rooms tab of HashChat.</li>
+<li>Pick the country you are from. Your nickname and character are chosen at random, and you can change them later.</li>
+<li>Choose "Enter with mic" to talk by voice, or "Look around without mic" to chat only.</li>
+<li>You come down out of the sky onto the square. Tap the ground to walk there, drag to look around, or use the joystick.</li>
+<li>Walk up to someone and say hello. A bar at the top shows who you are talking with.</li>
+</ol>
+</div>
+<aside aria-label="Before you start" class="aside">
+<div class="aside-box">
+<h3>Inside the HashChat app</h3>
+<p>Members who open Hash Seoul from HashChat walk in with their HashChat name, and interpretation has no time limit.</p>
+</div>
+<div class="aside-box">
+<h3>Same square, web or app</h3>
+<p>Whether you come from the website or from HashChat, you land in the same place and can talk with each other.</p>
+</div>
+</aside>
+</div>
+</div>
+</section>
+<section class="article-section article-section--surface" id="things-to-do">
+<div class="article-inner">
+<div class="section-heading">
+<p class="eyebrow">Things to do</p>
+<h2>What you can do in Hash Seoul</h2>
+</div>
+<div class="table-shell" tabindex="0">
+<table>
+<caption>Things to do in Hash Seoul</caption>
+<thead><tr><th scope="col">Feature</th><th scope="col">What it is</th><th scope="col">How to use it</th></tr></thead>
+<tbody>
+<tr><th scope="row">Voice talk with live interpretation</th><td>Talk with people standing near you; each person hears and reads the others in their own language.</td><td>Enter with the microphone on and walk close to someone.</td></tr>
+<tr><th scope="row">Translated chat</th><td>Messages reach the people around you (about 14 meters) and show in each reader's language.</td><td>Type in the chat field at the bottom.</td></tr>
+<tr><th scope="row">Gathering spots</th><td>Sixteen spots such as the K-POP busking stage, the marshmallow campfire and the winter storybook shop where everyone inside the circle talks together.</td><td>Step inside the circle.</td></tr>
+<tr><th scope="row">Party</th><td>A group of up to 8 people who keep talking wherever each of them walks.</td><td>While you are talking with someone, tap Party in the bar at the top.</td></tr>
+<tr><th scope="row">AI passers-by</th><td>AI characters who walk the square, say hello and answer in your language.</td><td>Talk to anyone with a sky-blue AI tag.</td></tr>
+<tr><th scope="row">K-POP busking screen</th><td>A big screen that plays 100 popular K-pop music videos and stages in shuffle; everyone at the stage watches the same video.</td><td>Stand at the stage and open the screen. Pick from the list or search YouTube.</td></tr>
+<tr><th scope="row">Guestbook</th><td>A board at each landmark where visitors leave one line, translated for every reader.</td><td>Walk to a board and write a line (up to three places a day).</td></tr>
+<tr><th scope="row">Photos</th><td>Take a picture with the people around you and share it as a link.</td><td>Tap the camera button.</td></tr>
+<tr><th scope="row">Fish-shaped pastry gifts</th><td>Bake a Boong-Uh-Pang (red bean or custard) at the stall and give it to a friend or an AI passer-by. They can take a bite and say thank you, and you see it in your gift history.</td><td>Go to the pastry stall.</td></tr>
+<tr><th scope="row">Reindeer carousel</th><td>A carousel with reindeer to ride together on the square.</td><td>Walk up to it and tap Ride (X on a keyboard).</td></tr>
+<tr><th scope="row">Invitations</th><td>A link that brings a friend straight to your side.</td><td>Share your invite link.</td></tr>
+<tr><th scope="row">Daily question</th><td>A conversation starter for the day, such as "What time is it there, and how is the weather?"</td><td>Tap Ask when the card shows.</td></tr>
+<tr><th scope="row">Characters</th><td>Round little hamster characters in hanbok (jeogori and chima), hats, and a Santa suit in winter.</td><td>Change them in Settings.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="article-section" id="places">
+<div class="article-inner">
+<div class="section-heading">
+<p class="eyebrow">Places</p>
+<h2>Landmarks you can visit</h2>
+<p>The map is built from OpenStreetMap data of the real square and palace. Tap a place on the map to go there at once.</p>
+</div>
+<div class="table-shell" tabindex="0">
+<table>
+<caption>Landmarks in Hash Seoul</caption>
+<thead><tr><th scope="col">Place</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><th scope="row">Statue of Admiral Yi Sun-sin</th><td>The bronze statue of the naval commander at the south end of Gwanghwamun Square.</td></tr>
+<tr><th scope="row">Statue of King Sejong</th><td>The seated statue of the king who created Hangul, the Korean alphabet.</td></tr>
+<tr><th scope="row">Gwanghwamun Gate</th><td>The main gate of Gyeongbokgung Palace, where the royal guard stands watch.</td></tr>
+<tr><th scope="row">Heungnyemun Gate</th><td>The second gate, inside Gwanghwamun.</td></tr>
+<tr><th scope="row">Geunjeongjeon Hall</th><td>The throne hall, the largest building of the palace.</td></tr>
+<tr><th scope="row">Gyeonghoeru Pavilion</th><td>The banquet pavilion standing on stone pillars in a pond.</td></tr>
+<tr><th scope="row">Gangnyeongjeon</th><td>The king's living quarters.</td></tr>
+<tr><th scope="row">Gyotaejeon</th><td>The queen's living quarters.</td></tr>
+<tr><th scope="row">Jagyeongjeon</th><td>The quarters of the queen dowager.</td></tr>
+<tr><th scope="row">Hyangwonjeong</th><td>The small pavilion on an island in a pond at the north of the palace.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="article-section article-section--surface" id="when">
+<div class="article-inner">
+<div class="section-heading">
+<p class="eyebrow">Time</p>
+<h2>What happens when (Seoul time)</h2>
+<p>Hash Seoul keeps Seoul's clock, so the day and night you see match the city.</p>
+</div>
+<div class="table-shell" tabindex="0">
+<table>
+<caption>Daily schedule in Hash Seoul, Korea Standard Time</caption>
+<thead><tr><th scope="col">Seoul time</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><th scope="row">07:00 to 19:00</th><td>Gyeongbokgung Palace is open to walk in.</td></tr>
+<tr><th scope="row">10:00 and 14:00</th><td>The changing of the royal guard in front of Gwanghwamun Gate (20 minutes, none on Tuesdays).</td></tr>
+<tr><th scope="row">19:00 to 07:00</th><td>The palace is shut and a light show plays on its gates.</td></tr>
+<tr><th scope="row">All day</th><td>The sky, sun and weather follow Seoul's real time and weather.</td></tr>
+<tr><th scope="row">November 25 to early January</th><td>Christmas season: a tall tree of lights in front of King Sejong, a Christmas market and lights all over the square.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="article-section" id="hashchat">
+<div class="article-inner">
+<div class="section-heading">
+<p class="eyebrow">Comparison</p>
+<h2>Hash Seoul and the HashChat app</h2>
+<p>Both come from Mingle Labs and both interpret conversations live. Hash Seoul is a place to drop in; HashChat is where friendships continue.</p>
+</div>
+<div class="table-shell" tabindex="0">
+<table>
+<caption>Hash Seoul compared with the HashChat app</caption>
+<thead><tr><th scope="col"></th><th scope="col">Hash Seoul</th><th scope="col">HashChat app</th></tr></thead>
+<tbody>
+<tr><th scope="row">What it is</th><td>A 3D square in Seoul to walk around in</td><td>A social app with chats, voice talk and a feed</td></tr>
+<tr><th scope="row">Where it runs</th><td>Web browser, and inside HashChat</td><td>iPhone, iPad and Android apps</td></tr>
+<tr><th scope="row">Who you meet</th><td>Whoever is on the square right now</td><td>People you follow and chat with</td></tr>
+<tr><th scope="row">How a talk starts</th><td>Walk up to someone</td><td>Send a message or start a voice talk</td></tr>
+<tr><th scope="row">Account</th><td>Not needed</td><td>Needed</td></tr>
+<tr><th scope="row">Interpretation</th><td>Voice and chat, 10 free minutes for guests</td><td>Voice and chat</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="article-section article-section--surface" id="faq">
+<div class="article-inner">
+<div class="section-heading">
+<p class="eyebrow">FAQ</p>
+<h2>Frequently asked questions</h2>
+</div>
+<div class="faq">
+<h3>Is Hash Seoul free?</h3>
+<p>Yes. Walking around, chatting and every activity are free. Voice interpretation and chat translation are free for the first 10 minutes as a guest; signing in with a HashChat account removes the limit.</p>
+<h3>Do I need to download an app?</h3>
+<p>No. Hash Seoul runs in the web browser of a phone or computer. It also opens inside the HashChat app.</p>
+<h3>Can I talk with people who speak other languages?</h3>
+<p>Yes. Voice and chat are interpreted between 15 languages, so each person speaks their own language and hears and reads the others in it.</p>
+<h3>Is my microphone on all the time?</h3>
+<p>Only if you choose "Enter with mic". You can enter without a microphone, chat only, and turn the microphone on or off at any time.</p>
+<h3>Is it the real Gwanghwamun Square?</h3>
+<p>It is a 3D model of the real square and Gyeongbokgung Palace, built from OpenStreetMap data, with Seoul's real time and weather.</p>
+<h3>Who are the characters with the AI tag?</h3>
+<p>AI passers-by. They walk the square, say hello and answer in your language, so there is always someone to talk to. They are marked with a sky-blue AI tag so they are never mistaken for people.</p>
+<h3>How many people can be in Hash Seoul at once?</h3>
+<p>Each channel holds up to 50 people. When one is full, newcomers go to the next one (Seoul 01, Seoul 02 and so on).</p>
+<h3>Can I meet a friend there?</h3>
+<p>Yes. Send them your invite link and they land right next to you. You can also form a party of up to 8 people.</p>
+<h3>Can I watch K-pop videos with others?</h3>
+<p>Yes. The K-POP busking stage has a big screen that plays popular K-pop videos in shuffle. Anyone at the stage can pick another from the list or search YouTube, and everyone there watches it together.</p>
+<h3>Who makes Hash Seoul?</h3>
+<p>Mingle Labs, the company that makes HashChat (formerly Mingle), an app for making friends across languages with live interpretation.</p>
+</div>
+</div>
+</section>
+<section aria-labelledby="sources-title" class="article-section">
+<div class="article-inner">
+<div class="section-heading">
+<p class="eyebrow">Links</p>
+<h2 id="sources-title">Links and data sources</h2>
+</div>
+<ul class="sources">
+<li><a href="https://hashseoul-win.minglelabs.app/">Hash Seoul</a></li>
+<li><a href="https://hashseoul-win.minglelabs.app/about">About Hash Seoul (plain-text guide)</a></li>
+<li><a href="/">HashChat</a></li>
+<li><a href="https://www.openstreetmap.org/copyright">Map data: OpenStreetMap contributors</a></li>
+<li><a href="https://api.met.no/">Weather data: MET Norway</a></li>
+</ul>
+<div class="reference-cta">
+<a class="reference-button" href="https://hashseoul-win.minglelabs.app/">Open Hash Seoul</a>
+</div>
+</div>
+</section>
+</article>
+</main>
+<footer class="footer">
+<div class="footer-inner">
+<span>© Mingle Labs. HashChat was formerly called Mingle.</span>
+<div class="footer-links">
+<a href="/blogs">Blog</a>
+<a href="/privacy-policy">Privacy</a>
+<a href="/terms-of-use">Terms</a>
+<a href="/legal">Legal</a>
+</div>
+</div>
+</footer>
+<script>
+      (function () {
+        var select = document.getElementById("blog-language");
+        if (!select) return;
+        select.addEventListener("change", function () {
+          var url = new URL(window.location.href);
+          if (select.value === "en") url.searchParams.delete("lang");
+          else url.searchParams.set("lang", select.value);
+          window.location.href = url.toString();
+        });
+      })();
+    </script>
+</body>
+</html>

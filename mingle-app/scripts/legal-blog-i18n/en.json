@@ -93,6 +93,12 @@
   }
  },
  "articles": {
+  "hash-seoul": {
+   "meta": "Guide - December 15, 2026",
+   "title": "Hash Seoul: talk with the world on Gwanghwamun Square",
+   "description": "A free 3D Gwanghwamun Square and Gyeongbokgung Palace in your browser: how to get in, what to do, landmarks, hours and FAQ, with live interpretation between 15 languages.",
+   "link": "Read the story"
+  },
   "hashchat-social-network": {
    "meta": "Product story - November 2, 2026",
    "title": "HashChat: the social network without language barriers",

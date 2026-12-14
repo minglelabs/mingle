@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 BLOGS = HERE.parent / "public" / "legal" / "blogs"
 I18N = HERE / "legal-blog-i18n" / "articles"
 SITE = "https://hashchat.minglelabs.app"
-SLUGS = ["hashchat-social-network", "ai-translators-comparison"]
+SLUGS = ["hash-seoul", "hashchat-social-network", "ai-translators-comparison"]
 LANGS = ["en", "ko", "ja", "zh-cn", "zh-tw", "fr", "de", "es", "pt", "it", "ru", "ar", "hi", "th", "vi"]
 LEAF = {"h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "td", "th", "figcaption", "caption", "summary", "dt", "dd", "blockquote", "button"}
 
