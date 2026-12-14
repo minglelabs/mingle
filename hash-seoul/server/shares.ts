@@ -39,7 +39,7 @@ type Card = { title: string; description: string; image: string; width: number; 
 function page(card: Card, body: string): string {
   const { title, description, image, url } = card;
   return `<!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -189,50 +189,50 @@ export class Shares {
     const shown = /^\/p\/([a-z0-9]{12})$/.exec(url.pathname);
     if (shown) {
       if (!this.file(shown[1])) {
-        html(404, page({ title: 'Hash Seoul', description: '광화문광장에서 만나요', image: `${origin}/og-seoul-winter-v1.jpg`, width: 1734, height: 907, url: `${origin}/` },
-          '<main><h1>사진을 찾을 수 없어요</h1><p>This photo is no longer here.</p><a href="/">광화문 광장 가기 · Enter</a></main>'));
+        html(404, page({ title: 'Hash Seoul', description: 'Meet friends from around the world at Gwanghwamun Square, Seoul.', image: `${origin}/og-seoul-winter-v1.jpg`, width: 1734, height: 907, url: `${origin}/` },
+          '<main><h1>This photo is no longer here</h1><a href="/">Enter Gwanghwamun Square</a></main>'));
         return true;
       }
       const image = `${origin}/photo/${shown[1]}.jpg`;
-      html(200, page({ title: '광화문 광장에서 찍은 사진 · Hash Seoul', description: '광화문광장과 경복궁을 거닐며 전 세계 친구들과 사진을 남겨요. A photo from Gwanghwamun Square.', image, width: 1080, height: 1656, url: `${origin}/p/${shown[1]}` },
-        `<main><img src="/photo/${shown[1]}.jpg" alt="" /><h1>광화문 광장에서 찍은 사진</h1><p>A photo from Gwanghwamun Square, Seoul</p><a href="${escapeHtml(way())}" data-testid="enter">나도 가 보기 · Enter</a></main>`));
+      html(200, page({ title: 'A photo from Gwanghwamun Square · Hash Seoul', description: 'Walk Gwanghwamun Square and Gyeongbokgung Palace and take photos with friends from around the world.', image, width: 1080, height: 1656, url: `${origin}/p/${shown[1]}` },
+        `<main><img src="/photo/${shown[1]}.jpg" alt="" /><h1>A photo from Gwanghwamun Square, Seoul</h1><a href="${escapeHtml(way())}" data-testid="enter">Enter</a></main>`));
       return true;
     }
     const winter = { image: `${origin}/og-seoul-winter-v1.jpg`, width: 1734, height: 907 };
     const noted = /^\/n\/([A-Za-z0-9_-]{1,40})$/.exec(url.pathname);
     if (noted) {
       const note = this.note(noted[1]);
-      const title = note ? `${note.name} 님이 광화문 광장에 남긴 한 줄` : '광화문 광장의 겨울 우체통';
-      const line = note ? `“${note.text}”` : '광화문 광장에 다녀간 사람들이 한 줄씩 남겼어요.';
-      html(200, page({ title, description: `${line} · 서울 광화문 광장에 놀러 와서 한 줄 남겨요.`, ...winter, url: `${origin}/n/${noted[1]}` },
-        `<main><h1>${escapeHtml(title)}</h1><h1>${escapeHtml(line)}</h1><p>A line left at Gwanghwamun Square, Seoul</p><a href="${escapeHtml(way())}" data-testid="enter">나도 남기러 가기 · Enter</a></main>`));
+      const title = note ? `A line ${note.name} left at Gwanghwamun Square` : 'The winter mailbox at Gwanghwamun Square';
+      const line = note ? `“${note.text}”` : 'Visitors to Gwanghwamun Square each left a line here.';
+      html(200, page({ title, description: `${line} · Come to Gwanghwamun Square in Seoul and leave yours.`, ...winter, url: `${origin}/n/${noted[1]}` },
+        `<main><h1>${escapeHtml(title)}</h1><h1>${escapeHtml(line)}</h1><p>A line left at Gwanghwamun Square, Seoul</p><a href="${escapeHtml(way())}" data-testid="enter">Leave yours</a></main>`));
       return true;
     }
     if (url.pathname === '/i') {
       const name = sanitizeName(url.searchParams.get('n'), '');
       const into = `/?i=${copy}${beside}`;
-      const title = name ? `${name} 님이 광화문 광장에서 기다리고 있어요` : '광화문 광장에서 만나요';
-      html(200, page({ title, description: '링크를 열면 바로 옆으로 도착해요. 서울 광화문 광장에 놀러 와! Open the link to land right beside them.', ...winter, url: `${origin}/i` },
-        `<main><h1>${escapeHtml(title)}</h1><p>Open to land right beside them at Gwanghwamun Square</p><a href="${escapeHtml(into)}" data-testid="enter">만나러 가기 · Join</a></main><script>location.replace(${JSON.stringify(into)})</script>`));
+      const title = name ? `${name} is waiting for you at Gwanghwamun Square` : 'Meet me at Gwanghwamun Square';
+      html(200, page({ title, description: 'Open the link to land right beside them at Gwanghwamun Square, Seoul.', ...winter, url: `${origin}/i` },
+        `<main><h1>${escapeHtml(title)}</h1><p>Open to land right beside them at Gwanghwamun Square</p><a href="${escapeHtml(into)}" data-testid="enter">Join</a></main><script>location.replace(${JSON.stringify(into)})</script>`));
       return true;
     }
     if (url.pathname === '/h') {
       const name = sanitizeName(url.searchParams.get('n'), '');
       const total = this.hearts();
-      const title = name ? `${name} 님이 광화문 마음의 열매에 마음을 보탰어요 ❤️` : '광화문 마음의 열매에 마음이 모이고 있어요 ❤️';
-      const description = `${total > 0 ? `지금까지 ${total.toLocaleString('en-US')}개의 마음이 모였어요. ` : ''}서울 광화문 광장에 놀러 와서 마음을 보태요.`;
+      const title = name ? `${name} gave a heart to the Giving Berry at Gwanghwamun ❤️` : 'Hearts are gathering at the Giving Berry at Gwanghwamun ❤️';
+      const description = `${total > 0 ? `${total.toLocaleString('en-US')} ${total === 1 ? 'heart' : 'hearts'} so far. ` : ''}Come to Gwanghwamun Square in Seoul and add yours.`;
       html(200, page({ title, description, ...winter, url: `${origin}/h${name ? `?n=${encodeURIComponent(name)}` : ''}` },
-        `<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><a href="${escapeHtml(way())}" data-testid="enter">나도 보태러 가기 · Enter</a></main>`));
+        `<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><a href="${escapeHtml(way())}" data-testid="enter">Add yours</a></main>`));
       return true;
     }
     if (url.pathname === '/b') {
       const cream = url.searchParams.get('f') === 'c';
       const name = sanitizeName(url.searchParams.get('n'), '');
-      const filling = cream ? '슈크림' : '팥';
-      const title = name ? `${name} 님이 ${filling} 붕어빵을 보냈어요 🐟` : `따끈한 ${filling} 붕어빵이 도착했어요 🐟`;
+      const filling = cream ? 'custard' : 'red bean';
+      const title = name ? `${name} sent you a warm ${filling} Boong-Uh-Pang 🐟` : `A warm ${filling} Boong-Uh-Pang is here for you 🐟`;
       const into = way(`&gift=${cream ? 'c' : 'r'}${name ? `&from=${encodeURIComponent(name)}` : ''}`);
-      html(200, page({ title, description: '식기 전에 광화문 광장에서 받아 가세요. A warm Boong-Uh-Pang is waiting for you in Seoul.', image: `${origin}/og-bungeoppang-${cream ? 'custard' : 'redbean'}.jpg`, width: 1200, height: 630, url: `${origin}/b?f=${cream ? 'c' : 'r'}${name ? `&n=${encodeURIComponent(name)}` : ''}` },
-        `<main><img src="/og-bungeoppang-${cream ? 'custard' : 'redbean'}.jpg" alt="" /><h1>${escapeHtml(title)}</h1><p>A warm Boong-Uh-Pang (붕어빵) is waiting for you in Seoul</p><a href="${escapeHtml(into)}" data-testid="enter">받으러 가기 · Get it</a></main><script>location.replace(${JSON.stringify(into)})</script>`));
+      html(200, page({ title, description: 'Come and get it at Gwanghwamun Square in Seoul before it gets cold.', image: `${origin}/og-boong-uh-pang-${cream ? 'custard' : 'redbean'}.jpg`, width: 1200, height: 630, url: `${origin}/b?f=${cream ? 'c' : 'r'}${name ? `&n=${encodeURIComponent(name)}` : ''}` },
+        `<main><img src="/og-boong-uh-pang-${cream ? 'custard' : 'redbean'}.jpg" alt="" /><h1>${escapeHtml(title)}</h1><p>A warm Boong-Uh-Pang is waiting for you in Seoul</p><a href="${escapeHtml(into)}" data-testid="enter">Get it</a></main><script>location.replace(${JSON.stringify(into)})</script>`));
       return true;
     }
     return false;
