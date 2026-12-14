@@ -5,8 +5,8 @@ const body = (id: number, x: number, z: number, kind = 'guest', lang = 'ko') => 
 
 describe('the AI passers-by', () => {
   it('each has their own name and a home country', () => {
-    const bots = makeBots(20, 0);
-    expect(new Set(bots.map((bot) => bot.name)).size).toBe(20);
+    const bots = makeBots(60, 0);
+    expect(new Set(bots.map((bot) => bot.name)).size).toBe(60);
     for (const bot of bots) expect(bot.country).toMatch(/^[A-Z]{2}$/);
   });
 
