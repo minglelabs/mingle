@@ -206,6 +206,7 @@ function BreadSheet({onClose,gift}:{onClose:()=>void;gift?:{name:string;cream:bo
        :stage===4?<button className="button primary" onClick={onClose}>{ko?'광장으로':'Back to square'}</button>
        :stage>1&&<button className="button primary" data-testid="bread-eat" disabled={waiting} onClick={()=>{if(gift&&stage===2)session.takePastry();if(stage===3)session.emote('cheer');setStage(stage+1)}}>{ko?'한 입 먹기':'Take a bite'}</button>}
       {!gift&&stage===2&&!sent&&<section className="people-panel">
+        <button data-testid="gift-link" onClick={()=>session.sharePastry(cream)}>💌 {t('bread.link')}</button>
         <button disabled={waiting} data-testid="gift-share" onClick={()=>share(!sharing)}>🎁 {ko?'친구에게 선물하기':'Give to a friend'}</button>
         {sharing&&<>
           {!friends.length&&<p>{ko?'광장에 다른 친구가 오면 보낼 수 있어요.':'Wait for another visitor to join.'}</p>}
@@ -239,10 +240,15 @@ function GiveSheet({ onClose }: { onClose: () => void }) {
         </p>
         {!hearts?.given&&<label><input type="checkbox" checked={publish} onChange={e=>setPublish(e.target.checked)}/>{ko?'기록에 닉네임 공개':'Show my nickname in the list'}</label>}
         {hearts?.given ? (
-          <p className="give-done" data-testid="give-done">
-            <CheckIcon />
-            {t('give.added')}
-          </p>
+          <>
+            <p className="give-done" data-testid="give-done">
+              <CheckIcon />
+              {t('give.added')}
+            </p>
+            <button type="button" className="button primary" data-testid="give-share" onClick={() => session.shareHeart()}>
+              {t('share.link')}
+            </button>
+          </>
         ) : (
           <button type="button" className="button primary give-add" data-testid="give-add" disabled={!hearts} onClick={() => session.giveHeart(publish)}>
             <HeartIcon />
@@ -306,6 +312,11 @@ function NoteRow({ note, lang, now }: { note: PlaceNote; lang: string; now: numb
         <span className="note-by">{note.name}</span>
         <span className="note-when">{ago(note.ts, lang, now)}</span>
         {note.mine && <span className="note-mine">{t('notes.mine')}</span>}
+        {note.mine && (
+          <button type="button" className="note-act" data-testid="note-share" onClick={() => session.shareNote(note.id)}>
+            {t('share.link')}
+          </button>
+        )}
         <button type="button" className={armed ? 'note-act armed' : 'note-act'} data-testid={note.mine ? 'note-delete' : 'note-report'} onClick={act}>
           {label}
         </button>
@@ -399,15 +410,7 @@ function NotesSheet({ onClose }: { onClose: () => void }) {
  */
 function PhotoSheet({ onClose }: { onClose: () => void }) {
   const photo = useStore(store, (state) => state.photo);
-  const notes = useStore(store, (state) => state.notes);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [length, setLength] = useState(0);
-  // What the guestbook had taken of the visitor's when the sheet opened: one more means their line is up.
-  const [sentBefore] = useState(() => store.get().notes?.sent ?? 0);
   if (!photo) return null;
-  const book = notes && notes.place === photo.place ? notes : null;
-  const left = !!book && book.sent > sentBefore;
-  const place = t(`place.${photo.place}` as CopyKey);
   return (
     <Sheet title={t('photo.title')} onClose={onClose} testId="sheet-photo" tall>
       <img className="photo-picture" src={photo.url} alt="" data-testid="photo-picture" />
@@ -417,8 +420,11 @@ function PhotoSheet({ onClose }: { onClose: () => void }) {
         </p>
       )}
       <div className="photo-actions">
-        <button type="button" className="button primary" data-testid="photo-share" onClick={() => void session.sharePhoto()}>
+        <button type="button" className="button primary" data-testid="photo-link" onClick={() => void session.sharePhotoLink()}>
           {t('photo.share')}
+        </button>
+        <button type="button" className="button outline" data-testid="photo-share" onClick={() => void session.sharePhoto()}>
+          {t('photo.save')}
         </button>
         <button
           type="button"
@@ -430,53 +436,6 @@ function PhotoSheet({ onClose }: { onClose: () => void }) {
           }}
         >
           {t('photo.again')}
-        </button>
-      </div>
-      <p className="photo-hold">{t('photo.hold')}</p>
-      <div className="photo-book" data-testid="photo-book">
-        <h3>{t('photo.note', { place })}</h3>
-        {left ? (
-          <p className="photo-left" data-testid="photo-note-left">
-            {t('photo.noteLeft')}
-          </p>
-        ) : book && book.canAdd !== 'ok' ? (
-          <p className="note-limit" data-testid="note-limit">
-            {t(book.canAdd === 'place' ? 'notes.err.place' : 'notes.err.limit')}
-          </p>
-        ) : session.photoNoteOpen() ? (
-          <>
-            <form
-              className="note-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                session.leaveNote(inputRef.current?.value ?? '');
-              }}
-            >
-              <input
-                ref={inputRef}
-                className="note-input"
-                data-testid="photo-note-input"
-                name="note"
-                maxLength={NOTE_MAX}
-                placeholder={t('photo.notePlaceholder')}
-                autoComplete="off"
-                enterKeyHint="send"
-                onInput={(event) => setLength([...event.currentTarget.value.trim()].length)}
-              />
-              <button type="submit" className="note-submit" data-testid="photo-note-submit" disabled={length < NOTE_MIN || !book || book.sending}>
-                {t('notes.submit')}
-              </button>
-            </form>
-            <p className="note-rule">
-              <span>{t('notes.rule')}</span>
-              <span className="note-count">
-                {length}/{NOTE_MAX}
-              </span>
-            </p>
-          </>
-        ) : null}
-        <button type="button" className="button ghost" data-testid="photo-notes-open" onClick={() => session.openNotes(photo.place)}>
-          {t('photo.noteView')}
         </button>
       </div>
     </Sheet>

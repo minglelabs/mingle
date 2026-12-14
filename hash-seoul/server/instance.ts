@@ -411,6 +411,9 @@ export class Instance {
       case 'chat':
         this.onChat(player, typeof message.text === 'string' ? message.text : '', typeof message.cid === 'string' ? message.cid.slice(0, 40) : undefined, now);
         return;
+      case 'jump':
+        this.broadcast({ t: 'jump', id: player.id }, player);
+        return;
       case 'emote':
         if (EMOTES.includes(message.e)) this.broadcast({ t: 'emote', id: player.id, e: message.e });
         return;

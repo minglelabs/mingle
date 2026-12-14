@@ -166,6 +166,8 @@ export type ClientMessage =
   | { t: 'pos'; x: number; z: number; r: number; m: MoveState }
   | { t: 'chat'; text: string; cid: string }
   | { t: 'emote'; e: Emote }
+  /** A hop on the spot (the space bar). */
+  | { t: 'jump' }
   | { t: 'profile'; name?: string; lang?: string; look?: AvatarLook }
   | { t: 'voice'; state: 'joined' | 'left' | 'failed'; room: string }
   /** Joining voice talks with whoever is near, on or off. */
@@ -234,6 +236,7 @@ export type ServerMessage =
    */
   | { t: 'chat_src'; id: string; lang: string }
   | { t: 'emote'; id: number; e: Emote }
+  | { t: 'jump'; id: number }
   /** Somebody turned joining voice talks with whoever is near off (quiet) or on again. */
   | { t: 'quiet'; id: number; quiet: boolean }
   /**
