@@ -35,7 +35,8 @@ function useNudge(key: string | null): boolean {
     const last = store.get().nudged[key];
     if (last === undefined || time - last > NUDGE_AGAIN_MS) store.set({ nudged: { ...store.get().nudged, [key]: time } });
     setNow(time);
-  }, [key]);
+    // (Again when its time is forgotten, e.g. the record cleared: it comes up afresh.)
+  }, [key, at === undefined]);
   useEffect(() => {
     if (at === undefined) return;
     const left = at + NUDGE_MS - Date.now();
