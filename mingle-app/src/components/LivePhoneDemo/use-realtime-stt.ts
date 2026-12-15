@@ -1,5 +1,6 @@
 'use client'
 
+import { requestPushPromptAfterSend } from '@/lib/push-prompt'
 import { isTranslateStreamResponse, readTranslateStream, TRANSLATE_STREAM_CONTENT_TYPE } from './translate-stream.client'
 import { notifyTranslationModelUnavailable } from '@/lib/translation-model-notice'
 import { COIN_INSUFFICIENT_ERROR } from '@/lib/coin-errors'
@@ -5023,6 +5024,8 @@ export default function useRealtimeSTT({
         if (status === 402) notifyCoinsExhausted()
         return { translations: {} }
       }
+      // A message went out: a new device is asked for notifications now (@/lib/push-prompt).
+      if (options?.isFinal === true) requestPushPromptAfterSend()
       if (typeof data.coinBalance === 'number') applyCoinBalance(data.coinBalance)
       if (data.coinExhausted === true) notifyCoinsExhausted()
       if (typeof data.unavailableModel === 'string') notifyTranslationModelUnavailable(data.unavailableModel)
