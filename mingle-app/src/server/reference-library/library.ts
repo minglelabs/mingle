@@ -383,6 +383,18 @@ export async function releaseReferencePhoto(id: string): Promise<void> {
   await updateLibrary((items) => ({ items: items.map((item) => (item.id === id ? { ...item, usedBy: null } : item)), result: null }))
 }
 
+/**
+ * Every library photo an account used goes back unused: called when the
+ * account is deleted, so the photo is free at once (it used to wait for the
+ * next sweep, ten minutes on, and showed as 게시됨 meanwhile; owner, 2026-12-15).
+ */
+export async function releaseReferencesOfUser(userId: string): Promise<void> {
+  await updateLibrary((items) => ({
+    items: items.map((item) => (item.usedBy?.userId === userId ? { ...item, usedBy: null } : item)),
+    result: null,
+  }))
+}
+
 /** Re-attributes a photo claimed before its account existed. */
 export async function assignReferencePhoto(id: string, userId: string): Promise<void> {
   await updateLibrary((items) => ({

@@ -23,7 +23,7 @@ vi.mock('@/lib/prisma', () => {
 })
 vi.mock('@/server/posts/post-image-storage', () => ({ putPostImage: vi.fn(), getPostImage: vi.fn(), deletePostImage: vi.fn(async () => {}) }))
 
-import { claimReferencePhoto, listReferencePhotos, markReferenceImage, releaseAbandonedReferences, releaseReferenceForImage, releaseReferencePhoto, removeReferencePhoto } from './library'
+import { claimReferencePhoto, listReferencePhotos, markReferenceImage, releaseAbandonedReferences, releaseReferenceForImage, releaseReferencePhoto, releaseReferencesOfUser, removeReferencePhoto } from './library'
 
 function photo(id: string, gender: string | null, used = false) {
   return { id, objectKey: `post-images/reference-library/${id}.jpg`, width: 10, height: 10, gender, createdAt: '2026-11-24T00:00:00.000Z', usedBy: used ? { userId: 'u0', kind: 'avatar', at: 'x' } : null }
@@ -105,6 +105,17 @@ describe('releaseAbandonedReferences', () => {
     expect(await releaseAbandonedReferences(new Date('2026-11-25T12:00:00.000Z'))).toBe(5)
     const used = (await listReferencePhotos()).filter((item) => item.usedBy).map((item) => item.id)
     expect(used).toEqual(['published', 'fresh', 'live-avatar'])
+  })
+
+  it('puts back every photo of an account deleted in review, right away', async () => {
+    const now = new Date().toISOString()
+    store.value = { items: [
+      { ...photo('face', 'male'), usedBy: { userId: 'gone', kind: 'avatar', at: now } },
+      { ...photo('post', 'male'), usedBy: { userId: 'gone', kind: 'post', at: now, imageKey: 'k1' } },
+      { ...photo('other', 'male'), usedBy: { userId: 'u1', kind: 'avatar', at: now } },
+    ] }
+    await releaseReferencesOfUser('gone')
+    expect((await listReferencePhotos()).filter((item) => item.usedBy).map((item) => item.id)).toEqual(['other'])
   })
 
   it('puts back the photo of a post staff deleted, right away', async () => {
