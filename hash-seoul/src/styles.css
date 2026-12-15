@@ -23,6 +23,16 @@
   color-scheme: light;
 }
 
+/*
+ * Inside the HashChat app the page is a frame between the app's own bands for the status bar and the home
+ * indicator, yet iOS still hands the frame the screen's insets: counted twice, the top bar hung low under an
+ * empty strip (the owner, 2026-12-16). The app keeps those edges clear; here they are nothing.
+ */
+.app[data-embed='1'] {
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -142,11 +152,11 @@ ul {
 
 .stage-screen {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 122px);
+  top: calc(var(--safe-top) + 122px);
   left: 50%;
   /* Large before the eyes: the screen's width, or what the height leaves for a 16:9 picture and a few videos to pick. */
   width: min(calc(100% - 12px), 760px, calc((100dvh - 470px) * 16 / 9));
-  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 122px - 196px - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - var(--safe-top) - 122px - 196px - var(--safe-bottom));
   min-width: min(calc(100% - 12px), 340px);
   transform: translateX(-50%);
   display: flex;
@@ -1812,7 +1822,7 @@ html.kb .hud {
 .arrive-wait {
   position: absolute;
   left: 50%;
-  bottom: calc(40px + env(safe-area-inset-bottom));
+  bottom: calc(40px + var(--safe-bottom));
   margin: 0;
   padding: 8px 16px;
   border-radius: 999px;

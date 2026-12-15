@@ -2674,6 +2674,12 @@ async function coreChecks(): Promise<void> {
     });
     await b.goto('/?embed=1&auto=1');
     await b.until((seen) => seen.phase === 'world', 'entering embedded', 20_000);
+    // The app keeps the status bar and the home indicator clear: no second gap for them inside the frame.
+    const insets = await b.page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector('.app')!);
+      return [style.getPropertyValue('--safe-top').trim(), style.getPropertyValue('--safe-bottom').trim()];
+    });
+    assert.deepEqual(insets, ['0px', '0px'], `the frame keeps its own insets: ${JSON.stringify(insets)}`);
     await b.page.waitForFunction(() => window.__posted.includes('ready'), undefined, { timeout: 5000 });
     await b.page.getByTestId('open-settings').tap();
     await b.page.getByTestId('sheet-settings').waitFor();
