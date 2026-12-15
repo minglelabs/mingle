@@ -27,13 +27,30 @@
     <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "@id": "https://hashseoul-win.minglelabs.app/#app", "name": "Hash Seoul", "alternateName": "해시서울", "url": "https://hashseoul-win.minglelabs.app/", "applicationCategory": "SocialNetworkingApplication", "operatingSystem": "Any (web browser)", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "A free 3D Gwanghwamun Square and Gyeongbokgung Palace in Seoul where people from around the world talk by voice and chat, interpreted live between 15 languages. No app, no sign-up.", "image": "https://hashseoul-win.minglelabs.app/og-seoul-winter-v1.jpg", "creator": {"@type": "Organization", "name": "Mingle Labs", "url": "https://minglelabs.app/"}, "sameAs": ["https://hashchat.minglelabs.app/blogs/hash-seoul"]}</script>
   </head>
   <body>
-    <!-- What a reader or crawler sees before the world loads; React replaces it. -->
-    <div id="root"><main style="min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;padding:24px;text-align:center;font:14px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;color:#9a948a;background:#fffdf7;box-sizing:border-box">
-      <h1 style="margin:0;font-size:18px;color:#6b665e">Hash Seoul</h1>
-      <p style="margin:0">A free 3D Gwanghwamun Square where you talk with the world, interpreted live in 15 languages.</p>
-      <p style="margin:0">광화문광장과 경복궁을 걸으며 전 세계 사람들과 15개 언어 실시간 통역으로 이야기하는 무료 웹 공간이에요.</p>
-      <p style="margin:0"><a href="/about" style="color:inherit">About</a> · <a href="/ko/about" style="color:inherit">소개</a></p>
+    <!-- What shows while the world loads (a few seconds on a phone), and what a crawler reads; React replaces it.
+         It must look like loading, not like a finished page: a hopping mascot first, the words small below. -->
+    <style>
+      #boot{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:24px;text-align:center;font:13px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;color:#a8a296;background:#fffdf7;box-sizing:border-box}
+      #boot img{border-radius:22px;animation:boothop .9s ease-in-out infinite}
+      #boot strong{font-size:15px;color:#4a4540}
+      #boot .dots::after{content:'';animation:bootdots 1.2s steps(4) infinite}
+      #boot .about{max-width:320px;margin:28px 0 0;font-size:12px}
+      #boot .slow{display:none;margin-top:8px;padding:10px 18px;border:0;border-radius:999px;background:#4a4540;color:#fff;font:600 14px -apple-system,BlinkMacSystemFont,sans-serif}
+      #boot.late .slow{display:block}
+      @keyframes boothop{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+      @keyframes bootdots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+    </style>
+    <div id="root"><main id="boot">
+      <img src="/hamzzi.png" alt="" width="72" height="72" />
+      <strong>Hash Seoul</strong>
+      <span class="dots">광화문으로 가는 중 · Heading to Gwanghwamun</span>
+      <button type="button" class="slow" onclick="location.reload()">오래 걸리면 눌러 주세요 · Reload</button>
+      <h1 class="about" style="font-size:12px;font-weight:400;margin:28px 0 0">A free 3D Gwanghwamun Square where you talk with the world, interpreted live in 15 languages.</h1>
+      <p class="about" style="margin:0">광화문광장과 경복궁을 걸으며 전 세계 사람들과 15개 언어 실시간 통역으로 이야기하는 무료 웹 공간이에요.</p>
+      <p class="about" style="margin:0"><a href="/about" style="color:inherit">About</a> · <a href="/ko/about" style="color:inherit">소개</a></p>
     </main></div>
+    <!-- Still here after 12 s (a slow line, a stuck in-app browser): a way to try again. -->
+    <script>setTimeout(function(){var b=document.getElementById('boot');if(b)b.className='late';},12000);</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
