@@ -15,12 +15,36 @@ import { lineLanguages, useStore, type Line } from '../store.ts';
 import { nextSpeakers, type SpeakerEntry } from '../speakers.ts';
 import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
-import { CarouselIcon, SearchIcon, SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SeatIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { CarouselIcon, SearchIcon, SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉', thumb: '👍', cry: '😭' };
 
 /** Up to here the nearest person is in sight and the visitor is told to walk up; farther, they are offered the way there. */
 const IN_SIGHT = 60;
+/** A nudge chip (where people are) is up this long, then stays away this long (the owner: no standing chips). */
+const NUDGE_MS = 6_000;
+const NUDGE_AGAIN_MS = 5 * 60_000;
+
+/** Whether the nudge `key` (null: none applies) is on screen now: its first few seconds, again after a long while. */
+function useNudge(key: string | null): boolean {
+  const at = useStore(store, (state) => (key ? state.nudged[key] : undefined));
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!key) return;
+    const time = Date.now();
+    const last = store.get().nudged[key];
+    if (last === undefined || time - last > NUDGE_AGAIN_MS) store.set({ nudged: { ...store.get().nudged, [key]: time } });
+    setNow(time);
+  }, [key]);
+  useEffect(() => {
+    if (at === undefined) return;
+    const left = at + NUDGE_MS - Date.now();
+    if (left <= 0) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), left + 50);
+    return () => window.clearTimeout(timer);
+  }, [at]);
+  return key !== null && at !== undefined && now >= at && now - at < NUDGE_MS;
+}
 
 function clock(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
@@ -150,7 +174,6 @@ function Status() {
   const spot = useStore(store, (state) => state.spot);
   const dressHint = useStore(store, (state) => state.dressHint);
   const carousel = useStore(store, (state) => state.carousel);
-  const spotsSeen = useStore(store, (state) => state.spotsSeen);
   // Where people sit together right now: the fullest spot (the first of the list on a tie), as "id:people".
   const gathered = useStore(store, (state) => {
     let best = '';
@@ -166,6 +189,10 @@ function Status() {
   });
   const [gatherId, gatherPeople] = gathered.split(':');
   const free = !carousel && !talk && !spot && hintSeen;
+  const far = !carousel && !talk && hintSeen && people > 1 && nearest >= IN_SIGHT && nearest < Infinity;
+  // People sitting together somewhere win over the nearest person: one way to people at a time.
+  const nudgeKey = free && gatherId ? `gather:${gatherId}` : far ? 'find' : null;
+  const nudge = useNudge(nudgeKey);
   const invite=useStore(store,s=>s.invite);
   const inviteName=useStore(store,s=>s.visitors.find(p=>p.id===s.invite)?.name);
   const translating=useStore(store,s=>s.translating);
@@ -211,21 +238,15 @@ function Status() {
       </button>
     ) : !carousel && !talk && !hintSeen ? (
       <div className="chip hint">{t('hint.move')}</div>
-    ) : free && gatherId ? (
-      /* People sitting together somewhere: that is where to go, rather than to the nearest person. */
+    ) : nudge && free && gatherId ? (
+      /* People sitting together somewhere: that is where to go, rather than to the nearest person. A few seconds only. */
       <button type="button" className="chip find" data-testid="gather-chip" onClick={() => session.goToSpot(gatherId)}>
         <span className="live-dot" />
         <span className="find-text">{t('spots.gathered', { name: t(`spot.${gatherId}` as CopyKey), n: gatherPeople })}</span>
         <span className="find-go">{t('find.go')}</span>
       </button>
-    ) : free && people <= 1 && moved && !spotsSeen ? (
-      /* Alone on the map: there are places to sit and wait for company. Shown until looked at once. */
-      <button type="button" className="chip find spot" data-testid="spots-chip" onClick={() => session.openSpots()}>
-        <SeatIcon />
-        <span className="find-text">{t('spots.intro', { n: SPOTS.length })}</span>
-        <span className="find-go">{t('spots.view')}</span>
-      </button>
-    ) : !carousel && !talk && hintSeen && people > 1 && nearest >= IN_SIGHT && nearest < Infinity ? (
+    ) : nudge && far ? (
+      /* The nearest person is out of sight: one tap goes there. A few seconds only. */
       <button type="button" className="chip find" data-testid="find-chip" onClick={() => session.goToPerson()}>
         <PeopleIcon />
         <span className="find-text">{t('find.nearest', { m: Math.round(nearest / 10) * 10 })}</span>

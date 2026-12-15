@@ -58,7 +58,6 @@ function clock(seconds: number): string {
 function MapSheet({ onClose }: { onClose: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
   const [dots, setDots] = useState<Array<{ id: number; x: number; z: number; mine: boolean }>>([]);
   const spotCounts = useStore(store, (state) => state.spotCounts);
 
@@ -73,13 +72,8 @@ function MapSheet({ onClose }: { onClose: () => void }) {
     const update = () => setDots(session.engine?.people() ?? []);
     update();
     const timer = window.setInterval(update, 600);
-    // Where the map starts: around the visitor, or (from the spots chip) at the list.
-    const focus = session.takeMapFocus();
+    // The map starts around the visitor.
     const frame = window.requestAnimationFrame(() => {
-      if (focus === 'spots') {
-        listRef.current?.scrollIntoView({ block: 'start' });
-        return;
-      }
       const scroll = scrollRef.current;
       const me = session.engine?.self();
       if (!scroll || !me) return;
@@ -122,7 +116,7 @@ function MapSheet({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </div>
-      <h3 className="spots-title" ref={listRef}>
+      <h3 className="spots-title">
         {t('spots.title')}
       </h3>
       <p className="sheet-note">{t('spots.hint')}</p>

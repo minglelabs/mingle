@@ -51,7 +51,6 @@ const NPC_ECHO_MS = 600;
 const PROFILE_KEY = 'hash-seoul:profile';
 const HINT_KEY = 'hash-seoul:hint';
 const DRESS_KEY = 'hash-seoul:dress-hint';
-const SPOTS_KEY = 'hash-seoul:spots';
 const DAILY_KEY = 'hash-seoul:daily';
 const MAX_LINES = 500;
 
@@ -216,7 +215,7 @@ export const store = createStore<AppState>({
   seated: false,
   carousel: null,
   spotCounts: {},
-  spotsSeen: readFlag(SPOTS_KEY),
+  nudged: {},
   notes: null,
   hearts: null,
   bread:false, berry: null,
@@ -256,8 +255,6 @@ class Session {
   private toastSeq = 0;
   private toastTimer = 0;
   private arrivalSeq = 0;
-  /** Where the map sheet starts next time it opens. */
-  private mapFocus: 'map' | 'spots' = 'map';
   private secondTimer = 0;
   private wasInside = false;
   /** The page was reloaded: where to stand again, until the server has put the visitor there. */
@@ -361,42 +358,11 @@ class Session {
   }
 
   onNearby(nearby: Nearby): void {
-    // The first time in a gathering spot: what its circle means.
-    if (nearby.spot && !store.get().spot && !this.spotExplained) {
-      this.spotExplained = true;
-      this.spotsKnown();
-    }
     store.set({ nearbyChat: nearby.chat, nearest: nearby.nearest, board: nearby.board, spot: nearby.spot, seated: nearby.seated, carousel: nearby.carousel, bread:nearby.bread, berry: nearby.berry });
   }
 
-  private spotExplained = false;
-
   onSpots(counts: Record<string, number>): void {
     store.set({ spotCounts: counts });
-  }
-
-  /** The list of gathering spots (on top of the map). */
-  openSpots(): void {
-    this.spotsKnown();
-    this.mapFocus = 'spots';
-    this.openSheet('map');
-  }
-
-  /** Where the map sheet starts this time (the map around the visitor, or the spot list); back to the map after. */
-  takeMapFocus(): 'map' | 'spots' {
-    const focus = this.mapFocus;
-    this.mapFocus = 'map';
-    return focus;
-  }
-
-  private spotsKnown(): void {
-    if (store.get().spotsSeen) return;
-    store.set({ spotsSeen: true });
-    try {
-      localStorage.setItem(SPOTS_KEY, '1');
-    } catch {
-      // fine without
-    }
   }
 
   toggleRide(): void {
