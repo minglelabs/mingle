@@ -101,14 +101,6 @@ export const NoteIcon = ({ size = 16 }: { size?: number }) => (
   </Icon>
 );
 
-/** A floor cushion seen from the side: sitting down. */
-export const SeatIcon = ({ size = 16 }: { size?: number }) => (
-  <Icon size={size}>
-    <circle cx="12" cy="6" r="2.500" />
-    <path d="M12 9v5M8 14h8M5 18.500h14" />
-  </Icon>
-);
-
 /** A magnifying glass: look for something. */
 export const SearchIcon = () => (
   <Icon size={20}>

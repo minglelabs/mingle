@@ -2906,11 +2906,6 @@ html.kb .hud {
   display: none;
 }
 
-.chip.find.spot svg {
-  flex: none;
-  color: #b45309;
-}
-
 .spots-title {
   margin-bottom: 4px;
   font-size: 15px;

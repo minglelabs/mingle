@@ -157,8 +157,8 @@ export type AppState = {
   seated: boolean;
   carousel: 'near' | 'riding' | null;
   spotCounts: Record<string, number>;
-  /** The visitor has opened the list of gathering spots, or been in one (remembered): the chip that points at them is not needed. */
-  spotsSeen: boolean;
+  /** When each nudge chip (where people are, e.g. "find" or "gather:<spot>") last came up: it shows for a few seconds, not for good. */
+  nudged: Record<string, number>;
   /** The square's hearts so far (null until the server says), and whether the visitor added theirs today. */
   hearts: { n: number; given: boolean } | null;
   /** The busking stage's screen: the YouTube video on it, when it was put on (this page's clock), by whom ('' the stage's playlist) and its title. */

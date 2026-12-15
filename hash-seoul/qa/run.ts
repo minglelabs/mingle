@@ -964,29 +964,6 @@ async function coreChecks(): Promise<void> {
 
   console.log('\nMeeting somebody');
   await b.goto('/');
-  await check('alone on the map, a chip points at the places to sit together and opens their list', async () => {
-    const seen = await a.until((state) => state.people <= 1 && state.spot === null, 'to be alone on the open square');
-    assert.equal(seen.talk, null);
-    const chip = a.page.getByTestId('spots-chip');
-    await chip.waitFor({ timeout: 3000 });
-    const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
-    assert.ok(text.includes(ko['spots.intro'].replace('{n}', String(SPOTS.length))) && text.includes(ko['spots.view']), `the chip says "${text}"`);
-    const box = await a.box('spots-chip');
-    assert.ok(box.height >= 39.5 && box.x >= 0 && box.x + box.width <= 375, `the chip does not fit: ${JSON.stringify(box)}`);
-    await a.shot('02-spots-chip');
-    await chip.tap();
-    await a.page.getByTestId('sheet-map').waitFor();
-    assert.equal(await a.page.getByTestId('spot-list').locator('button').count(), SPOTS.length);
-    // From this chip the sheet starts at the list (the map sits above it).
-    await sleep(300);
-    const list = await a.box('spot-list');
-    assert.ok(list.y >= 0 && list.y < 812 - 100, `the spot list is not in view: ${JSON.stringify(list)}`);
-    await a.page.getByTestId('sheet-close').tap();
-    await a.until((state) => state.sheet === null, 'the map to close');
-    // Looked at once, it does not come back.
-    assert.equal(await a.page.getByTestId('spots-chip').count(), 0);
-  }, [a]);
-
   await check('the entry screen says how many people are inside right now', async () => {
     await b.page.locator('.entry').waitFor();
     const live = b.page.getByTestId('entry-live');
@@ -1081,7 +1058,8 @@ async function coreChecks(): Promise<void> {
     await a.place(0, 47, 0);
     const far = await a.until((seen) => seen.nearest > 200, 'the distance to the nearest person', 12_000);
     // The chip waits for the visitor's first steps (this one was put here), and gives way for a while to the outfit chip after a first talk.
-    await a.page.evaluate(() => window.__seoul.store.set({ hintSeen: true, dressHint: false }));
+    // (and comes up for a few seconds at a time: start its clock over).
+    await a.page.evaluate(() => window.__seoul.store.set({ hintSeen: true, dressHint: false, nudged: {} }));
     const chip = a.page.getByTestId('find-chip');
     await chip.waitFor({ timeout: 3000 });
     const text = (await chip.innerText()).replace(/\s+/g, ' ').trim();
@@ -1295,7 +1273,8 @@ async function coreChecks(): Promise<void> {
     const key = dailyQuestionKey();
     // The card steps aside while the keyboard is up, and both have just typed.
     assert.equal(await a.page.getByTestId('daily').count(), 0, 'the card should make room while typing');
-    for (const visitor of [a, b]) await visitor.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    // (The card is up for a few seconds at a time: bring it back for the checks.)
+    for (const visitor of [a, b]) await visitor.page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); window.__seoul.store.set({ dailyDone: false }); });
     // Each sees it in their own language while somebody is in reach.
     await a.page.getByTestId('daily').waitFor({ timeout: 3000 });
     const mine = (await a.page.getByTestId('daily-ask').innerText()).replace(/\s+/g, ' ').trim();
@@ -1340,6 +1319,7 @@ async function coreChecks(): Promise<void> {
     await sleep(500);
     // B asks: it goes out as an ordinary message, translated for the reader.
     const paidBefore = (await b.seen()).ai.usedSec;
+    await b.page.evaluate(() => window.__seoul.store.set({ dailyDone: false }));
     await b.page.getByTestId('daily-ask').tap();
     const asked = await b.until((seen) => seen.lines.some((line) => line.mine && line.text === en[key]), "B's question in the conversation");
     assert.equal(asked.dailyDone, true);
@@ -2038,12 +2018,19 @@ async function coreChecks(): Promise<void> {
     const outside = await spotTag(b, LAWN.id);
     assert.ok(outside.shown && outside.count === '1' && outside.text === en['spot.dotjari'], `from outside the label reads ${JSON.stringify(outside)}`);
     // And a chip says where somebody sits, in place of the nearest person: one tap goes there.
+    await b.page.evaluate(() => window.__seoul.store.set({ nudged: {} }));
     const gather = b.page.getByTestId('gather-chip');
     await gather.waitFor({ timeout: 3000 });
     const words = (await gather.innerText()).replace(/\s+/g, ' ').trim();
     assert.ok(words.includes(en['spots.gathered'].replace('{name}', en['spot.dotjari']).replace('{n}', '1')) && words.includes(en['find.go']), `the chip says "${words}"`);
     assert.equal(await b.page.getByTestId('find-chip').count(), 0, 'one way to people at a time');
     await b.shot('14-spot-from-outside');
+    // A few seconds, then it goes by itself, and the nearest-person chip does not take its place.
+    await gather.waitFor({ state: 'detached', timeout: 8000 });
+    await sleep(500);
+    assert.equal(await b.page.getByTestId('find-chip').count(), 0, 'the nearest-person chip came up after the gathering chip went');
+    await b.page.evaluate(() => window.__seoul.store.set({ nudged: {} }));
+    await gather.waitFor({ timeout: 3000 });
     await gather.tap();
     await sleep(500);
     assert.ok(distance(await b.pose(), SPOT_ARRIVALS[LAWN.id]) < 0.5, 'the chip should bring one to the place');
@@ -2868,6 +2855,12 @@ async function coreChecks(): Promise<void> {
     await a.lookAt({ x: -26, z: 307 });
     await sleep(400);
     await a.shot('17-gratitude-square');
+    // Zoomed all the way out from in front of the row: no lamp post between the camera and the stones.
+    await a.place(-17, 307, 0);
+    await a.lookAt({ x: -26, z: 307 });
+    await a.page.evaluate(() => { (window.__seoul.session.engine as unknown as { distance: number }).distance = 34; });
+    await sleep(600);
+    await a.shot('17-gratitude-zoomed-out');
     // The plaque read from in front, then the flags down the row from its south end.
     await a.place(-16.8, 307, 0);
     await a.lookAt({ x: -20.2, z: 307 });
@@ -3312,6 +3305,15 @@ async function coreChecks(): Promise<void> {
     await a.until((seen) => seen.dailyDone, 'the card to close');
     assert.equal(await a.page.getByTestId('daily').count(), 0);
     assert.equal(await a.page.evaluate(() => localStorage.getItem('hash-seoul:daily')), String(seoulDay()));
+  }, [a]);
+
+  await check("the day's question is up for a few seconds, then goes by itself for this visit", async () => {
+    await a.page.evaluate(() => { localStorage.removeItem('hash-seoul:daily'); window.__seoul.store.set({ dailyDone: false }); });
+    await a.page.getByTestId('daily').waitFor({ timeout: 3000 });
+    await a.page.getByTestId('daily').waitFor({ state: 'detached', timeout: 8000 });
+    assert.equal((await a.seen()).dailyDone, true);
+    // Unasked: it is not put away for the day.
+    assert.equal(await a.page.evaluate(() => localStorage.getItem('hash-seoul:daily')), null);
   }, [a]);
 
   console.log('\nOther screens');

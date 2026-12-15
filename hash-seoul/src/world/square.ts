@@ -25,6 +25,7 @@ import {
   SPOTS,
   SPOT_RADIUS,
   SQUARE,
+  TREES,
   TUNNEL_FOUNTAIN,
   VICTORY_TABLETS,
   type Rect,
@@ -41,16 +42,29 @@ const STONE_DARK = '#b9b2a4';
 const POLE = '#5d636b';
 const CYLINDER = new THREE.CylinderGeometry(1, 1, 1, 10);
 
-/** Tall lamps along the west walk and the avenue's curb (not inside a spot, not on the ramp, not in front of the Lights of Gratitude). */
+/** Where the avenue's curb lamps facing the Lights of Gratitude stand instead: across the avenue, on its far sidewalk. */
+export const LAMP_ACROSS_X = 47.5;
+
+/**
+ * Tall lamps along the west walk and the avenue's curb (not inside a spot, not on the ramp, not in front of the Lights of Gratitude).
+ * The row is looked at, and photographed, from the square: none on the west walk between the square and the row, and the
+ * curb lamps abreast of it (with some room past each end) stand across the avenue, behind a camera zoomed all the way out.
+ */
 export const SQUARE_LAMPS: Array<{ x: number; z: number }> = (() => {
   const lamps: Array<{ x: number; z: number }> = [];
+  const [north, south] = [GRATITUDE_PILLARS[GRATITUDE_PILLARS.length - 1].z, GRATITUDE_PILLARS[0].z];
   for (let z = 110; z <= 604; z += 22) {
     for (const x of [-13.6, 19]) {
       if (SPOTS.some((spot) => Math.hypot(spot.x - x, spot.z - z) < SPOT_RADIUS + 1)) continue;
       if (x > 0 && z > HAECHI_RAMP.z0 - 3 && z < HAECHI_RAMP.z1 + 3) continue;
       if (x > 0 && Math.abs(z - 339) < 10) continue;
-      // None between the square and the Lights of Gratitude: the row is looked at, and photographed, from the square.
-      if (x < 0 && z > GRATITUDE_PILLARS[GRATITUDE_PILLARS.length - 1].z - 2 && z < GRATITUDE_PILLARS[0].z + 2) continue;
+      if (x < 0 && z > north - 2 && z < south + 2) continue;
+      if (x > 0 && z > north - 12 && z < south + 12) {
+        // Between two of the far sidewalk's trees, not in one.
+        const clear = (at: number) => !TREES.some((tree) => Math.hypot(tree.x - LAMP_ACROSS_X, tree.z - at) < 3);
+        lamps.push({ x: LAMP_ACROSS_X, z: clear(z) ? z : z + 7 });
+        continue;
+      }
       lamps.push({ x, z });
     }
   }
