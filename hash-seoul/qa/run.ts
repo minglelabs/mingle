@@ -1810,8 +1810,9 @@ async function coreChecks(): Promise<void> {
     const turned = await view();
     assert.ok(gap(turned.turn, riding.turn) > 0.3, `a drag should turn the view round the carousel: ${JSON.stringify({ riding, turned })}`);
     // (Twice: a drag turns the view half as far as it did.)
-    await a.drag([{ x: 200, y: 360 }, { x: 200, y: 420 }, { x: 200, y: 480 }]);
-    await a.drag([{ x: 200, y: 360 }, { x: 200, y: 420 }, { x: 200, y: 480 }]);
+    // Up: riding, the view already looks as far up as it goes (a drag down would do nothing).
+    await a.drag([{ x: 200, y: 480 }, { x: 200, y: 420 }, { x: 200, y: 360 }]);
+    await a.drag([{ x: 200, y: 480 }, { x: 200, y: 420 }, { x: 200, y: 360 }]);
     await sleep(200);
     const tilted = await view();
     assert.ok(Math.abs(tilted.up - turned.up) > 0.5, `a drag up or down should tilt the view: ${JSON.stringify({ turned, tilted })}`);
