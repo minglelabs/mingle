@@ -43,7 +43,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Bell, Check, Globe, Loader2, LogOut, Mic, PencilLine, Phone, Search, Settings, Share2, Trash2, UserRound, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { requestContactSyncPromptCheck } from "@/lib/native-contacts";
-import { useHasPendingInvite, openInviteTicket } from "@/lib/native-invite";
+import { hasPendingInvite, useHasPendingInvite, openInviteTicket } from "@/lib/native-invite";
 import { resolveInviteTicketCopy } from "@/i18n/invite-ticket-copy";
 import { useSession } from "next-auth/react";
 import { buildStorageKey, getOrCreateTrackingUserId } from "@/components/LivePhoneDemo/realtime-storage";
@@ -5718,6 +5718,10 @@ export default function ConversationList({
       setHaveAccountChecked((count) => count + 1);
       if (sessionStatus === "authenticated") window.dispatchEvent(new Event(PENDING_PROFILE_SYNC_EVENT));
     }
+    // A new account starts on the voice tab, Hash Seoul's card on top with its
+    // "enter" (owner, 2026-12-16; the Chats tab before, Explore before 12-01).
+    // An invitee still goes into the inviter's room; a returning account stays here.
+    const landOnVoiceTab = !options.existingAccount && !hasPendingInvite();
     // A new device is asked for notifications after its first conversation, with a reason.
     holdPushPrompt();
     // Signup is finished: a pending invite is accepted now. The contact-sync
@@ -5738,13 +5742,14 @@ export default function ConversationList({
     storeAppLocale(nextUiLocale);
     if (nextUiLocale !== locale) {
       setLanguageOnboardingPhase("locale-switching");
-      window.location.assign(buildPathWithCurrentSearchParams(`/${nextUiLocale}/conversations`));
+      window.location.assign(buildPathWithCurrentSearchParams(`/${nextUiLocale}/${landOnVoiceTab ? "voice" : "conversations"}`));
       return;
     }
 
     resolvedLanguageOnboardingPhase = "ready";
     setLanguageOnboardingPhase("ready");
-  }, [locale, sessionStatus]);
+    if (landOnVoiceTab) router.replace(buildPathWithCurrentSearchParams(`/${locale}/voice`));
+  }, [locale, router, sessionStatus]);
 
   // An account that finished onboarding is signed in here: the iOS shell keeps
   // a note in the keychain, so a reinstall goes straight to sign-in.
