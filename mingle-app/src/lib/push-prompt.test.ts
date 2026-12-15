@@ -73,8 +73,10 @@ describe('notification prompt timing', () => {
     expect(read('../app/layout.tsx')).toContain('<PushPermissionPrompt />')
   })
 
-  it('keeps a new account on the Chats tab after sign-in (2026-12-01; it was moved to Explore before), with no say-something card anywhere', () => {
+  it('sends a new account to the voice tab after onboarding (owner, 2026-12-16; Chats from 12-01, Explore before), with no say-something card anywhere', () => {
     const list = read('../components/conversation-list.tsx')
+    expect(list).toContain('const landOnVoiceTab = !options.existingAccount && !hasPendingInvite();')
+    expect(list).toContain('if (landOnVoiceTab) router.replace(buildPathWithCurrentSearchParams(`/${locale}/voice`));')
     expect(list).not.toContain('exploreHref(locale)')
     expect(list).not.toContain('shouldGoHomeAfterSignIn')
     expect(read('../app/[locale]/explore/page.tsx')).toContain('<HomeFeedLayer locale={locale} />')
