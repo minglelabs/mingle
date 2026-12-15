@@ -28,7 +28,7 @@ vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: mocks.audit }))
 vi.mock('@/server/operator-inbox/send', () => ({ sendOperatorMessage: mocks.send }))
 vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_OPUS_UNTIL: new Date('2027-01-10T00:00:00+09:00'), operatorTextModel: (now: Date = new Date()) => (now.getTime() < new Date('2027-01-10T00:00:00+09:00').getTime() ? 'claude-opus-5-5' : 'claude-haiku-5-5'), OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-5', OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: mocks.generateJson }))
 
-import { ageOn, buildAutoReplyInstructions, loadAutoReplyContext, resolveAutoReplyModel, validateAutoReply } from './generate'
+import { ageOn, buildAutoReplyInstructions, loadAutoReplyContext, resolveAutoReplyModel, shapeAutoReply, validateAutoReply } from './generate'
 import { normalizeAutoReplySettings, parseAutoReplyDelayMinutes, updateAutoReplySettings } from './settings'
 import {
   __resetAutoReplyAttemptsForTests,
@@ -156,6 +156,15 @@ describe('auto-reply prompt', () => {
     expect(validateAutoReply({ reply: '' })).toBe('')
     expect(() => validateAutoReply({ reply: 'x'.repeat(601) })).toThrow()
     expect(() => validateAutoReply({})).toThrow()
+  })
+
+  it('keeps only a one-line hello as the first reply in a room', () => {
+    const them = [{ from: 'them' as const, at: '2026-12-15T02:00:00Z', text: 'hi' }]
+    expect(shapeAutoReply('こんにちはー\nはじめまして (^^)\nどちらの国の方ですか？', them)).toBe('こんにちはー')
+    expect(shapeAutoReply('\n안녕하세요!\n', them)).toBe('안녕하세요!')
+    const later = [...them, { from: 'me' as const, at: '2026-12-15T02:01:00Z', text: 'hi' }, ...them]
+    expect(shapeAutoReply('いいね\n東京だよ', later)).toBe('いいね\n東京だよ')
+    expect(shapeAutoReply('', them)).toBe('')
   })
 })
 

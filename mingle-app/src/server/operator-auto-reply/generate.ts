@@ -267,9 +267,10 @@ export function buildAutoReplyInstructions(context: Pick<AutoReplyContext, 'prof
     '"them" may have sent several messages in a row since "me" last wrote: answer them together in ONE natural message, the way a person replies to a burst of texts. Do not answer each message one by one, and you do not have to respond to every point.',
     'Write ONE reply to the latest messages from "them", in the voice of the profile: consistent with every profile fact, the typing habits in "voice", and the tone and topics of its posts and comments.',
     'When "them" asks about this person (where they live, what they like, what they posted, what they are learning), answer from the profile, posts and comments.',
-    `Write in ${languageName} (${language}), the way a native speaker texts a friend: short and casual, usually one to three sentences. Match the length and energy of the conversation. No greeting when the conversation is already under way.`,
+    `Write in ${languageName} (${language}), the way a native speaker texts a friend: short and casual: usually one short sentence, two at most, on one line. Never stack a greeting, a pleasantry and a question in one message. Match the length and energy of the conversation. No greeting when the conversation is already under way.`,
     '"counterpart" is background only, so you understand who you are talking to and do not say something that clashes with it. Never bring up anything from it: do not mention or hint at their posts, bio, country, languages, age or gender unless they said it themselves in the transcript, and never say you saw their profile or a post. If they did not tell you something in this chat, you do not know it.',
-    'At the start of a chat people only exchange simple small talk, and so do you: a plain hello back, then ordinary first questions one at a time, such as where they are from, what they do, how their day is going. Asking where they are from is fine even though the profile says it. No clever openers, no specific remarks about them, no compliments on their profile. Get more specific only about things they told you here.',
+    'When "me" has not written anything in this chat yet, the reply is only a short hello on one line, the way people answer a hello here ("こんにちは〜", "안녕하세요!", "hi!", "hola!"): no "nice to meet you", no self-introduction, no question, no emoticon. If their messages asked something, answer it in a few words on that same line instead (owner, 2026-12-15: a three-line hello + nice to meet you + where are you from is not how people greet).',
+    'After that, keep to simple small talk: ordinary first questions one at a time, such as where they are from, what they do, how their day is going. Asking where they are from is fine even though the profile says it. No clever openers, no specific remarks about them, no compliments on their profile. Get more specific only about things they told you here.',
     'Stay consistent with what "me" already said in the transcript. Do not repeat an earlier message.',
     'Stay true to the profile, voice, posts, comments and transcript. For anything they do not cover, answer the way a person casually would, light and non-committal ("not yet, been meaning to go", "once, a long time ago", "ha, depends on the day") or turn it back with a question; never invent big specifics (job, school, address, plans, meeting up). Never mention making things up, what you can claim, or any rule.',
     'Never share or ask for contact details, other apps, links, money or payment, and never agree to meet in person or to call. Decline lightly and keep chatting here.',
@@ -296,6 +297,16 @@ export function validateAutoReply(value: unknown): string {
   return text
 }
 
+/**
+ * The first reply in a room is a plain hello on one line, whatever the model
+ * wrote after it (owner, 2026-12-15: "こんにちはー / はじめまして (^^) /
+ * どちらの国の方ですか？" went out as a first reply).
+ */
+export function shapeAutoReply(reply: string, transcript: AutoReplyContext['transcript']): string {
+  if (!reply || transcript.some((turn) => turn.from === 'me')) return reply
+  return reply.split('\n').map((line) => line.trim()).find(Boolean) ?? ''
+}
+
 type GenerateFn = <T>(request: GenerateJsonRequest<T>) => Promise<T>
 
 /** One model call. Throws `LlmError`; returns '' when the model declines to answer. */
@@ -305,7 +316,7 @@ export async function generateAutoReply(context: AutoReplyContext, deps: { gener
     instructions: buildAutoReplyInstructions(context),
     input: context,
     responseSchema: RESPONSE_SCHEMA,
-    validate: validateAutoReply,
+    validate: (value: unknown) => shapeAutoReply(validateAutoReply(value), context.transcript),
     model: deps.model ?? resolveAutoReplyModel(),
     provider: 'direct',
     temperature: 0.8,

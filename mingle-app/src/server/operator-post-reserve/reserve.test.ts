@@ -117,6 +117,19 @@ describe('reserve post generation', () => {
     expect(cleanReservePost(3)).toBeNull()
   })
 
+  it('drops posts past two short lines, a hello or intro past three (owner, 2026-12-15)', () => {
+    expect(cleanReservePost('tteokbokki 4000 won lol')).toBe('tteokbokki 4000 won lol')
+    expect(cleanReservePost('one\ntwo\nthree')).toBeNull()
+    expect(cleanReservePost('Larissa\n24\nSão Paulo', 'photo_intro')).toBe('Larissa\n24\nSão Paulo')
+    expect(cleanReservePost('a\nb\nc\nd', 'greeting')).toBeNull()
+    // Hangul counts double: 25 characters fit, 26 do not.
+    expect(cleanReservePost('가'.repeat(25))).not.toBeNull()
+    expect(cleanReservePost('가'.repeat(26))).toBeNull()
+    expect(cleanReservePost('oi oi, Larissa, paulistana perdida em Seul / procurando amigo pra trocar português por coreano', 'greeting')).toBeNull()
+    expect(cleanReservePost('x'.repeat(60), 'greeting')).not.toBeNull()
+    expect(cleanReservePost('x'.repeat(60))).toBeNull()
+  })
+
   it('compares posts ignoring case, spacing and punctuation', () => {
     expect(reservePostKey('Hello,  World!')).toBe(reservePostKey('hello world'))
   })
