@@ -1142,7 +1142,8 @@ export class Engine {
       }
       if (pointer.moved < 6) return;
       this.yaw += dx * 0.0039; // A drag to the right looks to the left (the owner asked for it this way round).
-      this.pitch = Math.max(LOOK_UP_MOST, Math.min(1.3, this.pitch + dy * 0.003));
+      // Up and down the same way round as left and right: the view is held and pulled, so a drag down looks up (the owner).
+      this.pitch = Math.max(LOOK_UP_MOST, Math.min(1.3, this.pitch - dy * 0.003));
     });
     const release = (event: PointerEvent) => {
       const pointer = this.pointers.get(event.pointerId);
