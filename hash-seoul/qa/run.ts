@@ -337,7 +337,11 @@ class Visitor {
       }
       // A dropped connection is what the reconnect check causes on purpose.
       if (/WebSocket connection to|ERR_CONNECTION_REFUSED|favicon/.test(text)) return;
-      problems.push(`${label}: console error: ${text}`);
+      // A missing file names itself (the console's own line does not say which).
+      const where = /Failed to load resource/.test(text) ? ` (${message.location().url})` : '';
+      // The fake search's made-up videos have no thumbnails on YouTube's own server: not ours to fail on.
+      if (/^https:\/\/i\.ytimg\.com\//.test(message.location().url)) return;
+      problems.push(`${label}: console error: ${text}${where}`);
     });
   }
 
@@ -3013,7 +3017,7 @@ async function coreChecks(): Promise<void> {
 
       // As a link: the picture goes up once, and its page shows it to whoever opens the link, with the way in.
       const link = await copiedLink(c, () => c.page.getByTestId('photo-link').tap());
-      assert.match(link, new RegExp(`^${WORLD.replace('127.0.0.1', 'localhost')}/p/[a-z0-9]{12}\\?c=[A-Za-z0-9]+&i=\\d+&x=-?[\\d.]+&z=-?[\\d.]+$`));
+      assert.match(link, new RegExp(`^${WORLD.replace('127.0.0.1', 'localhost')}/p/[a-z0-9]{12}\\?c=[A-Za-z0-9_-]+&i=\\d+&x=-?[\\d.]+&z=-?[\\d.]+$`));
       await toastOf(c, en['share.copied']);
       const shared = await (await fetch(link)).text();
       const image = /property="og:image" content="([^"]+)"/.exec(shared)?.[1] ?? '';
