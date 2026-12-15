@@ -242,6 +242,10 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   `?utm_source=`; none is `direct`) and `ref`, the host of the site the visitor came from (a link page passes on its
   own referrer). The report's `sources` counts each day's visitors by both, by their first visit that day. The page
   drops the tag from its address once inside, and sends it on its first connection only.
+  Each visit also keeps what it did (`server/activity.ts`): metres walked (teleports left out), seconds with the
+  mic on, the places it reached (landmarks, the square's sights, the gathering spots) and how often it tried each
+  thing (chat, a word to a passer-by, photo, heart, note, pastry, ride, jump, emote, invite, the stage's screen). No
+  words or positions are kept. The report adds `activity` (the day's totals) and `visits` (one line per visit).
 - **Free AI** (`server/ai-budget.ts`): a guest has 10 minutes. An interpreted talk costs one second per second,
   a translated chat message 3 seconds for each reader (not for the sender). When it is used up: interpretation and translation stop (voice and chat
   go on), and a sheet asks to sign in, which opens the HashChat app download. A signed-in HashChat member has no

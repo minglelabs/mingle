@@ -3,11 +3,12 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { SeoulTicket } from './ticket.ts';
+import type { ActivitySummary } from './activity.ts';
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
 export const seoulDate = (ms: number) => new Date(ms + 9 * HOUR).toISOString().slice(0,10);
-type Row = { visitor: string; kind: string; instance: number; entered: number; exited: number | null; reason: string | null; via: string | null; ref: string | null };
+type Row = { visitor: string; kind: string; instance: number; entered: number; exited: number | null; reason: string | null; via: string | null; ref: string | null; walked: number | null; mic: number | null; places: string | null; acts: string | null };
 export type Entry = { via?: string | null; ref?: string | null };
 
 // One writer, like the world itself. No client event, raw account id, name, ticket or address is stored.
@@ -15,6 +16,8 @@ export class Attendance {
   private db: DatabaseSync;
   private lastCleanup = 0;
   private closing = false;
+  /** The visits still open, and what each has done so far (written when it ends, or when the server stops). */
+  private open = new Map<number | bigint, () => ActivitySummary | undefined>();
   healthy = true;
 
   constructor(dir: string, private key: string, private now = Date.now) {
@@ -36,6 +39,8 @@ export class Attendance {
     const columns = new Set((this.db.prepare('PRAGMA table_info(visits)').all() as { name: string }[]).map((c) => c.name));
     if (!columns.has('via')) this.db.exec('ALTER TABLE visits ADD COLUMN via TEXT');
     if (!columns.has('ref')) this.db.exec('ALTER TABLE visits ADD COLUMN ref TEXT');
+    // What each visit did (added 12-16): metres walked, seconds with the mic on, the places it reached, what it tried.
+    for (const [name, type] of [['walked', 'INTEGER'], ['mic', 'INTEGER'], ['places', 'TEXT'], ['acts', 'TEXT']]) if (!columns.has(name)) this.db.exec(`ALTER TABLE visits ADD COLUMN ${name} ${type}`);
     this.pulse();
   }
 
@@ -56,17 +61,24 @@ export class Attendance {
     } catch { this.failure(); }
   }
 
-  enter(ticket: SeoulTicket, instance: number, entry: Entry = {}) {
+  private activity(id: number | bigint) {
+    const summary = this.open.get(id)?.();
+    this.open.delete(id);
+    return summary ? [summary.walked, summary.mic, summary.places.join(','), JSON.stringify(summary.acts)] : [null, null, null, null];
+  }
+
+  enter(ticket: SeoulTicket, instance: number, entry: Entry = {}, activity?: () => ActivitySummary | undefined) {
     if (this.closing) return;
     try {
       const visitor=createHmac('sha256',this.key).update('seoul-visits-v1:'+ticket.kind+':'+ticket.sub).digest('hex');
       const id=this.db.prepare('INSERT INTO visits(visitor,kind,instance,entered,via,ref) VALUES(?,?,?,?,?,?)')
         .run(visitor,ticket.kind,instance,this.now(),entry.via??'direct',entry.ref??null).lastInsertRowid;
+      if (activity) this.open.set(id, activity);
       return (code: number) => {
         if (this.closing) return;
         try {
-          this.db.prepare('UPDATE visits SET exited=max(entered,?),reason=? WHERE rowid=? AND exited IS NULL')
-            .run(this.now(),code===1006?'disconnected':'closed',id);
+          this.db.prepare('UPDATE visits SET exited=max(entered,?),reason=?,walked=?,mic=?,places=?,acts=? WHERE rowid=? AND exited IS NULL')
+            .run(this.now(),code===1006?'disconnected':'closed',...this.activity(id),id);
         } catch { this.failure(); }
       };
     } catch { this.failure(); }
@@ -76,7 +88,9 @@ export class Attendance {
     if (this.closing) return;
     this.closing=true;
     try {
-      this.db.prepare("UPDATE visits SET exited=max(entered,?), reason='shutdown' WHERE exited IS NULL").run(this.now());
+      const time = this.now();
+      for (const id of [...this.open.keys()]) this.db.prepare("UPDATE visits SET exited=max(entered,?), reason='shutdown',walked=?,mic=?,places=?,acts=? WHERE rowid=? AND exited IS NULL").run(time,...this.activity(id),id);
+      this.db.prepare("UPDATE visits SET exited=max(entered,?), reason='shutdown' WHERE exited IS NULL").run(time);
       this.db.close();
     } catch { this.failure(); }
   }
@@ -125,8 +139,31 @@ export class Attendance {
     for(const row of [...rows].sort((a,b)=>a.entered-b.entered)) if(row.entered>=start&&!first.has(row.visitor)) first.set(row.visitor,row);
     const tally=(pick:(row:Row)=>string)=>{const out:Record<string,number>={};for(const row of first.values()){const key=pick(row);out[key]=(out[key]??0)+1;}return out;};
     const sources={via:tally((row)=>row.via??'unknown'),ref:tally((row)=>row.ref??'none')};
-    return {date,timezone:'Asia/Seoul',instance:instance??'all',healthy:this.healthy,summary:bucket(start,start+DAY),sources,hourly};
+    // What the visits that ended that day did (visits from before 12-16 have no record of it).
+    const done=rows.filter((row)=>row.exited!==null&&row.exited>=start&&row.exited<start+DAY&&row.walked!==null);
+    const places:Record<string,number>={}, acts:Record<string,{times:number;visitors:number}>={};
+    const reached=new Map<string,Set<string>>(), tried=new Map<string,Set<string>>();
+    for(const row of done){
+      for(const place of (row.places??'').split(',').filter(Boolean)){ if(!reached.has(place))reached.set(place,new Set()); reached.get(place)!.add(row.visitor); }
+      const counts=readActs(row.acts);
+      for(const [act,times] of Object.entries(counts)){ acts[act]??={times:0,visitors:0}; acts[act].times+=Number(times)||0; if(!tried.has(act))tried.set(act,new Set()); tried.get(act)!.add(row.visitor); }
+    }
+    for(const [place,who] of reached) places[place]=who.size;
+    for(const [act,who] of tried) acts[act].visitors=who.size;
+    const walked=done.map((row)=>row.walked??0).sort((a,b)=>a-b);
+    const activity={visits:done.length,walkedMedian:walked.length?walked[Math.floor(walked.length/2)]:null,walkedMax:walked.at(-1)??null,
+      micSeconds:done.reduce((sum,row)=>sum+(row.mic??0),0),micVisitors:new Set(done.filter((row)=>(row.mic??0)>0).map((row)=>row.visitor)).size,places,acts};
+    const visits=rows.filter((row)=>row.entered>=start&&row.entered<start+DAY).sort((a,b)=>a.entered-b.entered).map((row)=>({
+      visitor:row.visitor.slice(0,8),kind:row.kind,entered:new Date(row.entered+9*HOUR).toISOString().slice(11,19),
+      staySeconds:row.exited===null?null:Math.round((row.exited-row.entered)/1000),via:row.via,ref:row.ref,
+      walked:row.walked,mic:row.mic,places:row.places?row.places.split(','):null,acts:row.acts?readActs(row.acts):null,
+    }));
+    return {date,timezone:'Asia/Seoul',instance:instance??'all',healthy:this.healthy,summary:bucket(start,start+DAY),sources,activity,visits,hourly};
   }
+}
+
+function readActs(text: string | null): Record<string, number> {
+  try { return JSON.parse(text ?? '{}') as Record<string, number>; } catch { return {}; }
 }
 
 export function attendanceCsv(report: NonNullable<ReturnType<Attendance['report']>>) {

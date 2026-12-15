@@ -60,3 +60,21 @@ it('persists closing times on graceful restart and estimates interruptions from 
     third.shutdown();
   }finally{first.shutdown();rmSync(dir,{recursive:true,force:true})}
 });
+
+it('keeps what each visit did: walked, mic time, places, acts (also for visits the server stops)',()=>{
+  let now=Date.parse('2026-12-16T10:00:00+09:00');
+  const dir=mkdtempSync(join(tmpdir(),'seoul-activity-'));
+  const a=new Attendance(dir, 'test',()=>now);
+  const guest=(sub:string)=>({sub,name:'',kind:'guest' as const,exp:1});
+  const left=a.enter(guest('a'),0,{},()=>({walked:120,mic:30,places:['sejong','carousel'],acts:{chat:2,ride:1}}))!;
+  a.enter(guest('b'),0,{},()=>({walked:40,mic:0,places:['sejong'],acts:{photo:1}}));
+  now+=60000; left(1000);
+  a.shutdown();
+  const again=new Attendance(dir,'test',()=>now);
+  const day=again.report('2026-12-16')!;
+  expect(day.activity).toEqual({visits:2,walkedMedian:120,walkedMax:120,micSeconds:30,micVisitors:1,
+    places:{sejong:2,carousel:1},acts:{chat:{times:2,visitors:1},ride:{times:1,visitors:1},photo:{times:1,visitors:1}}});
+  expect(day.visits.map((v)=>[v.walked,v.places,v.staySeconds])).toEqual([[120,['sejong','carousel'],60],[40,['sejong'],60]]);
+  again.shutdown();
+  rmSync(dir,{recursive:true,force:true});
+});
