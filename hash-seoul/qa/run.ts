@@ -890,7 +890,7 @@ async function coreChecks(): Promise<void> {
     assert.ok((await a.page.evaluate(() => window.scrollY + window.scrollX)) === 0, 'the page itself moved');
   }, [a]);
 
-  await check("a drag up tilts the view to the sky and King Sejong's head; walking off brings it back down", async () => {
+  await check("a drag down tilts the view up to the sky and King Sejong's head; walking off brings it back down", async () => {
     await a.place(9, 352, 0);
     await a.lookAt({ x: 9, z: 339 });
     /** How far up the camera looks (radians above level), from its world matrix. */
@@ -900,18 +900,18 @@ async function coreChecks(): Promise<void> {
         return Math.asin(-camera.matrixWorld.elements[9]);
       });
     const level = await lookingUp();
-    // Half way: the statue's head against the sky.
+    // Half way: the statue's head against the sky (a drag down looks up, as a drag right looks left).
     // (Twice: a drag turns the view half as far as it did.)
-    await a.drag([{ x: 200, y: 560 }, { x: 200, y: 480 }, { x: 200, y: 400 }, { x: 200, y: 340 }]);
-    await a.drag([{ x: 200, y: 560 }, { x: 200, y: 480 }, { x: 200, y: 400 }, { x: 200, y: 340 }]);
+    await a.drag([{ x: 200, y: 340 }, { x: 200, y: 400 }, { x: 200, y: 480 }, { x: 200, y: 560 }]);
+    await a.drag([{ x: 200, y: 340 }, { x: 200, y: 400 }, { x: 200, y: 480 }, { x: 200, y: 560 }]);
     await sleep(300);
     const tilted = await a.camera();
     assert.ok(tilted.pitch < 0, `the drag should tilt the view up past the lowest camera (pitch ${tilted.pitch.toFixed(2)})`);
     await a.shot('05-look-up-sejong');
     // All the way: well up into the sky.
     // (Twice: a drag turns the view half as far as it did.)
-    await a.drag([{ x: 200, y: 560 }, { x: 200, y: 440 }, { x: 200, y: 320 }, { x: 200, y: 220 }]);
-    await a.drag([{ x: 200, y: 560 }, { x: 200, y: 440 }, { x: 200, y: 320 }, { x: 200, y: 220 }]);
+    await a.drag([{ x: 200, y: 220 }, { x: 200, y: 320 }, { x: 200, y: 440 }, { x: 200, y: 560 }]);
+    await a.drag([{ x: 200, y: 220 }, { x: 200, y: 320 }, { x: 200, y: 440 }, { x: 200, y: 560 }]);
     await sleep(300);
     const up = await lookingUp();
     assert.ok(up > 0.6 && up > level + 0.6, `the view should look well up at the sky: ${level.toFixed(2)} -> ${up.toFixed(2)} rad`);
@@ -2853,8 +2853,8 @@ async function coreChecks(): Promise<void> {
     await a.place(-10, 352, 0);
     await a.lookAt({ x: -26, z: 307 });
     // (Twice: a drag turns the view half as far as it did.)
-    await a.drag([{ x: 200, y: 520 }, { x: 200, y: 440 }, { x: 200, y: 370 }]);
-    await a.drag([{ x: 200, y: 520 }, { x: 200, y: 440 }, { x: 200, y: 370 }]);
+    await a.drag([{ x: 200, y: 370 }, { x: 200, y: 440 }, { x: 200, y: 520 }]);
+    await a.drag([{ x: 200, y: 370 }, { x: 200, y: 440 }, { x: 200, y: 520 }]);
     await sleep(500);
     await a.shot('17-gratitude-beams');
     await a.goto('/?time=12:30&weather=clear&auto=1');
