@@ -10,6 +10,12 @@
 const POOL = 'http://127.0.0.1:10320'
 const TEXT_URL = 'https://chatgpt.com/?temporary-chat=true'
 const IMAGE_URL = 'https://chatgpt.com/'
+/**
+ * A text job with `search`: a normal (saved) chat, where ChatGPT searches the web
+ * when the prompt asks it to. Not `?hints=search`: in the pool's hidden tab that
+ * page stopped answering checks mid-answer (2026-12-15), on three accounts in a row.
+ */
+const SEARCH_URL = 'https://chatgpt.com/'
 const LIMIT_PATTERN = /limit|try again (later|in|after)|too many requests|한도|제한에 도달|나중에 다시|이후에 다시/i
 const RETRY_PATTERN = /완료되지 않았|확인되지 않았|couldn.t (generate|create)|something went wrong|오류가 발생/i
 
@@ -403,10 +409,21 @@ async function answer(tabId, before, wantImage, timeoutMs, job) {
   let pictureStable = 0
   let reportedAt = 0
   let blockedSeen = 0
+  // The newest words of this answer, even mid-stream, and how many checks in a row
+  // the page has shown no answer since: a page that moved or froze after writing
+  // the answer gives back what it wrote instead of nothing.
+  let said = ''
+  let lost = 0
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     await sleep(1500)
-    const state = await inPage(tabId, 'state').catch(() => null)
+    // A frozen page never runs the check: count it as no answer after 10s.
+    const state = await Promise.race([inPage(tabId, 'state').catch(() => null), sleep(10_000).then(() => null)])
+    if (!wantImage && state && state.turns > before.turns && state.text) { said = state.text; lost = 0 }
+    else if (!wantImage && said && (!state || state.turns <= before.turns) && ++lost >= 8) {
+      progress(job, `the page lost the answer; keeping its last ${said.length} characters`)
+      return { text: said, image: false }
+    }
     if (state && job && Date.now() - reportedAt > 15_000) {
       reportedAt = Date.now()
       const said = state.text ? ` said=${JSON.stringify(state.text.replace(/\s+/g, ' ').slice(0, 80))}` : ''
@@ -553,7 +570,7 @@ async function runJob(job) {
   if (job.provider === 'gemini') return runGeminiJob(job)
   const tab = await workerTab()
   progress(job, `tab ${tab.id}`)
-  await load(tab.id, job.kind === 'image' ? IMAGE_URL : TEXT_URL)
+  await load(tab.id, job.kind === 'image' ? IMAGE_URL : job.search ? SEARCH_URL : TEXT_URL)
   progress(job, 'loaded')
   const ready = await until(tab.id, (s) => s.composer || s.signedOut, 30_000, 'composer not found')
   progress(job, ready.composer ? 'composer ready' : 'signed out')
