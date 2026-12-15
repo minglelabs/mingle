@@ -2708,6 +2708,7 @@ async function coreChecks(): Promise<void> {
     await a.goto(`/?embed=1#ticket=${encodeURIComponent(ticket)}`);
     await a.page.locator('.entry').waitFor();
     assert.equal(await a.page.locator('.entry input[name="nickname"]').count(), 0, 'a member cannot pick another name');
+    assert.equal(await a.page.getByTestId('country-row').count(), 0, 'from inside HashChat nobody is asked where they are from');
     await a.page.getByTestId('enter-nomic').tap();
     const seen = await a.until((state) => state.phase === 'world', 'entering as a member', 20_000);
     assert.equal(seen.me?.kind, 'member');
