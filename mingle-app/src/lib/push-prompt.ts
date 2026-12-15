@@ -103,6 +103,21 @@ export function markPushPromptAsked(storage: PushPromptStorage | null = resolveB
  * the caller can wait for PUSH_PROMPT_CLOSED_EVENT before showing its own
  * next prompt.
  */
+/**
+ * After the first message this device sends: the same sheet, a moment after
+ * the bubble goes out (owner, 2026-12-15). It used to wait for the room to be
+ * left, and most people send a message and close the app from inside the
+ * room, so they were never asked and never heard about the reply (new
+ * devices with a push token fell from about 70 % to 25 %).
+ */
+export const PUSH_PROMPT_AFTER_SEND_DELAY_MS = 1500
+
+export function requestPushPromptAfterSend(delayMs: number = PUSH_PROMPT_AFTER_SEND_DELAY_MS): boolean {
+  if (typeof window === 'undefined' || !isPushPromptHeld() || isPushPromptAsked()) return false
+  window.setTimeout(() => { requestPushPrompt() }, delayMs)
+  return true
+}
+
 export function requestPushPrompt(): boolean {
   if (typeof window === 'undefined' || !isPushPromptHeld() || isPushPromptAsked()) return false
   window.dispatchEvent(new CustomEvent(PUSH_PROMPT_DUE_EVENT))

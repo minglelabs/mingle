@@ -65,6 +65,8 @@ describe('notification prompt timing', () => {
     const list = read('../components/conversation-list.tsx')
     expect(list).toContain('holdPushPrompt();')
     expect(list).toContain('if (leftARoom && requestPushPrompt()) {')
+    // Owner, 2026-12-15: also right after the first message goes out, since most people close the app inside the room.
+    expect(read('../components/LivePhoneDemo/use-realtime-stt.ts')).toContain('if (options?.isFinal === true) requestPushPromptAfterSend()')
     const sheet = read('../components/push-permission-prompt.tsx')
     expect(sheet).toContain('releasePushPrompt();')
     expect(sheet).toContain('postNativePushRegister();')
