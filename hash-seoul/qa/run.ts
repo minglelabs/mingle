@@ -3303,7 +3303,9 @@ async function coreChecks(): Promise<void> {
   }, [a, b]);
 
   await check("the day's question can be closed, and stays closed for the day", async () => {
-    // A was asked it in an earlier visit and never answered the card: here it is again, next to somebody new.
+    // A was asked it in an earlier visit and never answered the card: here it is again, next to somebody new
+    // (up for a few seconds at a time: bring it back for the check).
+    await a.page.evaluate(() => window.__seoul.store.set({ dailyDone: false }));
     await a.page.getByTestId('daily').waitFor({ timeout: 3000 });
     await a.page.getByTestId('daily-close').tap();
     await a.until((seen) => seen.dailyDone, 'the card to close');
