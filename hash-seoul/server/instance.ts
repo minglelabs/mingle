@@ -50,6 +50,7 @@ import type { Gift, Pastries } from './pastries.ts';
 import { youtubeId } from '../shared/youtube.ts';
 import type { ServerConfig } from './config.ts';
 import type { Attendance } from './attendance.ts';
+import { Activity } from './activity.ts';
 import type { Hearts } from './hearts.ts';
 import { normalizeCountry } from '../shared/country.ts';
 import type { Friends } from './friends.ts';
@@ -72,6 +73,8 @@ export type Player = {
   inviteCode?: string;
   hasGift?: boolean;
   ride?: { slot: number; x: number; z: number };
+  /** What this visit did, for the operator's report (people only, not the passers-by). */
+  activity?: Activity;
   id: number;
   sub: string;
   /** The network address they came from (the daily AI ceiling per address). */
@@ -309,7 +312,9 @@ export class Instance {
         }
         clearTimeout(helloTimer);
         player = this.join(ws, ticket, ip, message);
-        leave = this.deps.attendance?.enter(ticket, this.index, { via: entryVia(message.via) ?? (typeof message.join === 'string' || message.near ? 'invite' : null), ref: entryRef(message.ref) });
+        const activity = (player.activity = new Activity());
+        activity.moved(player.x, player.z);
+        leave = this.deps.attendance?.enter(ticket, this.index, { via: entryVia(message.via) ?? (typeof message.join === 'string' || message.near ? 'invite' : null), ref: entryRef(message.ref) }, () => activity.summary());
         return;
       }
       this.onMessage(player, message, now);
@@ -443,6 +448,7 @@ export class Instance {
   }
 
   private onMessage(player: Player, message: ClientMessage, now: number): void {
+    player.activity?.message(message.t, message.t === 'ride' ? message.board : message.t === 'mic' ? message.on : undefined);
     switch (message.t) {
       case 'ride':
         if (typeof message.board === 'boolean') this.ride(player, message.board, now);
@@ -458,6 +464,7 @@ export class Instance {
         player.r = r;
         player.m = message.m === 1 || message.m === 2 || message.m === 3 ? message.m : 0;
         player.dirty = true;
+        player.activity?.moved(player.x, player.z);
         return;
       }
       case 'chat':
