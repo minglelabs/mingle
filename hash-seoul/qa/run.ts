@@ -1273,7 +1273,8 @@ async function coreChecks(): Promise<void> {
     const key = dailyQuestionKey();
     // The card steps aside while the keyboard is up, and both have just typed.
     assert.equal(await a.page.getByTestId('daily').count(), 0, 'the card should make room while typing');
-    for (const visitor of [a, b]) await visitor.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    // (The card is up for a few seconds at a time: bring it back for the checks.)
+    for (const visitor of [a, b]) await visitor.page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); window.__seoul.store.set({ dailyDone: false }); });
     // Each sees it in their own language while somebody is in reach.
     await a.page.getByTestId('daily').waitFor({ timeout: 3000 });
     const mine = (await a.page.getByTestId('daily-ask').innerText()).replace(/\s+/g, ' ').trim();
@@ -1318,6 +1319,7 @@ async function coreChecks(): Promise<void> {
     await sleep(500);
     // B asks: it goes out as an ordinary message, translated for the reader.
     const paidBefore = (await b.seen()).ai.usedSec;
+    await b.page.evaluate(() => window.__seoul.store.set({ dailyDone: false }));
     await b.page.getByTestId('daily-ask').tap();
     const asked = await b.until((seen) => seen.lines.some((line) => line.mine && line.text === en[key]), "B's question in the conversation");
     assert.equal(asked.dailyDone, true);
@@ -2853,6 +2855,12 @@ async function coreChecks(): Promise<void> {
     await a.lookAt({ x: -26, z: 307 });
     await sleep(400);
     await a.shot('17-gratitude-square');
+    // Zoomed all the way out from in front of the row: no lamp post between the camera and the stones.
+    await a.place(-17, 307, 0);
+    await a.lookAt({ x: -26, z: 307 });
+    await a.page.evaluate(() => { (window.__seoul.session.engine as unknown as { distance: number }).distance = 34; });
+    await sleep(600);
+    await a.shot('17-gratitude-zoomed-out');
     // The plaque read from in front, then the flags down the row from its south end.
     await a.place(-16.8, 307, 0);
     await a.lookAt({ x: -20.2, z: 307 });
@@ -3297,6 +3305,15 @@ async function coreChecks(): Promise<void> {
     await a.until((seen) => seen.dailyDone, 'the card to close');
     assert.equal(await a.page.getByTestId('daily').count(), 0);
     assert.equal(await a.page.evaluate(() => localStorage.getItem('hash-seoul:daily')), String(seoulDay()));
+  }, [a]);
+
+  await check("the day's question is up for a few seconds, then goes by itself for this visit", async () => {
+    await a.page.evaluate(() => { localStorage.removeItem('hash-seoul:daily'); window.__seoul.store.set({ dailyDone: false }); });
+    await a.page.getByTestId('daily').waitFor({ timeout: 3000 });
+    await a.page.getByTestId('daily').waitFor({ state: 'detached', timeout: 8000 });
+    assert.equal((await a.seen()).dailyDone, true);
+    // Unasked: it is not put away for the day.
+    assert.equal(await a.page.evaluate(() => localStorage.getItem('hash-seoul:daily')), null);
   }, [a]);
 
   console.log('\nOther screens');

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { GRATITUDE_PILLARS, GRATITUDE_PLAQUE, GRATITUDE_STONE, isFree } from '../../shared/map.ts';
+import { GRATITUDE_PILLARS, GRATITUDE_PLAQUE, GRATITUDE_STONE, TREES, isFree } from '../../shared/map.ts';
 import { GRATITUDE_FLAGS } from './flags.ts';
 import { BEAMS_MEET, GRATITUDE_FLAG, THANKS_EN, THANKS_KO, gratitudeLightsOn } from './gratitude.ts';
-import { SQUARE_LAMPS } from './square.ts';
+import { LAMP_ACROSS_X, SQUARE_LAMPS } from './square.ts';
 
 describe('the Lights of Gratitude', () => {
   it('carries the 22 countries in the order they came, then Korea, from the south end to the north', () => {
@@ -33,6 +33,17 @@ describe('the Lights of Gratitude', () => {
     // The walk still has its lamps on either side of the row.
     expect(SQUARE_LAMPS.some((lamp) => lamp.x < 0 && lamp.z > south + 2 && lamp.z < south + 24)).toBe(true);
     expect(SQUARE_LAMPS.some((lamp) => lamp.x < 0 && lamp.z < north - 2 && lamp.z > north - 24)).toBe(true);
+  });
+
+  it('has no lamp post on the avenue curb abreast of the row either: zoomed all the way out, the camera stands there', () => {
+    const [south, north] = [GRATITUDE_PILLARS[0].z, GRATITUDE_PILLARS[GRATITUDE_PILLARS.length - 1].z];
+    expect(SQUARE_LAMPS.filter((lamp) => lamp.x > 0 && lamp.x < LAMP_ACROSS_X && lamp.z > north - 10 && lamp.z < south + 10)).toEqual([]);
+    // They stand across the avenue instead: the light along it is the same.
+    expect(SQUARE_LAMPS.filter((lamp) => lamp.x === LAMP_ACROSS_X).length).toBeGreaterThan(0);
+    const across = SQUARE_LAMPS.filter((lamp) => lamp.x === LAMP_ACROSS_X);
+    expect(across.every((lamp) => lamp.z > north - 12 && lamp.z < south + 20)).toBe(true);
+    // Not inside one of the far sidewalk's trees.
+    expect(across.filter((lamp) => TREES.some((tree) => Math.hypot(tree.x - lamp.x, tree.z - lamp.z) < 3))).toEqual([]);
   });
 
   it('shines from 19:00 to 07:00 Seoul time, the 23 beams meeting in one point over the row', () => {

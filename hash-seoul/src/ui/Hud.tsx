@@ -301,8 +301,15 @@ function Status() {
   );
 }
 
-/** The day's question, offered while somebody is close enough to read it. One tap asks it. */
+/**
+ * The day's question, offered while somebody is close enough to read it. One tap asks it.
+ * Up for a few seconds only, then gone for this visit (the owner: no standing cards); unasked, it comes back next visit.
+ */
 function DailyQuestion() {
+  useEffect(() => {
+    const timer = window.setTimeout(() => store.set({ dailyDone: true }), NUDGE_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
     <div className="daily" data-testid="daily">
       <button type="button" className="daily-ask" data-testid="daily-ask" onClick={() => session.askDaily()}>
