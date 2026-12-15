@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Mingle ChatGPT Pool",
-  "version": "1.4.7",
+  "version": "1.4.9",
   "description": "Lends this profile's ChatGPT and Gemini to the local pool server (scripts/chatgpt-pool.mjs) on 127.0.0.1:10320.",
   "permissions": ["tabs", "scripting", "storage", "alarms"],
   "host_permissions": ["https://chatgpt.com/*", "https://gemini.google.com/*", "https://*.googleusercontent.com/*", "http://127.0.0.1:10320/*"],

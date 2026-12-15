@@ -13,7 +13,7 @@
  *   node scripts/chatgpt-pool.mjs serve             HTTP API on 127.0.0.1:10320 (also where the extensions connect)
  *   node scripts/chatgpt-pool.mjs install|uninstall keep `serve` running (launchd on macOS, Task Scheduler on Windows)
  *   node scripts/chatgpt-pool.mjs accounts          the connected profiles
- *   node scripts/chatgpt-pool.mjs chat "question"   one answer, printed (needs `serve`)
+ *   node scripts/chatgpt-pool.mjs chat [--search] "question"   one answer, printed (needs `serve`)
  *   node scripts/chatgpt-pool.mjs image [--ref photo.jpg] [--out file.png] "prompt"
  *   node scripts/chatgpt-pool.mjs mcp               MCP server on stdio (tools chatgpt_chat, chatgpt_image, chatgpt_accounts), a client of `serve`
  *
@@ -33,6 +33,9 @@
  *   Use it through a tunnel: ngrok cuts a request at 300s and images can take longer.
  *   GET  /health, GET /accounts
  *   Optional `account` field (email) pins a request to one account.
+ *   Optional `"search": true` (ChatGPT text only) asks in a normal, saved chat
+ *   instead of the default temporary one; ChatGPT searches the web there when the
+ *   prompt asks it to.
  *
  * Env: CHATGPT_POOL_PORT (10320), CHATGPT_POOL_HOST (127.0.0.1), CHATGPT_POOL_KEY
  * (bearer token for the API on the public port, or on the main port when HOST is not
@@ -213,7 +216,7 @@ function dispatch() {
     job.timer = setTimeout(() => finish(job.id, { error: { code: 'timeout', message: 'took too long' } }), job.kind === 'image' ? IMAGE_TIMEOUT_MS : TEXT_TIMEOUT_MS)
     const hold = agent.hold
     agent.hold = null
-    hold({ job: { id: job.id, kind: job.kind, prompt: job.prompt, reference: job.reference } })
+    hold({ job: { id: job.id, kind: job.kind, prompt: job.prompt, reference: job.reference, ...(job.search ? { search: true } : {}) } })
   }
 }
 
@@ -304,14 +307,14 @@ const shared = new Map()
  * that repeats itself does not fill the queue. `signal` aborts when the caller's
  * connection closes; a waiting job nobody waits for any more leaves the queue.
  */
-function submit({ kind, prompt, reference = null, account = null, provider = 'chatgpt' }, signal = null) {
-  const key = JSON.stringify([provider, kind, account, prompt, reference && createHash('sha256').update(reference).digest('hex')])
+function submit({ kind, prompt, reference = null, account = null, provider = 'chatgpt', search = false }, signal = null) {
+  const key = JSON.stringify([provider, kind, account, prompt, reference && createHash('sha256').update(reference).digest('hex'), search])
   let entry = shared.get(key)
   if (entry) {
     log('same', entry.job.id.slice(0, 8), `joins a ${running.has(entry.job.id) ? 'running' : 'waiting'} identical job`)
   } else {
     if (queue.length >= MAX_QUEUE) throw new PoolError(503, 'queue_full', `${queue.length} jobs are already waiting`)
-    const job = { id: randomUUID(), provider, kind, prompt, reference, account, tried: new Set(), queuedAt: Date.now() }
+    const job = { id: randomUUID(), provider, kind, prompt, reference, account, search, tried: new Set(), queuedAt: Date.now() }
     const promise = new Promise((resolveJob, rejectJob) => { job.resolve = resolveJob; job.reject = rejectJob })
     entry = { job, promise, waiters: 0 }
     shared.set(key, entry)
@@ -670,7 +673,8 @@ async function handleApi(path, body, signal = null) {
   const reference = path === '/v1/images/generations' ? (typeof body.reference === 'string' ? body.reference : null) : referenceIn(body.messages)
   const started = Date.now()
   log(image ? 'image' : 'chat', ...(provider === 'chatgpt' ? [] : [`[${provider}]`]), JSON.stringify(prompt.slice(0, 70)))
-  const result = await submit({ kind: image ? 'image' : 'text', prompt: prompt.trim(), reference, account: body.account ?? null, provider }, signal)
+  const search = !image && provider === 'chatgpt' && body.search === true
+  const result = await submit({ kind: image ? 'image' : 'text', prompt: prompt.trim(), reference, account: body.account ?? null, provider, search }, signal)
   log('done', result.profile ? `${result.account} [${result.profile}]` : result.account, `${Math.round((Date.now() - started) / 1000)}s`)
   if (path === '/v1/images/generations') return { created: Math.floor(Date.now() / 1000), provider, account: result.account, profile: result.profile, data: [{ b64_json: result.image.base64 }] }
   const content = image ? `![image](data:${result.image.type};base64,${result.image.base64})` : result.text
@@ -1049,7 +1053,9 @@ else if (command === 'uninstall') await uninstall()
 else if (command === 'accounts') console.log(JSON.stringify((await callPool('/accounts')).accounts, null, 2))
 else if (command === 'chat') {
   const account = option('--account')
-  const payload = await callPool('/v1/chat/completions', { model: 'chatgpt-web', account, messages: [{ role: 'user', content: rest.join(' ') }] })
+  const search = rest.includes('--search')
+  if (search) rest.splice(rest.indexOf('--search'), 1)
+  const payload = await callPool('/v1/chat/completions', { model: 'chatgpt-web', account, search, messages: [{ role: 'user', content: rest.join(' ') }] })
   console.log(payload.choices[0].message.content)
   log('account', payload.account)
 } else if (command === 'image') {
