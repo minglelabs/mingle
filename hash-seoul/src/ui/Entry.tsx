@@ -62,11 +62,14 @@ export function Entry() {
           void session.enter(true);
         }}
       >
-        {/* Only where they are from (chosen already): the name, the language and the clothes wait in the settings, for after the first walk and the first talk (the owner). */}
-        <label className="field">
-          <span>{t('entry.country')}</span>
-          <CountryPicker value={profile.country} lang={profile.lang} onChange={(country) => session.setProfile({ country })} />
-        </label>
+        {/* Only where they are from (chosen already): the name, the language and the clothes wait in the settings, for after the first walk and the first talk (the owner).
+            Not from inside the HashChat app: a member came to walk in, and their country is still found for them (and can be changed in the settings). */}
+        {!config.embed && (
+          <label className="field">
+            <span>{t('entry.country')}</span>
+            <CountryPicker value={profile.country} lang={profile.lang} onChange={(country) => session.setProfile({ country })} />
+          </label>
+        )}
         <button type="submit" className="button primary" data-testid="enter-mic">
           <MicIcon size={20} />
           {t('entry.enterMic')}
