@@ -29,7 +29,8 @@ export async function listReferencePhotoViews(): Promise<ReferencePhotoView[]> {
     const useStatus: ReferenceUseStatus | null = !item.usedBy
       ? null
       : item.usedBy.kind === 'avatar'
-        ? (user?.operatorAccount?.reviewState ?? 'approved') === 'approved' ? 'published' : 'pending'
+        // An account that no longer exists published nothing (it was deleted in review).
+        ? user && (user.operatorAccount?.reviewState ?? 'approved') === 'approved' ? 'published' : 'pending'
         : item.usedBy.imageKey && reserveState.get(item.usedBy.imageKey) === 'published' ? 'published' : 'pending'
     return { ...item, usedByAccount: user ? { userId: user.id, name: user.name, handle: user.handle, image: user.image } : null, useStatus }
   })
