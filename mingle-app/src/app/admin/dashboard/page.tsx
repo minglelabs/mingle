@@ -65,7 +65,7 @@ function renderGrowthTab({ range, days }: DashboardTabInput): ReactNode {
     <section className="mt-6">
       <h2 className="mb-1 text-sm font-semibold text-slate-600">12월 목표</h2>
       <p className="mb-2 break-words text-xs text-slate-500">
-        위클리 리텐션은 한 주(월요일 시작)에 활동한 회원 중 다음 주에도 활동한 비율입니다. 활동은 앱 열기(12/16부터 기록)·메시지·글 조회·좋아요·댓글·글쓰기·팔로우입니다. 신규 대화 성공률은 그 주 가입자가 1:1 방에 처음 쓴 뒤 24시간 안에 상대가 답한 비율이고, 24시간이 지난 방만 셉니다. 운영·공식·팀 계정은 빼고 셉니다.
+        위클리 리텐션은 한 주(월요일 시작)에 활동한 회원 중 다음 주에도 활동한 비율입니다. 활동은 앱 열기(12/16부터 기록)·메시지·글 조회·좋아요·댓글·글쓰기·팔로우입니다. 신규 대화 성공률은 그 주 가입자 중 1:1 대화를 시도한 사람이 한 명에게라도 24시간 안에 답장을 받은 비율이고, 첫 메시지 후 24시간이 지난 방만 셉니다. 운영 계정의 답장도 포함합니다. 운영·공식·팀 계정은 빼고 셉니다.
       </p>
       <Suspense key="goals" fallback={<GoalsSectionFallback />}>
         <GoalsSection dashboardPromise={goals} />
