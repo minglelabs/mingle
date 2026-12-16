@@ -122,7 +122,8 @@
     "button": "Download Now"
   },
   "footer": {
-    "copyright": "© 2026 HashChat. All rights reserved."
+    "copyright": "© 2026 HashChat. All rights reserved.",
+    "hashSeoul": "Hash Seoul: walk a 3D Gwanghwamun Square and talk with the world"
   },
   "modal": {
     "title": "Join the Waitlist",

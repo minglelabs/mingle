@@ -122,7 +122,8 @@
     "button": "立即下载"
   },
   "footer": {
-    "copyright": "© 2026 HashChat. 保留所有权利。"
+    "copyright": "© 2026 HashChat. 保留所有权利。",
+    "hashSeoul": "Hash Seoul：在3D光化门广场散步，和世界各地的人聊天"
   },
   "modal": {
     "title": "中国区上线通知",

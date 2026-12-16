@@ -122,7 +122,8 @@
     "button": "今すぐダウンロード"
   },
   "footer": {
-    "copyright": "© 2026 HashChat. All rights reserved."
+    "copyright": "© 2026 HashChat. All rights reserved.",
+    "hashSeoul": "Hash Seoul：3Dの光化門広場を歩いて世界の人と話そう"
   },
   "modal": {
     "title": "日本リリース通知を受け取る",
