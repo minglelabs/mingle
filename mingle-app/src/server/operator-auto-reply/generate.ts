@@ -310,10 +310,20 @@ export function shapeAutoReply(reply: string, transcript: AutoReplyContext['tran
 type GenerateFn = <T>(request: GenerateJsonRequest<T>) => Promise<T>
 
 /** One model call. Throws `LlmError`; returns '' when the model declines to answer. */
-export async function generateAutoReply(context: AutoReplyContext, deps: { generate?: GenerateFn; model?: string } = {}): Promise<string> {
+/**
+ * Added for a follow-up (`./follow-up.ts`): the room went quiet about a day
+ * ago and this person writes first, the way a friend texts the next day.
+ */
+export const FOLLOW_UP_INSTRUCTION = [
+  'This time nobody is waiting for an answer: the chat went quiet about a day ago, and this person writes first to pick it up again, the way a friend texts the next day.',
+  'If the latest message is from "them" and went unanswered, answer it now, briefly and naturally, as a late reply. Otherwise write one short casual message: a light question about something they said in the transcript, or a tiny update from your own day that invites an answer.',
+  'One short line. Never say you noticed they were quiet, never apologize for being late, no "hi again", no greeting.',
+].join('\n')
+
+export async function generateAutoReply(context: AutoReplyContext, deps: { generate?: GenerateFn; model?: string; followUp?: boolean } = {}): Promise<string> {
   const generate = deps.generate ?? generateJson
   return generate({
-    instructions: buildAutoReplyInstructions(context),
+    instructions: deps.followUp ? `${buildAutoReplyInstructions(context)}\n${FOLLOW_UP_INSTRUCTION}` : buildAutoReplyInstructions(context),
     input: context,
     responseSchema: RESPONSE_SCHEMA,
     validate: (value: unknown) => shapeAutoReply(validateAutoReply(value), context.transcript),

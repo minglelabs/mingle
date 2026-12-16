@@ -209,15 +209,14 @@ describe('auto-reply worker', () => {
     expect(autoReplyDelayMs({ messageId: 'same', followers: 3, activeRooms: 1 }, 5)).toBe(autoReplyDelayMs({ messageId: 'same', followers: 3, activeRooms: 1 }, 5))
   })
 
-  it('leaves more than half of the messages unanswered, far more on popular accounts, the same way on every run', async () => {
-    expect(autoReplySkipChance(0, 0)).toBe(0.55)
-    expect(autoReplySkipChance(100, 0)).toBeCloseTo(0.55 + 0.1 * Math.log(11), 5)
-    expect(autoReplySkipChance(100_000, 0)).toBe(0.9)
+  it('leaves 30-65% of the messages unanswered, more on popular accounts, the same way on every run (owner, 2026-12-16)', async () => {
+    expect(autoReplySkipChance(0, 0)).toBe(0.3)
+    expect(autoReplySkipChance(100, 0)).toBeCloseTo(0.3 + 0.1 * Math.log(11), 5)
+    expect(autoReplySkipChance(100_000, 0)).toBe(0.65)
     expect(autoReplySkipChance(0, 30)).toBeGreaterThan(autoReplySkipChance(30, 0))
     const share = (followers: number) => Array.from({ length: 2000 }, (_, i) => autoReplySkips({ messageId: `s${i}`, followers, activeRooms: 0 })).filter(Boolean).length / 2000
-    expect(share(0)).toBeCloseTo(0.55, 1)
-    expect(share(0)).toBeGreaterThan(0.5)
-    expect(share(100)).toBeCloseTo(0.79, 1)
+    expect(share(0)).toBeCloseTo(0.3, 1)
+    expect(share(100)).toBeCloseTo(0.54, 1)
     expect(autoReplySkips({ messageId: 'x1', followers: 300, activeRooms: 5 })).toBe(autoReplySkips({ messageId: 'x1', followers: 300, activeRooms: 5 }))
 
     mocks.settingFindUnique.mockResolvedValue({ value: { enabled: true, delayMinutes: 5, enabledAt: '2026-10-02T09:00:00.000Z' } })
@@ -241,7 +240,7 @@ describe('auto-reply worker', () => {
     }
     // The fast path is not exempt from leaving messages unanswered.
     const fastShare = Array.from({ length: 2000 }, (_, i) => autoReplySkips({ messageId: `fs${i}`, followers: 0, activeRooms: 0 })).filter(Boolean).length / 2000
-    expect(fastShare).toBeGreaterThan(0.5)
+    expect(fastShare).toBeGreaterThan(0.2)
 
     mocks.settingFindUnique.mockResolvedValue({ value: { enabled: true, delayMinutes: 5, enabledAt: '2026-10-02T09:00:00.000Z' } })
     // 4 minutes old: due only because it is a first message (an id the account does answer).

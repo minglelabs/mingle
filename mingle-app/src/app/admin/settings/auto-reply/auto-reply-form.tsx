@@ -140,7 +140,9 @@ export function AutoReplyForm({ initialSettings, model }: { initialSettings: Aut
         <li>1:1 대화에만 답합니다. 그룹 대화와 차단된 대화에는 답하지 않습니다.</li>
         <li>켠 시점 이후에 들어온 메시지에만 답하고, 하루가 지난 메시지에는 답하지 않습니다.</li>
         <li>스태프가 먼저 답하면 AI는 답하지 않습니다. AI 답장 후에도 인박스의 안읽음 표시는 남습니다.</li>
-        <li>AI 답장은 감사 로그에 inbox.auto_reply로 기록됩니다.</li>
+        <li>메시지의 30~65%는 일부러 답하지 않습니다(인기 계정일수록 더 많이).</li>
+        <li>가입 14일 안의 회원과 대화가 하루쯤 멈추면, 운영 계정이 한 번 먼저 말을 겁니다(푸시를 받을 수 있는 회원만, 하루 한 번, 최대 3번).</li>
+        <li>AI 답장은 감사 로그에 inbox.auto_reply로, 먼저 말 걸기는 inbox.follow_up으로 기록됩니다.</li>
       </ul>
     </form>
   )

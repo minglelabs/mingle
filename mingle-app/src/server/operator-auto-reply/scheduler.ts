@@ -5,16 +5,20 @@
  * because the instrumentation hook and a route handler can load this module
  * as separate instances.
  */
+import { runOperatorFollowUps } from './follow-up'
 import { runOperatorAutoReplies } from './worker'
 
 export const AUTO_REPLY_TICK_MS = 30_000
 /** First run after boot: soon, but after the server is warm. */
 export const AUTO_REPLY_FIRST_TICK_MS = 20_000
+/** Follow-ups (./follow-up.ts) are looked for on a tick at most this often. */
+export const FOLLOW_UP_EVERY_MS = 10 * 60_000
 
 type SchedulerState = {
   timer: ReturnType<typeof setInterval> | null
   firstTimer: ReturnType<typeof setTimeout> | null
   running: Promise<void> | null
+  lastFollowUpAt?: number
 }
 
 const STATE_KEY = Symbol.for('mingle.operatorAutoReplyScheduler.v1')
@@ -32,6 +36,11 @@ export function runOperatorAutoReplyWorker(): Promise<void> {
     try {
       const summary = await runOperatorAutoReplies()
       if (summary.candidates > 0) console.info('[operator-auto-reply] run', summary)
+      if (Date.now() - (state.lastFollowUpAt ?? 0) >= FOLLOW_UP_EVERY_MS) {
+        state.lastFollowUpAt = Date.now()
+        const followUps = await runOperatorFollowUps()
+        if (followUps.candidates > 0) console.info('[operator-follow-up] run', followUps)
+      }
     } catch (error) {
       console.error('[operator-auto-reply] run_failed', { error: error instanceof Error ? error.name : 'unknown' })
     } finally {

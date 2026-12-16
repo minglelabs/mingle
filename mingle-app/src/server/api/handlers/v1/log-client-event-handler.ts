@@ -58,6 +58,9 @@ const ALLOWED_EVENT_TYPES = new Set([
   'ui_diagnostic',
   // Coin store and purchase failures, see src/lib/coin-store-diagnostics.ts.
   'coin_store_event',
+  // The app was opened, once per UTC day per account (src/lib/app-open-log.ts):
+  // weekly retention counts people who only looked around too.
+  'app_open',
 ])
 
 // This is a defensive ceiling for a client-reported single-turn duration, not a
