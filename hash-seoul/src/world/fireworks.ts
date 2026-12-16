@@ -20,6 +20,8 @@ export type Fireworks = Animated & {
   setViewport: (height: number) => void;
   /** Share of sparks and shells (the page's quality tier). */
   setShare: (share: number) => void;
+  /** The first minutes of the new year: shells go up four times as often. */
+  setFinale: (on: boolean) => void;
   readonly active: boolean;
 };
 
@@ -72,6 +74,7 @@ export function createFireworks(coarse: boolean, onBurst?: (at: THREE.Vector3, k
 
   let active = false;
   let share = 1;
+  let finale = false;
   let next = 1;
 
   const launch = () => {
@@ -148,6 +151,10 @@ export function createFireworks(coarse: boolean, onBurst?: (at: THREE.Vector3, k
     setShare: (value) => {
       share = Math.max(0.2, Math.min(1, value));
     },
+    setFinale: (on) => {
+      if (on && !finale) next = 0;
+      finale = on;
+    },
     update: (time, dt) => {
       if (!points.visible) return;
       if (active) {
@@ -156,7 +163,7 @@ export function createFireworks(coarse: boolean, onBurst?: (at: THREE.Vector3, k
           // Now and then a volley of three.
           const volley = random() < 0.25 ? 3 : 1;
           for (let index = 0; index < volley; index++) launch();
-          next = (1.1 + random() * 2.4) / Math.max(0.5, share);
+          next = (1.1 + random() * 2.4) / Math.max(0.5, share) / (finale ? 4 : 1);
         }
       }
       let write = 0;

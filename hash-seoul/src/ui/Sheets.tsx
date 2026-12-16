@@ -16,6 +16,7 @@ import { CountryPicker } from './CountryPicker.tsx';
 import { AppleIcon, CameraIcon, CheckIcon, CloseIcon, HeartIcon, PeopleIcon, PlayIcon, TranslateIcon } from './icons.tsx';
 import { GIVING, givingName } from '../../shared/giving.ts';
 import { QUALITY_SETTINGS } from '../world/quality.ts';
+import { MeetupLine } from './Meetup.tsx';
 
 function Sheet({ title, children, onClose, testId, tall }: { title?: string; children: ReactNode; onClose: () => void; testId: string; tall?: boolean }) {
   useEffect(() => {
@@ -159,6 +160,7 @@ function SkyNow() {
           {t('guard.next', { time: `${duty.next}:00` })}
         </p>
       ) : null}
+      <MeetupLine className="sheet-note" go />
     </>
   );
 }

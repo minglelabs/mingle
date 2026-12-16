@@ -3359,3 +3359,56 @@ html.kb .hud {
   100% { opacity: 0; }
 }
 .hud.typing .place-title { display: none; }
+
+/* The nightly meetup at the ribbon tree: one line on the entry screen and in the sky sheet. */
+.entry-brand .entry-meetup {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+
+.meetup-now {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: #fde7f0;
+  border-radius: 12px;
+  padding: 8px 12px;
+  text-align: left;
+  font: inherit;
+  color: #9d174d;
+}
+
+/* The last minute of the year and the first moments of the new one, big over the world. Never takes a tap. */
+.newyear {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  color: #fff;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
+}
+
+.newyear-count {
+  font-size: clamp(72px, 22vw, 180px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.newyear-year {
+  font-size: clamp(56px, 16vw, 140px);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.newyear-happy {
+  font-size: clamp(20px, 5vw, 34px);
+  font-weight: 700;
+}

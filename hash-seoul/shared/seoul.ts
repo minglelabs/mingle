@@ -63,6 +63,44 @@ export function guardDuty(ms: number): { watch: boolean; ceremony: number | null
   return { watch, ceremony, next };
 }
 
+/**
+ * When people meet on purpose: every night at 21:00 Seoul time for an hour, and on New Year's Eve from 23:30 to
+ * 00:30 for the countdown, at the Wishing Ribbon Tree in front of King Sejong (`MEETUP.spot`). A few visitors a day
+ * only meet when they come at the same time; the entry screen and the map sheet say when.
+ */
+export const MEETUP = { spot: 'tree', nightly: { hour: 21, minute: 0, minutes: 60 }, newYear: { hour: 23, minute: 30, minutes: 60 } };
+
+export type Meetup = { kind: 'nightly' | 'newyear'; on: boolean; startsAt: number; endsAt: number };
+
+/** The meetup going on now, else the next one. */
+export function meetup(ms: number): Meetup {
+  const today = seoulClock(ms);
+  const found: Meetup[] = [];
+  for (let offset = -1; offset <= 1; offset++) {
+    const day = Date.UTC(today.year, today.month - 1, today.day + offset) - SEOUL_OFFSET_MS;
+    const date = new Date(day + SEOUL_OFFSET_MS);
+    const add = (kind: Meetup['kind'], at: { hour: number; minute: number; minutes: number }) => {
+      const startsAt = day + (at.hour * 60 + at.minute) * 60_000;
+      const endsAt = startsAt + at.minutes * 60_000;
+      if (endsAt > ms) found.push({ kind, on: startsAt <= ms, startsAt, endsAt });
+    };
+    add('nightly', MEETUP.nightly);
+    if (date.getUTCMonth() === 11 && date.getUTCDate() === 31) add('newyear', MEETUP.newYear);
+  }
+  found.sort((a, b) => (a.on !== b.on ? (a.on ? -1 : 1) : a.startsAt - b.startsAt));
+  return found[0];
+}
+
+/** Around Seoul's midnight on New Year's Eve: seconds left in the last minute (`left`), then the first 90 s of the year (`year`). */
+export function newYearMoment(ms: number): { left: number } | { year: number } | null {
+  const { year } = seoulClock(ms);
+  const start = Date.UTC(year, 0, 1) - SEOUL_OFFSET_MS;
+  if (ms - start < 90_000) return { year };
+  const next = Date.UTC(year + 1, 0, 1) - SEOUL_OFFSET_MS;
+  const left = (next - ms) / 1000;
+  return left <= 60 ? { left: Math.ceil(left) } : null;
+}
+
 /** The year-end season in Seoul: the square puts up its Christmas tree late November and takes it down after the first week of January. */
 export function christmasSeason(ms: number): boolean {
   const { year, month, day } = seoulClock(ms);

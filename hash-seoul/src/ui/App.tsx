@@ -11,6 +11,7 @@ import { Connecting, Entry, ErrorScreen } from './Entry.tsx';
 import { CameraScreen, Flash, Shutter } from './Camera.tsx';
 import { HitCover, Hud } from './Hud.tsx';
 import { Sheets, Toast } from './Sheets.tsx';
+import { NewYear } from './Meetup.tsx';
 
 const RELOADED_KEY = 'hash-seoul:reloaded';
 
@@ -130,6 +131,7 @@ export function App() {
       {phase === 'world' && <HitCover />}
       {arriving && <div className="arrive-veil" aria-hidden="true" />}
       {phase === 'world' && <Flash />}
+      {phase === 'world' && <NewYear />}
       <Sheets />
       <Toast />
     </div>

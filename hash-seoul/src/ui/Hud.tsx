@@ -15,6 +15,8 @@ import { lineLanguages, useStore, type Line } from '../store.ts';
 import { nextSpeakers, type SpeakerEntry } from '../speakers.ts';
 import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
+import { meetupText, useSeoulNow } from './Meetup.tsx';
+import { MEETUP, meetup } from '../../shared/seoul.ts';
 import { CarouselIcon, SearchIcon, SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉', thumb: '👍', cry: '😭' };
@@ -194,6 +196,10 @@ function Status() {
   // People sitting together somewhere win over the nearest person: one way to people at a time.
   const nudgeKey = free && gatherId ? `gather:${gatherId}` : far ? 'find' : null;
   const nudge = useNudge(nudgeKey);
+  // The meetup is on and the visitor is not at it: a few seconds' way there, once in a while.
+  const seoulNow = useSeoulNow(30_000);
+  const meeting = meetup(seoulNow);
+  const meetNudge = useNudge(meeting.on && hintSeen && !carousel && !talk && spot !== MEETUP.spot ? `meetup:${meeting.startsAt}` : null);
   const invite=useStore(store,s=>s.invite);
   const inviteName=useStore(store,s=>s.visitors.find(p=>p.id===s.invite)?.name);
   const translating=useStore(store,s=>s.translating);
@@ -239,6 +245,12 @@ function Status() {
       </button>
     ) : !carousel && !talk && !hintSeen ? (
       <div className="chip hint">{t('hint.move')}</div>
+    ) : meetNudge ? (
+      <button type="button" className="chip find" data-testid="meetup-chip" onClick={() => session.goToSpot(MEETUP.spot)}>
+        <span className="live-dot" />
+        <span className="find-text">{meetupText(meeting, seoulNow)}</span>
+        <span className="find-go">{t('meetup.go')}</span>
+      </button>
     ) : nudge && free && gatherId ? (
       /* People sitting together somewhere: that is where to go, rather than to the nearest person. A few seconds only. */
       <button type="button" className="chip find" data-testid="gather-chip" onClick={() => session.goToSpot(gatherId)}>

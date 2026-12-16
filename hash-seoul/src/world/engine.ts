@@ -1368,6 +1368,9 @@ export class Engine {
     // Fireworks on dry, clear-enough nights in Seoul's evening (19:00 to 01:00).
     const wet = ['rain', 'storm', 'sleet', 'fog'].includes(this.weather.kind);
     this.fireworks.setActive(night > 0.6 && (hour >= 19 || hour < 1) && !wet);
+    // The new year's first ten minutes in Seoul: a finale (the countdown is on the page, see ui/Meetup.tsx).
+    const { month: m, day: d, minute } = seoulClock(at);
+    this.fireworks.setFinale(m === 1 && d === 1 && hour === 0 && minute < 10);
     (this.lanternGlow.material as THREE.PointsMaterial).opacity = 0.25 + night * 0.75;
     // Petals drift only in cherry season (and not on the lowest tier).
     const month = seoulClock(at).month;
