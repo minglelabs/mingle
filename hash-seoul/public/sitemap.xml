@@ -2,18 +2,38 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://hashseoul-win.minglelabs.app/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
   </url>
   <url>
     <loc>https://hashseoul-win.minglelabs.app/about</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/about"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/about"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/about"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/about"/>
   </url>
   <url>
     <loc>https://hashseoul-win.minglelabs.app/ko/about</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/about"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/about"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/about"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/about"/>
+  </url>
+  <url>
+    <loc>https://hashseoul-win.minglelabs.app/ja/about</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/about"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/about"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/about"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/about"/>
+  </url>
+  <url>
+    <loc>https://hashseoul-win.minglelabs.app/zh/about</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/about"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/about"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/about"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/about"/>
   </url>
 </urlset>
