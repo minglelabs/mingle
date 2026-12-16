@@ -9,6 +9,7 @@ import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
 import { CountryPicker } from './CountryPicker.tsx';
 import { CloseIcon, MicIcon } from './icons.tsx';
+import { MeetupLine } from './Meetup.tsx';
 
 /** How many people are inside right now, over every copy of the map. Zero while unknown. */
 function usePeopleInside(): number {
@@ -53,6 +54,8 @@ export function Entry() {
               {t('entry.live', { n: inside })}
             </p>
           )}
+          {/* When people meet on purpose: a few visitors a day only find each other if they come at the same time. */}
+          <MeetupLine className="entry-meetup" go={false} />
         </div>
       </div>
       <form
