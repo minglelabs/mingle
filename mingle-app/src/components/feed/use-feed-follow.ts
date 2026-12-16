@@ -3,6 +3,7 @@
 import { requestProfileBasics } from "@/lib/profile-basics";
 import { isAccountRestrictedResponse } from "@/lib/account-restriction";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { requestPushPromptAfterFollow } from "@/lib/push-prompt";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type FollowButtonState =
@@ -124,6 +125,7 @@ export function useFeedFollow(options: UseFeedFollowOptions): UseFeedFollowRetur
           return;
         }
         setLocal("success");
+        requestPushPromptAfterFollow();
         onFollowed?.(authorId);
         timerRef.current = setTimeout(() => setLocal("done"), SUCCESS_HOLD_MS);
       } catch {

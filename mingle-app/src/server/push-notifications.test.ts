@@ -397,3 +397,13 @@ describe("join request push copy", () => {
       .toEqual({ title: "Request accepted", body: "You can now enter 'Tokyo trip'" });
   });
 });
+
+describe('reply reminder copy', () => {
+  it('says who is waiting, in every primary language', () => {
+    for (const locale of LEGAL_DOCUMENT_LOCALES) {
+      const copy = resolvePushCopy({ notificationId: 'm', type: 'conversation_message', actorId: 'a', actorLabel: 'Mina', recipientLanguage: locale, messagePreview: 'hi', reminder: true })
+      expect(copy.title).toContain('Mina')
+      expect(copy.body).toBe('hi')
+    }
+  })
+})

@@ -118,6 +118,13 @@ export function requestPushPromptAfterSend(delayMs: number = PUSH_PROMPT_AFTER_S
   return true
 }
 
+/**
+ * After a follow from this device: the same sheet, for someone who looks
+ * around without writing (owner's goal of 2026-12-16; of the new members who
+ * never wrote, 7 of 42 could get a push). Still once per device.
+ */
+export const requestPushPromptAfterFollow = requestPushPromptAfterSend
+
 export function requestPushPrompt(): boolean {
   if (typeof window === 'undefined' || !isPushPromptHeld() || isPushPromptAsked()) return false
   window.dispatchEvent(new CustomEvent(PUSH_PROMPT_DUE_EVENT))

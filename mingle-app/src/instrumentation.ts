@@ -71,6 +71,17 @@ export function hamzziWorkerEnabled(env: NodeJS.ProcessEnv = process.env, runtim
   return env.MINGLE_HAMZZI_WORKER !== 'off'
 }
 
+/**
+ * Whether this process may run the reply-reminder worker (a 10 min tick: one
+ * more push for a member's message left unopened for hours).
+ * `MINGLE_REPLY_REMINDER_WORKER=off` keeps it from starting.
+ */
+export function replyReminderWorkerEnabled(env: NodeJS.ProcessEnv = process.env, runtime: string | undefined = process.env.NEXT_RUNTIME): boolean {
+  if (runtime !== 'nodejs') return false
+  if (env.VITEST || env.NODE_ENV === 'test') return false
+  return env.MINGLE_REPLY_REMINDER_WORKER !== 'off'
+}
+
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     // Review photos drawn in the background by the previous process will never finish.
@@ -94,6 +105,10 @@ export async function register(): Promise<void> {
     if (operatorAutomationWorkerEnabled()) {
       const { startOperatorAutomationWorker } = await import('./server/operator-automation/scheduler')
       startOperatorAutomationWorker()
+    }
+    if (replyReminderWorkerEnabled()) {
+      const { startReplyReminderWorker } = await import('./server/reply-reminder/scheduler')
+      startReplyReminderWorker()
     }
   }
 }

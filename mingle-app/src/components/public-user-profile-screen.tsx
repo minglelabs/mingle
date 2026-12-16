@@ -18,6 +18,7 @@ import type { AppDictionary, AppLocale } from "@/i18n";
 import type { ConversationChannelSummary } from "@/lib/app-conversations";
 import { getConversationDictionary } from "@/i18n/conversations";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { requestPushPromptAfterFollow } from "@/lib/push-prompt";
 import { PROFILE_FROM_POST_QUERY_KEY } from "@/lib/feed-routes";
 import { useIsPostingFeedSupported } from "@/components/feed/use-posting-feed-guard";
 import { replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
@@ -474,6 +475,7 @@ export default function PublicUserProfileScreen({
       );
       if (!response.ok) throw new Error("follow_failed");
       setProfile((current) => current ? { ...current, isFollowing: nextIsFollowing } : current);
+      if (nextIsFollowing) requestPushPromptAfterFollow();
     } catch {
       setActionError(true);
     } finally {
