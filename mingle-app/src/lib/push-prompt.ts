@@ -124,6 +124,15 @@ export function requestPushPromptAfterSend(delayMs: number = PUSH_PROMPT_AFTER_S
  * never wrote, 7 of 42 could get a push). Still once per device.
  */
 export const requestPushPromptAfterFollow = requestPushPromptAfterSend
+/** After the first like, for the same reason (owner's goal of 2026-12-16). */
+export const requestPushPromptAfterLike = requestPushPromptAfterSend
+
+/**
+ * Coming back to the app after this long away also opens the sheet, instead
+ * of waiting a day for the hold to run out: of the new members who left
+ * without writing, 3 of 52 were seen again a day later.
+ */
+export const PUSH_PROMPT_REOPEN_AWAY_MS = 60_000
 
 export function requestPushPrompt(): boolean {
   if (typeof window === 'undefined' || !isPushPromptHeld() || isPushPromptAsked()) return false

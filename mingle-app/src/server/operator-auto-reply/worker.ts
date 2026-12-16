@@ -30,7 +30,10 @@ import { getAutoReplySettings } from './settings'
  *   all (`autoReplyRescues`, staff 2026-12-12): when every one of their
  *   waiting messages has come due and drawn a skip, and no operator account
  *   has written to them since, the oldest one is answered. One reply, not
- *   one per room: after it, the person has heard back.
+ *   one per room: after it, the person has heard back. A member of under 14
+ *   days needs only one room, once its message has waited 2 hours (owner's
+ *   goal of 2026-12-16: 7 of the 18 new members who heard back from nobody
+ *   had written to an operator account).
  * - Only 1:1 rooms with an active operator account, only messages that
  *   arrived after auto-reply was turned on, and never ones older than a day.
  * - A staff reply (or any operator message) makes the room's latest message
@@ -118,6 +121,10 @@ export function autoReplySkips(candidate: Pick<AutoReplyCandidate, 'messageId' |
 
 /** How many accounts someone must be waiting on before they are sure of one answer. */
 export const AUTO_REPLY_RESCUE_MIN_ROOMS = 2
+/** A member this new is sure of one answer with a single room... */
+export const AUTO_REPLY_RESCUE_NEW_MEMBER_MS = 14 * 24 * 60 * 60_000
+/** ...once that message has waited this long, so the answer does not look automatic. */
+export const AUTO_REPLY_RESCUE_SINGLE_WAIT_MS = 2 * 60 * 60_000
 
 function isAutoReplyDue(candidate: AutoReplyCandidate, now: Date, delayMinutes: number): boolean {
   return new Date(candidate.createdAt).getTime() + autoReplyDelayMs(candidate, delayMinutes) <= now.getTime()
@@ -139,7 +146,12 @@ export function autoReplyRescues(waiting: AutoReplyCandidate[], now: Date, delay
   }
   const rescued: AutoReplyCandidate[] = []
   for (const rooms of bySender.values()) {
-    if (rooms.length < AUTO_REPLY_RESCUE_MIN_ROOMS) continue
+    if (rooms.length < AUTO_REPLY_RESCUE_MIN_ROOMS) {
+      const [room] = rooms
+      const joinedAt = room.senderJoinedAt ? new Date(room.senderJoinedAt).getTime() : NaN
+      const isNew = Number.isFinite(joinedAt) && now.getTime() - joinedAt < AUTO_REPLY_RESCUE_NEW_MEMBER_MS
+      if (!isNew || now.getTime() - new Date(room.createdAt).getTime() < AUTO_REPLY_RESCUE_SINGLE_WAIT_MS) continue
+    }
     if (rooms.some((room) => !isAutoReplyDue(room, now, delayMinutes) || !autoReplySkips(room))) continue
     const oldest = rooms.reduce((a, b) => (new Date(b.createdAt).getTime() < new Date(a.createdAt).getTime() ? b : a))
     const lastReply = Math.max(...rooms.map((room) => (room.lastOperatorReplyAt ? new Date(room.lastOperatorReplyAt).getTime() : 0)))

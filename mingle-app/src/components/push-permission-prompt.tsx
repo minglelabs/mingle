@@ -8,12 +8,13 @@ import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
 import { resolvePushPromptCopy } from "@/i18n/push-prompt-copy";
 import { postNativePushRegister } from "@/lib/native-push";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
-import { PUSH_PROMPT_CLOSED_EVENT, PUSH_PROMPT_DUE_EVENT, isPushPromptAsked, isPushPromptHeld, markPushPromptAsked, releasePushPrompt } from "@/lib/push-prompt";
+import { PUSH_PROMPT_CLOSED_EVENT, PUSH_PROMPT_DUE_EVENT, PUSH_PROMPT_REOPEN_AWAY_MS, isPushPromptAsked, isPushPromptHeld, markPushPromptAsked, releasePushPrompt } from "@/lib/push-prompt";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 
 /**
  * Says why before the system asks: "Want to know when a friend replies?",
- * shown once after a new device's first conversation (see @/lib/push-prompt).
+ * shown once after a new device's first message, follow or like, or when the
+ * app is opened again after a minute away (see @/lib/push-prompt).
  * "Turn on notifications" lets the system prompt come up; "Not now" leaves the
  * hold to run out, and the app asks at a later launch.
  */
@@ -35,7 +36,21 @@ export default function PushPermissionPrompt() {
       captureMingleClientEvent("mingle_push_prompt", { step: "shown" });
     };
     window.addEventListener(PUSH_PROMPT_DUE_EVENT, handleDue);
-    return () => window.removeEventListener(PUSH_PROMPT_DUE_EVENT, handleDue);
+    // The app was left and opened again: ask now, the person may not come back tomorrow.
+    let hiddenAt: number | null = null;
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt !== null && Date.now() - hiddenAt >= PUSH_PROMPT_REOPEN_AWAY_MS) handleDue();
+      hiddenAt = null;
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener(PUSH_PROMPT_DUE_EVENT, handleDue);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, [status]);
 
   const close = useCallback((allowed: boolean) => {
