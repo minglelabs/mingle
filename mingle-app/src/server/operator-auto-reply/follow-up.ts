@@ -15,15 +15,18 @@ import { getAutoReplySettings } from './settings'
  * light question or a small update. It goes out as a normal operator message,
  * so it reaches the member as a push.
  *
- * - Only members who joined in the last 14 days and can get a push.
+ * - Only members who joined in the last 60 days and can get a push.
  * - Only rooms where both have written already (a real conversation).
  * - The room's latest message is 20-48 hours old, so it lands about when the
  *   member was around the day before.
  * - Never twice after the same quiet spell, one per member per day, and at
- *   most `FOLLOW_UP_MAX_PER_MEMBER` in all.
+ *   most `FOLLOW_UP_MAX_PER_MEMBER` in 30 days.
  * - Off while auto-reply is off.
  */
-export const FOLLOW_UP_MEMBER_DAYS = 14
+/** Members up to this old (owner's goal of 2026-12-16: older members with a push kept 3 of 12 a week later). */
+export const FOLLOW_UP_MEMBER_DAYS = 60
+/** The cap counts follow-ups in this window. */
+export const FOLLOW_UP_CAP_WINDOW_DAYS = 30
 export const FOLLOW_UP_QUIET_MIN_MS = 20 * 60 * 60_000
 export const FOLLOW_UP_QUIET_MAX_MS = 48 * 60 * 60_000
 export const FOLLOW_UP_MAX_PER_MEMBER = 3
@@ -67,6 +70,7 @@ export async function findFollowUpCandidates(now: Date): Promise<FollowUpCandida
   const oldest = new Date(now.getTime() - FOLLOW_UP_QUIET_MAX_MS)
   const joinedSince = new Date(now.getTime() - FOLLOW_UP_MEMBER_DAYS * DAY_MS)
   const dayAgo = new Date(now.getTime() - DAY_MS)
+  const capSince = new Date(now.getTime() - FOLLOW_UP_CAP_WINDOW_DAYS * DAY_MS)
   return prisma.$queryRaw<FollowUpCandidate[]>(Prisma.sql`
     SELECT
       channel.id AS "conversationId",
@@ -112,7 +116,7 @@ export async function findFollowUpCandidates(now: Date): Promise<FollowUpCandida
       -- Both have written in the room.
       AND EXISTS (SELECT 1 FROM app.app_messages AS m WHERE m.session_key = channel.session_key AND m.user_id = member.id)
       AND EXISTS (SELECT 1 FROM app.app_messages AS m WHERE m.session_key = channel.session_key AND m.user_id = op_member.user_id)
-      -- One per member per day, and a few in all.
+      -- One per member per day, and a few a month.
       AND NOT EXISTS (
         SELECT 1 FROM app.app_conversation_channel_members AS any_room
         JOIN app.app_conversation_channels AS room ON room.id = any_room.channel_id
@@ -127,6 +131,7 @@ export async function findFollowUpCandidates(now: Date): Promise<FollowUpCandida
         JOIN app.app_messages AS sent ON sent.session_key = room.session_key
         WHERE any_room.user_id = member.id
           AND sent.client_message_id LIKE ${FOLLOW_UP_MESSAGE_PATTERN}
+          AND sent.created_at > ${sqlUtcTimestamp(capSince)}
       ) < ${FOLLOW_UP_MAX_PER_MEMBER}
     ORDER BY latest.created_at DESC
     LIMIT 50

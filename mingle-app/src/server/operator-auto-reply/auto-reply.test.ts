@@ -259,6 +259,12 @@ describe('auto-reply worker', () => {
     expect(autoReplyRescues([newer, older], NOW, 5)).toEqual([older])
     // One room only: the usual skip stands.
     expect(autoReplyRescues([older], NOW, 5)).toEqual([])
+    // ...unless they joined in the last 14 days and the message waited 2 hours.
+    const newcomer = { ...older, senderJoinedAt: new Date('2026-09-25T00:00:00.000Z') }
+    expect(autoReplyRescues([newcomer], NOW, 5)).toEqual([newcomer])
+    expect(autoReplyRescues([{ ...newcomer, createdAt: new Date(NOW.getTime() - 60 * 60_000) }], NOW, 5)).toEqual([])
+    expect(autoReplyRescues([{ ...newcomer, senderJoinedAt: new Date('2026-09-01T00:00:00.000Z') }], NOW, 5)).toEqual([])
+    expect(autoReplyRescues([{ ...newcomer, lastOperatorReplyAt: new Date('2026-10-02T01:00:00.000Z') }], NOW, 5)).toEqual([])
     // An account wrote to them after their first waiting message: they heard back.
     const answeredSince = new Date('2026-10-02T01:00:00.000Z')
     expect(autoReplyRescues([{ ...older, lastOperatorReplyAt: answeredSince }, { ...newer, lastOperatorReplyAt: answeredSince }], NOW, 5)).toEqual([])

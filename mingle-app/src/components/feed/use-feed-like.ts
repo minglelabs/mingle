@@ -1,6 +1,7 @@
 "use client";
 
 import { buildClientApiPath } from "@/lib/api-contract";
+import { requestPushPromptAfterLike } from "@/lib/push-prompt";
 import type { LikeMethod } from "@/lib/feed-analytics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { likeFailureFromResponse, optimisticLike, reconcileLike, type LikeError, type LikeState } from "./like-state";
@@ -100,6 +101,7 @@ export function useFeedLike(options: UseFeedLikeOptions): UseFeedLikeReturn {
           setState(confirmed);
           onChange?.(confirmed);
         }
+        if (nextLiked) requestPushPromptAfterLike();
         onCommitted?.(nextLiked, method);
       } catch {
         setState(prev);
