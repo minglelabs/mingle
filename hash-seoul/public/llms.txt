@@ -18,5 +18,7 @@ Key facts:
 
 - [About Hash Seoul (English)](https://hashseoul-win.minglelabs.app/about): plain-text guide with tables and FAQ
 - [해시서울 소개 (한국어)](https://hashseoul-win.minglelabs.app/ko/about): 한국어 안내와 자주 묻는 질문
+- [Hash Seoulとは (日本語)](https://hashseoul-win.minglelabs.app/ja/about): 日本語の案内とよくある質問
+- [Hash Seoul介绍 (简体中文)](https://hashseoul-win.minglelabs.app/zh/about): 中文介绍和常见问题
 - [Hash Seoul guide on the HashChat blog](https://hashchat.minglelabs.app/blogs/hash-seoul): the full guide, in 15 languages
 - [HashChat](https://hashchat.minglelabs.app/): the app by the same team
