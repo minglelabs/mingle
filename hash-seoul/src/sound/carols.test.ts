@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAROLS, chordNotes, midiOf } from './carols.ts';
+import { CAROLS, chordNotes, midiOf, readCarol } from './carols.ts';
 
 describe('the carols', () => {
   it('are at least ten, each with its own name', () => {
@@ -26,7 +26,7 @@ describe('the carols', () => {
   it('end on a note of their last chord, and every bar starts on or beside a note of its chord', () => {
     for (const carol of CAROLS) {
       const last = carol.notes[carol.notes.length - 1];
-      const chord = chordNotes(carol.bars[carol.bars.length - 1].chord).map((midi) => midi % 12);
+      const chord = chordNotes(carol.chords[carol.chords.length - 1].chord).map((midi) => midi % 12);
       expect(chord, carol.id).toContain(last.midi % 12);
     }
   });
@@ -36,5 +36,8 @@ describe('the carols', () => {
     expect(midiOf('Bb4')).toBe(70);
     expect(chordNotes('Am')).toEqual([57, 60, 64]);
     expect(chordNotes('C')).toEqual([60, 64, 67]);
+    expect(chordNotes('G7')).toEqual([55, 59, 62, 65]);
+    // Chords share a bar evenly, and one named twice in a row is held.
+    expect(readCarol({ id: 'x', title: 'x', beats: 3, bpm: 60, score: 'Am E E: A4/3' }).chords).toEqual([{ at: 0, beats: 1, chord: 'Am' }, { at: 1, beats: 2, chord: 'E' }]);
   });
 });

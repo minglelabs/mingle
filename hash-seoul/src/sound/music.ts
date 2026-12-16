@@ -1,6 +1,6 @@
 // The square's background music, made on the spot with Web Audio (no sound
 // files): the carols of carols.ts, shuffled, each played the way of the place
-// the visitor is in.
+// the visitor is in, twice through, with a second voice the second time.
 //   square: quiet and bright, as a shop street plays them today: a bell-like
 //           electric piano, a soft pad, a bass and sleigh bells.
 //   palace: slow, on a gayageum (plucked, slid into, shaken on long notes)
@@ -9,7 +9,7 @@
 // A whole song is scheduled at once, so a page whose timers are slowed down
 // (a tab in the back) keeps time. It plays only while the page's sound is on.
 
-import { CAROLS, chordNotes, type Carol } from './carols.ts';
+import { CAROLS, chordAt, chordNotes, type Carol } from './carols.ts';
 
 export type MusicStyle = 'square' | 'palace' | 'fair';
 
@@ -83,6 +83,25 @@ function thump(sink: Sink, at: number, peak: number, from = 120, to = 48): void 
 
 // ---- the three ways ----
 
+/** A second voice under the tune: the nearest note of the chord a third to a sixth below. */
+export function harmonyUnder(midi: number, chord: number[]): number | null {
+  for (let below = midi - 3; below >= midi - 9; below--) if (chord.some((note) => (note - below) % 12 === 0)) return below;
+  return null;
+}
+
+/** Where in a bar the bass and the drum fall: the felt beats, and the bar's middle when it has one. */
+function pulses(carol: Carol): { count: number; middle: number | null } {
+  const count = carol.beats / carol.pulse;
+  return { count, middle: count % 2 === 0 ? (count / 2) * carol.pulse : null };
+}
+
+/** The bass of a bar: the root as each chord comes in, its fifth at the bar's middle when the chord holds. */
+function bassAt(carol: Carol, at: number): number {
+  const harmony = chordAt(carol, at);
+  const chord = chordNotes(harmony.chord);
+  return Math.abs(harmony.at - at) < 1e-6 ? chord[0] : chord[2];
+}
+
 function square(sink: Sink, carol: Carol, start: number, beat: number, pass: number): void {
   for (const note of carol.notes) {
     const at = start + note.at * beat;
@@ -92,22 +111,30 @@ function square(sink: Sink, carol: Carol, start: number, beat: number, pass: num
     voice(sink, 'sine', freq, at, hold, 0.34, 0.006, 0.9);
     voice(sink, 'sine', freq * 2, at, hold * 0.5, 0.09, 0.004, 0.4);
     voice(sink, 'sine', freq * 4.01, at, 0.08, 0.05, 0.003, 0.15);
-    // The second time through, a music box an octave over it.
-    if (pass === 1) voice(sink, 'triangle', freq * 2, at, 0.12, 0.05, 0.003, 0.5);
+    if (pass === 1) {
+      // The second time through, a celesta an octave over it, and a soft second voice under the longer notes.
+      voice(sink, 'sine', freq * 2, at, 0.1, 0.07, 0.002, 0.7);
+      voice(sink, 'triangle', freq * 4, at, 0.03, 0.02, 0.002, 0.2);
+      const under = note.beats * beat >= 0.3 ? harmonyUnder(note.midi, chordNotes(chordAt(carol, note.at).chord)) : null;
+      if (under !== null) voice(sink, 'sine', hz(under + 12), at + 0.01, hold, 0.16, 0.02, 0.7);
+    }
   }
   const pad = sink.context.createBiquadFilter();
   pad.type = 'lowpass';
   pad.frequency.value = 1100;
   pad.connect(sink.out);
+  for (const harmony of carol.chords) {
+    const at = start + harmony.at * beat;
+    const chord = chordNotes(harmony.chord);
+    for (const midi of chord) voice(sink, 'triangle', hz(midi), at, harmony.beats * beat * 0.9, (0.075 * 3) / chord.length, 0.12, 0.5, pad);
+  }
+  const { count, middle } = pulses(carol);
   for (const bar of carol.bars) {
     const at = start + bar.at * beat;
-    const length = carol.beats * beat;
-    const chord = chordNotes(bar.chord);
-    for (const midi of chord) voice(sink, 'triangle', hz(midi), at, length * 0.9, 0.075, 0.12, 0.5, pad);
-    voice(sink, 'sine', hz(chord[0] - 24), at, length * 0.45, 0.3, 0.02, 0.3);
-    if (carol.beats === 4) voice(sink, 'sine', hz(chord[2] - 24), at + 2 * beat, beat * 0.9, 0.22, 0.02, 0.25);
+    voice(sink, 'sine', hz(bassAt(carol, bar.at) - 24), at, carol.beats * beat * 0.45, 0.3, 0.02, 0.3);
+    if (middle !== null) voice(sink, 'sine', hz(bassAt(carol, bar.at + middle) - 24), at + middle * beat, beat * carol.pulse * 0.9, 0.22, 0.02, 0.25);
     // Sleigh bells on every beat, a little louder on the off-beats.
-    for (let step = 0; step < carol.beats; step++) hiss(sink, at + step * beat, 0.07, step % 2 ? 0.05 : 0.03, 'bandpass', 7200, 3);
+    for (let step = 0; step < count; step++) hiss(sink, at + step * carol.pulse * beat, 0.07, step % 2 ? 0.05 : 0.03, 'bandpass', 7200, 3);
   }
 }
 
@@ -149,17 +176,18 @@ function palace(sink: Sink, carol: Carol, start: number, beat: number, pass: num
     const long = note.beats * beat >= 0.9;
     pluck(sink, note.midi + (pass === 1 ? 12 : 0), at, Math.max(0.9, note.beats * beat * 1.6), 0.5, long);
   }
+  // The low strings: each chord's root as it comes in, the fifth before the bar closes.
+  for (const harmony of carol.chords) pluck(sink, chordNotes(harmony.chord)[0] - 12, start + harmony.at * beat, 2.2, 0.34, false);
+  const { count } = pulses(carol);
   for (const bar of carol.bars) {
     const at = start + bar.at * beat;
-    const chord = chordNotes(bar.chord);
-    // The low strings: the root as the bar opens, its fifth before the bar closes.
-    pluck(sink, chord[0] - 12, at, 2.2, 0.34, false);
-    pluck(sink, chord[2] - 12, at + (carol.beats - 1) * beat, 1.2, 0.2, false);
+    const lastBeat = (count - 1) * carol.pulse;
+    if (count > 1) pluck(sink, chordNotes(chordAt(carol, bar.at + lastBeat).chord)[2] - 12, at + lastBeat * beat, 1.2, 0.2, false);
     // The janggu: both hands as the bar opens (덩), the stick alone after (덕), the palm between (쿵).
     thump(sink, at, 0.3, 110, 62);
     hiss(sink, at, 0.05, 0.1, 'bandpass', 1900, 2);
-    if (carol.beats >= 3) hiss(sink, at + (carol.beats - 1) * beat, 0.045, 0.07, 'bandpass', 2300, 2);
-    if (carol.beats === 4) thump(sink, at + 2 * beat, 0.16, 100, 60);
+    if (count >= 2) hiss(sink, at + lastBeat * beat, 0.045, 0.07, 'bandpass', 2300, 2);
+    if (count === 4) thump(sink, at + 2 * beat, 0.16, 100, 60);
   }
 }
 
@@ -188,22 +216,27 @@ function fair(sink: Sink, carol: Carol, start: number, beat: number, pass: numbe
     const freq = hz(note.midi + 12);
     voice(sink, 'square', freq, at, hold, 0.11, 0.012, 0.06, pipes);
     voice(sink, 'triangle', freq * 2, at, hold, 0.1, 0.012, 0.06, pipes);
-    // Bells over the pipes the second time round.
-    if (pass === 1) voice(sink, 'sine', freq * 4, at, 0.05, 0.07, 0.002, 0.35);
-  }
-  for (const bar of carol.bars) {
-    const at = start + bar.at * beat;
-    const chord = chordNotes(bar.chord);
-    // Oom: the bass and the big drum. Pah: the chord and a cymbal.
-    const ooms = carol.beats === 4 ? [0, 2] : [0];
-    for (const [index, step] of ooms.entries()) {
-      voice(sink, 'triangle', hz((index ? chord[2] : chord[0]) - 24), at + step * beat, beat * 0.55, 0.42, 0.008, 0.08);
-      thump(sink, at + step * beat, 0.34);
+    if (pass === 1) {
+      // Bells over the pipes the second time round, and the pipes in thirds.
+      voice(sink, 'sine', freq * 4, at, 0.05, 0.07, 0.002, 0.35);
+      const under = harmonyUnder(note.midi, chordNotes(chordAt(carol, note.at).chord));
+      if (under !== null) voice(sink, 'square', hz(under + 12), at, hold, 0.06, 0.012, 0.06, pipes);
     }
-    for (let step = 0; step < carol.beats; step++) {
-      if (ooms.includes(step)) continue;
-      for (const midi of chord) voice(sink, 'square', hz(midi), at + step * beat, beat * 0.3, 0.035, 0.006, 0.05, pipes);
-      hiss(sink, at + step * beat, 0.05, 0.05, 'highpass', 6500);
+  }
+  const { count } = pulses(carol);
+  for (const bar of carol.bars) {
+    // Oom: the bass and the big drum. Pah: the chord and a cymbal.
+    const ooms = count === 4 ? [0, 2] : [0];
+    for (let step = 0; step < count; step++) {
+      const beatAt = bar.at + step * carol.pulse;
+      const at = start + beatAt * beat;
+      if (ooms.includes(step)) {
+        voice(sink, 'triangle', hz(bassAt(carol, beatAt) - 24), at, beat * carol.pulse * 0.55, 0.42, 0.008, 0.08);
+        thump(sink, at, 0.34);
+        continue;
+      }
+      for (const midi of chordNotes(chordAt(carol, beatAt).chord)) voice(sink, 'square', hz(midi), at, beat * carol.pulse * 0.3, 0.035, 0.006, 0.05, pipes);
+      hiss(sink, at, 0.05, 0.05, 'highpass', 6500);
     }
   }
 }
