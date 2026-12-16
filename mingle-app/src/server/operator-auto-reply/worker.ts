@@ -97,13 +97,15 @@ export function popularityFactor(followers: number, activeRooms: number): number
 }
 
 /**
- * The share of messages an account leaves unanswered (staff, 2026-12-12: the
- * reply rate stays under half, and a popular account answers far less):
- * 55% for an account nobody follows or talks to, about 62% at 10 points, 79%
- * at 100, 89% at 300, at most 90% (a room counts 3).
+ * The share of messages an account leaves unanswered. Staff 2026-12-12 kept
+ * it over half; the owner raised the reply rate on 2026-12-16 (goal: a new
+ * member's first conversations get an answer, weekly retention 40 %):
+ * 30% for an account nobody follows or talks to, about 37% at 10 points, 54%
+ * at 100, 64% at 300, at most 65% (a room counts 3). A popular account still
+ * answers less than a quiet one.
  */
-export const AUTO_REPLY_MIN_SKIP = 0.55
-export const AUTO_REPLY_MAX_SKIP = 0.9
+export const AUTO_REPLY_MIN_SKIP = 0.3
+export const AUTO_REPLY_MAX_SKIP = 0.65
 export function autoReplySkipChance(followers: number, activeRooms: number): number {
   const score = Math.max(0, followers) + 3 * Math.max(0, activeRooms)
   return Math.min(AUTO_REPLY_MAX_SKIP, AUTO_REPLY_MIN_SKIP + 0.1 * Math.log(1 + score / 10))

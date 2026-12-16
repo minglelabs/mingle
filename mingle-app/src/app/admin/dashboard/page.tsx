@@ -18,6 +18,7 @@ import { RangeNav } from "./range-nav";
 import { OperatorPostStatsSection, startOperatorPostStatsLoad } from "./operator-post-stats-section";
 import { NewUserListSection, NewUserListSectionFallback, startNewUserListLoad } from "./new-user-list-section";
 import { RoomListSection, RoomListSectionFallback, startRoomListLoad } from "./room-list-section";
+import { GoalsSection, GoalsSectionFallback, startGoalDashboardLoad } from "./goals-section";
 import { RetentionSection, RetentionSectionFallback, startSignupRetentionLoad } from "./retention-section";
 import { SnsSection, startSnsDashboardLoad } from "./sns-section";
 import {
@@ -58,7 +59,18 @@ type DashboardTabInput = {
 
 function renderGrowthTab({ range, days }: DashboardTabInput): ReactNode {
   const signupRetention = startSignupRetentionLoad(range);
+  const goals = startGoalDashboardLoad();
   return (
+    <>
+    <section className="mt-6">
+      <h2 className="mb-1 text-sm font-semibold text-slate-600">12월 목표</h2>
+      <p className="mb-2 break-words text-xs text-slate-500">
+        위클리 리텐션은 한 주(월요일 시작)에 활동한 회원 중 다음 주에도 활동한 비율입니다. 활동은 앱 열기(12/16부터 기록)·메시지·글 조회·좋아요·댓글·글쓰기·팔로우입니다. 신규 대화 성공률은 그 주 가입자가 1:1 방에 처음 쓴 뒤 24시간 안에 상대가 답한 비율이고, 24시간이 지난 방만 셉니다. 운영·공식·팀 계정은 빼고 셉니다.
+      </p>
+      <Suspense key="goals" fallback={<GoalsSectionFallback />}>
+        <GoalsSection dashboardPromise={goals} />
+      </Suspense>
+    </section>
     <section className="mt-6">
       <h2 className="mb-1 text-sm font-semibold text-slate-600">가입자 · 리텐션</h2>
       <p className="mb-2 break-words text-xs text-slate-500">
@@ -68,6 +80,7 @@ function renderGrowthTab({ range, days }: DashboardTabInput): ReactNode {
         <RetentionSection dashboardPromise={signupRetention} />
       </Suspense>
     </section>
+    </>
   );
 }
 
