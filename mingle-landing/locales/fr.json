@@ -122,7 +122,8 @@
     "button": "Télécharger"
   },
   "footer": {
-    "copyright": "© 2026 HashChat. Tous droits réservés."
+    "copyright": "© 2026 HashChat. Tous droits réservés.",
+    "hashSeoul": "Hash Seoul : promenez-vous sur la place Gwanghwamun en 3D et parlez au monde"
   },
   "modal": {
     "title": "Inscription au lancement en France",
