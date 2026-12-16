@@ -8,13 +8,16 @@ import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
 import { resolvePushPromptCopy } from "@/i18n/push-prompt-copy";
 import { postNativePushRegister } from "@/lib/native-push";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
-import { PUSH_PROMPT_CLOSED_EVENT, PUSH_PROMPT_DUE_EVENT, PUSH_PROMPT_REOPEN_AWAY_MS, isPushPromptAsked, isPushPromptHeld, markPushPromptAsked, releasePushPrompt } from "@/lib/push-prompt";
+import { PUSH_PROMPT_CLOSED_EVENT, PUSH_PROMPT_DUE_EVENT, PUSH_PROMPT_ON_LANDING_DELAY_MS, PUSH_PROMPT_REOPEN_AWAY_MS, consumePushPromptOnLanding, isNativeShell, isPushPromptAsked, isPushPromptHeld, isWebInstallPromptDue, markPushPromptAsked, markWebInstallPromptShown, releasePushPrompt, requestPushPrompt } from "@/lib/push-prompt";
+import { detectMobileOs, storeUrlFor } from "@/lib/app-store-links";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 
 /**
  * Says why before the system asks: "Want to know when a friend replies?",
- * shown once after a new device's first message, follow or like, or when the
- * app is opened again after a minute away (see @/lib/push-prompt).
+ * shown once right after onboarding, else after a new device's first message,
+ * follow or like, or when the app is opened again after a minute away (see
+ * @/lib/push-prompt). In a phone's browser it asks to install the app, at
+ * most once a day.
  * "Turn on notifications" lets the system prompt come up; "Not now" leaves the
  * hold to run out, and the app asks at a later launch.
  */
@@ -25,16 +28,31 @@ export default function PushPermissionPrompt() {
   const locale = isSupportedLocale(pathLocale) ? pathLocale : DEFAULT_LOCALE;
   const copy = useMemo(() => resolvePushPromptCopy(locale), [locale]);
   const [open, setOpen] = useState(false);
+  // In a phone's browser the same sheet asks to install the app.
+  const [web, setWeb] = useState(false);
   useNativeBannerSuppression(open);
 
   useEffect(() => {
     if (status !== "authenticated") return;
     const handleDue = () => {
+      if (!isNativeShell()) {
+        if (!isWebInstallPromptDue()) return;
+        markWebInstallPromptShown();
+        setWeb(true);
+        setOpen(true);
+        captureMingleClientEvent("mingle_push_prompt", { step: "web_install_shown" });
+        return;
+      }
       if (!isPushPromptHeld() || isPushPromptAsked()) return;
       markPushPromptAsked();
+      setWeb(false);
       setOpen(true);
       captureMingleClientEvent("mingle_push_prompt", { step: "shown" });
     };
+    // Just after onboarding: the sheet opens by itself, once.
+    const landingTimer = consumePushPromptOnLanding()
+      ? window.setTimeout(() => { requestPushPrompt(); }, PUSH_PROMPT_ON_LANDING_DELAY_MS)
+      : null;
     window.addEventListener(PUSH_PROMPT_DUE_EVENT, handleDue);
     // The app was left and opened again: ask now, the person may not come back tomorrow.
     let hiddenAt: number | null = null;
@@ -48,6 +66,7 @@ export default function PushPermissionPrompt() {
     };
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
+      if (landingTimer !== null) window.clearTimeout(landingTimer);
       window.removeEventListener(PUSH_PROMPT_DUE_EVENT, handleDue);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
@@ -55,6 +74,13 @@ export default function PushPermissionPrompt() {
 
   const close = useCallback((allowed: boolean) => {
     setOpen(false);
+    if (web) {
+      captureMingleClientEvent("mingle_push_prompt", { step: allowed ? "web_install_clicked" : "web_install_later" });
+      const os = detectMobileOs(navigator.userAgent);
+      if (allowed && os) window.open(storeUrlFor(os), "_blank", "noopener");
+      window.dispatchEvent(new CustomEvent(PUSH_PROMPT_CLOSED_EVENT, { detail: { allowed: false } }));
+      return;
+    }
     captureMingleClientEvent("mingle_push_prompt", { step: allowed ? "allowed" : "later" });
     if (allowed) {
       releasePushPrompt();
@@ -62,7 +88,7 @@ export default function PushPermissionPrompt() {
       postNativePushRegister();
     }
     window.dispatchEvent(new CustomEvent(PUSH_PROMPT_CLOSED_EVENT, { detail: { allowed } }));
-  }, []);
+  }, [web]);
 
   if (!open) return null;
 
@@ -84,14 +110,14 @@ export default function PushPermissionPrompt() {
           <Bell size={26} strokeWidth={2.2} aria-hidden />
         </span>
         <h2 className="mt-4 text-[1.25rem] font-extrabold leading-snug text-gray-950">{copy.title}</h2>
-        <p className="mt-2 text-[0.92rem] leading-relaxed text-gray-600">{copy.body}</p>
+        <p className="mt-2 text-[0.92rem] leading-relaxed text-gray-600">{web ? copy.webBody : copy.body}</p>
         <button
           type="button"
           data-qa="push-permission-prompt-allow"
           onClick={() => close(true)}
           className="mt-5 flex h-14 w-full items-center justify-center rounded-2xl bg-[#FBBC32] text-[1rem] font-extrabold text-slate-950 active:scale-[0.985]"
         >
-          {copy.allow}
+          {web ? copy.webAllow : copy.allow}
         </button>
         <button
           type="button"

@@ -30,7 +30,7 @@ describe("people-discovery", () => {
     expect(decodePeopleDiscoveryCursor(null)).toBeNull();
     expect(decodePeopleDiscoveryCursor("nope")).toBe("invalid");
     expect(decodePeopleDiscoveryCursor("x".repeat(600))).toBe("invalid");
-    const outOfRange = Buffer.from(JSON.stringify({ tier: 40, lastSeenAt: cursor.lastSeenAt.toISOString(), id: "u1" })).toString("base64url");
+    const outOfRange = Buffer.from(JSON.stringify({ tier: 60, lastSeenAt: cursor.lastSeenAt.toISOString(), id: "u1" })).toString("base64url");
     expect(decodePeopleDiscoveryCursor(outOfRange)).toBe("invalid");
   });
 
@@ -71,8 +71,8 @@ describe("people-discovery", () => {
     expect(text).toContain("THEN (CASE WHEN u.is_operator THEN 4 ELSE 0 END) WHEN u.last_seen_at >= (?::timestamptz AT TIME ZONE 'UTC') THEN (CASE WHEN u.is_operator THEN 12 ELSE 8 END) ELSE 16 END");
     expect(sql.values).toContain(new Date(now.getTime() - 5 * 60_000).toISOString());
     expect(sql.values).toContain(new Date(now.getTime() - 12 * 3_600_000).toISOString());
-    const offlineCursor = Buffer.from(JSON.stringify({ tier: 39, lastSeenAt: now.toISOString(), id: "u1" })).toString("base64url");
-    expect(decodePeopleDiscoveryCursor(offlineCursor)).toMatchObject({ tier: 39 });
+    const offlineCursor = Buffer.from(JSON.stringify({ tier: 59, lastSeenAt: now.toISOString(), id: "u1" })).toString("base64url");
+    expect(decodePeopleDiscoveryCursor(offlineCursor)).toMatchObject({ tier: 59 });
   });
 
   it("cuts a bio to one card line", () => {
@@ -93,7 +93,8 @@ describe("people-discovery", () => {
 
   it("puts members a push can reach first inside a group (owner, 2026-12-16)", () => {
     const sql = buildPeopleDiscoverySql({ viewerId: "v", viewerIsKorean: false, cursor: null, take: 21 }).sql.replace(/\s+/g, " ");
-    expect(sql).toContain("WHEN u.is_operator = false AND EXISTS (SELECT 1 FROM app.app_user_push_tokens pt WHERE pt.user_id = u.id) THEN 0 ELSE 1 END");
-    expect(sql).toMatch(/\) \* 2 \+ CASE/);
+    expect(sql).toContain("WHEN u.is_operator THEN 1 WHEN NOT EXISTS (SELECT 1 FROM app.app_user_push_tokens pt WHERE pt.user_id = u.id) THEN 2");
+    expect(sql).toContain("SELECT 1 FROM app.app_messages wm WHERE wm.user_id = u.id");
+    expect(sql).toMatch(/\) \* 3 \+ CASE/);
   });
 });

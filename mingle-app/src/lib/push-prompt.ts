@@ -113,7 +113,7 @@ export function markPushPromptAsked(storage: PushPromptStorage | null = resolveB
 export const PUSH_PROMPT_AFTER_SEND_DELAY_MS = 1500
 
 export function requestPushPromptAfterSend(delayMs: number = PUSH_PROMPT_AFTER_SEND_DELAY_MS): boolean {
-  if (typeof window === 'undefined' || !isPushPromptHeld() || isPushPromptAsked()) return false
+  if (!isPushPromptDue()) return false
   window.setTimeout(() => { requestPushPrompt() }, delayMs)
   return true
 }
@@ -135,7 +135,76 @@ export const requestPushPromptAfterLike = requestPushPromptAfterSend
 export const PUSH_PROMPT_REOPEN_AWAY_MS = 60_000
 
 export function requestPushPrompt(): boolean {
-  if (typeof window === 'undefined' || !isPushPromptHeld() || isPushPromptAsked()) return false
+  if (!isPushPromptDue()) return false
   window.dispatchEvent(new CustomEvent(PUSH_PROMPT_DUE_EVENT))
   return true
+}
+
+/** Inside the iOS / Android app (a push can be asked for), not a browser. */
+export function isNativeShell(): boolean {
+  return typeof window !== 'undefined' && typeof window.ReactNativeWebView?.postMessage === 'function'
+}
+
+/**
+ * Whether the sheet would open now. In the app: a held device not asked yet.
+ * In a phone's browser, where no push can come, the sheet asks to install the
+ * app instead (owner, 2026-12-16: 25 web sign-ups this month could get no
+ * push at all), at most once a day.
+ */
+export function isPushPromptDue(): boolean {
+  if (typeof window === 'undefined') return false
+  if (!isNativeShell()) return isWebInstallPromptDue()
+  return isPushPromptHeld() && !isPushPromptAsked()
+}
+
+export const LS_KEY_WEB_INSTALL_PROMPT_DAY = 'mingle.webInstallPrompt.day'
+
+export function isWebInstallPromptDue(
+  now: Date = new Date(),
+  storage: PushPromptStorage | null = resolveBrowserStorage(),
+  userAgent: string = typeof navigator === 'undefined' ? '' : navigator.userAgent,
+): boolean {
+  if (!/iPhone|iPad|iPod|Android/i.test(userAgent)) return false
+  try {
+    return storage?.getItem(LS_KEY_WEB_INSTALL_PROMPT_DAY) !== now.toISOString().slice(0, 10)
+  } catch {
+    return true
+  }
+}
+
+export function markWebInstallPromptShown(now: Date = new Date(), storage: PushPromptStorage | null = resolveBrowserStorage()): void {
+  try {
+    storage?.setItem(LS_KEY_WEB_INSTALL_PROMPT_DAY, now.toISOString().slice(0, 10))
+  } catch {
+    // It may come again today.
+  }
+}
+
+/**
+ * Right after onboarding the sheet opens by itself (owner, 2026-12-16,
+ * replacing "after the first conversation" of 12-02: new members with a push
+ * who wrote kept 7 of 9 a week later, those without 5 of 19, and most new
+ * members never did the thing that opened it). Kept in storage because
+ * finishing onboarding may reload the page into another language.
+ */
+export const LS_KEY_PUSH_PROMPT_ON_LANDING = 'mingle.pushPrompt.onLanding'
+export const PUSH_PROMPT_ON_LANDING_DELAY_MS = 1200
+
+export function markPushPromptOnLanding(storage: PushPromptStorage | null = resolveBrowserStorage()): void {
+  try {
+    storage?.setItem(LS_KEY_PUSH_PROMPT_ON_LANDING, '1')
+  } catch {
+    // Then it waits for the first message, follow or like.
+  }
+}
+
+/** True once, after onboarding marked it. */
+export function consumePushPromptOnLanding(storage: PushPromptStorage | null = resolveBrowserStorage()): boolean {
+  try {
+    if (storage?.getItem(LS_KEY_PUSH_PROMPT_ON_LANDING) !== '1') return false
+    storage.removeItem(LS_KEY_PUSH_PROMPT_ON_LANDING)
+    return true
+  } catch {
+    return false
+  }
 }
