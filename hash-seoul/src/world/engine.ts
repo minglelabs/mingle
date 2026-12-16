@@ -9,7 +9,7 @@ import { BUSKING_SCREEN } from './busking.ts';
 import { DIVE_RATE, AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
 import { BUSKING, BREAD_STALL, HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { REACH, ridePose } from '../../shared/carousel.ts';
-import { CLEAR_WEATHER, christmasSeason, seoulClock, sunPosition, type Weather } from '../../shared/seoul.ts';
+import { CLEAR_WEATHER, christmasSeason, seoulClock, squareWeather, sunPosition, type Weather } from '../../shared/seoul.ts';
 import { AVATAR_NIGHT, Avatar, BlobShadows, lookColor } from './avatar.ts';
 import { ARRIVAL_LOOK, BODY_CENTER, DRESS_SEC, FALL_SEC, STAND_UP_SEC, WATCHED_FROM, arrivalFov, arrivalView, createComets, placeArrived, placeArriving, type ArrivalPose, type Comets } from './arrival.ts';
 import { createDiveSky, type DiveSky } from './divesky.ts';
@@ -1342,16 +1342,22 @@ export class Engine {
     return at === undefined ? Date.now() : at + this.time * 1000;
   }
 
+  /** Seoul's weather as the square shows it: a preview's fixed weather as it is, else snow for a white Christmas. */
+  private squareWeather(at: number): Weather {
+    return this.options.sky?.weather ? this.weather : squareWeather(this.weather, at);
+  }
+
   skyNow(): { at: number; altitude: number; night: number; weather: Weather; christmas: boolean; fireworks: boolean; guards: Guards['state'] } {
     const at = this.options.sky?.at ?? Date.now();
-    return { at, altitude: sunPosition(at).altitude, night: this.atmosphere.night, weather: this.weather, christmas: this.christmas.christmas, fireworks: this.fireworks.active, guards: { ...this.guards.state } };
+    return { at, altitude: sunPosition(at).altitude, night: this.atmosphere.night, weather: this.squareWeather(at), christmas: this.christmas.christmas, fireworks: this.fireworks.active, guards: { ...this.guards.state } };
   }
 
   private paintSky(): void {
     this.skyAge = 0;
     const at = this.options.sky?.at ?? Date.now();
     const sun = sunPosition(at);
-    this.atmosphere.set({ altitude: sun.altitude, azimuth: sun.azimuth, weather: this.weather });
+    const weather = this.squareWeather(at);
+    this.atmosphere.set({ altitude: sun.altitude, azimuth: sun.azimuth, weather });
     const night = this.atmosphere.night;
     AVATAR_NIGHT.value = night;
     const hour = seoulClock(at).hour;
@@ -1366,11 +1372,11 @@ export class Engine {
     this.christmas.setNight(night);
     this.berries.setNight(night);
     // Fireworks on dry, clear-enough nights in Seoul's evening (19:00 to 01:00).
-    const wet = ['rain', 'storm', 'sleet', 'fog'].includes(this.weather.kind);
+    const wet = ['rain', 'storm', 'sleet', 'fog'].includes(weather.kind);
     this.fireworks.setActive(night > 0.6 && (hour >= 19 || hour < 1) && !wet);
-    // The new year's first ten minutes in Seoul: a finale (the countdown is on the page, see ui/Meetup.tsx).
+    // The first ten minutes of the new year and of Christmas Day in Seoul: a finale (the countdown is on the page, see ui/Meetup.tsx).
     const { month: m, day: d, minute } = seoulClock(at);
-    this.fireworks.setFinale(m === 1 && d === 1 && hour === 0 && minute < 10);
+    this.fireworks.setFinale(((m === 1 && d === 1) || (m === 12 && d === 25)) && hour === 0 && minute < 10);
     (this.lanternGlow.material as THREE.PointsMaterial).opacity = 0.25 + night * 0.75;
     // Petals drift only in cherry season (and not on the lowest tier).
     const month = seoulClock(at).month;

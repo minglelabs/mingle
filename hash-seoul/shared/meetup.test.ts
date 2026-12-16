@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { meetup, newYearMoment, SEOUL_OFFSET_MS } from './seoul.ts';
+import { meetup, holidayMoment, SEOUL_OFFSET_MS, squareWeather, CLEAR_WEATHER } from './seoul.ts';
 
 const kst = (y: number, m: number, d: number, h: number, min = 0, s = 0) => Date.UTC(y, m - 1, d, h, min, s) - SEOUL_OFFSET_MS;
 
@@ -16,8 +16,16 @@ describe('meetup', () => {
   });
 
   it('counts the last minute of the year, then greets the new one', () => {
-    expect(newYearMoment(kst(2026, 12, 31, 23, 59, 50))).toEqual({ left: 10 });
-    expect(newYearMoment(kst(2027, 1, 1, 0, 0, 30))).toEqual({ year: 2027 });
-    expect(newYearMoment(kst(2026, 12, 31, 23, 58))).toBeNull();
+    expect(holidayMoment(kst(2026, 12, 31, 23, 59, 50))).toEqual({ kind: 'newyear', left: 10 });
+    expect(holidayMoment(kst(2027, 1, 1, 0, 0, 30))).toEqual({ kind: 'newyear', year: 2027 });
+    expect(holidayMoment(kst(2026, 12, 31, 23, 58))).toBeNull();
+  });
+
+  it('does the same into Christmas Day, with snow from Christmas Eve evening', () => {
+    expect(meetup(kst(2026, 12, 24, 23, 40))).toMatchObject({ kind: 'xmas', on: true });
+    expect(holidayMoment(kst(2026, 12, 24, 23, 59, 55))).toEqual({ kind: 'xmas', left: 5 });
+    expect(holidayMoment(kst(2026, 12, 25, 0, 1))).toEqual({ kind: 'xmas', merry: true });
+    expect(squareWeather(CLEAR_WEATHER, kst(2026, 12, 24, 19)).kind).toBe('snow');
+    expect(squareWeather(CLEAR_WEATHER, kst(2026, 12, 26, 1)).kind).toBe('clear');
   });
 });
