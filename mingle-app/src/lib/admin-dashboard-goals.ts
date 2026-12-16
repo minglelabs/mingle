@@ -24,8 +24,10 @@ export const GOAL_WEEKS = 5;
 export const TEAM_HANDLES = ["royce", "hknam", "awoob9", "jiyeon", "roycehyeongkeolnam"] as const;
 
 export type WeeklyRetentionRow = { weekStart: string; active: number; kept: number; complete: boolean };
-export type NewConversationRow = { weekStart: string; rooms: number; answered: number; members: number; membersAnswered: number };
-export type GoalDashboard = { retention: WeeklyRetentionRow[]; conversations: NewConversationRow[] };
+export type NewConversationRow = { weekStart: string; rooms: number; answered: number; members: number; membersAnswered: number; memberRooms: number; memberRoomsAnswered: number };
+/** Signups of a week, and how many of them a push can reach now. */
+export type NewMemberPushRow = { weekStart: string; signups: number; reachable: number };
+export type GoalDashboard = { retention: WeeklyRetentionRow[]; conversations: NewConversationRow[]; push: NewMemberPushRow[] };
 
 const TEAM_LIST = TEAM_HANDLES.map((handle) => `'${handle}'`).join(", ");
 
@@ -79,7 +81,8 @@ const NEW_CONVERSATIONS_SQL = `with members as materialized (
     where (select count(*) from "app"."app_conversation_channel_members" as k where k."channel_id" = c."id") = 2
   ),
   tries as (
-    select r.*, (select min(x."created_at") from "app"."app_messages" as x where x."session_key" = r."session_key" and x."user_id" = r.uid) as first_sent
+    select r.*, (select min(x."created_at") from "app"."app_messages" as x where x."session_key" = r."session_key" and x."user_id" = r.uid) as first_sent,
+      o."is_operator" as to_operator
     from rooms as r join "app"."app_users" as o on o."id" = r.other and o."is_official" = false
   ),
   results as (
@@ -95,15 +98,25 @@ const NEW_CONVERSATIONS_SQL = `with members as materialized (
     count(*)::int as rooms,
     count(*) filter (where answered)::int as answered,
     count(distinct uid)::int as members,
-    count(distinct uid) filter (where answered)::int as "membersAnswered"
+    count(distinct uid) filter (where answered)::int as "membersAnswered",
+    count(*) filter (where not to_operator)::int as "memberRooms",
+    count(*) filter (where not to_operator and answered)::int as "memberRoomsAnswered"
   from results group by 1 order by 1 desc`;
 
+const NEW_MEMBER_PUSH_SQL = `select to_char(date_trunc('week', r."created_at"), 'YYYY-MM-DD') as "weekStart",
+    count(*)::int as signups,
+    count(*) filter (where exists (select 1 from "app"."app_user_push_tokens" as t where t."user_id" = r."id"))::int as reachable
+  from (${REAL_MEMBERS}) as r
+  where r."created_at" >= date_trunc('week', now() at time zone 'utc') - interval '${GOAL_WEEKS - 1} week'
+  group by 1 order by 1 desc`;
+
 export async function loadGoalDashboard(): Promise<GoalDashboard> {
-  const [retention, conversations] = await Promise.all([
+  const [retention, conversations, push] = await Promise.all([
     prisma.$queryRawUnsafe<WeeklyRetentionRow[]>(WEEKLY_RETENTION_SQL),
     prisma.$queryRawUnsafe<NewConversationRow[]>(NEW_CONVERSATIONS_SQL),
+    prisma.$queryRawUnsafe<NewMemberPushRow[]>(NEW_MEMBER_PUSH_SQL),
   ]);
-  return { retention, conversations };
+  return { retention, conversations, push };
 }
 
 /** The latest finished week: the one the goal is read from. */
@@ -116,4 +129,4 @@ export function share(part: number, whole: number): number | null {
 }
 
 /** Exposed for a read-only check against production. */
-export const __GOAL_SQL_FOR_CHECKS = { WEEKLY_RETENTION_SQL, NEW_CONVERSATIONS_SQL };
+export const __GOAL_SQL_FOR_CHECKS = { WEEKLY_RETENTION_SQL, NEW_CONVERSATIONS_SQL, NEW_MEMBER_PUSH_SQL };

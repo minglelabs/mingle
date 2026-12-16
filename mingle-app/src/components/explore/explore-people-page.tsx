@@ -26,6 +26,7 @@ import { resolvePeopleDiscoveryCopy, type PeopleDiscoveryCopy } from "@/i18n/peo
 import { formatProfileAge } from "@/i18n/profile-age-copy";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { requestPushPromptAfterFollow } from "@/lib/push-prompt";
 import { countryFlagEmoji, getCountryDisplayName } from "@/lib/nationality";
 import { normalizeProfileImageCrop } from "@/lib/profile-image-crop";
 import { requestProfileBasics } from "@/lib/profile-basics";
@@ -221,6 +222,7 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
     try {
       const response = await fetch(buildClientApiPath(`/users/${encodeURIComponent(person.id)}/follow`), { method: next ? "POST" : "DELETE" });
       if (!response.ok) throw new Error("follow_failed");
+      if (next) requestPushPromptAfterFollow();
     } catch {
       setFollowing(person.id, !next);
       toast(actionLabels.failed);

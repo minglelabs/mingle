@@ -23,6 +23,7 @@ function percent(value: number | null): string {
 const RETENTION_LABEL = "위클리 리텐션 (목표 40%)";
 const CONVERSATION_LABEL = "신규 대화 성공률 (목표 80%)";
 const CONVERSATION_MEMBER_LABEL = "신규 중 답장 받은 사람";
+const PUSH_LABEL = "신규 푸시 등록률";
 
 export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Promise<GoalDashboard> }) {
   let dashboard: GoalDashboard | null = null;
@@ -40,13 +41,14 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
   }
   const retention = latestCompleteRetention(dashboard.retention);
   const latestConversation = dashboard.conversations[0] ?? null;
+  const push = dashboard.push[0] ?? null;
   const retentionShare = retention ? share(retention.kept, retention.active) : null;
   const roomShare = latestConversation ? share(latestConversation.answered, latestConversation.rooms) : null;
   const memberShare = latestConversation ? share(latestConversation.membersAnswered, latestConversation.members) : null;
   const mark = (value: number | null, goal: number) => (value === null ? "" : value >= goal ? " ✓" : "");
   return (
     <div className="space-y-3">
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile
           label={RETENTION_LABEL}
           value={`${percent(retentionShare)}${mark(retentionShare, GOAL_WEEKLY_RETENTION)}`}
@@ -61,6 +63,11 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
           label={CONVERSATION_MEMBER_LABEL}
           value={`${percent(memberShare)}${mark(memberShare, GOAL_NEW_CONVERSATION_SUCCESS)}`}
           note={latestConversation ? `대화를 시도한 ${latestConversation.members}명 중 ${latestConversation.membersAnswered}명` : ""}
+        />
+        <StatTile
+          label={PUSH_LABEL}
+          value={percent(push ? share(push.reachable, push.signups) : null)}
+          note={push ? `${formatShortDay(push.weekStart)} 주 가입 ${push.signups}명 중 ${push.reachable}명` : ""}
         />
       </dl>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -94,6 +101,8 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
                 <th className="px-3 py-2 text-left font-medium">가입 주</th>
                 <th className="px-3 py-2 text-right font-medium">대화 성공</th>
                 <th className="px-3 py-2 text-right font-medium">사람 기준</th>
+                <th className="px-3 py-2 text-right font-medium">실제 회원에게</th>
+                <th className="px-3 py-2 text-right font-medium">운영 계정에게</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -108,6 +117,14 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
                     {percent(share(row.membersAnswered, row.members))}
                     <span className="ml-1 text-xs text-slate-400">{`${row.membersAnswered}/${row.members}`}</span>
                   </td>
+                  <td className="px-3 py-2 text-right text-slate-900">
+                    {percent(share(row.memberRoomsAnswered, row.memberRooms))}
+                    <span className="ml-1 text-xs text-slate-400">{`${row.memberRoomsAnswered}/${row.memberRooms}`}</span>
+                  </td>
+                  <td className="px-3 py-2 text-right text-slate-900">
+                    {percent(share(row.answered - row.memberRoomsAnswered, row.rooms - row.memberRooms))}
+                    <span className="ml-1 text-xs text-slate-400">{`${row.answered - row.memberRoomsAnswered}/${row.rooms - row.memberRooms}`}</span>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -120,10 +137,11 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
 
 export function GoalsSectionFallback() {
   return (
-    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <StatTilePlaceholder label={RETENTION_LABEL} note="" />
       <StatTilePlaceholder label={CONVERSATION_LABEL} note="" />
       <StatTilePlaceholder label={CONVERSATION_MEMBER_LABEL} note="" />
+      <StatTilePlaceholder label={PUSH_LABEL} note="" />
     </dl>
   );
 }

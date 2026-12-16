@@ -29,6 +29,15 @@ export function claimAppOpenDay(userId: string, now: Date = new Date(), storage:
   return true
 }
 
+/** The report did not arrive: the next open today tries again. */
+export function releaseAppOpenDay(userId: string, storage: DayStorage | null = browserStorage()): void {
+  try {
+    storage?.setItem(`${APP_OPEN_STORAGE_PREFIX}${userId}`, '')
+  } catch {
+    // Nothing was stored either.
+  }
+}
+
 function browserStorage(): DayStorage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage
@@ -45,7 +54,9 @@ export function reportAppOpen(userId: string): void {
       headers: { 'Content-Type': 'application/json', 'x-mingle-user-id': getOrCreateTrackingUserId() },
       body: JSON.stringify({ eventType: 'app_open', metadata: { pathname: window.location.pathname } }),
       keepalive: true,
-    }).catch(() => {})
+    }).then((response) => {
+      if (!response.ok) releaseAppOpenDay(userId)
+    }).catch(() => releaseAppOpenDay(userId))
   } catch {
     // Counting must never affect the app.
   }

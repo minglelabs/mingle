@@ -51,6 +51,8 @@ export type PushMessage = {
    * delivered one (same `collapseKey`) with the "deleted message" placeholder.
    */
   recalled?: boolean;
+  /** conversation_message only: a second push for a message not opened yet; the title says who is waiting. */
+  reminder?: boolean;
 };
 
 type PushSendResult = {
@@ -181,6 +183,26 @@ const CONVERSATION_MESSAGE_PUSH_COPY: Record<LegalDocumentLocale, { title: strin
   vi: { title: "Tin nhắn mới", separator: ": " },
 };
 
+// Title of a `conversation_message` reminder (see src/server/reply-reminder),
+// for all 15 primary UI languages. The body is the message itself.
+const REPLY_REMINDER_PUSH_TITLE: Record<LegalDocumentLocale, string> = {
+  ko: "{name}님이 답장을 기다려요",
+  en: "{name} is waiting for your reply",
+  ja: "{name}さんが返信を待っています",
+  "zh-CN": "{name}在等你回复",
+  "zh-TW": "{name}在等你回覆",
+  fr: "{name} attend votre réponse",
+  de: "{name} wartet auf deine Antwort",
+  es: "{name} espera tu respuesta",
+  pt: "{name} está esperando sua resposta",
+  it: "{name} aspetta la tua risposta",
+  ru: "{name} ждёт вашего ответа",
+  ar: "{name} بانتظار ردك",
+  hi: "{name} को आपके जवाब का इंतज़ार है",
+  th: "{name} กำลังรอคำตอบจากคุณ",
+  vi: "{name} đang chờ bạn trả lời",
+};
+
 // `voice_call_started`: someone started voice talk in a room, for all 15
 // primary UI languages. `{name}` is the starter as shown.
 const VOICE_CALL_STARTED_PUSH_COPY: Record<LegalDocumentLocale, { title: string; body: string }> = {
@@ -242,6 +264,7 @@ export function resolvePushCopy(message: PushMessage): { title: string; body: st
     const preview = message.recalled
       ? messageRecallCopy(locale).placeholder
       : (message.messagePreview || "").replace(/\s+/g, " ").trim() || "…";
+    if (message.reminder) return { title: REPLY_REMINDER_PUSH_TITLE[locale].replace("{name}", () => label), body: preview };
     const copy = CONVERSATION_MESSAGE_PUSH_COPY[locale];
     return { title: copy.title, body: `${label}${copy.separator}${preview}` };
   }
@@ -669,6 +692,19 @@ export async function sendPushNotificationForConversationMessage(args: {
 }
 
 /**
+ * One more push for a message still unopened hours later. It replaces the
+ * first one on the device (same collapse key) instead of stacking.
+ */
+export async function sendPushNotificationForReplyReminder(
+  args: Parameters<typeof sendPushNotificationForConversationMessage>[0],
+): Promise<void> {
+  if (!readApnsConfig() && !readFcmConfig()) return;
+  const current = await prisma.appMessage.findUnique({ where: { id: args.messageId }, select: { isDeleted: true } });
+  if (!current || current.isDeleted) return;
+  await deliverConversationMessagePush({ ...args, recalled: false, reminder: true });
+}
+
+/**
  * The sender unsent a message: rewrites the push each recipient already got
  * into the "deleted message" placeholder, silently. A push cannot be taken
  * back, but one with the same collapse key replaces it on the device.
@@ -711,6 +747,7 @@ async function deliverConversationMessagePush(args: {
   senderUserId: string;
   memberUserIds: string[];
   recalled: boolean;
+  reminder?: boolean;
 }): Promise<void> {
   const apnsConfig = readApnsConfig();
   const fcmConfig = readFcmConfig();
@@ -779,6 +816,7 @@ async function deliverConversationMessagePush(args: {
       messagePreview,
       collapseKey,
       ...(args.recalled ? { recalled: true } : {}),
+      ...(args.reminder ? { reminder: true } : {}),
       sessionKey: args.sessionKey,
       ...(channelId ? { conversationId: channelId } : {}),
       ...(navigationUrl ? { navigationUrl } : {}),

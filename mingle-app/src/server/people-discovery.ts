@@ -8,14 +8,16 @@ import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
  * foreigners for a Korean, newest activity first inside each group.
  *
  * Ranked in SQL over the whole candidate set. `tier` packs the ordering keys
- * before `lastSeenAt`:
+ * before `lastSeenAt`: twice the group below, plus 1 for someone who is not
+ * online and is not a member a push can reach (owner, 2026-12-16: reachable
+ * members answered 27 of 65 first messages, the others 4 of 31). The groups:
  *   0 = other side + photo, 1 = other side, no photo,
  *   2 = same side + photo,  3 = same side, no photo,
  * plus 4 for an operator account while it is online or recently active (a
  * real member comes before the operator accounts of the same group; owner,
  * 2026-12-02), plus 8 for "recently active" (seen in the last
  * RECENTLY_ACTIVE_WINDOW_MS but not online) or 16 for everyone else. So
- * tiers 0-7 are online now, 8-15 recently active, 16-19 the rest.
+ * groups 0-7 are online now, 8-15 recently active, 16-19 the rest.
  * Pagination is keyset on (tier asc, lastSeenAt desc, id desc). Someone can go
  * offline between two pages and show up again; the client drops repeats.
  *
@@ -29,7 +31,7 @@ export const NEW_USER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 export const RECENTLY_ACTIVE_WINDOW_MS = 12 * 60 * 60 * 1000;
 /** "Online": seen within the last five minutes (lastSeenAt moves with every tracked request). */
 export const ONLINE_WINDOW_MS = 5 * 60 * 1000;
-export const MAX_DISCOVERY_TIER = 19;
+export const MAX_DISCOVERY_TIER = 39;
 export const MAX_DISCOVERY_CURSOR_LENGTH = 512;
 
 export type PeopleDiscoveryCursor = {
@@ -192,6 +194,12 @@ export function buildPeopleDiscoverySql({
     WHEN u.last_seen_at >= (${onlineSince}::timestamptz AT TIME ZONE 'UTC') THEN (CASE WHEN u.is_operator THEN 4 ELSE 0 END)
     WHEN u.last_seen_at >= (${recentSince}::timestamptz AT TIME ZONE 'UTC') THEN (CASE WHEN u.is_operator THEN 12 ELSE 8 END)
     ELSE 16 END`;
+  // Someone online sees the message anyway. Operator accounts have no device,
+  // so they never pass for a reachable member.
+  const reachRank = Prisma.sql`CASE
+    WHEN u.last_seen_at >= (${onlineSince}::timestamptz AT TIME ZONE 'UTC') THEN 0
+    WHEN u.is_operator = false AND EXISTS (SELECT 1 FROM app.app_user_push_tokens pt WHERE pt.user_id = u.id) THEN 0
+    ELSE 1 END`;
 
   // Born between these dates = the age range (today in UTC).
   const yearsAgo = (years: number) => {
@@ -226,7 +234,7 @@ export function buildPeopleDiscoverySql({
       SELECT
         u.id,
         u.last_seen_at,
-        (${onlineRank} + ${sideRank} + ${photoRank})::int AS tier
+        ((${onlineRank} + ${sideRank} + ${photoRank}) * 2 + ${reachRank})::int AS tier
       FROM app.app_users u
       WHERE u.is_active = true
         AND u.is_deleted = false
