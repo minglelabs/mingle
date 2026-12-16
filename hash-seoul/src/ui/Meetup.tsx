@@ -1,8 +1,8 @@
-// The nightly meetup (21:00 Seoul time at the Wishing Ribbon Tree) and New Year's Eve's countdown: when they are,
+// The nightly meetup (21:00 Seoul time at the Wishing Ribbon Tree) and the countdowns on Christmas Eve and New Year's Eve: when they are,
 // shown on the entry screen and the map sheet, and the last minute of the year counted down over the square.
 
 import { useEffect, useState } from 'react';
-import { MEETUP, meetup, newYearMoment, type Meetup } from '../../shared/seoul.ts';
+import { MEETUP, holidayMoment, meetup, type Meetup } from '../../shared/seoul.ts';
 import { t } from '../i18n/copy.ts';
 import { session } from '../session.ts';
 
@@ -26,8 +26,8 @@ function left(ms: number): string {
 
 /** "Daily meetup · 9 PM Seoul time · in 3h 20m", or that it is on now. */
 export function meetupText(at: Meetup, now: number): string {
-  if (at.on) return t(at.kind === 'newyear' ? 'meetup.onNewyear' : 'meetup.on');
-  return t(at.kind === 'newyear' ? 'meetup.newyear' : 'meetup.next', { left: left(at.startsAt - now) });
+  if (at.on) return t(at.kind === 'newyear' ? 'meetup.onNewyear' : at.kind === 'xmas' ? 'meetup.onXmas' : 'meetup.on');
+  return t(at.kind === 'newyear' ? 'meetup.newyear' : at.kind === 'xmas' ? 'meetup.xmas' : 'meetup.next', { left: left(at.startsAt - now) });
 }
 
 /** One line: when people meet; while it is on, a way there (inside the world only). */
@@ -48,20 +48,22 @@ export function MeetupLine({ className, go }: { className: string; go: boolean }
   );
 }
 
-/** The last minute of the year, counted down big over the square, then the new year's greeting. */
+/** The last minute before the new year or Christmas Day, counted down big over the square, then the greeting. */
 export function NewYear() {
   const now = useSeoulNow(250);
-  const moment = newYearMoment(now);
+  const moment = holidayMoment(now);
   if (!moment) return null;
   return (
     <div className="newyear" data-testid="newyear" aria-live="polite">
       {'left' in moment ? (
         <span className="newyear-count">{moment.left}</span>
-      ) : (
+      ) : 'year' in moment ? (
         <>
           <span className="newyear-year">{t('newyear.year', { year: moment.year })}</span>
           <span className="newyear-happy">{t('newyear.happy')}</span>
         </>
+      ) : (
+        <span className="newyear-year">{t('xmas.merry')}</span>
       )}
     </div>
   );

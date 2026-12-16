@@ -36,4 +36,68 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/about"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/about"/>
   </url>
+  <url>
+    <loc>https://hashseoul-win.minglelabs.app/christmas</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/christmas"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/christmas"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/christmas"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/christmas"/>
+  </url>
+  <url>
+    <loc>https://hashseoul-win.minglelabs.app/ko/christmas</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/christmas"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/christmas"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/christmas"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/christmas"/>
+  </url>
+  <url>
+    <loc>https://hashseoul-win.minglelabs.app/ja/christmas</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/christmas"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/christmas"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/christmas"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/christmas"/>
+  </url>
+  <url>
+    <loc>https://hashseoul-win.minglelabs.app/zh/christmas</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/christmas"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/christmas"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/christmas"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/christmas"/>
+  </url>
+  <url>
+    <loc>https://hashseoul-win.minglelabs.app/newyear</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/newyear"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/newyear"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/newyear"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/newyear"/>
+  </url>
+  <url>
+    <loc>https://hashseoul-win.minglelabs.app/ko/newyear</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/newyear"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/newyear"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/newyear"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/newyear"/>
+  </url>
+  <url>
+    <loc>https://hashseoul-win.minglelabs.app/ja/newyear</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/newyear"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/newyear"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/newyear"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/newyear"/>
+  </url>
+  <url>
+    <loc>https://hashseoul-win.minglelabs.app/zh/newyear</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hashseoul-win.minglelabs.app/newyear"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://hashseoul-win.minglelabs.app/ko/newyear"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://hashseoul-win.minglelabs.app/ja/newyear"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://hashseoul-win.minglelabs.app/zh/newyear"/>
+  </url>
 </urlset>

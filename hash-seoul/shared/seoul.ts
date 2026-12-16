@@ -68,9 +68,9 @@ export function guardDuty(ms: number): { watch: boolean; ceremony: number | null
  * 00:30 for the countdown, at the Wishing Ribbon Tree in front of King Sejong (`MEETUP.spot`). A few visitors a day
  * only meet when they come at the same time; the entry screen and the map sheet say when.
  */
-export const MEETUP = { spot: 'tree', nightly: { hour: 21, minute: 0, minutes: 60 }, newYear: { hour: 23, minute: 30, minutes: 60 } };
+export const MEETUP = { spot: 'tree', nightly: { hour: 21, minute: 0, minutes: 60 }, newYear: { hour: 23, minute: 30, minutes: 60 }, xmas: { hour: 23, minute: 30, minutes: 60 } };
 
-export type Meetup = { kind: 'nightly' | 'newyear'; on: boolean; startsAt: number; endsAt: number };
+export type Meetup = { kind: 'nightly' | 'newyear' | 'xmas'; on: boolean; startsAt: number; endsAt: number };
 
 /** The meetup going on now, else the next one. */
 export function meetup(ms: number): Meetup {
@@ -86,19 +86,43 @@ export function meetup(ms: number): Meetup {
     };
     add('nightly', MEETUP.nightly);
     if (date.getUTCMonth() === 11 && date.getUTCDate() === 31) add('newyear', MEETUP.newYear);
+    if (date.getUTCMonth() === 11 && date.getUTCDate() === 24) add('xmas', MEETUP.xmas);
   }
   found.sort((a, b) => (a.on !== b.on ? (a.on ? -1 : 1) : a.startsAt - b.startsAt));
   return found[0];
 }
 
-/** Around Seoul's midnight on New Year's Eve: seconds left in the last minute (`left`), then the first 90 s of the year (`year`). */
-export function newYearMoment(ms: number): { left: number } | { year: number } | null {
+export type Moment = { kind: 'newyear' | 'xmas'; left: number } | { kind: 'newyear'; year: number } | { kind: 'xmas'; merry: true };
+
+/**
+ * Around Seoul's midnight into Christmas Day and into the new year: seconds left in the last minute (`left`),
+ * then the first 90 s after it (the year, or Merry Christmas).
+ */
+export function holidayMoment(ms: number): Moment | null {
   const { year } = seoulClock(ms);
-  const start = Date.UTC(year, 0, 1) - SEOUL_OFFSET_MS;
-  if (ms - start < 90_000) return { year };
-  const next = Date.UTC(year + 1, 0, 1) - SEOUL_OFFSET_MS;
-  const left = (next - ms) / 1000;
-  return left <= 60 ? { left: Math.ceil(left) } : null;
+  const midnight = (y: number, month: number, day: number) => Date.UTC(y, month - 1, day) - SEOUL_OFFSET_MS;
+  const newYear = midnight(year, 1, 1);
+  if (ms >= newYear && ms - newYear < 90_000) return { kind: 'newyear', year };
+  const xmas = midnight(year, 12, 25);
+  if (ms >= xmas && ms - xmas < 90_000) return { kind: 'xmas', merry: true };
+  for (const [kind, at] of [['newyear', midnight(year + 1, 1, 1)], ['xmas', xmas]] as const) {
+    const left = (at - ms) / 1000;
+    if (left > 0 && left <= 60) return { kind, left: Math.ceil(left) };
+  }
+  return null;
+}
+
+/** Christmas Eve evening to the end of Christmas Day (Seoul time): it always snows on the square, whatever Seoul's sky does. */
+export function whiteChristmas(ms: number): boolean {
+  const { month, day, hour } = seoulClock(ms);
+  return month === 12 && ((day === 24 && hour >= 18) || day === 25);
+}
+
+/** The weather the square shows: Seoul's reading, turned to snow for a white Christmas. */
+export function squareWeather(weather: Weather, ms: number): Weather {
+  if (!whiteChristmas(ms)) return weather;
+  const snowing = weather.kind === 'snow';
+  return { ...weather, kind: 'snow', cloud: Math.max(0.7, weather.cloud), precip: snowing ? Math.max(0.35, weather.precip) : 0.45 };
 }
 
 /** The year-end season in Seoul: the square puts up its Christmas tree late November and takes it down after the first week of January. */

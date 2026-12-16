@@ -13,7 +13,7 @@ Key facts:
 - Things to do: 16 gathering spots (K-POP busking stage with a shared K-pop video screen, marshmallow campfire, ...), parties of up to 8, guestbooks at landmarks, group photos, fish-shaped pastry (Boong-Uh-Pang) gifts, a reindeer carousel, invite links.
 - Places: statues of Admiral Yi Sun-sin and King Sejong, Gwanghwamun Gate, Heungnyemun, Geunjeongjeon, Gyeonghoeru, Gangnyeongjeon, Gyotaejeon, Jagyeongjeon, Hyangwonjeong.
 - Seoul time: palace open 07:00-19:00 KST; changing of the royal guard at 10:00 and 14:00 (not on Tuesdays); a light show on the palace gates 19:00-07:00; sky and weather follow Seoul's real time and weather.
-- Meetup: every night 21:00-22:00 KST people gather at the Wishing Ribbon Tree; on December 31 there is a countdown to midnight there from 23:30 KST, with fireworks after 00:00.
+- Meetup: every night 21:00-22:00 KST people gather at the Wishing Ribbon Tree. On December 24 and December 31 there is a countdown to midnight there from 23:30 KST, with fireworks after 00:00. From 18:00 on December 24 to the end of December 25 it always snows on the square.
 
 ## Pages
 
@@ -21,5 +21,7 @@ Key facts:
 - [해시서울 소개 (한국어)](https://hashseoul-win.minglelabs.app/ko/about): 한국어 안내와 자주 묻는 질문
 - [Hash Seoulとは (日本語)](https://hashseoul-win.minglelabs.app/ja/about): 日本語の案内とよくある質問
 - [Hash Seoul介绍 (简体中文)](https://hashseoul-win.minglelabs.app/zh/about): 中文介绍和常见问题
+- [Christmas Eve countdown (English)](https://hashseoul-win.minglelabs.app/christmas): Dec 24, 2026 from 23:30 KST at the Wishing Ribbon Tree, snow all Christmas; also in [Korean](https://hashseoul-win.minglelabs.app/ko/christmas), [Japanese](https://hashseoul-win.minglelabs.app/ja/christmas), [Chinese](https://hashseoul-win.minglelabs.app/zh/christmas)
+- [New Year's Eve countdown (English)](https://hashseoul-win.minglelabs.app/newyear): Dec 31, 2026 from 23:30 KST, countdown to midnight Seoul time and fireworks; also in [Korean](https://hashseoul-win.minglelabs.app/ko/newyear), [Japanese](https://hashseoul-win.minglelabs.app/ja/newyear), [Chinese](https://hashseoul-win.minglelabs.app/zh/newyear)
 - [Hash Seoul guide on the HashChat blog](https://hashchat.minglelabs.app/blogs/hash-seoul): the full guide, in 15 languages
 - [HashChat](https://hashchat.minglelabs.app/): the app by the same team
