@@ -8,11 +8,12 @@ import { prisma } from "@/lib/prisma";
  *   from 2026-12-16), or sent a message, opened a post, liked, commented,
  *   wrote a post or followed someone (not the team accounts every sign-up
  *   follows by itself). Goal 40 %.
- * - New members' conversations: of the one-to-one rooms a member who joined
- *   that week wrote in (to a person or an operator account, never Hamzzi),
- *   the share where the other side answered within 24 hours of the first
- *   message; also per member (at least one answered). Goal 80 %. A room counts
- *   once its 24 hours have passed.
+ * - New members' conversations: of the members who joined that week and wrote
+ *   in a one-to-one room (to a person or an operator account, never Hamzzi),
+ *   the share who got an answer within 24 hours of their first message in at
+ *   least one room. Goal 80 %, per person (owner, 2026-12-16: one member
+ *   writing to dozens of rooms would decide a per-room rate). The per-room
+ *   rate is shown beside it. A room counts once its 24 hours have passed.
  *
  * Real accounts only (password or linked sign-in), never operator, official
  * or team accounts.

@@ -21,8 +21,9 @@ function percent(value: number | null): string {
 }
 
 const RETENTION_LABEL = "위클리 리텐션 (목표 40%)";
-const CONVERSATION_LABEL = "신규 대화 성공률 (목표 80%)";
-const CONVERSATION_MEMBER_LABEL = "신규 중 답장 받은 사람";
+const CONVERSATION_LABEL = "신규가 보낸 대화 중 답장 (방 기준)";
+/** The 80 % goal is read per person (owner, 2026-12-16). */
+const CONVERSATION_MEMBER_LABEL = "신규 대화 성공률 (목표 80%)";
 const PUSH_LABEL = "신규 푸시 등록률";
 
 export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Promise<GoalDashboard> }) {
@@ -55,14 +56,14 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
           note={retention ? `${formatShortDay(retention.weekStart)} 주 활동 ${retention.kept}/${retention.active}명이 다음 주에도 활동` : "끝난 주가 없습니다"}
         />
         <StatTile
-          label={CONVERSATION_LABEL}
-          value={`${percent(roomShare)}${mark(roomShare, GOAL_NEW_CONVERSATION_SUCCESS)}`}
-          note={latestConversation ? `${formatShortDay(latestConversation.weekStart)} 주 가입자의 1:1 대화 ${latestConversation.answered}/${latestConversation.rooms}건이 24시간 안에 답장` : "대화가 없습니다"}
-        />
-        <StatTile
           label={CONVERSATION_MEMBER_LABEL}
           value={`${percent(memberShare)}${mark(memberShare, GOAL_NEW_CONVERSATION_SUCCESS)}`}
-          note={latestConversation ? `대화를 시도한 ${latestConversation.members}명 중 ${latestConversation.membersAnswered}명` : ""}
+          note={latestConversation ? `${formatShortDay(latestConversation.weekStart)} 주 가입자 중 대화를 시도한 ${latestConversation.members}명 중 ${latestConversation.membersAnswered}명이 24시간 안에 답장을 받음` : ""}
+        />
+        <StatTile
+          label={CONVERSATION_LABEL}
+          value={`${percent(roomShare)}`}
+          note={latestConversation ? `${formatShortDay(latestConversation.weekStart)} 주 가입자의 1:1 대화 ${latestConversation.answered}/${latestConversation.rooms}건이 24시간 안에 답장` : "대화가 없습니다"}
         />
         <StatTile
           label={PUSH_LABEL}
@@ -139,8 +140,8 @@ export function GoalsSectionFallback() {
   return (
     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <StatTilePlaceholder label={RETENTION_LABEL} note="" />
-      <StatTilePlaceholder label={CONVERSATION_LABEL} note="" />
       <StatTilePlaceholder label={CONVERSATION_MEMBER_LABEL} note="" />
+      <StatTilePlaceholder label={CONVERSATION_LABEL} note="" />
       <StatTilePlaceholder label={PUSH_LABEL} note="" />
     </dl>
   );

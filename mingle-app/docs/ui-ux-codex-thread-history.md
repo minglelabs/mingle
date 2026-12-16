@@ -6527,3 +6527,4 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - **Explore order.** Inside each group (online / recently active / rest, other side, photo), members a push can reach come before the others. Online people are not split.
   - **Notifications sheet after a follow.** It also opens after the first follow from the feed, a profile or explore, not only after the first message. Still once per device.
   - **Dashboard.** "12월 목표" splits conversation success into real members and operator accounts, and shows how many new members can get a push.
+- `2026-12-16-conversation-goal-per-person` | Owner, asked whether the 80 % conversation goal is read per person or per room: "사람 기준". The goal is the share of new members who tried a conversation and got an answer within 24 hours in at least one room (operator accounts' answers count). The dashboard puts that tile first; the per-room rate stays as a side number.
