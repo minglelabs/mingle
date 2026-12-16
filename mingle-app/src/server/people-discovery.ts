@@ -8,9 +8,11 @@ import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
  * foreigners for a Korean, newest activity first inside each group.
  *
  * Ranked in SQL over the whole candidate set. `tier` packs the ordering keys
- * before `lastSeenAt`: twice the group below, plus 1 for someone who is not
- * online and is not a member a push can reach (owner, 2026-12-16: reachable
- * members answered 27 of 65 first messages, the others 4 of 31). The groups:
+ * before `lastSeenAt`: three times the group below, plus how likely an
+ * answer is (owner, 2026-12-16; first messages between members over three
+ * weeks): 0 online, or a member with a push who wrote in the last 3 days
+ * (6 of 12 answered); 1 a member with a push (11 of 63) or an operator
+ * account (its auto-reply answers); 2 the rest (20 of 135). The groups:
  *   0 = other side + photo, 1 = other side, no photo,
  *   2 = same side + photo,  3 = same side, no photo,
  * plus 4 for an operator account while it is online or recently active (a
@@ -31,7 +33,9 @@ export const NEW_USER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 export const RECENTLY_ACTIVE_WINDOW_MS = 12 * 60 * 60 * 1000;
 /** "Online": seen within the last five minutes (lastSeenAt moves with every tracked request). */
 export const ONLINE_WINDOW_MS = 5 * 60 * 1000;
-export const MAX_DISCOVERY_TIER = 39;
+/** A member who wrote a message this recently is likely to answer one. */
+export const ANSWERING_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+export const MAX_DISCOVERY_TIER = 59;
 export const MAX_DISCOVERY_CURSOR_LENGTH = 512;
 
 export type PeopleDiscoveryCursor = {
@@ -194,11 +198,16 @@ export function buildPeopleDiscoverySql({
     WHEN u.last_seen_at >= (${onlineSince}::timestamptz AT TIME ZONE 'UTC') THEN (CASE WHEN u.is_operator THEN 4 ELSE 0 END)
     WHEN u.last_seen_at >= (${recentSince}::timestamptz AT TIME ZONE 'UTC') THEN (CASE WHEN u.is_operator THEN 12 ELSE 8 END)
     ELSE 16 END`;
-  // Someone online sees the message anyway. Operator accounts have no device,
-  // so they never pass for a reachable member.
+  // Someone online sees the message anyway.
+  const answeringSince = new Date(now.getTime() - ANSWERING_WINDOW_MS).toISOString();
   const reachRank = Prisma.sql`CASE
     WHEN u.last_seen_at >= (${onlineSince}::timestamptz AT TIME ZONE 'UTC') THEN 0
-    WHEN u.is_operator = false AND EXISTS (SELECT 1 FROM app.app_user_push_tokens pt WHERE pt.user_id = u.id) THEN 0
+    WHEN u.is_operator THEN 1
+    WHEN NOT EXISTS (SELECT 1 FROM app.app_user_push_tokens pt WHERE pt.user_id = u.id) THEN 2
+    WHEN EXISTS (
+      SELECT 1 FROM app.app_messages wm
+      WHERE wm.user_id = u.id AND wm.created_at >= (${answeringSince}::timestamptz AT TIME ZONE 'UTC')
+    ) THEN 0
     ELSE 1 END`;
 
   // Born between these dates = the age range (today in UTC).
@@ -234,7 +243,7 @@ export function buildPeopleDiscoverySql({
       SELECT
         u.id,
         u.last_seen_at,
-        ((${onlineRank} + ${sideRank} + ${photoRank}) * 2 + ${reachRank})::int AS tier
+        ((${onlineRank} + ${sideRank} + ${photoRank}) * 3 + ${reachRank})::int AS tier
       FROM app.app_users u
       WHERE u.is_active = true
         AND u.is_deleted = false

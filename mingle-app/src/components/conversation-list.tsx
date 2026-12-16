@@ -230,7 +230,7 @@ import type { MingleHomeRef } from "@/components/mingle-home";
 import { resolveAccessibilityCopy } from "@/i18n/accessibility-copy";
 import type { LatestUtterancePayload } from "@/components/LivePhoneDemo/LivePhoneDemo";
 import MingleWordmark from "@/components/mingle-wordmark";
-import { PUSH_PROMPT_CLOSED_EVENT, holdPushPrompt, requestPushPrompt } from "@/lib/push-prompt";
+import { PUSH_PROMPT_CLOSED_EVENT, holdPushPrompt, markPushPromptOnLanding, requestPushPrompt } from "@/lib/push-prompt";
 import AppTopHeader from "@/components/app-top-header";
 import { useIsPostingFeedSupported } from "@/components/feed/use-posting-feed-guard";
 import { useUnreadNotifications } from "@/components/notifications/use-unread-notifications";
@@ -5722,8 +5722,10 @@ export default function ConversationList({
     // "enter" (owner, 2026-12-16; the Chats tab before, Explore before 12-01).
     // An invitee still goes into the inviter's room; a returning account stays here.
     const landOnVoiceTab = !options.existingAccount && !hasPendingInvite();
-    // A new device is asked for notifications after its first conversation, with a reason.
+    // A new account is asked for notifications right away, with a reason
+    // (push-permission-prompt.tsx opens the sheet once it lands; owner, 2026-12-16).
     holdPushPrompt();
+    if (!options.existingAccount) markPushPromptOnLanding();
     // Signup is finished: a pending invite is accepted now. The contact-sync
     // screen holds back while the first run is pending (set just above).
     requestContactSyncPromptCheck();

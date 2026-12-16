@@ -97,8 +97,33 @@ describe('notification prompt timing', () => {
     markPushPromptAsked(storage)
     expect(isPushPromptAsked(storage)).toBe(true)
     const lib = read('./push-prompt.ts')
-    expect(lib).toContain('!isPushPromptHeld() || isPushPromptAsked()')
+    expect(lib).toContain('return isPushPromptHeld() && !isPushPromptAsked()')
     const sheet = read('../components/push-permission-prompt.tsx')
     expect(sheet).toContain('markPushPromptAsked();')
+  })
+})
+
+describe('push prompt, owner 2026-12-16', async () => {
+  const { consumePushPromptOnLanding, isWebInstallPromptDue, markPushPromptOnLanding, markWebInstallPromptShown } = await import('./push-prompt')
+  const memory = () => {
+    const map = new Map<string, string>()
+    return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k) }
+  }
+  it('opens once right after onboarding', () => {
+    const storage = memory()
+    expect(consumePushPromptOnLanding(storage)).toBe(false)
+    markPushPromptOnLanding(storage)
+    expect(consumePushPromptOnLanding(storage)).toBe(true)
+    expect(consumePushPromptOnLanding(storage)).toBe(false)
+  })
+  it('asks a phone browser to install the app, once a day, and never a desktop', () => {
+    const storage = memory()
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'
+    const day = new Date('2026-12-16T03:00:00.000Z')
+    expect(isWebInstallPromptDue(day, storage, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe(false)
+    expect(isWebInstallPromptDue(day, storage, iphone)).toBe(true)
+    markWebInstallPromptShown(day, storage)
+    expect(isWebInstallPromptDue(day, storage, iphone)).toBe(false)
+    expect(isWebInstallPromptDue(new Date('2026-12-17T03:00:00.000Z'), storage, iphone)).toBe(true)
   })
 })
