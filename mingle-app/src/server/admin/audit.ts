@@ -34,6 +34,7 @@ export type AdminAuditAction =
   | 'user.woken_by_staff'
   | 'inbox.auto_reply'
   | 'inbox.follow_up'
+  | 'inbox.opener'
   | 'settings.auto_reply'
   | 'settings.post_reserve'
   | 'settings.automation'

@@ -142,7 +142,8 @@ export function AutoReplyForm({ initialSettings, model }: { initialSettings: Aut
         <li>스태프가 먼저 답하면 AI는 답하지 않습니다. AI 답장 후에도 인박스의 안읽음 표시는 남습니다.</li>
         <li>메시지의 30~65%는 일부러 답하지 않습니다(인기 계정일수록 더 많이). 가입 14일 안의 회원이 2시간 동안 어느 운영 계정에게도 답을 못 받으면 한 곳은 답합니다.</li>
         <li>가입 60일 안의 회원과 대화가 하루쯤 멈추면, 운영 계정이 한 번 먼저 말을 겁니다(푸시를 받을 수 있는 회원만, 하루 한 번, 30일에 최대 3번).</li>
-        <li>AI 답장은 감사 로그에 inbox.auto_reply로, 먼저 말 걸기는 inbox.follow_up으로 기록됩니다.</li>
+        <li>가입 1시간~3일 된 회원 중 아직 운영 계정과 대화방이 없는 회원에게는, 다른 쪽(한국인↔외국인) 운영 계정이 한 번 "안녕하세요!" 같은 짧은 인사로 선톡합니다(회원 현지 시각 9~22시).</li>
+        <li>AI 답장은 감사 로그에 inbox.auto_reply로, 먼저 말 걸기는 inbox.follow_up, 선톡은 inbox.opener로 기록됩니다.</li>
       </ul>
     </form>
   )

@@ -6,6 +6,7 @@
  * as separate instances.
  */
 import { runOperatorFollowUps } from './follow-up'
+import { runOperatorOpeners } from './opener'
 import { runOperatorAutoReplies } from './worker'
 
 export const AUTO_REPLY_TICK_MS = 30_000
@@ -40,6 +41,8 @@ export function runOperatorAutoReplyWorker(): Promise<void> {
         state.lastFollowUpAt = Date.now()
         const followUps = await runOperatorFollowUps()
         if (followUps.candidates > 0) console.info('[operator-follow-up] run', followUps)
+        const openers = await runOperatorOpeners()
+        if (openers.candidates > 0) console.info('[operator-opener] run', openers)
       }
     } catch (error) {
       console.error('[operator-auto-reply] run_failed', { error: error instanceof Error ? error.name : 'unknown' })
