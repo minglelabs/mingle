@@ -5,7 +5,7 @@ import { createPalaceShow } from './palaceShow.ts';
 // name tags and speech bubbles (plain DOM) over the right heads.
 
 import * as THREE from 'three';
-import { BUSKING_SCREEN } from './busking.ts';
+import { BUSKING_SCREEN, SCREEN_PX, quadTransform } from './busking.ts';
 import { DIVE_RATE, AVATAR_RADIUS, CHAT_RADIUS, NOTE_REACH, RUN_SPEED, TALK_JOIN_RADIUS, WALK_SPEED, type AvatarLook, type Emote, type MoveState, type PhotoView, type PlayerInfo } from '../../shared/protocol.ts';
 import { BUSKING, BREAD_STALL, HAECHI_RAMP, GIVING_TOWER, CAROUSEL, BERRIES, BERRY_REACH, HALLS, NOTE_BOARDS, PALACE, ROADWAY, SPAWN, SPOTS, SPOT_BY_ID, WALLS, WALL_THICKNESS, WORLD_BOUNDS, freePointNear, heightAt, inRect, isFree, openMarket, resolveMove, spotAt, findPath, type Rect, type Seat } from '../../shared/map.ts';
 import { REACH, ridePose } from '../../shared/carousel.ts';
@@ -69,6 +69,11 @@ export type EngineOptions = {
   canvas: HTMLCanvasElement;
   /** Name tags and speech bubbles are appended here; it must cover the canvas. */
   overlay: HTMLElement;
+  /**
+   * The busking stage's video (YouTube's player, put in by the page): laid over the stage's screen every frame,
+   * as if it were the screen itself. Its size is SCREEN_PX; hidden while it is empty or the screen is out of view.
+   */
+  screen?: HTMLElement;
   onPose?: (pose: Pose) => void;
   onBoard?: (place: string, automatic: boolean) => boolean;
   /** The visitor walked away from the board whose guestbook was opened. */
@@ -334,6 +339,7 @@ export class Engine {
   private readonly resizeObserver: ResizeObserver;
   private readonly coarse: boolean;
   private readonly projected = new THREE.Vector3();
+  private screenTransform: string | undefined;
   /** The camera's own up, for a name over somebody who is flat on the air. */
   private readonly tagUp = new THREE.Vector3();
   /** Somebody is falling beside the visitor: the names show (theirs only), though the visitor's buttons do not yet. */
@@ -1414,7 +1420,39 @@ export class Engine {
     this.renderer.render(this.scene, this.camera);
     this.frames++;
     this.placeTags(dt);
+    this.placeScreen();
     this.report(now);
+  }
+
+  /**
+   * The stage's video on the stage's screen: the player's box is bent onto the four corners of the screen as the
+   * camera sees them (a CSS perspective transform), so the video plays up there in the square and nothing comes up
+   * before the eyes. Seen from behind or with a corner behind the camera, it is hidden.
+   */
+  private placeScreen(): void {
+    const element = this.options.screen;
+    if (!element) return;
+    let transform = '';
+    if (element.firstElementChild) {
+      const s = BUSKING_SCREEN;
+      const z = s.z + 0.08;
+      const width = this.canvas.clientWidth;
+      const height = this.canvas.clientHeight;
+      const points: number[] = [];
+      if (this.camera.position.z > z + 0.3) {
+        for (const [x, y] of [[s.x - s.w / 2, s.y + s.h / 2], [s.x + s.w / 2, s.y + s.h / 2], [s.x + s.w / 2, s.y - s.h / 2], [s.x - s.w / 2, s.y - s.h / 2]]) {
+          this.projected.set(x, y, z).applyMatrix4(this.camera.matrixWorldInverse);
+          if (this.projected.z > -this.camera.near) break;
+          this.projected.applyMatrix4(this.camera.projectionMatrix);
+          points.push(((this.projected.x + 1) / 2) * width, ((1 - this.projected.y) / 2) * height);
+        }
+      }
+      if (points.length === 8) transform = quadTransform(points, SCREEN_PX.w, SCREEN_PX.h);
+    }
+    if (transform === this.screenTransform) return;
+    this.screenTransform = transform;
+    element.style.transform = transform;
+    element.style.visibility = transform ? 'visible' : 'hidden';
   }
 
   /** Whether the visitor is in a car's way; once hit, down, dark, and up again on the sidewalk. */

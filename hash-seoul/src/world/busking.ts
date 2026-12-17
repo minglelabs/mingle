@@ -17,8 +17,38 @@ play.lineTo(-0.5, 0.6);
 play.closePath();
 const playMesh = new THREE.ShapeGeometry(play);
 
-/** Where the screen hangs: its centre and size (the page lays the video's frame over it in the visitor's mind only: the picture itself is shown in the HUD). */
+/** Where the screen hangs: its centre and size (the page lays YouTube's player over it, Engine.placeScreen). */
 export const BUSKING_SCREEN = { x: (BUSKING.stage.x0 + BUSKING.stage.x1) / 2, y: 5.4, z: BUSKING.stage.z0 + 0.55, w: 9.6, h: 5.4 };
+/** The stage video's own box, in CSS pixels (16:9 like the screen): the player lays itself out at this size. */
+export const SCREEN_PX = { w: 480, h: 270 };
+
+/**
+ * The CSS transform that takes a box of w × h pixels, its corner at the origin, onto four points on the page
+ * (top-left, top-right, bottom-right, bottom-left, as x, y pairs): a projective map (Heckbert's square to quad).
+ */
+export function quadTransform(points: number[], w: number, h: number): string {
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = points;
+  // Seen edge-on, from behind (mirrored) or as a speck: nothing to show.
+  const area = (x0 * y1 - x1 * y0 + x1 * y2 - x2 * y1 + x2 * y3 - x3 * y2 + x3 * y0 - x0 * y3) / 2;
+  if (!(area > 16)) return '';
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  let g = 0;
+  let h2 = 0;
+  if (Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9) {
+    const det = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(det) < 1e-9) return '';
+    g = (dx3 * dy2 - dx2 * dy3) / det;
+    h2 = (dx1 * dy3 - dx3 * dy1) / det;
+  }
+  const a = x1 - x0 + g * x1, b = x3 - x0 + h2 * x3, c = x0;
+  const d = y1 - y0 + g * y1, e = y3 - y0 + h2 * y3, f = y0;
+  const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, h2 / h, 0, 0, 1, 0, c, f, 0, 1];
+  if (!m.every(Number.isFinite)) return '';
+  // Enough digits for the perspective terms, which are small.
+  return `matrix3d(${m.map((n) => +n.toPrecision(7)).join(',')})`;
+}
+
 /** The truss the lights hang from, over the screen. */
 const TRUSS = 8.6;
 

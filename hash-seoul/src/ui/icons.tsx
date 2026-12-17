@@ -123,6 +123,15 @@ export const CarouselIcon = () => (
 );
 
 /** Somebody on a chair. */
+/** A video list: a screen with a play mark. */
+export const PlayListIcon = () => (
+  <Icon size={20}>
+    <rect x="2.500" y="4.500" width="19" height="13" rx="2.500" />
+    <path d="M10 8.300v5.400l4.600-2.700z" />
+    <path d="M7 20.500h10" />
+  </Icon>
+);
+
 export const SitIcon = () => (
   <Icon size={20}>
     <circle cx="10" cy="4.5" r="2.2" />

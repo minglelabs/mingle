@@ -7,9 +7,10 @@ import { t } from '../i18n/copy.ts';
 import { session, store } from '../session.ts';
 import { useStore } from '../store.ts';
 import { Engine } from '../world/engine.ts';
+import { SCREEN_PX } from '../world/busking.ts';
 import { Connecting, Entry, ErrorScreen } from './Entry.tsx';
 import { CameraScreen, Flash, Shutter } from './Camera.tsx';
-import { HitCover, Hud } from './Hud.tsx';
+import { HitCover, Hud, StageVideo } from './Hud.tsx';
 import { Sheets, Toast } from './Sheets.tsx';
 import { NewYear } from './Meetup.tsx';
 
@@ -18,6 +19,7 @@ const RELOADED_KEY = 'hash-seoul:reloaded';
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const tagsRef = useRef<HTMLDivElement>(null);
+  const screenRef = useRef<HTMLDivElement>(null);
   const [noWebGL, setNoWebGL] = useState(false);
   const phase = useStore(store, (state) => state.phase);
   const arriving = useStore(store, (state) => state.arriving);
@@ -35,6 +37,7 @@ export function App() {
       engine = new Engine({
         canvas,
         overlay: tags,
+        screen: screenRef.current ?? undefined,
         onPose: (pose) => session.onPose(pose),
         onBoard: (place, automatic) => {
           const state = store.get();
@@ -112,6 +115,10 @@ export function App() {
     <div className="app" data-phase={phase} data-lang={lang} data-embed={config.embed ? '1' : undefined} data-arriving={arriving ? '1' : undefined}>
       <div className="stage">
         <canvas ref={canvasRef} className="world" data-testid="world" />
+      </div>
+      {/* The stage's video, laid over the stage's screen in the square by the engine (under the name tags). */}
+      <div ref={screenRef} className="world-screen" data-testid="world-screen" style={{ width: SCREEN_PX.w, height: SCREEN_PX.h }}>
+        {phase === 'world' && <StageVideo />}
       </div>
       <div ref={tagsRef} className={phase === 'world' ? 'tags' : 'tags hidden'} />
       {noWebGL && <div className="cover">WebGL is not available in this browser.</div>}

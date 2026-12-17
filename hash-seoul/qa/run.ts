@@ -368,7 +368,9 @@ class Visitor {
     // Muted, and no capture device is ever opened (see MICROPHONE below): nothing here asks the computer for its microphone.
     // When the shared GPU takes a page's WebGL away, Chrome would refuse every later page on this address a new one:
     // the checks after it would fail for that, not for anything in the page.
-    const args = ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-domain-blocking-for-3d-apis'];
+    // Without site isolation: headless Chrome draws a cross-origin frame under a CSS transform (the stage's video on
+    // its screen) at half its size in screenshots.
+    const args = ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-domain-blocking-for-3d-apis', '--disable-site-isolation-trials'];
     const browser = await chromium.launch({ channel: 'chrome', headless: !HEADED, args });
     browsers.push(browser);
     this.browser = browser;
@@ -3116,7 +3118,9 @@ async function coreChecks(): Promise<void> {
     await a.page.waitForFunction(() => window.__seoul.session.engine.skyNow().weather.kind === 'snow', undefined, { timeout: 5000 });
   }, [a]);
 
-  await check('the busking stage at the square\'s north tip: a band\'s stage under a large screen, and the whole north end as one place', async () => {
+  await check('the busking stage at the square\'s north tip: a band\'s stage under a large screen, the video playing up on that screen, and the whole north end as one place', async () => {
+    // YouTube's player is not loaded here: a stand-in page.
+    await a.page.route('**://www.youtube-nocookie.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>video</title><body style="margin:0;background:#1d4ed8;color:#fff;font:700 40px sans-serif;display:grid;place-items:center;height:100vh">VIDEO</body>' }));
     await a.goto('/?auto=1');
     await a.until((seen) => seen.phase === 'world', 'entering', 20_000);
     await a.page.evaluate(() => window.__seoul.session.engine.teleport(1, 150, Math.PI));
@@ -3128,38 +3132,55 @@ async function coreChecks(): Promise<void> {
     await a.page.evaluate(() => window.__seoul.session.engine.teleport(11, 124, Math.PI));
     await a.lookAt({ x: 11, z: 105 });
     await a.still();
-    await a.shot('20-busking');
-    // A tap on the screen puts it up before the eyes (the player itself is not loaded here).
-    await a.page.route('**://www.youtube-nocookie.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>video</title>' }));
-    assert.equal(await a.page.getByTestId('stage-screen').count(), 0, 'the screen is not up until asked for');
-    const at = await a.page.evaluate(() => {
-      const { engine } = window.__seoul.session;
-      const point = new (engine.camera.position.constructor as new (x: number, y: number, z: number) => { project(camera: unknown): { x: number; y: number } })(11, 5.4, 105.15).project(engine.camera);
-      return { x: ((point.x + 1) / 2) * innerWidth, y: ((1 - point.y) / 2) * innerHeight };
-    });
-    await a.page.touchscreen.tap(at.x, at.y);
-    await a.page.getByTestId('stage-screen').waitFor({ timeout: 3000 });
-    // Nobody has put anything on: the stage's own K-pop plays, and the list is there to pick from.
+    // Nobody has put anything on: the stage's own K-pop plays, up on the stage's screen, and nothing comes up before the eyes.
     const playing = await a.page.evaluate(() => window.__seoul.store.get().screen);
     assert.ok(playing && playing.by === '' && playing.title, `the stage's playlist is on: ${JSON.stringify(playing)}`);
-    assert.ok((await a.page.getByTestId('screen-now').innerText()).includes(ko['screen.playlist']));
+    await a.page.getByTestId('screen-video').waitFor({ timeout: 5000 });
+    assert.equal(await a.page.getByTestId('stage-screen').count(), 0, 'no list is up until asked for');
+    const onScreen = async () => {
+      const corners = await a.page.evaluate(() => {
+        const { engine } = window.__seoul.session;
+        const Vector = engine.camera.position.constructor as new (x: number, y: number, z: number) => { project(camera: unknown): { x: number; y: number } };
+        return [[6.2, 8.1], [15.8, 8.1], [15.8, 2.7], [6.2, 2.7]].map(([x, y]) => {
+          const point = new Vector(x, y, 105.23).project(engine.camera);
+          return { x: ((point.x + 1) / 2) * innerWidth, y: ((1 - point.y) / 2) * innerHeight };
+        });
+      });
+      const xs = corners.map((point) => point.x);
+      const ys = corners.map((point) => point.y);
+      const box = await a.box('screen-video');
+      const near = (one: number, two: number) => Math.abs(one - two) < 6;
+      assert.ok(near(box.x, Math.min(...xs)) && near(box.x + box.width, Math.max(...xs)) && near(box.y, Math.min(...ys)) && near(box.y + box.height, Math.max(...ys)), `the video covers the stage's screen: ${JSON.stringify({ box, corners })}`);
+    };
+    await onScreen();
+    await sleep(1500);
+    assert.equal(await a.page.evaluate(() => window.__seoul.session.music.playing), null, 'the carols are silent while the screen plays');
+    await a.shot('20-busking');
+    // The video stays on the screen as the view turns.
+    await a.lookAt({ x: 4, z: 105 });
+    await a.still();
+    await onScreen();
+    await a.lookAt({ x: 11, z: 105 });
+    await a.still();
+    // The chip brings up the list: a pick goes on for everybody, on the screen, and the list goes away.
+    await a.page.getByTestId('screen-open').tap();
+    await a.page.getByTestId('stage-screen').waitFor({ timeout: 3000 });
+    const playlist = (COPY_TABLES as Record<string, Record<string, string>>)[await a.page.evaluate(() => window.__seoul.store.get().profile.lang)]?.['screen.playlist'] ?? ko['screen.playlist'];
+    assert.ok((await a.page.getByTestId('screen-now').innerText()).includes(playlist));
     assert.ok((await a.page.getByTestId('screen-item').count()) >= 100, 'a hundred popular K-pop videos to pick from');
-    const picture = await a.box('screen-video');
-    assert.ok(picture.height > picture.width * 0.5, `the picture keeps its shape above the long list: ${JSON.stringify(picture)}`);
     await sleep(800);
     await a.shot('20-busking-screen');
-    // A pick from the list goes on for everybody.
     const item = a.page.getByTestId('screen-item').nth(3);
     const pick = await item.getAttribute('data-video');
     await item.tap();
     await a.page.waitForFunction((id) => window.__seoul.store.get().screen?.video === id, pick, { timeout: 5000 });
-    const src = await a.page.getByTestId('screen-video').getAttribute('src');
-    assert.ok(src?.startsWith(`https://www.youtube-nocookie.com/embed/${pick}?`), `the screen plays the pick: ${src}`);
-    const frame = await a.box('screen-video');
-    assert.ok(frame.width > 330 && frame.x >= 0 && frame.x + frame.width <= 376, `the picture is ${JSON.stringify(frame)}`);
-    await sleep(1500);
-    assert.equal(await a.page.evaluate(() => window.__seoul.session.music.playing), null, 'the carols are silent while the screen plays');
+    await a.page.getByTestId('stage-screen').waitFor({ state: 'detached', timeout: 3000 });
+    await a.page.waitForFunction((id) => document.querySelector('[data-testid="screen-video"]')?.getAttribute('src')?.includes(`/embed/${id}?`), pick, { timeout: 5000 });
+    await onScreen();
+    // The stage takes one video at a time (not one link after another within 3 s).
+    await sleep(3000);
     // A word is looked for on YouTube (a stand-in here): what is not a video to watch (a stream) is left out.
+    await a.page.getByTestId('screen-open').tap();
     await a.page.getByTestId('screen-link').fill('twice');
     await a.page.getByTestId('screen-play').tap();
     await a.page.waitForFunction(() => window.__seoul.store.get().screenFound?.items?.length === 2, undefined, { timeout: 8000 });
@@ -3168,22 +3189,24 @@ async function coreChecks(): Promise<void> {
     await a.shot('20-busking-search');
     await a.page.locator('[data-testid="screen-item"][data-video="dQw4w9WgXcQ"]').tap();
     await a.page.waitForFunction(() => window.__seoul.store.get().screen?.video === 'dQw4w9WgXcQ', undefined, { timeout: 5000 });
+    await a.page.getByTestId('screen-open').tap();
     assert.ok((await a.page.getByTestId('screen-now').innerText()).includes('twice — the first'), 'the search result keeps its title');
     // Nothing found says so; back to the popular list.
     await a.page.getByTestId('screen-link').fill('nothing');
     await a.page.getByTestId('screen-play').tap();
     await a.page.waitForFunction(() => window.__seoul.store.get().screenFound?.items?.length === 0, undefined, { timeout: 8000 });
-    assert.ok((await a.page.getByTestId('screen-list').innerText()).includes(ko['screen.none']));
+    assert.ok((await a.page.getByTestId('screen-list').innerText()).includes((COPY_TABLES as Record<string, Record<string, string>>)[await a.page.evaluate(() => window.__seoul.store.get().profile.lang)]?.['screen.none'] ?? ko['screen.none']));
     await a.page.getByTestId('screen-popular').tap();
     assert.ok((await a.page.getByTestId('screen-item').count()) >= 100);
-    // Closed, a chip brings it back; whoever walks in later finds the video on, and nothing up before them.
+    // Closed, the chip is there again; whoever walks in later finds the video on, and outside the zone nothing plays.
     await a.page.getByTestId('screen-shut').tap();
     await a.page.getByTestId('screen-open').waitFor({ timeout: 3000 });
     await a.goto('/?auto=1');
     await a.until((seen) => seen.phase === 'world', 'entering again', 20_000);
     await a.page.waitForFunction(() => window.__seoul.store.get().screen?.video === 'dQw4w9WgXcQ', undefined, { timeout: 5000 });
-    assert.equal(await a.page.getByTestId('stage-screen').count(), 0, 'the screen shows only in its zone');
+    assert.equal(await a.page.getByTestId('stage-screen').count(), 0, 'the list shows only in its zone');
     assert.equal(await a.page.getByTestId('screen-open').count(), 0);
+    assert.equal(await a.page.getByTestId('screen-video').count(), 0, 'the video plays only in its zone');
   }, [a]);
 
   await check('the palace keeps hours: shut from 19:00 to 07:00 with doors in the gate, a board before it says so, and the light show on its gate all the while', async () => {

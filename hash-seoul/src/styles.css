@@ -154,8 +154,8 @@ ul {
   position: absolute;
   top: calc(var(--safe-top) + 122px);
   left: 50%;
-  /* Large before the eyes: the screen's width, or what the height leaves for a 16:9 picture and a few videos to pick. */
-  width: min(calc(100% - 12px), 760px, calc((100dvh - 470px) * 16 / 9));
+  /* The list to pick from (the video itself plays up on the stage's screen). */
+  width: min(calc(100% - 12px), 440px);
   max-height: calc(100dvh - var(--safe-top) - 122px - 196px - var(--safe-bottom));
   min-width: min(calc(100% - 12px), 340px);
   transform: translateX(-50%);
@@ -170,23 +170,22 @@ ul {
   z-index: 4;
 }
 
-.stage-screen.folded {
-  width: auto;
-  min-width: 0;
-  padding: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.stage-frame {
-  flex: none;
-  aspect-ratio: 16 / 9;
-  border-radius: 11px;
-  overflow: hidden;
+/* The stage's video, bent onto the stage's screen in the square every frame (Engine.placeScreen). */
+.world-screen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  visibility: hidden;
   background: #000;
+  overflow: hidden;
 }
 
-.stage-frame iframe {
+.world-screen:empty {
+  display: none;
+}
+
+.world-screen iframe {
   display: block;
   width: 100%;
   height: 100%;

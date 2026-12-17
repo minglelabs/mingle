@@ -243,7 +243,7 @@ class Session {
     this.music.setStyle(musicStyleAt(self ? self.z : 300, state.carousel === 'riding'));
     this.music.setTalking(!!state.talk);
     // Before the stage, with a video on its screen, the square's own music is silent.
-    const watching = state.spot === 'busking' && !!state.screen && state.screenOpen;
+    const watching = state.spot === 'busking' && !!state.screen;
     this.music.setEnabled(state.soundOn && state.phase === 'world' && !state.arriving && !watching);
   }
   private readonly players = new Map<number, PlayerInfo>();
@@ -461,7 +461,7 @@ class Session {
     this.client.send({ t: 'screen_len', video, sec });
   }
 
-  /** The stage's screen, large before the visitor's eyes: only from inside its zone. */
+  /** The list of videos for the stage's screen (the video itself plays on the screen): only from inside its zone. */
   openScreen(): boolean {
     if (store.get().spot !== 'busking') return false;
     store.set({ screenOpen: true });
