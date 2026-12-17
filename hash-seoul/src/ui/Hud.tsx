@@ -17,7 +17,7 @@ import { useStatusBottom } from './Sheets.tsx';
 import { Joystick } from './Joystick.tsx';
 import { meetupText, useSeoulNow } from './Meetup.tsx';
 import { MEETUP, meetup } from '../../shared/seoul.ts';
-import { CarouselIcon, SearchIcon, SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
+import { CarouselIcon, PlayListIcon, SearchIcon, SitIcon, StandIcon, CameraIcon, CloseIcon, HeartIcon, LeaveIcon, MapIcon, MicIcon, MicOffIcon, PeopleIcon, SendIcon, SettingsIcon, SmileIcon, PartyIcon, SoundOffIcon, SoundOnIcon, TranslateIcon } from './icons.tsx';
 
 const EMOTE_GLYPH: Record<Emote, string> = { bow: '🙇', heart: '💛', laugh: '😆', cheer: '🎉', thumb: '👍', cry: '😭' };
 
@@ -550,8 +550,16 @@ function SeatButton() {
       </button>
     );
   }
-  // Before the busking stage everybody stands.
-  if ((!spot && !seated) || (spot === 'busking' && !seated)) return null;
+  // Before the busking stage everybody stands: here the place's button puts another video on the screen.
+  if (spot === 'busking' && !seated) {
+    return (
+      <button type="button" className="round seat" data-testid="screen-open" onClick={() => session.openScreen()}>
+        <PlayListIcon />
+        <span>{t('screen.put')}</span>
+      </button>
+    );
+  }
+  if (!spot && !seated) return null;
   return (
     <button type="button" className={seated ? 'round seat seated' : 'round seat'} data-testid="spot-chip" onClick={() => session.sitOrStand()}>
       {seated ? <StandIcon /> : <SitIcon />}
@@ -561,24 +569,18 @@ function SeatButton() {
 }
 
 /**
- * In the busking zone: the stage's screen. A tap on the screen (or on the chip here) puts it up large before the
- * visitor's eyes: YouTube's own player, playing for everybody in the zone from where it is by now, and one field to
- * put another link on. The talk goes on under it.
+ * The stage's video, on the stage's screen up in the square (the engine lays this box over it every frame): YouTube's
+ * own player, playing for everybody in the zone from where it is by now. Only inside the zone; nothing comes up
+ * before the eyes for it (the owner, 2026-12-17).
  */
-function StageScreen({ hidden }: { hidden: boolean }) {
+export function StageVideo() {
   const spot = useStore(store, (state) => state.spot);
   const screen = useStore(store, (state) => state.screen);
-  const open = useStore(store, (state) => state.screenOpen);
-  const found = useStore(store, (state) => state.screenFound);
-  const [text, setText] = useState('');
   const frame = useRef<HTMLIFrameElement>(null);
   const inside = spot === 'busking';
-  useEffect(() => {
-    if (!inside) session.closeScreen();
-  }, [inside]);
   // Where the video is by now, read once when it is put up: the player keeps its own time after that.
-  const from = useMemo(() => (screen ? Math.max(0, Math.floor((Date.now() - screen.since) / 1000)) : 0), [screen, open]);
-  const video = open && inside && !hidden ? screen?.video : undefined;
+  const from = useMemo(() => (screen ? Math.max(0, Math.floor((Date.now() - screen.since) / 1000)) : 0), [screen, inside]);
+  const video = inside ? screen?.video : undefined;
   // The player tells this page how long the video is (YouTube's embed messages), and the page tells the server,
   // which moves the screen on when it is over.
   useEffect(() => {
@@ -604,33 +606,40 @@ function StageScreen({ hidden }: { hidden: boolean }) {
       window.clearInterval(timer);
     };
   }, [video]);
-  if (!inside || hidden) return null;
-  if (!open) {
-    return (
-      <div className="stage-screen folded">
-        <button type="button" className="chip" data-testid="screen-open" onClick={() => session.openScreen()}>
-          ▶ {t(screen ? 'screen.open' : 'screen.put')}
-        </button>
-      </div>
-    );
-  }
+  if (!video || !screen) return null;
+  return (
+    <iframe
+      ref={frame}
+      key={screen.video + screen.since}
+      title="YouTube"
+      data-testid="screen-video"
+      src={`${YOUTUBE_ORIGIN}/embed/${screen.video}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&start=${from}&origin=${encodeURIComponent(location.origin)}`}
+      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+      allowFullScreen
+      referrerPolicy="strict-origin-when-cross-origin"
+    />
+  );
+}
+
+/**
+ * In the busking zone, from the place's button over the camera button (SeatButton): the list to put another video
+ * on the stage's screen (the video itself plays up on the screen, StageVideo), and one field to look for a video or
+ * paste a link. A pick goes on for everybody and the list goes away again. The talk goes on under it.
+ */
+function StageScreen({ hidden }: { hidden: boolean }) {
+  const spot = useStore(store, (state) => state.spot);
+  const screen = useStore(store, (state) => state.screen);
+  const open = useStore(store, (state) => state.screenOpen);
+  const found = useStore(store, (state) => state.screenFound);
+  const [text, setText] = useState('');
+  const inside = spot === 'busking';
+  useEffect(() => {
+    if (!inside) session.closeScreen();
+  }, [inside]);
+  if (!inside || hidden || !open) return null;
   const items = found ? found.items : KPOP_VIDEOS;
   return (
     <div className="stage-screen" data-testid="stage-screen">
-      {screen && (
-        <div className="stage-frame">
-          <iframe
-            ref={frame}
-            key={screen.video + screen.since}
-            title="YouTube"
-            data-testid="screen-video"
-            src={`${YOUTUBE_ORIGIN}/embed/${screen.video}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&start=${from}&origin=${encodeURIComponent(location.origin)}`}
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
-        </div>
-      )}
       {screen && (
         <div className="stage-now" data-testid="screen-now">
           <span className="stage-now-title">{screen.title || 'YouTube'}</span>
@@ -641,7 +650,10 @@ function StageScreen({ hidden }: { hidden: boolean }) {
         className="stage-link"
         onSubmit={(event) => {
           event.preventDefault();
-          if (session.screenInput(text) && youtubeId(text)) setText('');
+          if (session.screenInput(text) && youtubeId(text)) {
+            setText('');
+            session.closeScreen();
+          }
           (document.activeElement as HTMLElement | null)?.blur();
         }}
       >
@@ -675,7 +687,10 @@ function StageScreen({ hidden }: { hidden: boolean }) {
               className={item.id === screen?.video ? 'stage-item on' : 'stage-item'}
               data-testid="screen-item"
               data-video={item.id}
-              onClick={() => session.setScreen(item.id)}
+              onClick={() => {
+                session.setScreen(item.id);
+                session.closeScreen();
+              }}
             >
               <span className="stage-thumb">
                 <img src={`https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`} alt="" loading="lazy" />
