@@ -470,6 +470,28 @@ const FACIAL_HAIR: readonly Option[] = [
   ['none', 6, 'clean-shaven'], ['stubble', 2, 'light stubble'], ['mustache', 0.6, 'a mustache'], ['beard', 1, 'a short beard'], ['full_beard', 0.4, 'a full beard'],
 ]
 
+/** Men have no makeup axis, so their faces drift to the flawless idol look; real grooming states pull them back. */
+const MALE_GROOMING: readonly Option[] = [
+  ['bare', 3, 'an ungroomed, everyday face: no skincare glow, a little natural redness around the nose and cheeks'],
+  ['shave', 2, 'a faint razor shadow along the jaw and upper lip'],
+  ['acne', 1.5, 'a few faint old acne marks on the cheeks'],
+  ['tan', 1, 'a slightly uneven tan from being outside'],
+  ['brows', 2, 'thick, untrimmed natural brows'],
+  ['tired', 1.5, 'slightly tired eyes with faint dark circles'],
+]
+
+/** Facial hair in East and Southeast Asia: young men are mostly clean-shaven. */
+const FACIAL_HAIR_ASIAN: readonly Option[] = [
+  ['none', 9, 'clean-shaven'], ['stubble', 2, 'light stubble'], ['mustache', 0.1, 'a mustache'], ['beard', 0.3, 'a short beard'], ['full_beard', 0.05, 'a full beard'],
+]
+
+/** Real Korean men's cuts, more specific than the generic table. */
+const KR_MALE_HAIR_STYLE: readonly Option[] = [
+  ['garma', 3, 'a side-parted soft wave perm (Korean garma perm)'], ['shadow', 2.5, 'a loose, textured shadow perm with a fringe'],
+  ['leaf', 2, 'a leaf cut with the fringe swept to both sides'], ['dandy', 2.5, 'a plain dandy cut with a straight fringe'],
+  ['two_block', 2, 'a two-block cut, short at the sides'], ['down_perm', 1.5, 'a down-perm, sides pressed flat'], ['messy', 1.5, 'slightly messy, grown-out hair'],
+]
+
 /**
  * Makeup shapes the face the model draws: with full makeup it reaches for the
  * typical idol face (defined eyes, glossy lips), and an almost bare face came
@@ -793,9 +815,10 @@ function describePerson(
     const dyed = young && random() < 0.18
     const color = take('hairColor', dyed ? DYED_HAIR : NATURAL_HAIR[ancestry])
     const trend = look?.hair?.[table]
-    const length = take('hairLength', HAIR_LENGTH[table])
+    const length = take('hairLength', young ? HAIR_LENGTH[table].filter((option) => option[0] !== 'thinning') : HAIR_LENGTH[table])
     // Short hair and bobs are too short to tie up.
-    const styles = ['short', 'bob', 'buzz'].includes(attributes.hairLength) ? HAIR_STYLE[table].filter((option) => !TIED_STYLES.has(option[0])) : HAIR_STYLE[table]
+    const styleTable = table === 'male' && country === 'KR' && attributes.hairLength !== 'buzz' ? KR_MALE_HAIR_STYLE : HAIR_STYLE[table]
+    const styles = ['short', 'bob', 'buzz'].includes(attributes.hairLength) ? styleTable.filter((option) => !TIED_STYLES.has(option[0])) : styleTable
     const hair = [`${length} ${color} hair, ${take('hairStyle', styles)}`]
     // The fringe and hairline change how the forehead, and so the whole face, reads.
     if (table === 'female') hair.push(take('fringe', foreheadFringe(attributes)))
@@ -810,15 +833,39 @@ function describePerson(
       // A named charm point is one more feature for the model to bend; striking faces are left whole.
       striking ? '' : `what people notice about the face: ${take('charm', CHARM_POINTS)}`,
     )
-    if (gender === 'male') parts.push(take('facialHair', FACIAL_HAIR))
+    if (gender === 'male') {
+      const asian = ancestry === 'east_asian' || ancestry === 'southeast_asian'
+      parts.push(take('facialHair', asian ? FACIAL_HAIR_ASIAN : FACIAL_HAIR))
+      // Grooming flaws plainen the face; a striking face is left whole, like its charm point.
+      if (!striking) parts.push(take('grooming', MALE_GROOMING))
+    }
     if (gender === 'female') {
       const makeup = take('makeup', MAKEUP)
       parts.push(look?.makeup && !BARE_MAKEUP.has(attributes.makeup) ? `${makeup} in ${look.makeup}` : makeup)
     }
-    parts.push(take('accessory', ACCESSORIES))
+    // Glasses read as plain on a striking face; keep them rare there.
+    const accessories = ACCESSORIES
+      .filter((option) => gender !== 'male' || option[0] !== 'hairband')
+      .map((option) => (striking && option[0].endsWith('_glasses') ? ([option[0], option[1] * 0.2, option[2]] as const) : option))
+    parts.push(take('accessory', accessories))
   }
   if (show.body) parts.push(take('build', BUILD[table]), take('height', HEIGHT))
   return parts.filter(Boolean).join(', ')
+}
+
+/**
+ * Faces that squash or hide a man's features: on a striking face they pulled the
+ * result back to plain (2026-11 sample: puffed cheeks read as an ordinary boy), so
+ * striking male faces keep to smiles and calm looks.
+ */
+const PLAIN_MAKING_EXPRESSIONS = new Set([
+  'laugh', 'small_o', 'mock_shock', 'startled', 'mid_blink', 'pout', 'puffed', 'kissy', 'tongue', 'lip_bite', 'nose_scrunch', 'sulk', 'squint_sun',
+])
+
+/** The expressions for this face: a striking man keeps the ones that show his features. */
+function expressionsFor(persona: AvatarPersona, attributes: Record<string, string>): readonly Option[] {
+  if (genderOf(persona) !== 'male' || attributes.attractiveness !== 'striking') return EXPRESSIONS
+  return EXPRESSIONS.filter((option) => !PLAIN_MAKING_EXPRESSIONS.has(option[0]))
 }
 
 /** Face angles that only a selfie can take, and ones that need someone else holding the phone. */
@@ -1142,7 +1189,7 @@ export function pickAvatarSpec(persona: AvatarPersona, random: Random = Math.ran
     const bodyPose = BODY_DISTANCES.has(attributes.distance) ? take('bodyPose', FRAMED_BODY_POSES) : ''
     // Some angles already fix the head, and "caught laughing" fixes the expression.
     const headPose = HEAD_FIXED_SUBTYPES.has(subtype.key) ? '' : take('headPose', HEAD_POSES)
-    const expression = subtype.key === 'laughing' ? '' : take('expression', EXPRESSIONS)
+    const expression = subtype.key === 'laughing' ? '' : take('expression', expressionsFor(persona, attributes))
     lines.push(`Expression and pose: ${[expression, headPose, take('handPose', handPoses), bodyPose].filter(Boolean).join(', ') || 'natural'}.`)
     // Selfie takers look at their own face on the screen, which sits just below the lens.
     if (selfie && GAZE_AT_SCREEN_SUBTYPES.has(subtype.key)) lines.push('Gaze: looking at their own face on the phone screen just below the lens, so the face is toward the camera and the eyes look almost straight into it, only a tiny bit lower; the eyes are on the phone, not looking away, sideways or down.')
@@ -1178,7 +1225,7 @@ export function pickAvatarSpec(persona: AvatarPersona, random: Random = Math.ran
     const hidden = subtype.key === 'friends_back'
     lines.push(`Account owner: ${describePerson(persona, { face: !hidden, body: false, hair: true }, take, random, attributes)}.`)
     lines.push(`Framing: ${subtype.text}. The others are ordinary adults of a similar age and background, each looking different from the account owner.`)
-    if (!hidden) lines.push(`Expression: ${take('expression', EXPRESSIONS)}.`)
+    if (!hidden) lines.push(`Expression: ${take('expression', expressionsFor(persona, attributes))}.`)
     lines.push(`Wearing ${take('outfit', outfitsFor(OUTFITS.everyday, gender, persona))}${dressNote(persona, gender)}.`)
     lines.push(`Setting: consistent with ${subtype.key === 'trip_group' ? 'a trip' : place}.`)
     env = subtype.key === 'table_group' ? 'indoor' : ['trip_group', 'friends_back', 'team'].includes(subtype.key) ? 'outdoor' : 'any'
