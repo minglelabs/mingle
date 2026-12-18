@@ -29,6 +29,7 @@ import {
   clearLine,
   crossesCarriageway,
   findPath,
+  LIGHT_SHEEP,
   openMarket,
 } from './map.ts';
 
@@ -500,4 +501,17 @@ describe('the palace keeps hours', () => {
       shutPalace(false);
     }
   });
+});
+
+it('keeps the balloon sheep walkable underneath but blocks the feet and sign', () => {
+  const {x,z,legOffsets,legX,signZ}=LIGHT_SHEEP;
+  openMarket(true);
+  try {
+    for(let dz=-14;dz<=3;dz++) expect(isFree(x,z+dz)).toBe(true);
+    for(const side of [-1,1]) for(const dz of legOffsets)
+      expect(isFree(x+side*legX,z+dz)).toBe(false);
+    expect(isFree(x,z+signZ)).toBe(false);
+  } finally {
+    openMarket(false);
+  }
 });

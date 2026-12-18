@@ -786,7 +786,7 @@ export const GIVING_TOWER = {x:2,z:590};
 // The winter trail, on the palace's side of the Garden of Gratitude: it stood before the garden's stones
 // (z 280-310, the sheep at 247) and hid them from the square (the owner).
 export const LIGHT_PATH = {x:0,z0:226,z1:256,half:4};
-export const LIGHT_SHEEP = {x:LIGHT_PATH.x,z:193};
+export const LIGHT_SHEEP = {x:LIGHT_PATH.x,z:193, legX:1.52, legOffsets:[-2,-12], footHalf:.72, signZ:4};
 export const LIGHT_POSTS = Array.from({length:11},(_,i)=>LIGHT_PATH.z0+i*3);
 export const STALL = { width: 2.6, length: 3.8, counter: 0.5, step: 5 };
 export const MARKET_STALLS: Stall[] = (() => {
@@ -822,7 +822,11 @@ function hitsStall(x: number, z: number, radius: number): boolean {
   if (Math.abs(z-GIVING_TOWER.z)<1+radius && Math.abs(Math.abs(x-GIVING_TOWER.x)-2.25)<.95+radius) return true;
   if (Math.abs(Math.abs(x-LIGHT_PATH.x)-LIGHT_PATH.half)<.28+radius &&
       LIGHT_POSTS.some(p=>Math.abs(z-p)<radius+(p===LIGHT_PATH.z1 ? .6 : .24))) return true;
-  if (Math.abs(z-LIGHT_SHEEP.z)<1.5+radius && Math.abs(x-LIGHT_SHEEP.x)<4+radius) return true;
+  const sheep = LIGHT_SHEEP;
+  const dxSheep = Math.abs(x-sheep.x);
+  if (Math.abs(z-sheep.z-sheep.signZ)<.4+radius && dxSheep<4+radius) return true;
+  if (Math.abs(dxSheep-sheep.legX)<sheep.footHalf+radius &&
+      sheep.legOffsets.some(offset=>Math.abs(z-sheep.z-offset)<sheep.footHalf+radius)) return true;
   if (Math.hypot(x - CAROUSEL.x, z - CAROUSEL.z) < CAROUSEL.r + radius) return true;
   if (Math.abs(x - TIME_WHEEL.x) < 6 + radius && Math.abs(z - TIME_WHEEL.z) < 2 + radius) return true;
   for (const pole of signPoles) if ((x-pole.x)**2+(z-pole.z)**2 < (radius+.18)**2) return true;

@@ -212,21 +212,57 @@ export function fieldDecor(group:THREE.Group,b:Batch,tx:number,tz:number){
     if(i%4===0)for(const s of [-1,1])orb(gx+s*1.81,5.2+i*.25,gz+1.15,.11,gold);
   }
   const {x:sx,z:sz}=LIGHT_SHEEP;
-  b.box('flat',sx,.62,sz,8,1.24,3,'#122443');
-  for(let i=0;i<22;i++){
-    const a=i*tau/22;
-    orb(sx+2*Math.sin(a),3.56+1.95*Math.cos(a),sz,.57,i%2?'#e880cf':'#ffb3ee');
+  // Light Cloud: hollow balloon barrel, domed rear and four raised feet.
+  // One instanced draw keeps the hundreds of spheres out of the static triangle batch.
+  const rows = 21, around = 20;
+  const balloons = new THREE.InstancedMesh(ball, new THREE.MeshStandardMaterial({
+    roughness:.4, emissive:0xb92a74, emissiveIntensity:.32
+  }), rows*around+2*(14+8+1+6));
+  balloons.name='Light Cloud';
+  balloons.position.set(sx,0,sz);
+  let n=0;
+  const tint=new THREE.Color();
+  function bubble(x:number,y:number,z:number,r:number,shade:number){
+    balloons.setMatrixAt(n,trs(x,y,z,0,0,0,r,r,r));
+    balloons.setColorAt(n++,tint.setHSL(.91,.95,shade));
   }
-  b.add('glow',ball,trs(sx,3.78,sz+.54,0,0,0,1.96,1.74,1.06),'#ffe4ab');
+  function hoop(count:number,r:number,z:number){
+    for(let i=0;i<count;i++){
+      const a=tau*i/count;
+      bubble(r*Math.sin(a),6.25+r*Math.cos(a),z,.45,.72+.095*Math.cos(a)+.018*(i%2));
+    }
+  }
+  for(let row=0;row<rows;row++) hoop(around,2.15,-row*.7);
   for(const side of [-1,1]){
-    b.add('glow',ball,trs(sx+side*2.18,3.96,sz+.74,0,0,-side*.23,.9,.39,.29),'#ffcd9a');
-    orb(sx+side*.86,4.12,sz+1.48,.22,'#192339');
-    orb(sx+side*.81,4.18,sz+1.67,.054,cream);
-    orb(sx+side*1.14,3.56,sz+1.36,.23,'#ef8892');
-    for(let j=0;j<13;j++)orb(sx+side*(.26+.26*Math.cos(j*Math.PI/12)),3.54-.21*Math.sin(j*Math.PI/12),sz+1.61,.04,'#192339');
+    hoop(14,1.47,-7+side*7.18);
+    hoop(8,.78,-7+side*7.32);
+    bubble(0,6.25,-7+side*7.36,.48,.78);
+    for(const offset of LIGHT_SHEEP.legOffsets){
+      const x=side*LIGHT_SHEEP.legX;
+      for(let i=0;i<3;i++) bubble(x,1.9+i*.9,offset,.53,.68+.025*i);
+      b.add('flat',new THREE.CylinderGeometry(.68,Math.SQRT2*LIGHT_SHEEP.footHalf,1.5,4),
+        trs(sx+x,.75,sz+offset,0,Math.PI/4,0,1),'#ffcfdf');
+      b.box('flat',sx+x,.22,sz+offset,1.44,.44,1.44,'#233969');
+    }
   }
-  orb(sx,3.68,sz+1.58,.16,'#192339');
-  ['GWANGHWAMUN','SEOUL LIGHT','2026'].forEach((t,i)=>panel(group,sx,.55+i*.82,sz+1.72,[7.88,6,2.46][i],.83,t,'#132950','#97ebff'));
+  balloons.count=n;
+  group.add(balloons);
+  b.add('glow',ball,trs(sx,6.43,sz+.54,0,0,0,1.96,1.74,1.06),'#ffe4ab');
+  for(const side of [-1,1]){
+    b.add('glow',ball,trs(sx+side*2.18,6.61,sz+.74,0,0,-side*.23,.9,.39,.29),'#ffcd9a');
+    orb(sx+side*.86,6.77,sz+1.48,.22,'#192339');
+    orb(sx+side*.81,6.83,sz+1.67,.054,cream);
+    orb(sx+side*1.14,6.21,sz+1.36,.23,'#ef8892');
+    for(let j=0;j<13;j++)orb(sx+side*(.26+.26*Math.cos(j*Math.PI/12)),6.19-.21*Math.sin(j*Math.PI/12),sz+1.61,.04,'#192339');
+  }
+  orb(sx,6.33,sz+1.58,.16,'#192339');
+  const signZ=sz+LIGHT_SHEEP.signZ;
+  ['GWANGHWAMUN','SEOUL LIGHT','2026'].forEach((t,i)=>{
+    const w=[7.88,6,2.46][i], y=.55+i*.82;
+    b.box('flat',sx,y,signZ,w,.83,.76,'#122443');
+    panel(group,sx,y,signZ+.39,w,.83,t,'#132950','#e5f9ff');
+  });
+  b.box('flat',sx,.08,signZ,8,.16,.8,'#122443');
   const {x:ax,z1}=LIGHT_PATH;
   const ice=['#80cbff','#aba3ff','#f5ceff','#ff8fce','#6eefef'];
   const glitter=new THREE.OctahedronGeometry();
