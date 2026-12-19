@@ -7,6 +7,8 @@ import { readKoreanAnswer, readNationalityAnswer, writeKoreanAnswer, writeNation
 import { MAJOR_NATIONALITY_CODES, NATIONALITY_COUNTRY_CODES, countryFlagEmoji, getCountryDisplayName, supportedLanguageNationalityCodes } from "@/lib/nationality";
 import { PRIMARY_UI_LOCALES } from "@/i18n/mingle-locales";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
+import { isOnboardingLogStep } from "@/lib/onboarding-funnel-steps";
+import { reportOnboardingStep } from "@/lib/onboarding-step-log";
 import { resolveOnboardingExtraCopy } from "@/i18n/onboarding-extra-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { canAskMicPermission, requestMicPermission, type MicPermissionResult } from "@/lib/mic-permission";
@@ -123,6 +125,8 @@ interface LanguageOnboardingModalProps {
    * is set to "social" and the discovery source to "friend".
    */
   invite?: boolean;
+  /** Signed out on the first run: each screen reached is counted (onboarding-step-log). */
+  logSteps?: boolean;
   onConfirm: (payload: LanguageOnboardingConfirmPayload) => void | Promise<void>;
   /**
    * "I already have an account" on the first screen (owner, 2026-11-25): the
@@ -191,6 +195,7 @@ export default function LanguageOnboardingModal({
   uiLocale,
   steps: requestedSteps = FIRST_RUN_ONBOARDING_STEPS,
   invite = false,
+  logSteps = false,
   onConfirm,
   onHaveAccount,
 }: LanguageOnboardingModalProps) {
@@ -258,6 +263,9 @@ export default function LanguageOnboardingModal({
     const kept = steps.find((entry) => entry === draft?.step);
     return kept ?? firstStep;
   });
+  useEffect(() => {
+    if (logSteps && isOnboardingLogStep(step)) reportOnboardingStep(step, { start: true });
+  }, [logSteps, step]);
   const stepIndex = Math.max(0, steps.indexOf(step));
   const isFirstStep = stepIndex === 0;
   const isLastStep = stepIndex >= steps.length - 1;
