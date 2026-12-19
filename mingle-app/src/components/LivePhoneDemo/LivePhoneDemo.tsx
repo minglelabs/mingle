@@ -6274,7 +6274,6 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       if (!response.ok) throw new Error(`conversation_visibility_failed:${response.status}`)
       const body = await response.json() as { isPublic?: unknown; conversation?: { shareToken?: unknown; shareEnabled?: unknown } }
       setIsPublicRoom(body.isPublic === true)
-      // Going public switches the share link on.
       const nextShareToken = typeof body.conversation?.shareToken === 'string' ? body.conversation.shareToken : null
       if (nextShareToken) setShareUrl(buildConversationShareUrl(window.location.origin, nextShareToken))
       if (body.conversation?.shareEnabled === true) setShareEnabled(true)
@@ -10927,29 +10926,32 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                             </div>
                           ) : null}
 
-                          <div className="mb-3 rounded-2xl border border-gray-200 px-3.5 py-3" data-qa="live-demo-public-room">
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="min-w-0 flex-1">
-                                <p className="text-[0.98rem] font-medium text-gray-900">{liveRoomCopy.publicMenuLabel}</p>
-                                <p className="mt-0.5 text-[0.8rem] leading-5 text-gray-500">{liveRoomCopy.publicHint}</p>
+                          {/* Only an open room's host sees this, to close it: a private room never goes public. */}
+                          {isPublicRoom && openRoomInfo?.isHost ? (
+                            <div className="mb-3 rounded-2xl border border-gray-200 px-3.5 py-3" data-qa="live-demo-public-room">
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-[0.98rem] font-medium text-gray-900">{liveRoomCopy.publicMenuLabel}</p>
+                                  <p className="mt-0.5 text-[0.8rem] leading-5 text-gray-500">{liveRoomCopy.publicHint}</p>
+                                </div>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  data-qa="live-demo-public-room-switch"
+                                  aria-checked={isPublicRoom}
+                                  aria-label={liveRoomCopy.publicMenuLabel}
+                                  onClick={() => void handleTogglePublicRoom(!isPublicRoom)}
+                                  disabled={!conversationId || isTogglingPublic}
+                                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-0 p-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 disabled:cursor-not-allowed disabled:opacity-60 ${isPublicRoom ? 'bg-emerald-500' : 'bg-gray-300'}`}
+                                >
+                                  <span
+                                    className="absolute start-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
+                                    style={{ transform: isPublicRoom ? 'translateX(20px)' : 'translateX(0px)' }}
+                                  />
+                                </button>
                               </div>
-                              <button
-                                type="button"
-                                role="switch"
-                                data-qa="live-demo-public-room-switch"
-                                aria-checked={isPublicRoom}
-                                aria-label={liveRoomCopy.publicMenuLabel}
-                                onClick={() => void handleTogglePublicRoom(!isPublicRoom)}
-                                disabled={!conversationId || isTogglingPublic}
-                                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-0 p-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 disabled:cursor-not-allowed disabled:opacity-60 ${isPublicRoom ? 'bg-emerald-500' : 'bg-gray-300'}`}
-                              >
-                                <span
-                                  className="absolute start-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
-                                  style={{ transform: isPublicRoom ? 'translateX(20px)' : 'translateX(0px)' }}
-                                />
-                              </button>
                             </div>
-                          </div>
+                          ) : null}
 
                           <div className="mb-3 rounded-2xl border border-gray-200 px-3.5 py-3">
                             <div className="flex items-center justify-between gap-3">
