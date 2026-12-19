@@ -160,7 +160,8 @@ describe('explore tabs and the chat list', () => {
 })
 
 describe('public room switch and Hash Rush computer link', () => {
-  it('puts the public switch in room management', () => {
+  it('shows the public switch in room management only to the host of an open room', () => {
+    expect(liveDemoSource).toContain('{isPublicRoom && openRoomInfo?.isHost ? (')
     expect(liveDemoSource).toContain('data-qa="live-demo-public-room-switch"')
     expect(liveDemoSource).toContain('/visibility`')
   })

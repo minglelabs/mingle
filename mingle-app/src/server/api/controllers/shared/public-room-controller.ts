@@ -33,7 +33,7 @@ async function resolveUserId(request: NextRequest): Promise<string> {
   return resolved.userId;
 }
 
-/** POST { isPublic } — a member makes the room public (listed + joinable from the search tab) or private. */
+/** POST { isPublic: false } — the host closes an open room. A private room cannot be made public. */
 export async function postConversationVisibilityResponse(request: NextRequest, conversationId: string) {
   const userId = await resolveUserId(request);
   if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -44,7 +44,14 @@ export async function postConversationVisibilityResponse(request: NextRequest, c
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
   if (typeof body.isPublic !== "boolean") return NextResponse.json({ error: "invalid_body" }, { status: 400 });
-  const conversation = await setConversationPublic({ conversationId, userId, isPublic: body.isPublic });
+  let conversation;
+  try {
+    conversation = await setConversationPublic({ conversationId, userId, isPublic: body.isPublic });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    if (code === "room_stays_private" || code === "host_only") return NextResponse.json({ error: code }, { status: 403 });
+    throw error;
+  }
   if (!conversation) return NextResponse.json({ error: "not_found" }, { status: 404 });
   const memberUserIds = await listChannelMemberUserIdsBySessionKey(conversation.sessionKey).catch(() => []);
   await notifyConversationMessage("", memberUserIds, undefined, { timeoutMs: 3000 });

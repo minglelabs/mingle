@@ -4116,7 +4116,13 @@ export async function leaveConversationChannel(args: {
 export const HASH_RUSH_ACTIVE_WINDOW_MS = 45_000;
 const LIVE_ROOMS_LIMIT = 30;
 
-/** A member turns the room public (listed and joinable by anyone) or private (join requests only). */
+/**
+ * The host closes an open room: private from then on (join requests only).
+ * A private room never becomes public (owner, 2026-12-19): its people wrote in
+ * it as a private chat, and any one member could show it to strangers. Open
+ * rooms are made open (createOpenRoom). Throws "room_stays_private" or
+ * "host_only".
+ */
 export async function setConversationPublic(args: {
   conversationId: string;
   userId: string;
@@ -4124,9 +4130,17 @@ export async function setConversationPublic(args: {
 }): Promise<ConversationChannelSummary | null> {
   const sessionKey = await getConversationSessionKeyForMember({ conversationId: args.conversationId, userId: args.userId });
   if (!sessionKey) return null;
+  const current = await prisma.appConversationChannel.findUnique({
+    where: { id: args.conversationId },
+    select: { isPublic: true, ownerUserId: true },
+  });
+  if (!current) return null;
+  if (args.isPublic && !current.isPublic) throw new Error("room_stays_private");
+  if (!args.isPublic && current.isPublic && current.ownerUserId !== args.userId) throw new Error("host_only");
   const record = await prisma.appConversationChannel.update({
     where: { id: args.conversationId },
-    data: { isPublic: args.isPublic },
+    // Never writes true: a request racing the host's "private" cannot reopen the room.
+    data: args.isPublic ? {} : { isPublic: false },
     select: conversationChannelSelect,
   });
   return serializeConversationChannelWithPreview(record, args.userId);

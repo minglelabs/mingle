@@ -6544,3 +6544,7 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
 - `2026-12-19-onboarding-step-log` | Owner: "온보딩 과정에서 이탈은 거의 없었는데 좀 색였을것 같긴해 어떄?", then "추가해". An account is made only after the questions, so someone who left midway was nowhere in the database.
   - **Recorded.** Each onboarding screen reached while signed out, then the speak trial, the sign-in screen and the sign-in itself: one row per device run and screen. Only a random run id, the screen and the platform; no answer, account or address.
   - **Shown.** The admin dashboard's growth tab lists, per screen over 14 days, how many devices reached it and how many left there, app and web apart. "I already have an account" is left out.
+- `2026-12-19-private-rooms-stay-private` | Owner, after strangers walked into a chat of admin, royce and haeun.log: "이거 뭐야? 이유가 머지?", then "둘다해 ㄱㄱ". The room's public switch was on, so it was listed under open rooms and anyone could join. Any member could turn that switch on, even in a 1:1 chat, without the others knowing.
+  - **A private room never becomes public.** The server refuses it for everyone, the owner included. An open room is open only because it was made as one.
+  - **Only an open room's host sees the switch**, to close it. It cannot be opened again, and the line under the switch says so.
+  - **The three admin test rooms** were made private and their share links turned off. The four members who had walked in were kept ("외부회원을 내보내지마").
