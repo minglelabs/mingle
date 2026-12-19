@@ -93,6 +93,7 @@ import {
 } from "@/lib/first-run";
 import { readLastSignInMethod } from "@/lib/last-sign-in-method";
 import { resolveSpeakTrialCopy } from "@/i18n/speak-trial-copy";
+import { reportOnboardingStep } from "@/lib/onboarding-step-log";
 import { isSpeakTrialDone, markSpeakTrialDone } from "@/lib/speak-trial";
 import { clearHaveAccountSkip, isHaveAccountSkipPending, markHaveAccountSkip } from "@/lib/onboarding-draft";
 import { applyNativeAccountHint, saveNativeAccountHint } from "@/lib/account-hint";
@@ -2231,6 +2232,12 @@ export default function ConversationList({
     if (!speakTrialPending || languageOnboardingPhase !== "selection") return;
     void import("@/components/onboarding/speak-trial").catch(() => undefined);
   }, [languageOnboardingPhase, speakTrialPending]);
+  // Counted for the onboarding funnel. Read from storage, not from
+  // `speakTrialPending`: that is false for a moment after a reload.
+  useEffect(() => {
+    if (sessionStatus !== "unauthenticated" || languageOnboardingPhase !== "ready") return;
+    reportOnboardingStep(isSpeakTrialDone() || readLastSignInMethod() !== null ? "sign-in" : "speak-trial");
+  }, [languageOnboardingPhase, sessionStatus, speakTrialPending]);
   const handleSpeakTrialDone = useCallback(() => {
     setSpeakTrialPending(false);
     setSpeakTrialJustDone(true);
@@ -5772,6 +5779,7 @@ export default function ConversationList({
     markSpeakTrialDone();
     setSpeakTrialPending(false);
     captureMingleClientEvent("mingle_first_run_step", { step: "have_account" });
+    reportOnboardingStep("have-account");
     void handleLanguageOnboardingConfirm(language, { existingAccount: true });
   }, [handleLanguageOnboardingConfirm]);
 
@@ -6695,6 +6703,7 @@ export default function ConversationList({
           initialLanguage={languageOnboardingDefaultLanguage}
           uiLocale={locale}
           invite={inviteOnboarding}
+          logSteps={sessionStatus === "unauthenticated"}
           onConfirm={handleLanguageOnboardingConfirm}
           onHaveAccount={sessionStatus === "unauthenticated" ? handleHaveAccount : undefined}
         />

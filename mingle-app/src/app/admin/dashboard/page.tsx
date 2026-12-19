@@ -19,6 +19,7 @@ import { OperatorPostStatsSection, startOperatorPostStatsLoad } from "./operator
 import { NewUserListSection, NewUserListSectionFallback, startNewUserListLoad } from "./new-user-list-section";
 import { RoomListSection, RoomListSectionFallback, startRoomListLoad } from "./room-list-section";
 import { GoalsSection, GoalsSectionFallback, startGoalDashboardLoad } from "./goals-section";
+import { OnboardingFunnelSection, OnboardingFunnelSectionFallback, startOnboardingFunnelLoad } from "./onboarding-funnel-section";
 import { RetentionSection, RetentionSectionFallback, startSignupRetentionLoad } from "./retention-section";
 import { SnsSection, startSnsDashboardLoad } from "./sns-section";
 import {
@@ -60,6 +61,7 @@ type DashboardTabInput = {
 function renderGrowthTab({ range, days }: DashboardTabInput): ReactNode {
   const signupRetention = startSignupRetentionLoad(range);
   const goals = startGoalDashboardLoad();
+  const onboardingFunnel = startOnboardingFunnelLoad();
   return (
     <>
     <section className="mt-6">
@@ -69,6 +71,15 @@ function renderGrowthTab({ range, days }: DashboardTabInput): ReactNode {
       </p>
       <Suspense key="goals" fallback={<GoalsSectionFallback />}>
         <GoalsSection dashboardPromise={goals} />
+      </Suspense>
+    </section>
+    <section className="mt-6">
+      <h2 className="mb-1 text-sm font-semibold text-slate-600">온보딩 단계별 이탈 (최근 14일)</h2>
+      <p className="mb-2 break-words text-xs text-slate-500">
+        로그인 전 온보딩을 시작한 기기 중 각 화면까지 간 수와, 그 화면을 마지막으로 나간 수입니다. 시작한 지 1시간이 지난 기기만 세고, 다시 들어와 끝내면 이탈에서 빠집니다. 묻지 않는 화면(여성의 키 등)은 지나간 것으로 셉니다. “이미 계정이 있어요”를 누른 기기는 뺍니다. 2026-12-19부터 기록합니다.
+      </p>
+      <Suspense key="onboarding-funnel" fallback={<OnboardingFunnelSectionFallback />}>
+        <OnboardingFunnelSection funnelPromise={onboardingFunnel} />
       </Suspense>
     </section>
     <section className="mt-6">

@@ -15,6 +15,7 @@ import {
 import { readPersistedLivePhoneDemoPreferences } from "@/components/LivePhoneDemo/live-phone-demo.preferences";
 import SlideSurface from "@/components/slide-surface";
 import type { AppDictionary, AppLocale } from "@/i18n";
+import { reportOnboardingStep } from "@/lib/onboarding-step-log";
 import { deriveDefaultSttLanguagesForLocale } from "@/lib/stt-languages";
 import { Loader2, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
@@ -76,6 +77,7 @@ export default function FeedLoginSheet({
   const handleOnboardingConfirm = useCallback((payload: LanguageOnboardingConfirmPayload) => {
     const choice = persistLanguageOnboardingChoice(payload);
     markLanguageOnboardingConfirmed();
+    reportOnboardingStep("sign-in");
     // The sign-in screen stays in the current language; the stored choice takes
     // over on the navigation that follows sign-in (AppLocalePreferenceSync).
     storeAppLocale(resolveUiLocaleForLanguage(choice.defaultConversationLanguages[0] ?? choice.languageCode));
@@ -92,6 +94,7 @@ export default function FeedLoginSheet({
           initialLanguage={onboardingDefaultLanguage}
           uiLocale={locale}
           invite={inviteOnboarding}
+          logSteps
           onConfirm={handleOnboardingConfirm}
         />
       </Suspense>

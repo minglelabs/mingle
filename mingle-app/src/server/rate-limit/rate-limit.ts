@@ -33,6 +33,7 @@ export type RateLimitAction =
   | 'translate_comment'
   | 'record_profile_view'
   | 'name_pronunciation'
+  | 'onboarding_step'
 
 type WindowRule = { limit: number; windowMs: number }
 
@@ -56,6 +57,8 @@ const RULES: Record<RateLimitAction, WindowRule> = {
   record_profile_view: { limit: 60, windowMs: 60_000 },
   // "How do I say this name" on a profile (a Haiku call, cached per name).
   name_pronunciation: { limit: 30, windowMs: 60_000 },
+  // Signed out, so counted per address (a phone carrier shares one): 13 screens a run.
+  onboarding_step: { limit: 240, windowMs: 60_000 },
 }
 
 export type RateLimitDecision =
