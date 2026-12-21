@@ -5,6 +5,7 @@ import { getSttLanguageDisplayName, sanitizeSttLanguageSelection } from '@/lib/s
 import { reserveLearnerPlan, reservePosterProfile } from '@/server/operator-post-reserve/generate'
 import { generateJson, type GenerateJsonRequest, operatorTextModel } from '@/server/llm/generate-json'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
+import { operatorSleepState, type SleepPhase } from './sleep'
 
 /**
  * Writes one chat reply as an operator account when staff did not answer in
@@ -79,6 +80,10 @@ export type AutoReplyContext = {
   } | null
   /** Oldest first; `me` is the operator account. */
   transcript: Array<{ from: 'me' | 'them'; at: string; text: string }>
+  /** The account's own day and time ("Mon 23:40"), null when unknown. */
+  localTime?: string | null
+  /** Where the account is in its night (`./sleep.ts`); not shown to the model as such. */
+  sleepPhase?: SleepPhase
 }
 
 function clip(raw: string | null | undefined, max: number): string {
@@ -169,6 +174,11 @@ export async function loadAutoReplyContext(args: {
   }
   if (transcript.length === 0) return null
   const counterpart = counterpartId ? await loadCounterpart(counterpartId, now) : null
+  const sleep = operatorSleepState({
+    userId: args.operatorUserId,
+    locationCountry: operator.locationCountry,
+    personaCountry: operator.operatorAccount?.personaCountry ?? null,
+  }, now)
 
   const gender = operator.operatorAccount?.personaGender ?? operator.gender ?? null
   const learning = zipInterestLanguages(operator.interestLanguages, operator.interestLanguageLevels)
@@ -209,6 +219,8 @@ export async function loadAutoReplyContext(args: {
     counterpartName,
     counterpart,
     transcript,
+    localTime: sleep.localTime,
+    sleepPhase: sleep.phase,
   }
 }
 
@@ -265,6 +277,7 @@ export function buildAutoReplyInstructions(context: Pick<AutoReplyContext, 'prof
     'You write the next chat message for one person in a one-to-one conversation on HashChat, a social app where people from different countries chat.',
     'The input JSON has: "profile" (everything known about who you are writing as: name, age, gender, nationality, city, languages and the ones they are learning with their level, bio, why they use the app), "voice" (how this person types: their habits and usual length, and the language they are learning), "posts" (posts this person published, newest first), "comments" (comments they left on other posts, newest first), "counterpartName", "counterpart" (what the other person shows on their own public profile: age, gender, country, languages and the ones they are learning, bio, when they joined, and their latest public posts; may be null), and "transcript" (the conversation so far, oldest first; "me" is the person you write as, "them" is the other person).',
     '"them" may have sent several messages in a row since "me" last wrote: answer them together in ONE natural message, the way a person replies to a burst of texts. Do not answer each message one by one, and you do not have to respond to every point.',
+    '"localTime" is the day and time where you are now: let it shape the reply the way it would for a person (a morning, a lunch break, a late night), without stating the time.',
     'Write ONE reply to the latest messages from "them", in the voice of the profile: consistent with every profile fact, the typing habits in "voice", and the tone and topics of its posts and comments.',
     'When "them" asks about this person (where they live, what they like, what they posted, what they are learning), answer from the profile, posts and comments.',
     `Write in ${languageName} (${language}), the way a native speaker texts a friend: short and casual: usually one short sentence, two at most, on one line. Never stack a greeting, a pleasantry and a question in one message. Match the length and energy of the conversation. No greeting when the conversation is already under way.`,
@@ -320,11 +333,32 @@ export const FOLLOW_UP_INSTRUCTION = [
   'One short line. Never say you noticed they were quiet, never apologize for being late, no "hi again", no greeting.',
 ].join('\n')
 
-export async function generateAutoReply(context: AutoReplyContext, deps: { generate?: GenerateFn; model?: string; followUp?: boolean } = {}): Promise<string> {
+/**
+ * Bedtime and morning (owner, 2026-12-21: "잘 시간이 되면 나 자야 돼, 잘 자 …
+ * 천천히 마무리 짓는 그 경험"). Added by where the account is in its night.
+ */
+export const WIND_DOWN_INSTRUCTION = 'It is getting late where you are and you go to bed within the hour. Begin to wind the chat down gently: answer, but start no new topic; you may mention getting sleepy, the way people do before saying good night.'
+export const GOOD_NIGHT_INSTRUCTION = 'It is your bedtime. Close the chat warmly in one short line: say you are going to sleep now and wish them good night, in your own words. If "me" already said good night in the transcript, keep it to a tiny last goodbye.'
+export const SLEPT_ON_INSTRUCTION = 'You were asleep when they wrote, and it is now your morning. Reply the way you would on waking up and seeing it: you may say briefly that you fell asleep, but no long apology.'
+
+export function sleepInstruction(phase: SleepPhase | undefined, sleptOn: boolean): string | null {
+  if (sleptOn) return SLEPT_ON_INSTRUCTION
+  if (phase === 'good_night') return GOOD_NIGHT_INSTRUCTION
+  if (phase === 'winding_down') return WIND_DOWN_INSTRUCTION
+  return null
+}
+
+export async function generateAutoReply(context: AutoReplyContext, deps: { generate?: GenerateFn; model?: string; followUp?: boolean; sleptOn?: boolean } = {}): Promise<string> {
   const generate = deps.generate ?? generateJson
+  const { sleepPhase, ...input } = context
+  const instructions = [
+    buildAutoReplyInstructions(context),
+    deps.followUp ? FOLLOW_UP_INSTRUCTION : null,
+    deps.followUp ? null : sleepInstruction(sleepPhase, deps.sleptOn === true),
+  ].filter(Boolean).join('\n')
   return generate({
-    instructions: deps.followUp ? `${buildAutoReplyInstructions(context)}\n${FOLLOW_UP_INSTRUCTION}` : buildAutoReplyInstructions(context),
-    input: context,
+    instructions,
+    input,
     responseSchema: RESPONSE_SCHEMA,
     validate: (value: unknown) => shapeAutoReply(validateAutoReply(value), context.transcript),
     model: deps.model ?? resolveAutoReplyModel(),

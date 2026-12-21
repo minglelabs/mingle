@@ -7,6 +7,7 @@ import { seededRandom } from '@/server/operator-avatars/taxonomy'
 import { sqlUtcTimestamp } from '@/server/operator-posts/sql'
 import { generateAutoReply, loadAutoReplyContext, resolveAutoReplyModel } from './generate'
 import { getAutoReplySettings } from './settings'
+import { operatorSleepState, sleepAdjustedDue, sleptOnSkips } from './sleep'
 
 /**
  * Answers for staff when they did not: a one-to-one room whose latest message
@@ -34,6 +35,9 @@ import { getAutoReplySettings } from './settings'
  *   days needs only one room, once its message has waited 2 hours (owner's
  *   goal of 2026-12-16: 7 of the 18 new members who heard back from nobody
  *   had written to an operator account).
+ * - The account sleeps (`./sleep.ts`): nothing while it is asleep; a
+ *   message that comes due then is answered after it wakes, or about half
+ *   the time never.
  * - Only 1:1 rooms with an active operator account, only messages that
  *   arrived after auto-reply was turned on, and never ones older than a day.
  * - A staff reply (or any operator message) makes the room's latest message
@@ -83,6 +87,11 @@ export type AutoReplyCandidate = {
   lastOperatorReplyAt?: Date | null
   /** Answered although it drew a skip: the person would otherwise hear from no account. */
   rescue?: boolean
+  /** Where the account lives, for its sleep (`./sleep.ts`). */
+  personaCountry?: string | null
+  locationCountry?: string | null
+  /** It came due while the account slept: answered as a morning reply. */
+  sleptOn?: boolean
 }
 
 /** Whether this message, if answered, is answered within 1-3 minutes: a first message in the room, or a member of under a day. */
@@ -126,8 +135,25 @@ export const AUTO_REPLY_RESCUE_NEW_MEMBER_MS = 14 * 24 * 60 * 60_000
 /** ...once that message has waited this long, so the answer does not look automatic. */
 export const AUTO_REPLY_RESCUE_SINGLE_WAIT_MS = 2 * 60 * 60_000
 
+function sleepAccount(candidate: AutoReplyCandidate) {
+  return { userId: candidate.operatorUserId, personaCountry: candidate.personaCountry, locationCountry: candidate.locationCountry }
+}
+
+/** When this message is answered, if it is: its delay, pushed past the night when the account is asleep then. */
+export function autoReplyDueAt(candidate: AutoReplyCandidate, delayMinutes: number): { dueAt: Date; sleptOn: boolean } {
+  const dueAt = new Date(new Date(candidate.createdAt).getTime() + autoReplyDelayMs(candidate, delayMinutes))
+  return sleepAdjustedDue(sleepAccount(candidate), candidate.messageId, dueAt)
+}
+
 function isAutoReplyDue(candidate: AutoReplyCandidate, now: Date, delayMinutes: number): boolean {
-  return new Date(candidate.createdAt).getTime() + autoReplyDelayMs(candidate, delayMinutes) <= now.getTime()
+  if (autoReplyDueAt(candidate, delayMinutes).dueAt.getTime() > now.getTime()) return false
+  return operatorSleepState(sleepAccount(candidate), now).phase !== 'asleep'
+}
+
+/** Left unanswered: the account's usual skip, or a message it slept on and never got back to. */
+export function autoReplyLeftUnanswered(candidate: AutoReplyCandidate, delayMinutes: number): boolean {
+  if (autoReplySkips(candidate)) return true
+  return autoReplyDueAt(candidate, delayMinutes).sleptOn && sleptOnSkips(candidate.messageId)
 }
 
 /**
@@ -152,7 +178,7 @@ export function autoReplyRescues(waiting: AutoReplyCandidate[], now: Date, delay
       const isNew = Number.isFinite(joinedAt) && now.getTime() - joinedAt < AUTO_REPLY_RESCUE_NEW_MEMBER_MS
       if (!isNew || now.getTime() - new Date(room.createdAt).getTime() < AUTO_REPLY_RESCUE_SINGLE_WAIT_MS) continue
     }
-    if (rooms.some((room) => !isAutoReplyDue(room, now, delayMinutes) || !autoReplySkips(room))) continue
+    if (rooms.some((room) => !isAutoReplyDue(room, now, delayMinutes) || !autoReplyLeftUnanswered(room, delayMinutes))) continue
     const oldest = rooms.reduce((a, b) => (new Date(b.createdAt).getTime() < new Date(a.createdAt).getTime() ? b : a))
     const lastReply = Math.max(...rooms.map((room) => (room.lastOperatorReplyAt ? new Date(room.lastOperatorReplyAt).getTime() : 0)))
     if (lastReply > new Date(oldest.createdAt).getTime()) continue
@@ -256,6 +282,8 @@ export async function findAutoReplyCandidates(args: {
       ) AS "activeRooms",
       sender.created_at AS "senderJoinedAt",
       latest.user_id AS "senderId",
+      operator_user.location_country AS "locationCountry",
+      (SELECT account.persona_country FROM app.app_operator_accounts AS account WHERE account.user_id = member.user_id) AS "personaCountry",
       (
         SELECT MAX(reply.created_at)
         FROM app.app_conversation_channel_members AS mine
@@ -342,7 +370,7 @@ export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: D
       return 'skipped'
     }
     const model = resolveAutoReplyModel()
-    const text = await generateAutoReply(context, { model })
+    const text = await generateAutoReply(context, { model, sleptOn: candidate.sleptOn === true })
     if (!text) {
       // The model left this one to staff; do not ask again.
       recordAttempt(candidate.messageId, AUTO_REPLY_MAX_ATTEMPTS)
@@ -370,6 +398,7 @@ export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: D
         waitedMs: now.getTime() - new Date(candidate.createdAt).getTime(),
         fast: autoReplyFastPath(candidate),
         rescue: candidate.rescue === true,
+        sleptOn: candidate.sleptOn === true,
         model,
       },
     })
@@ -399,8 +428,11 @@ export async function runOperatorAutoReplies(options: { now?: () => Date } = {})
     limit: AUTO_REPLY_SCAN_LIMIT,
   })
   const due = waiting.filter((candidate) => isAutoReplyDue(candidate, checkedAt, settings.delayMinutes))
-  const answered = due.filter((candidate) => !autoReplySkips(candidate))
-  const rescued = autoReplyRescues(waiting, checkedAt, settings.delayMinutes).map((candidate) => ({ ...candidate, rescue: true }))
+  const answered = due
+    .filter((candidate) => !autoReplyLeftUnanswered(candidate, settings.delayMinutes))
+    .map((candidate) => ({ ...candidate, sleptOn: autoReplyDueAt(candidate, settings.delayMinutes).sleptOn }))
+  const rescued = autoReplyRescues(waiting, checkedAt, settings.delayMinutes)
+    .map((candidate) => ({ ...candidate, rescue: true, sleptOn: autoReplyDueAt(candidate, settings.delayMinutes).sleptOn }))
   const candidates = [...answered, ...rescued]
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
     .slice(0, AUTO_REPLY_MAX_ROOMS_PER_RUN)
