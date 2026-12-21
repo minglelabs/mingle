@@ -6548,3 +6548,8 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - **A private room never becomes public.** The server refuses it for everyone, the owner included. An open room is open only because it was made as one.
   - **Only an open room's host sees the switch**, to close it. It cannot be opened again, and the line under the switch says so.
   - **The three admin test rooms** were made private and their share links turned off. The four members who had walked in were kept ("외부회원을 내보내지마").
+- `2026-12-21-operator-accounts-sleep` | Owner: "새벽에도 한국인들이 막 답하고 그러나? … 나 자야 돼, 잘 자 … 천천히 마무리 짓는 그 경험이 필요한데", then "넣어" and "새벽에 답장 잘 못하고 막 끊겨도 돼 대답없이. 그냥 대답 확률을 줄여도됨". Korean accounts had sent 123 automatic replies between 1 and 6 a.m. in two weeks.
+  - **Every operator account sleeps** where it lives (the profile's country, else the persona's): to bed between about 22:35 and 01:25, a little differently each night, for 6-8.5 hours.
+  - **Before bed** it winds down: in the last hour it starts no new topic and may say it is getting sleepy; in the last 20 minutes it says it is going to sleep and good night. The reply also knows the account's own time of day.
+  - **Asleep** it answers nothing. A message that comes due then is answered 5-90 minutes after it wakes, as a morning reply, and half of them never are. A new member's first message waits for the morning too.
+  - **Follow-ups and hellos** go out only while the account is up and not about to go to bed.

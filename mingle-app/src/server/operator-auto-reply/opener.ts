@@ -7,6 +7,7 @@ import { isNewRoomBlockedForMen } from '@/server/male-dm-block'
 import { sendOperatorMessage } from '@/server/operator-inbox/send'
 import { sqlUtcTimestamp } from '@/server/operator-posts/sql'
 import { TEAM_USER_IDS } from '@/server/operators/team-follows'
+import { operatorSleepState } from './sleep'
 import { isReminderHour } from '@/server/reply-reminder/worker'
 import { getAutoReplySettings } from './settings'
 
@@ -140,15 +141,18 @@ export function buildOpenerCandidatesSql(now: Date): Prisma.Sql {
   `
 }
 
-async function loadOperators(): Promise<OpenerOperator[]> {
+async function loadOperators(now: Date): Promise<OpenerOperator[]> {
   const rows = await prisma.user.findMany({
     where: {
       isOperator: true, isDeleted: false, isActive: true, id: { notIn: TEAM_USER_IDS },
       operatorAccount: { reviewState: 'approved', personaCountry: { not: null } },
     },
-    select: { id: true, primaryLanguages: true, operatorAccount: { select: { personaCountry: true } } },
+    select: { id: true, primaryLanguages: true, locationCountry: true, operatorAccount: { select: { personaCountry: true } } },
   })
-  return rows.map((row) => ({ id: row.id, primaryLanguages: row.primaryLanguages ?? [], personaCountry: row.operatorAccount?.personaCountry ?? null }))
+  // An account that is asleep or about to go to bed does not say hello (./sleep.ts).
+  return rows
+    .filter((row) => operatorSleepState({ userId: row.id, locationCountry: row.locationCountry, personaCountry: row.operatorAccount?.personaCountry ?? null }, now).phase === 'awake')
+    .map((row) => ({ id: row.id, primaryLanguages: row.primaryLanguages ?? [], personaCountry: row.operatorAccount?.personaCountry ?? null }))
 }
 
 async function pickOperator(member: OpenerMember, operators: readonly OpenerOperator[]): Promise<OpenerOperator | null> {
@@ -213,7 +217,7 @@ export async function runOperatorOpeners(options: { now?: Date } = {}): Promise<
     .slice(0, OPENER_MAX_PER_RUN)
   summary.candidates = members.length
   if (members.length === 0) return summary
-  const operators = await loadOperators()
+  const operators = await loadOperators(now)
   for (const member of members) summary[await openOne({ ...member, primaryLanguages: member.primaryLanguages ?? [] }, operators)] += 1
   return summary
 }

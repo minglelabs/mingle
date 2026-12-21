@@ -6,6 +6,7 @@ import { sendOperatorMessage } from '@/server/operator-inbox/send'
 import { sqlUtcTimestamp } from '@/server/operator-posts/sql'
 import { generateAutoReply, loadAutoReplyContext, resolveAutoReplyModel } from './generate'
 import { getAutoReplySettings } from './settings'
+import { operatorSleepState } from './sleep'
 
 /**
  * A reason to come back the next day (owner, 2026-12-16: weekly retention 40 %
@@ -21,6 +22,7 @@ import { getAutoReplySettings } from './settings'
  *   member was around the day before.
  * - Never twice after the same quiet spell, one per member per day, and at
  *   most `FOLLOW_UP_MAX_PER_MEMBER` in 30 days.
+ * - Only while the account is up and not about to go to bed (`./sleep.ts`).
  * - Off while auto-reply is off.
  */
 /** Members up to this old (owner's goal of 2026-12-16: older members with a push kept 3 of 12 a week later). */
@@ -45,6 +47,13 @@ export type FollowUpCandidate = {
   memberId: string
   latestMessageId: string
   latestAt: Date
+  personaCountry?: string | null
+  locationCountry?: string | null
+}
+
+/** The account is up and not about to go to bed: a good time to write first. */
+export function isOperatorAround(candidate: Pick<FollowUpCandidate, 'operatorUserId' | 'personaCountry' | 'locationCountry'>, now: Date): boolean {
+  return operatorSleepState({ userId: candidate.operatorUserId, personaCountry: candidate.personaCountry, locationCountry: candidate.locationCountry }, now).phase === 'awake'
 }
 
 /** The request id is tied to the quiet spell (the room's latest message), so it can go out once. */
@@ -78,7 +87,9 @@ export async function findFollowUpCandidates(now: Date): Promise<FollowUpCandida
       op_member.user_id AS "operatorUserId",
       member.id AS "memberId",
       latest.id AS "latestMessageId",
-      latest.created_at AS "latestAt"
+      latest.created_at AS "latestAt",
+      operator_user.location_country AS "locationCountry",
+      (SELECT account.persona_country FROM app.app_operator_accounts AS account WHERE account.user_id = op_member.user_id) AS "personaCountry"
     FROM app.app_users AS member
     JOIN app.app_conversation_channel_members AS mine ON mine.user_id = member.id AND mine.left_at IS NULL
     JOIN app.app_conversation_channels AS channel
@@ -188,7 +199,8 @@ export async function runOperatorFollowUps(options: { now?: () => Date } = {}): 
   const settings = await getAutoReplySettings()
   const summary: FollowUpRunSummary = { enabled: settings.enabled, candidates: 0, sent: 0, skipped: 0, failed: 0 }
   if (!settings.enabled) return summary
-  const picked = pickOnePerMember(await findFollowUpCandidates(now()))
+  const checkedAt = now()
+  const picked = pickOnePerMember((await findFollowUpCandidates(checkedAt)).filter((candidate) => isOperatorAround(candidate, checkedAt)))
   summary.candidates = picked.length
   for (const candidate of picked) summary[await followUpOne(candidate, now())] += 1
   return summary
