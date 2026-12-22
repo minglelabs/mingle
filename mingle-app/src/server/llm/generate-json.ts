@@ -23,15 +23,15 @@ export const DEFAULT_JSON_MODEL = OPENAI_TEXT_MODEL
 /**
  * Operator text runs on the Anthropic API, never the ChatGPT pool (staff
  * decided 2026-11-22; the pool only draws photos): post text on Claude Opus
- * 5.5, everything else (comments, chat replies, persona drafts, translations)
+ * 5.6, everything else (comments, chat replies, persona drafts, translations)
  * on Claude Haiku 5.5.
  */
-export const OPERATOR_POST_TEXT_MODEL = 'claude-opus-5-5'
+export const OPERATOR_POST_TEXT_MODEL = 'claude-opus-5-6'
 export const OPERATOR_TEXT_MODEL = 'claude-haiku-5-5'
 
 /**
  * Comments, replies to real people, chat auto-replies and persona drafts run
- * on Claude Opus 5.5 through 2027-01-09 (KST), Claude Haiku 5.5 after (staff
+ * on Claude Opus 5.6 through 2027-01-09 (KST), Claude Haiku 5.5 after (staff
  * decided 2026-11-23: text that reads machine-made breaks a real user's
  * immersion).
  */
@@ -224,7 +224,8 @@ async function generateJsonWithClaude<T>(request: GenerateJsonRequest<T>, model:
     if (error instanceof Anthropic.AuthenticationError) throw new LlmError('llm_unavailable', { cause: error })
     throw new LlmError('llm_request_failed', { cause: error })
   }
-  if ((message.stop_reason as string) === 'refusal') throw new LlmError('llm_invalid_response')
+  // `schema_enforcement_failed` (the 5.6 models): the text never matched the schema, so it is not the answer.
+  if (['refusal', 'schema_enforcement_failed'].includes(message.stop_reason as string)) throw new LlmError('llm_invalid_response')
   const raw = message.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
   return parseAndValidate(raw, request.validate)
 }

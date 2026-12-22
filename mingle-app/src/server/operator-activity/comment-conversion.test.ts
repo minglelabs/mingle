@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/prisma', () => ({ prisma: {} }))
 vi.mock('@/server/llm/generate-json', () => ({
-  OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-5',
+  OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-6',
   OPERATOR_TEXT_MODEL: 'claude-haiku-5-5',
   OPERATOR_TEXT_OPUS_UNTIL: new Date('2027-01-10T00:00:00+09:00'),
   resolveJsonProvider: () => 'gemini',
   extractJsonText: (t: string) => t,
   generateJson: vi.fn(),
-  operatorTextModel: (now: Date) => (now.getTime() < new Date('2027-01-10T00:00:00+09:00').getTime() ? 'claude-opus-5-5' : 'claude-haiku-5-5'),
+  operatorTextModel: (now: Date) => (now.getTime() < new Date('2027-01-10T00:00:00+09:00').getTime() ? 'claude-opus-5-6' : 'claude-haiku-5-5'),
 }))
 
 import { PersonaConversionFailedError } from '@/server/operator-posts/convert'

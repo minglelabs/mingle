@@ -69,6 +69,11 @@ describe('generateJson on Claude', () => {
     expect(options.headers).toBeUndefined()
   })
 
+  it('drops an answer the API stopped because it never matched the schema', async () => {
+    mocks.create.mockResolvedValue({ stop_reason: 'schema_enforcement_failed', content: [{ type: 'text', text: '{"kind":"chat","reply":"Hey!"}' }] })
+    await expect(generateJson(request)).rejects.toMatchObject({ code: 'llm_invalid_response' })
+  })
+
   it('maps a refusal and a missing key onto LLM error codes', async () => {
     mocks.create.mockResolvedValue({ stop_reason: 'refusal', content: [] })
     await expect(generateJson(request)).rejects.toMatchObject({ code: 'llm_invalid_response' })
