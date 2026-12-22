@@ -9,7 +9,7 @@ import { sqlUtcTimestamp } from '@/server/operator-posts/sql'
 import { publishPost } from '@/server/posts/publish-post'
 import { reservePhotoGoesOutAlone } from '@/server/operator-post-reserve/photo-alone'
 import { reviewTranslationsFor } from './review-translations'
-import { drawReservePostImage } from './post-image'
+import { drawReservePostImage, referencePostKinds } from './post-image'
 import { reserveExtraImages } from './extra-images'
 import { generateReservePosts, isKoreaCountry, languageOfPost, pickReserveTopics, reservePosterProfile, rewriteReservePostText, RESERVE_CHUNK_SIZE, type ReservePersona } from './generate'
 import { decodePostPhoto, encodePostPhoto } from './post-photo'
@@ -400,16 +400,20 @@ export async function refillOperatorReserve(operatorUserId: string, now: Date, r
   try {
     const persona = await loadReservePersona(operatorUserId, now)
     if (!persona) return 0
+    // Only as many posts as there are reference photos to draw them from.
+    const library = await referencePostKinds(operatorUserId)
+    if (!library.kinds.length) return 0
     const language = persona.language
     const existingTexts = await loadExistingReserveTexts(operatorUserId)
 
-    const generated = await generateReservePosts({
+    const generated = (await generateReservePosts({
       persona,
-      topics: pickReserveTopics(RESERVE_CHUNK_SIZE, random, reservePosterProfile(operatorUserId).topicFactors, { korea: !isKoreaCountry(persona.country) }),
+      topics: pickReserveTopics(Math.min(RESERVE_CHUNK_SIZE, library.photos), random, reservePosterProfile(operatorUserId).topicFactors, { korea: !isKoreaCountry(persona.country) }),
       existingTexts,
       random,
       seed: operatorUserId,
-    })
+      photoKinds: library.kinds,
+    })).filter((post) => post.imagePrompt)
     if (generated.length === 0) return 0
     const created = await prisma.operatorPostReserve.createMany({
       data: generated.map((post) => ({

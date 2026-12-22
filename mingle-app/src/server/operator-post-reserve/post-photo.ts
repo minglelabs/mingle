@@ -147,9 +147,12 @@ function pickWeighted<T extends { weight: number }>(options: readonly T[], rando
 
 export type PostPhotoPlan = { kind: PostPhotoKind; setup: string | null }
 
-/** The kind of photo for one post, and for photos with the poster in them, its setup. */
-export function pickPostPhoto(random: Random): PostPhotoPlan {
-  const kind = pickWeighted(POST_PHOTO_KINDS, random).key
+/**
+ * The kind of photo for one post, and for photos with the poster in them, its
+ * setup. With `kinds`, one of these only (those the reference library can serve).
+ */
+export function pickPostPhoto(random: Random, kinds?: readonly PostPhotoKind[]): PostPhotoPlan {
+  const kind = pickWeighted(kinds?.length ? POST_PHOTO_KINDS.filter((option) => kinds.includes(option.key)) : POST_PHOTO_KINDS, random).key
   if (kind === 'scene') return { kind, setup: SCENE_SETUPS[Math.floor(random() * SCENE_SETUPS.length)] }
   // Two in five photos of the poster are taken from far away (FAR_SELF_SHARE).
   const setups = kind === 'self' && random() < FAR_SELF_SHARE ? FAR_SELF_SETUPS : SETUPS[kind]

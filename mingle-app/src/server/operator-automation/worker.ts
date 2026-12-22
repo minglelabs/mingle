@@ -8,7 +8,7 @@ import { pickSeedCountry, SEED_MALE_LEANING, SEED_MALE_SHARE } from '@/server/op
 import { referenceAgeRange, referenceCountries } from '@/server/reference-library/direction'
 import type { ReferenceAttributes } from '@/server/reference-library/classify'
 import { generateReservePosts, isKoreaCountry, pickReserveTopics, reservePosterProfile } from '@/server/operator-post-reserve/generate'
-import { drawReservePostImage, PHOTO_NO_REFERENCE } from '@/server/operator-post-reserve/post-image'
+import { drawReservePostImage, referencePostKinds } from '@/server/operator-post-reserve/post-image'
 import { fitReserveTextToPhoto, loadExistingReserveTexts, loadReservePersona } from '@/server/operator-post-reserve/worker'
 import { canDrawImagesHere } from '@/server/operator-avatars/generate'
 import type { ImageEngine } from '@/server/seedream/client'
@@ -209,21 +209,25 @@ function due(lastAt: string | null, intervalMs: number, now: Date): boolean {
 export type AutomationRunSummary = {
   avatar: 'off' | 'waiting' | 'none' | 'generated' | 'failed'
   account: 'off' | 'waiting' | 'target_reached' | 'created' | 'failed'
-  posts: 'off' | 'waiting' | { accounts: number; written: number; failed: number }
+  posts: 'off' | 'waiting' | DailyPostsResult
   engagement: 'off' | 'waiting' | EngagementRunResult | 'failed'
   avatarRefresh: 'off' | 'waiting' | 'none' | 'started'
 }
 
-export type DailyPostsResult = { accounts: number; written: number; failed: number }
+/** `noReference`: posts not written because no reference photo fits the account. */
+export type DailyPostsResult = { accounts: number; written: number; failed: number; noReference: number }
 
 /**
  * One day's posts: each approved, live operator account writes one post with
  * `chancePercent` odds, and with a separate `secondChancePercent` roll one
- * more (staff, 2026-11-25: 40% one post, 20% another). Each goes into review
- * at the front of the queue, its photo drawn right away where the server can
- * draw (one at a time, so the pool is not flooded). Never throws.
+ * more (staff, 2026-11-25: 40% one post, 20% another). Every post has a photo
+ * drawn from the reference library (owner, 2026-12-22): an account no unused
+ * library photo fits writes nothing, and a post reaches the review queue only
+ * once its photo is drawn (one at a time, so the pool is not flooded). Never
+ * throws.
  */
 export async function writeDailyOperatorPosts(chancePercent: number, now: Date, random: () => number = Math.random, secondChancePercent = 0): Promise<DailyPostsResult> {
+  if (!canDrawImagesHere()) return { accounts: 0, written: 0, failed: 0, noReference: 0 }
   const accounts = await prisma.user.findMany({
     // A staff account (no persona country, e.g. @admin) is never written for.
     where: { isOperator: true, isDeleted: false, isActive: true, operatorAccount: { reviewState: 'approved', personaCountry: { not: null } } },
@@ -235,21 +239,35 @@ export async function writeDailyOperatorPosts(chancePercent: number, now: Date, 
       count: (random() * 100 < chancePercent ? 1 : 0) + (secondChancePercent > 0 && random() * 100 < secondChancePercent ? 1 : 0),
     }))
     .filter((account) => account.count > 0)
-  const result: DailyPostsResult = { accounts: picked.length, written: 0, failed: 0 }
+  const result: DailyPostsResult = { accounts: picked.length, written: 0, failed: 0, noReference: 0 }
   for (const { id, count } of picked) {
     try {
+      const library = await referencePostKinds(id)
+      const wanted = Math.min(count, library.photos)
+      result.noReference += count - wanted
+      if (wanted === 0) continue
       const persona = await loadReservePersona(id, now)
-      if (!persona) { result.failed += count; continue }
+      if (!persona) { result.failed += wanted; continue }
       // Both of a day's posts are written together, so they differ in topic and wording.
-      const posts = await generateReservePosts({
+      const posts = (await generateReservePosts({
         persona,
-        topics: pickReserveTopics(count, random, reservePosterProfile(id).topicFactors, { korea: !isKoreaCountry(persona.country) }),
+        topics: pickReserveTopics(wanted, random, reservePosterProfile(id).topicFactors, { korea: !isKoreaCountry(persona.country) }),
         existingTexts: await loadExistingReserveTexts(id),
         random,
         seed: id,
-      })
-      result.failed += Math.max(0, count - posts.length)
-      for (const post of posts.slice(0, count)) {
+        photoKinds: library.kinds,
+      })).slice(0, wanted)
+      result.failed += wanted - posts.length
+      for (const post of posts) {
+        let noReference = false
+        const image = post.imagePrompt
+          ? await drawReservePostImage(id, post.imagePrompt, undefined, undefined, { onNoReference: () => { noReference = true } })
+          : null
+        if (!image) {
+          if (noReference) result.noReference += 1
+          else result.failed += 1
+          continue
+        }
         const row = await prisma.operatorPostReserve.create({
           data: {
             operatorUserId: id,
@@ -257,28 +275,17 @@ export async function writeDailyOperatorPosts(chancePercent: number, now: Date, 
             topic: post.topic,
             language: post.language === persona.language ? null : post.language,
             imagePrompt: post.imagePrompt,
+            imageObjectKey: image.objectKey,
+            imageWidth: image.width,
+            imageHeight: image.height,
             state: 'review',
-            // Photo posts go to the front; a text-only one waits in the default order, behind the photo posts.
-            reviewRank: post.imagePrompt ? await frontOfReviewRank() : null,
+            reviewRank: await frontOfReviewRank(),
           },
           select: { id: true },
         })
         result.written += 1
-        if (post.imagePrompt && canDrawImagesHere()) {
-          let noReference = false
-          const image = await drawReservePostImage(id, post.imagePrompt, undefined, undefined, { onNoReference: () => { noReference = true } })
-          if (image) {
-            await prisma.operatorPostReserve.updateMany({
-              where: { id: row.id, state: 'review', imageObjectKey: null },
-              data: { imageObjectKey: image.objectKey, imageWidth: image.width, imageHeight: image.height },
-            })
-            // Drawn from a reference photo: the text is rewritten to go with it.
-            if (image.photoDescription) await fitReserveTextToPhoto(row.id, image.photoDescription, now)
-          } else if (noReference) {
-            // Drawn once staff upload a fitting reference photo (사진 그리기 / 레퍼런스로 재제작).
-            await prisma.operatorPostReserve.updateMany({ where: { id: row.id, state: 'review', imageObjectKey: null }, data: { error: PHOTO_NO_REFERENCE } })
-          }
-        }
+        // Drawn from a reference photo: the text is rewritten to go with it.
+        if (image.photoDescription) await fitReserveTextToPhoto(row.id, image.photoDescription, now)
       }
     } catch (error) {
       result.failed += 1

@@ -2,7 +2,7 @@ import { SchemaType, type ResponseSchema } from '@google/generative-ai'
 import { getSttLanguageDisplayName } from '@/lib/stt-languages'
 import { generateJson, type GenerateJsonRequest, OPERATOR_POST_TEXT_MODEL } from '@/server/llm/generate-json'
 import { hasContactDetails } from '@/server/operators/persona-rules'
-import { encodePostPhoto, INTRO_PHOTO_SETUP, PHOTO_BOOTH_MARKER, PHOTO_BOOTH_SETUP, pickPostPhoto, PROFILE_PHOTO_MARKER } from './post-photo'
+import { encodePostPhoto, INTRO_PHOTO_SETUP, PHOTO_BOOTH_MARKER, PHOTO_BOOTH_SETUP, pickPostPhoto, PROFILE_PHOTO_MARKER, type PostPhotoKind } from './post-photo'
 import { canonicalizeSttLanguageCode } from '@/lib/stt-languages'
 import { learnerLevelForDots, learnerPlan, posterProfile, type LearnerPlan, type PosterProfile } from './poster-profile'
 
@@ -315,6 +315,11 @@ export async function generateReservePosts(args: {
   seed?: string
   /** Rewriting a post staff sent back: the old text and what staff want changed. */
   revision?: { previousText: string; feedback: string | null }
+  /**
+   * Every post gets a photo of one of these kinds, drawn from a reference photo
+   * (owner, 2026-12-22: no post without a reference photo any more).
+   */
+  photoKinds?: readonly PostPhotoKind[]
 }): Promise<GeneratedReservePost[]> {
   const generate = args.generate ?? generateJson
   const briefs = new Map(RESERVE_TOPICS.map((topic) => [topic.key, topic.brief]))
@@ -325,10 +330,12 @@ export async function generateReservePosts(args: {
   const boothShare = BOOTH_LANGUAGES.test(args.persona.language)
     ? args.persona.gender === 'female' ? PHOTO_BOOTH_SHARE.female : args.persona.gender === 'male' ? PHOTO_BOOTH_SHARE.male : 0
     : 0
+  const kinds = args.photoKinds
+  const selfAllowed = !kinds || kinds.includes('self')
   const slots = args.topics.map((topic, index) => {
     const language = random() < learner.share ? learner.language : args.persona.language
     // Not instead of a photo intro, which shows one good photo of them.
-    const booth = !INTRO_TOPICS.has(topic) && random() < boothShare
+    const booth = selfAllowed && !INTRO_TOPICS.has(topic) && random() < boothShare
     return {
       slot: index + 1,
       topic: briefs.get(topic) ?? topic,
@@ -336,12 +343,13 @@ export async function generateReservePosts(args: {
       language,
       photo: booth
         ? { kind: 'self' as const, setup: PHOTO_BOOTH_SETUP }
-        : INTRO_TOPICS.has(topic)
+        : INTRO_TOPICS.has(topic) && selfAllowed
         ? { kind: 'self' as const, setup: INTRO_PHOTO_SETUP }
-        : PHOTO_TOPICS.has(topic) || random() < profile.photoShare ? pickPostPhoto(random) : null,
+        : kinds || PHOTO_TOPICS.has(topic) || random() < profile.photoShare ? pickPostPhoto(random, kinds) : null,
       photoBooth: booth,
       photoPlace: topic === 'korea_trip' ? pickKoreaTripPlace(random) : null,
-      profilePhoto: INTRO_TOPICS.has(topic) && random() < INTRO_PROFILE_PHOTO_SHARE,
+      // The profile photo itself is not drawn from a reference photo.
+      profilePhoto: !kinds && INTRO_TOPICS.has(topic) && random() < INTRO_PROFILE_PHOTO_SHARE,
     }
   })
   const seen = new Set(args.existingTexts.map(reservePostKey))

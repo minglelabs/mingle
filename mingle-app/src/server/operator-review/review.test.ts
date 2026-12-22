@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   claimAvatarRef: vi.fn(),
   releaseOtherAvatarRefs: vi.fn(async () => {}),
   releaseRef: vi.fn(async () => {}),
+  referenceKinds: vi.fn(async () => ({ kinds: ['scene'], photos: 1 })),
 }))
 
 vi.mock('@/lib/prisma', () => ({
@@ -40,7 +41,7 @@ vi.mock('@/server/reference-library/avatar-reference', () => ({
 vi.mock('@/server/reference-library/library', () => ({ listReferencePhotos: vi.fn(async () => []), releaseReferencePhoto: mocks.releaseRef }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: mocks.audit }))
 vi.mock('@/server/operator-avatars/generate', () => ({ planOperatorAvatar: mocks.generateAvatar, canDrawImagesHere: mocks.canDraw, generateOperatorAvatar: mocks.drawAvatar }))
-vi.mock('@/server/operator-post-reserve/post-image', () => ({ PHOTO_NO_REFERENCE: 'photo_no_reference', drawReservePostImage: mocks.drawImage, libraryPhotoForPost: vi.fn(async () => ({ available: true, need: '' })) }))
+vi.mock('@/server/operator-post-reserve/post-image', () => ({ PHOTO_NO_REFERENCE: 'photo_no_reference', drawReservePostImage: mocks.drawImage, referencePostKinds: mocks.referenceKinds, libraryPhotoForPost: vi.fn(async () => ({ available: true, need: '' })) }))
 vi.mock('@/server/posts/post-image-storage', () => ({ getPostImage: vi.fn(async () => Buffer.from('old-photo')) }))
 vi.mock('@/server/operator-post-reserve/generate', () => ({
   generateReservePosts: mocks.generatePosts,
@@ -171,6 +172,14 @@ describe('reviewOperatorPost', () => {
     await expect(reviewOperatorPost(null, 'r1', 'regenerate', null)).resolves.toMatchObject({ ok: true, post: { photoRequested: true } })
     expect(mocks.drawImage).not.toHaveBeenCalled()
     expect(mocks.reserveUpdate.mock.calls[0][0].data).toMatchObject({ state: 'review', error: 'photo_requested' })
+  })
+
+  it('does not rewrite a post when no reference photo fits the account', async () => {
+    mocks.reserveFindUnique.mockResolvedValue(REVIEW_POST)
+    mocks.referenceKinds.mockResolvedValueOnce({ kinds: [], photos: 0 })
+    await expect(reviewOperatorPost(null, 'r1', 'regenerate', null)).resolves.toEqual({ ok: false, error: 'no_reference' })
+    expect(mocks.generatePosts).not.toHaveBeenCalled()
+    expect(mocks.reserveUpdateMany).not.toHaveBeenCalled()
   })
 
   it('puts a failed rewrite back in review', async () => {

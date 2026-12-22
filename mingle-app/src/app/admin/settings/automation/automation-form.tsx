@@ -342,7 +342,7 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
           checked={postsEnabled}
           onChange={setPostsEnabled}
           title="자동 생성"
-          on="켜짐: 하루 한 번(한국 시간), 승인된 계정마다 아래 확률로 글 1개를 써서 검수 대기열 맨 앞에 올립니다. 사진도 바로 그립니다."
+          on="켜짐: 하루 한 번(한국 시간), 승인된 계정마다 아래 확률로 글 1개를 써서 검수 대기열 맨 앞에 올립니다. 사진은 꼭 레퍼런스 짤로 그리고, 맞는 짤이 없으면 글을 만들지 않습니다."
           off="꺼짐: 매일 새 글을 쓰지 않습니다."
         />
         <NumberField id="auto-post-chance" label="계정별 확률" hint="계정마다 하루에 글을 쓸 확률. 1~100%." value={chance} onChange={setChance} unit="% / 일" invalid={!chanceValid} />
