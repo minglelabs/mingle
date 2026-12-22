@@ -6556,3 +6556,7 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
 - `2026-12-22-ios15-room-messages` | Owner, on a report from a member with a small iPhone: "내가 보낸 메시지는 안 보이고 그 사람 자기가 나한테 보낸 메시지만 보여 … 원인 파악부터 제대로 해줘 … 바로 해결할 수 있는 거면 바로 해결해줘".
   - **Cause.** On iOS 15 a room never asked the server for its messages. The request used `AbortSignal.timeout`, which iOS has only from 16, and failed before it was sent (since 11-22). Own messages showed because the phone keeps them; the other person's showed only when they came in while the room was open. The chat list still showed the latest one.
   - **Fix.** Client code uses `timeoutSignal`, which also works on iOS 15; a test keeps the direct call out of the screens. It comes from the server, so no app update is needed.
+- `2026-12-22-operator-accounts-weekly` | Owner: "운영 계정 검토중에 있는거 다 내리고 이제 계정은 일주일에 한두개씩만 만들어줘 포스팅은 그대로 만들어".
+  - **Review queue cleared.** The 90 accounts waiting for review were taken down (marked deleted, not erased; the ids are in the admin audit log, `operator.review_clear`). The 102 live accounts were not touched.
+  - **Two new accounts a week** (was 3 a day), evenly spaced; the automation page now sets the number per week. A failed attempt is tried again after 8 hours.
+  - **Posts are unchanged**: the live accounts keep writing daily posts, and the posts in review stay.

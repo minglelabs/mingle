@@ -20,7 +20,7 @@ import { refreshOperatorAvatarsForDay } from '@/server/operator-avatars/avatar-r
 /**
  * The automatic generation rules staff set in `/admin/settings/automation`:
  * - photos: one AI profile photo every N minutes for an account that has none;
- * - accounts: a few new accounts per day until the target count is reached,
+ * - accounts: a few new accounts per week until the target count is reached,
  *   each from the country furthest below its share of the seed plan.
  * - posts: once a day (Korean time) each approved operator account writes one
  *   new post with a set chance, straight into the review queue.
@@ -33,7 +33,9 @@ import { refreshOperatorAvatarsForDay } from '@/server/operator-avatars/avatar-r
 export const AVATAR_MAX_FAILURES = 3
 const ACCOUNT_AGE_MIN = 20
 const ACCOUNT_AGE_MAX = 34
-const DAY_MS = 24 * 60 * 60_000
+const WEEK_MS = 7 * 24 * 60 * 60_000
+/** A failed account is tried again after this long, not at the next weekly turn. */
+const ACCOUNT_RETRY_MS = 8 * 60 * 60_000
 /** How often the reactions on recent posts are brought up to date. */
 const ENGAGEMENT_INTERVAL_MS = 5 * 60_000
 
@@ -299,13 +301,18 @@ export async function runOperatorAutomation(options: { now?: () => Date } = {}):
   const state = await getAutomationState()
 
   if (settings.accounts.enabled) {
-    if (!due(state.lastAccountAt, DAY_MS / settings.accounts.perDay, now())) summary.account = 'waiting'
+    const accountIntervalMs = WEEK_MS / settings.accounts.perWeek
+    if (!due(state.lastAccountAt, accountIntervalMs, now())) summary.account = 'waiting'
     else {
       console.info('[operator-automation] account_step_start')
       const step = await createNextSeedAccount(WORKER_CONTEXT, { totalTarget: settings.accounts.totalTarget, now: now(), inReview: true })
       summary.account = step.done ? 'created' : step.reason === 'target_reached' ? 'target_reached' : 'failed'
       // The pace holds after a failure too: a broken model must not be hammered every minute.
-      if (step.done || step.reason === 'draft_failed') await saveAutomationState({ lastAccountAt: now().toISOString() })
+      if (step.done) await saveAutomationState({ lastAccountAt: now().toISOString() })
+      else if (step.reason === 'draft_failed') {
+        const wait = Math.min(ACCOUNT_RETRY_MS, accountIntervalMs)
+        await saveAutomationState({ lastAccountAt: new Date(now().getTime() - accountIntervalMs + wait).toISOString() })
+      }
     }
   }
 

@@ -77,7 +77,7 @@ describe('daily operator posts', () => {
   })
 
   it('keeps the second roll optional in settings', () => {
-    const body = { avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: true, perDay: 10, totalTarget: 100 }, posts: { enabled: true, chancePercent: 40 } }
+    const body = { avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: true, perWeek: 10, totalTarget: 100 }, posts: { enabled: true, chancePercent: 40 } }
     expect(parseAutomationSettings(body)).toMatchObject({ ok: true, settings: { posts: { chancePercent: 40, secondChancePercent: 0 } } })
     expect(parseAutomationSettings({ ...body, posts: { enabled: true, chancePercent: 40, secondChancePercent: 20 } })).toMatchObject({ ok: true, settings: { posts: { secondChancePercent: 20 } } })
     expect(parseAutomationSettings({ ...body, posts: { enabled: true, chancePercent: 40, secondChancePercent: 101 } })).toEqual({ ok: false, error: 'invalid_chance' })
@@ -85,7 +85,7 @@ describe('daily operator posts', () => {
 
   it('reads and requires the posts rule in settings', () => {
     expect(normalizeAutomationSettings(null).posts).toEqual({ enabled: false, chancePercent: 20, secondChancePercent: 0 })
-    const body = { avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: true, perDay: 10, totalTarget: 100 }, posts: { enabled: true, chancePercent: 20 } }
+    const body = { avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: true, perWeek: 10, totalTarget: 100 }, posts: { enabled: true, chancePercent: 20 } }
     expect(parseAutomationSettings(body)).toMatchObject({ ok: true, settings: { posts: { enabled: true, chancePercent: 20 } } })
     expect(parseAutomationSettings({ ...body, posts: { enabled: true, chancePercent: 0 } })).toEqual({ ok: false, error: 'invalid_chance' })
   })

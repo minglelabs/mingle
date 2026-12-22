@@ -19,7 +19,7 @@ export async function GET() {
 }
 
 /**
- * PUT `{ avatars: { enabled, intervalMinutes }, accounts: { enabled, perDay, totalTarget } }`
+ * PUT `{ avatars: { enabled, intervalMinutes }, accounts: { enabled, perWeek, totalTarget } }`
  * → `{ settings, counts }`. 400 with the first invalid field.
  */
 export async function PUT(request: NextRequest) {
