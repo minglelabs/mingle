@@ -19,8 +19,8 @@ export type AutomationSettings = {
   }
   accounts: {
     enabled: boolean
-    /** New accounts per day, evenly spaced. */
-    perDay: number
+    /** New accounts per week, evenly spaced (owner, 2026-12-22: one or two a week). */
+    perWeek: number
     /** Creation stops once this many active operator accounts exist. */
     totalTarget: number
   }
@@ -55,7 +55,7 @@ export type AutomationSettings = {
 
 export const AUTOMATION_DEFAULTS: AutomationSettings = {
   avatars: { enabled: false, intervalMinutes: 10 },
-  accounts: { enabled: false, perDay: 5, totalTarget: 100 },
+  accounts: { enabled: false, perWeek: 2, totalTarget: 100 },
   posts: { enabled: false, chancePercent: 20, secondChancePercent: 0 },
   engagement: { enabled: false },
   // On unless staff turn it off (owner asked for it, 2026-12-02).
@@ -64,7 +64,7 @@ export const AUTOMATION_DEFAULTS: AutomationSettings = {
 
 export const AUTOMATION_LIMITS = {
   intervalMinutes: { min: 1, max: 1440 },
-  perDay: { min: 1, max: 100 },
+  perWeek: { min: 1, max: 100 },
   totalTarget: { min: 1, max: 2000 },
   chancePercent: { min: 1, max: 100 },
   secondChancePercent: { min: 0, max: 100 },
@@ -97,7 +97,8 @@ export function normalizeAutomationSettings(value: unknown): AutomationSettings 
     },
     accounts: {
       enabled: accounts.enabled === true,
-      perDay: parseAutomationInt(accounts.perDay, 'perDay') ?? AUTOMATION_DEFAULTS.accounts.perDay,
+      // A row saved before 2026-12-22 has `perDay` instead: the weekly default takes its place.
+      perWeek: parseAutomationInt(accounts.perWeek, 'perWeek') ?? AUTOMATION_DEFAULTS.accounts.perWeek,
       totalTarget: parseAutomationInt(accounts.totalTarget, 'totalTarget') ?? AUTOMATION_DEFAULTS.accounts.totalTarget,
     },
     posts: {
@@ -120,8 +121,8 @@ export function parseAutomationSettings(value: unknown): { ok: true; settings: A
   if (typeof avatars.enabled !== 'boolean' || typeof accounts.enabled !== 'boolean') return { ok: false, error: 'invalid_enabled' }
   const intervalMinutes = parseAutomationInt(avatars.intervalMinutes, 'intervalMinutes')
   if (intervalMinutes === null) return { ok: false, error: 'invalid_interval' }
-  const perDay = parseAutomationInt(accounts.perDay, 'perDay')
-  if (perDay === null) return { ok: false, error: 'invalid_per_day' }
+  const perWeek = parseAutomationInt(accounts.perWeek, 'perWeek')
+  if (perWeek === null) return { ok: false, error: 'invalid_per_week' }
   const totalTarget = parseAutomationInt(accounts.totalTarget, 'totalTarget')
   if (totalTarget === null) return { ok: false, error: 'invalid_total_target' }
   const posts = record(record(value).posts)
@@ -143,7 +144,7 @@ export function parseAutomationSettings(value: unknown): { ok: true; settings: A
     ok: true,
     settings: {
       avatars: { enabled: avatars.enabled, intervalMinutes },
-      accounts: { enabled: accounts.enabled, perDay, totalTarget },
+      accounts: { enabled: accounts.enabled, perWeek, totalTarget },
       posts: { enabled: posts.enabled, chancePercent, secondChancePercent },
       engagement: { enabled: engagement.enabled === true },
       avatarRefresh: { enabled: typeof refresh.enabled === 'boolean' ? refresh.enabled : AUTOMATION_DEFAULTS.avatarRefresh.enabled, perDay: refreshPerDay },

@@ -206,7 +206,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 
 /**
  * Every automatic generation rule in one place, each with its manual
- * counterpart: profile photos (one every N minutes), accounts (N per day up
+ * counterpart: profile photos (one every N minutes), accounts (N per week up
  * to a target) and latent posts (its own page; a manual refill here).
  */
 export function AutomationForm({ initial, imageModel }: { initial: Payload; imageModel: string }) {
@@ -215,7 +215,7 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
   const [avatarsEnabled, setAvatarsEnabled] = useState(initial.settings.avatars.enabled)
   const [interval, setIntervalMinutes] = useState(String(initial.settings.avatars.intervalMinutes))
   const [accountsEnabled, setAccountsEnabled] = useState(initial.settings.accounts.enabled)
-  const [perDay, setPerDay] = useState(String(initial.settings.accounts.perDay))
+  const [perWeek, setPerWeek] = useState(String(initial.settings.accounts.perWeek))
   const [totalTarget, setTotalTarget] = useState(String(initial.settings.accounts.totalTarget))
   const [postsEnabled, setPostsEnabled] = useState(initial.settings.posts.enabled)
   const [chance, setChance] = useState(String(initial.settings.posts.chancePercent))
@@ -228,10 +228,10 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
   const [notice, setNotice] = useState<string | null>(null)
 
   const intervalValue = toInt(interval)
-  const perDayValue = toInt(perDay)
+  const perWeekValue = toInt(perWeek)
   const totalValue = toInt(totalTarget)
   const intervalValid = within(intervalValue, 1, 1440)
-  const perDayValid = within(perDayValue, 1, 100)
+  const perWeekValid = within(perWeekValue, 1, 100)
   const totalValid = within(totalValue, 1, 2000)
   const chanceValue = toInt(chance)
   const chanceValid = within(chanceValue, 1, 100)
@@ -239,9 +239,9 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
   const secondChanceValid = within(secondChanceValue, 0, 100)
   const refreshPerDayValue = toInt(refreshPerDay)
   const refreshPerDayValid = within(refreshPerDayValue, 1, 20)
-  const valid = intervalValid && perDayValid && totalValid && chanceValid && secondChanceValid && refreshPerDayValid
+  const valid = intervalValid && perWeekValid && totalValid && chanceValid && secondChanceValid && refreshPerDayValid
   const dirty = avatarsEnabled !== saved.avatars.enabled || accountsEnabled !== saved.accounts.enabled || postsEnabled !== saved.posts.enabled || engagementEnabled !== saved.engagement.enabled || refreshEnabled !== saved.avatarRefresh.enabled
-    || (valid && (intervalValue !== saved.avatars.intervalMinutes || perDayValue !== saved.accounts.perDay || totalValue !== saved.accounts.totalTarget || chanceValue !== saved.posts.chancePercent || secondChanceValue !== saved.posts.secondChancePercent || refreshPerDayValue !== saved.avatarRefresh.perDay))
+    || (valid && (intervalValue !== saved.avatars.intervalMinutes || perWeekValue !== saved.accounts.perWeek || totalValue !== saved.accounts.totalTarget || chanceValue !== saved.posts.chancePercent || secondChanceValue !== saved.posts.secondChancePercent || refreshPerDayValue !== saved.avatarRefresh.perDay))
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -256,7 +256,7 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           avatars: { enabled: avatarsEnabled, intervalMinutes: intervalValue },
-          accounts: { enabled: accountsEnabled, perDay: perDayValue, totalTarget: totalValue },
+          accounts: { enabled: accountsEnabled, perWeek: perWeekValue, totalTarget: totalValue },
           posts: { enabled: postsEnabled, chancePercent: chanceValue, secondChancePercent: secondChanceValue },
           engagement: { enabled: engagementEnabled },
           avatarRefresh: { enabled: refreshEnabled, perDay: refreshPerDayValue },
@@ -311,10 +311,10 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
           checked={accountsEnabled}
           onChange={setAccountsEnabled}
           title="자동 생성"
-          on="켜짐: 목표 수까지 매일 조금씩 새 계정을 만들어 검수 대기열 맨 앞에 올립니다(프로필 사진도 바로 그림)."
+          on="켜짐: 목표 수까지 매주 조금씩 새 계정을 만들어 검수 대기열 맨 앞에 올립니다(프로필 사진도 바로 그림)."
           off="꺼짐: 수동으로만 만듭니다."
         />
-        <NumberField id="auto-account-per-day" label="하루 생성 수" hint="하루에 이만큼, 같은 간격으로 만듭니다. 1~100개." value={perDay} onChange={setPerDay} unit="개 / 일" invalid={!perDayValid} />
+        <NumberField id="auto-account-per-week" label="일주일 생성 수" hint="일주일에 이만큼, 같은 간격으로 만듭니다. 1~100개." value={perWeek} onChange={setPerWeek} unit="개 / 주" invalid={!perWeekValid} />
         <NumberField id="auto-account-total" label="목표 계정 수" hint="활성 운영 계정이 이 수가 되면 멈춥니다. 1~2000개." value={totalTarget} onChange={setTotalTarget} unit="개까지" invalid={!totalValid} />
         <p className="mt-3 break-words text-sm text-slate-500">
           나라는 기본 분포(한국·일본 각 22%, 나머지 분산)에서 가장 모자란 곳으로 정해집니다.

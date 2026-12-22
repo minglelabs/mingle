@@ -366,11 +366,11 @@ describe('automation rules', () => {
   })
 
   it('is off by default (but the photo refresh) and validates staff input', () => {
-    expect(normalizeAutomationSettings(null)).toEqual({ avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: false, perDay: 5, totalTarget: 100 }, posts: { enabled: false, chancePercent: 20, secondChancePercent: 0 }, engagement: { enabled: false }, avatarRefresh: { enabled: true, perDay: 2 } })
+    expect(normalizeAutomationSettings(null)).toEqual({ avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: false, perWeek: 2, totalTarget: 100 }, posts: { enabled: false, chancePercent: 20, secondChancePercent: 0 }, engagement: { enabled: false }, avatarRefresh: { enabled: true, perDay: 2 } })
     expect(normalizeAutomationSettings({ avatarRefresh: { enabled: false, perDay: 5 } }).avatarRefresh).toEqual({ enabled: false, perDay: 5 })
-    expect(parseAutomationSettings({ avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: false, perDay: 5, totalTarget: 100 }, posts: { enabled: false, chancePercent: 20 }, avatarRefresh: { enabled: true, perDay: 21 } })).toEqual({ ok: false, error: 'invalid_per_day' })
-    expect(parseAutomationSettings({ avatars: { enabled: true, intervalMinutes: 0 }, accounts: { enabled: false, perDay: 5, totalTarget: 100 }, posts: { enabled: false, chancePercent: 20 } })).toEqual({ ok: false, error: 'invalid_interval' })
-    expect(parseAutomationSettings({ avatars: { enabled: true, intervalMinutes: 10 }, accounts: { enabled: true, perDay: 3, totalTarget: 150 }, posts: { enabled: true, chancePercent: 20 } }).ok).toBe(true)
+    expect(parseAutomationSettings({ avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: false, perWeek: 5, totalTarget: 100 }, posts: { enabled: false, chancePercent: 20 }, avatarRefresh: { enabled: true, perDay: 21 } })).toEqual({ ok: false, error: 'invalid_per_day' })
+    expect(parseAutomationSettings({ avatars: { enabled: true, intervalMinutes: 0 }, accounts: { enabled: false, perWeek: 5, totalTarget: 100 }, posts: { enabled: false, chancePercent: 20 } })).toEqual({ ok: false, error: 'invalid_interval' })
+    expect(parseAutomationSettings({ avatars: { enabled: true, intervalMinutes: 10 }, accounts: { enabled: true, perWeek: 3, totalTarget: 150 }, posts: { enabled: true, chancePercent: 20 } }).ok).toBe(true)
   })
 
   it('does nothing while every rule is off', async () => {
@@ -380,7 +380,7 @@ describe('automation rules', () => {
   })
 
   it('waits for the interval, then creates one account and looks for one photo', async () => {
-    const settings = { avatars: { enabled: true, intervalMinutes: 10 }, accounts: { enabled: true, perDay: 4, totalTarget: 100 } }
+    const settings = { avatars: { enabled: true, intervalMinutes: 10 }, accounts: { enabled: true, perWeek: 4, totalTarget: 100 } }
     const state = (lastAvatarAt: string | null, lastAccountAt: string | null) => {
       mocks.settingFindUnique.mockImplementation(async ({ where }: { where: { key: string } }) => (
         where.key === 'operator_automation' ? { value: settings } : { value: { lastAvatarAt, lastAccountAt } }
@@ -390,7 +390,7 @@ describe('automation rules', () => {
     state(recent, recent)
     expect(await runOperatorAutomation({ now: () => NOW })).toMatchObject({ avatar: 'waiting', account: 'waiting', posts: 'off', engagement: 'off' })
 
-    state(new Date(NOW.getTime() - 11 * 60_000).toISOString(), new Date(NOW.getTime() - 7 * 60 * 60_000).toISOString())
+    state(new Date(NOW.getTime() - 11 * 60_000).toISOString(), new Date(NOW.getTime() - 43 * 60 * 60_000).toISOString())
     mocks.accountGroupBy.mockResolvedValue([{ personaCountry: 'KR', _count: { _all: 1 } }])
     mocks.drafts.mockResolvedValue({ drafts: [{ name: 'Yui', handle: 'yui' }], missing: 0 })
     mocks.createAccount.mockResolvedValue({ userId: 'op_new', handle: 'yui', requestedHandle: 'yui', bioQueued: false })
@@ -401,10 +401,28 @@ describe('automation rules', () => {
     expect(mocks.createAccount).toHaveBeenCalledWith(expect.objectContaining({ sessionId: null }), { name: 'Yui', handle: 'yui' }, expect.anything())
   })
 
+  it('makes two accounts a week, also from a row saved with the old daily number, and retries a failed one after 8 hours', async () => {
+    const old = { avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: true, perDay: 3, totalTarget: 100 } }
+    expect(normalizeAutomationSettings(old).accounts).toEqual({ enabled: true, perWeek: 2, totalTarget: 100 })
+    const lastAccount = (hoursAgo: number) => mocks.settingFindUnique.mockImplementation(async ({ where }: { where: { key: string } }) => (
+      where.key === 'operator_automation' ? { value: old } : { value: { lastAccountAt: new Date(NOW.getTime() - hoursAgo * 60 * 60_000).toISOString() } }
+    ))
+    lastAccount(83)
+    expect(await runOperatorAutomation({ now: () => NOW })).toMatchObject({ account: 'waiting' })
+    lastAccount(84)
+    mocks.accountGroupBy.mockResolvedValue([{ personaCountry: 'KR', _count: { _all: 1 } }])
+    mocks.drafts.mockResolvedValue({ drafts: [], missing: 1 })
+    expect(await runOperatorAutomation({ now: () => NOW })).toMatchObject({ account: 'failed' })
+    // Half a week less 8 hours counts as already waited.
+    expect(mocks.settingUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: { value: expect.objectContaining({ lastAccountAt: new Date(NOW.getTime() - 76 * 60 * 60_000).toISOString() }) },
+    }))
+  })
+
   it('stops creating accounts at the target', async () => {
     mocks.settingFindUnique.mockImplementation(async ({ where }: { where: { key: string } }) => (
       where.key === 'operator_automation'
-        ? { value: { avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: true, perDay: 4, totalTarget: 3 } } }
+        ? { value: { avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: true, perWeek: 4, totalTarget: 3 } } }
         : null
     ))
     mocks.accountGroupBy.mockResolvedValue([{ personaCountry: 'KR', _count: { _all: 3 } }])
