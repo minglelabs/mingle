@@ -27,6 +27,7 @@ import { compareUtteranceOrder } from './utterance-order'
 import { reserveVoiceOrder, rememberLiveVoiceOrder, getVoiceOrderReceipt } from './voice-order-reservation'
 import { nativeStopIntent } from './native-stop-intent'
 import { createSttAutoReconnect } from './stt-auto-reconnect'
+import { timeoutSignal } from '@/lib/timeout-signal'
 import {
   canonicalizeUtteranceLanguages,
   LivePreviewSender,
@@ -4053,7 +4054,7 @@ export default function useRealtimeSTT({
       cache: 'no-store',
       headers: buildConversationHydrationHeaders(),
       // A request that never settles would leave the "loading older" spinner up for good.
-      signal: AbortSignal.timeout(OLDER_SERVER_PAGE_TIMEOUT_MS),
+      signal: timeoutSignal(OLDER_SERVER_PAGE_TIMEOUT_MS),
     })
     if (!response.ok) return 'failed'
 
@@ -4231,7 +4232,7 @@ export default function useRealtimeSTT({
       headers: buildConversationHydrationHeaders(),
       // A request that never settles on a weak network would hold every later
       // refresh (push, poll) behind it and leave the room blank.
-      signal: AbortSignal.timeout(SERVER_HYDRATION_TIMEOUT_MS),
+      signal: timeoutSignal(SERVER_HYDRATION_TIMEOUT_MS),
     })
       .then(async (response) => {
         if (!response.ok) return null

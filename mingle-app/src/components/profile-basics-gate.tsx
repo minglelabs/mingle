@@ -1,5 +1,6 @@
 "use client";
 
+import { timeoutSignal } from "@/lib/timeout-signal";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -67,7 +68,7 @@ export default function ProfileBasicsGate() {
       try {
         const response = await fetch(buildClientApiPath("/profile"), {
           cache: "no-store",
-          signal: AbortSignal.timeout(PROFILE_READ_TIMEOUT_MS),
+          signal: timeoutSignal(PROFILE_READ_TIMEOUT_MS),
         });
         if (!response.ok) return null;
         const missing = resolveMissingProfileBasics(await response.json(), {

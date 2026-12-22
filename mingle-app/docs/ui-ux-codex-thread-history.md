@@ -6553,3 +6553,6 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - **Before bed** it winds down: in the last hour it starts no new topic and may say it is getting sleepy; in the last 20 minutes it says it is going to sleep and good night. The reply also knows the account's own time of day.
   - **Asleep** it answers nothing. A message that comes due then is answered 5-90 minutes after it wakes, as a morning reply, and half of them never are. A new member's first message waits for the morning too.
   - **Follow-ups and hellos** go out only while the account is up and not about to go to bed.
+- `2026-12-22-ios15-room-messages` | Owner, on a report from a member with a small iPhone: "내가 보낸 메시지는 안 보이고 그 사람 자기가 나한테 보낸 메시지만 보여 … 원인 파악부터 제대로 해줘 … 바로 해결할 수 있는 거면 바로 해결해줘".
+  - **Cause.** On iOS 15 a room never asked the server for its messages. The request used `AbortSignal.timeout`, which iOS has only from 16, and failed before it was sent (since 11-22). Own messages showed because the phone keeps them; the other person's showed only when they came in while the room was open. The chat list still showed the latest one.
+  - **Fix.** Client code uses `timeoutSignal`, which also works on iOS 15; a test keeps the direct call out of the screens. It comes from the server, so no app update is needed.
