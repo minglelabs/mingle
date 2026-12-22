@@ -11,7 +11,8 @@ import type { AdminContext } from '@/server/admin/guard'
 import { ageOn } from '@/server/operator-auto-reply/generate'
 import { canDrawImagesHere, generateOperatorAvatar, planOperatorAvatar, type AvatarReference } from '@/server/operator-avatars/generate'
 import { generateReservePosts, isKoreaCountry, pickReserveTopics, reservePosterProfile, rewriteReservePostText } from '@/server/operator-post-reserve/generate'
-import { drawReservePostImage, libraryPhotoForPost, PHOTO_NO_REFERENCE, type RedrawContext } from '@/server/operator-post-reserve/post-image'
+import { POST_PHOTO_KINDS } from '@/server/operator-post-reserve/post-photo'
+import { drawReservePostImage, libraryPhotoForPost, referencePostKinds, PHOTO_NO_REFERENCE, type RedrawContext } from '@/server/operator-post-reserve/post-image'
 import { MAX_RESERVE_EXTRA_IMAGES, reserveExtraImages, type ReserveExtraImage } from '@/server/operator-post-reserve/extra-images'
 import { decodePostPhoto } from '@/server/operator-post-reserve/post-photo'
 import { pickScheduledPublishAt } from '@/server/operator-post-reserve/schedule'
@@ -762,6 +763,9 @@ export async function reviewOperatorPost(
     return { ok: true, state: 'review', post: toReviewPost(updated) }
   }
 
+  // The new post needs a photo drawn from a reference: the library's, or the one staff attached.
+  const photoKinds = options.reference ? POST_PHOTO_KINDS.map((kind) => kind.key) : (await referencePostKinds(row.operatorUserId)).kinds
+  if (!photoKinds.length) return { ok: false, error: 'no_reference' }
   runningHere.add(postJob(reserveId))
   let handedToDraw = false
   try {
@@ -778,8 +782,9 @@ export async function reviewOperatorPost(
       existingTexts: await loadExistingReserveTexts(row.operatorUserId),
       seed: row.operatorUserId,
       revision: { previousText: row.text, feedback },
+      photoKinds,
     })
-    if (!generated) throw new Error('nothing_generated')
+    if (!generated?.imagePrompt) throw new Error('nothing_generated')
     // Drawn before it can go out, so staff judge the photo too. Where the pool
     // draws, the new text shows at once and the photo follows in the background
     // (the card polls); elsewhere it waits to be drawn by hand.

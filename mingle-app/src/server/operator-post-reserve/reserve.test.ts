@@ -23,6 +23,7 @@ vi.mock('@/lib/prisma', () => ({
     $queryRaw: mocks.queryRaw,
   },
 }))
+vi.mock('./post-image', () => ({ drawReservePostImage: vi.fn(), referencePostKinds: vi.fn(async () => ({ kinds: ['scene'], photos: 5 })) }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: mocks.audit }))
 vi.mock('@/server/posts/publish-post', () => ({ publishPost: mocks.publishPost }))
 vi.mock('@/server/operator-posts/operator-check', () => ({
@@ -183,6 +184,16 @@ describe('reserve post generation', () => {
     expect(other[0].imagePrompt ?? '').not.toContain('(photo booth)')
   })
 
+  it('gives every post a photo of a kind the reference library can serve', async () => {
+    answer([1, 2, 3, 4].map((slot) => ({ slot, text: `글 ${slot}`, photo: 'something' })))
+    const posts = await generateReservePosts({ persona, topics: ['thought', 'photo_intro', 'daily', 'korea_trip'], existingTexts: [], random: () => 0.2, photoKinds: ['self_back'] })
+    expect(posts).toHaveLength(4)
+    for (const post of posts) expect(post.imagePrompt).toMatch(/^\[self_back\]/)
+    // Never the profile photo itself, which is not drawn from a reference photo.
+    const intro = await generateReservePosts({ persona, topics: ['photo_intro'], existingTexts: [], random: () => 0.01, photoKinds: ['self'] })
+    expect(intro[0].imagePrompt).not.toContain('(the profile photo)')
+  })
+
   it('drops a photo description the slot did not ask for', async () => {
     answer([{ slot: 1, text: '그냥 글', photo: 'a cat' }])
     const posts = await generateReservePosts({ persona, topics: ['thought'], existingTexts: [], random: () => 0.99 })
@@ -215,7 +226,7 @@ describe('reserve worker', () => {
     mocks.userFindFirst.mockResolvedValue({ name: '민아', bio: null, birthDate: null, locationCity: 'Seoul', locationCountry: 'South Korea', primaryLanguages: ['ko'] })
     mocks.reserveFindMany.mockResolvedValue([])
     mocks.postFindMany.mockResolvedValue([])
-    answer([{ slot: 1, text: '요즘 일본어 공부가 재밌다' }, { slot: 2, text: '다들 아침에 뭐 먹어?' }])
+    answer([{ slot: 1, text: '요즘 일본어 공부가 재밌다', photo: 'a street' }, { slot: 2, text: '다들 아침에 뭐 먹어?', photo: 'toast' }, { slot: 3, text: '사진 없는 글' }])
     mocks.reserveCreateMany.mockResolvedValue({ count: 2 })
 
     const summary = await runOperatorPostReserve({ now: () => NOW, random: () => 0.5 })

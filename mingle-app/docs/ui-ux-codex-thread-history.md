@@ -6560,3 +6560,7 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - **Review queue cleared.** The 90 accounts waiting for review were taken down (marked deleted, not erased; the ids are in the admin audit log, `operator.review_clear`). The 102 live accounts were not touched.
   - **Two new accounts a week** (was 3 a day), evenly spaced; the automation page now sets the number per week. A failed attempt is tried again after 8 hours.
   - **Posts are unchanged**: the live accounts keep writing daily posts, and the posts in review stay.
+- `2026-12-22-operator-posts-reference-only` | Owner: "포스팅 검수대기중인것중에 레퍼런스짤 없이 만든건 전부 다 없애줘. 이제 레퍼런스짤 ㅇ벗는건 만들지마그냥."
+  - **Review queue.** 646 posts without a reference photo were cancelled, as the card's 삭제 does (text only, photo never drawn, anime accounts, the profile photo as a post; 48 of them belonged to accounts taken down the same day). The 221 drawn from a reference photo stay. The ids are in the admin audit log (`operator_post.review_clear`).
+  - **From now on** a daily post is written only for an account an unused library photo fits, about a kind of photo the library still has, and reaches review only once its photo is drawn from it. No text-only posts, no profile photo as a post, none for anime accounts. This replaces the 11-25 rule that let a post wait for a fitting photo.
+  - **재제작** of a post says so when no reference photo fits, instead of writing one without. 사진 재제작, which staff press themselves, still redraws from the post alone.

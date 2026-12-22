@@ -8,13 +8,13 @@ import { describeAccountFace, describeAccountLook, pickAnimeStyle, seededRandom,
 import { stripImageMetadata } from '@/server/images/strip-metadata'
 import { newPostImageKey } from '@/server/posts/post-image-keys'
 import { getPostImage, putPostImage } from '@/server/posts/post-image-storage'
-import { decodePostPhoto, type PostPhotoKind } from './post-photo'
+import { decodePostPhoto, encodePostPhoto, type PostPhotoKind } from './post-photo'
 import { pairImages, stripImages } from './pair-images'
 import { pickPersonVariety, pickPoseVariety } from './post-person-variety'
 import { faceStickerLine } from './face-stickers'
 import { contrastLines, describeReferenceForContrast } from './reference-contrast'
 import { referenceDirectionLines, WIDE_POST_DISTANCE, widenPostShot, referenceNeedLabel, referencePersonaFit, referencePersonaLine, referenceSeasonClashes, referenceSeasonsToAvoid } from '@/server/reference-library/direction'
-import { markReferenceImage, claimReferencePhoto, listReferencePhotos, loadReferenceBytes, referenceKindOf, referenceRecreateLines, releaseReferencePhoto, type ReferenceGender, type ReferenceKind, type ReferencePhoto } from '@/server/reference-library/library'
+import { markReferenceImage, claimReferencePhoto, listReferencePhotos, loadReferenceBytes, referenceKindHasGender, referenceKindOf, referenceRecreateLines, releaseReferencePhoto, type ReferenceGender, type ReferenceKind, type ReferencePhoto } from '@/server/reference-library/library'
 
 /** Most group photos hide the friends' faces under stickers; some friends are fine being seen. */
 const FRIEND_STICKER_SHARE = 0.85
@@ -371,18 +371,6 @@ export async function withRedrawContext(
 }
 
 /** Draws and stores the photo. Null when it cannot be drawn or stored; never throws. */
-/**
- * A photo intro that shows the profile photo: the profile photo itself, when
- * it shows the face. Null otherwise (the post then gets a drawn photo).
- */
-async function profilePhotoForPost(operatorUserId: string): Promise<ReservePostImage | null> {
-  const user = await prisma.user.findUnique({ where: { id: operatorUserId }, select: { image: true, operatorAccount: { select: { avatarSpec: true } } } })
-  const spec = user?.operatorAccount?.avatarSpec as Partial<AvatarSpec> | null | undefined
-  if (!user?.image || spec?.category !== 'face') return null
-  const photo = await fetchReference(user.image)
-  return photo ? storeReservePostImage(operatorUserId, photo.bytes) : null
-}
-
 /** Which library photos a post photo of each kind can be drawn from. */
 const LIBRARY_KINDS_BY_POST: Partial<Record<PostPhotoKind, readonly ReferenceKind[]>> = {
   self: ['face'],
@@ -399,8 +387,8 @@ const LIBRARY_KINDS_BY_POST: Partial<Record<PostPhotoKind, readonly ReferenceKin
  * the right), or gets a new face when the account has none yet, which then
  * fixes it for later posts; a faceless shot keeps the face hidden; a scene
  * becomes another photo of the same kind of thing. Null when the post does
- * not fit (anime account, friends photo, profile-photo intro) or the library
- * has nothing left, and the photo is drawn the usual way.
+ * not fit (anime account, profile-photo intro) or the library has nothing
+ * left; an automatic photo is then not drawn at all.
  */
 /** The words a photo description uses for the language people of a country grow up with. */
 const OWN_LANGUAGE_WORDS: Readonly<Record<string, RegExp>> = {
@@ -471,6 +459,29 @@ export async function libraryPhotoForPost(operatorUserId: string, description: s
   return { available, need: referenceNeedLabel(kinds, gender, filter.persona) }
 }
 
+/**
+ * The kinds of photo an automatic post of this account can have now, and how
+ * many unused library photos fit it. Empty for an anime account, which never
+ * uses the library, and when nothing left fits the account.
+ */
+export async function referencePostKinds(operatorUserId: string): Promise<{ kinds: PostPhotoKind[]; photos: number }> {
+  const unused = (await listReferencePhotos()).filter((item) => !item.usedBy)
+  const kinds: PostPhotoKind[] = []
+  const fitting = new Set<string>()
+  if (!unused.length) return { kinds, photos: 0 }
+  for (const kind of Object.keys(LIBRARY_KINDS_BY_POST) as PostPhotoKind[]) {
+    const filter = await libraryPostFilter(operatorUserId, encodePostPhoto(kind, 'photo'))
+    if (!filter) return { kinds: [], photos: 0 }
+    const { kinds: libraryKinds, gender, skip } = filter.claim
+    const items = unused.filter((item) => libraryKinds.includes(referenceKindOf(item))
+      && (!gender || !item.gender || !referenceKindHasGender(item.kind) || item.gender === gender)
+      && !skip(item))
+    if (items.length) kinds.push(kind)
+    for (const item of items) fitting.add(item.id)
+  }
+  return { kinds, photos: fitting.size }
+}
+
 async function libraryPostRequest(
   operatorUserId: string,
   description: string,
@@ -532,20 +543,16 @@ export async function drawReservePostImage(
   options: { fromLibrary?: boolean; engine?: ImageEngine; onNoReference?: () => void } = {},
 ): Promise<ReservePostImage | null> {
   try {
-    // A redo always draws a new photo.
-    if (!options.fromLibrary && !staffReference && !context && decodePostPhoto(description).profilePhoto) {
-      const profile = await profilePhotoForPost(operatorUserId)
-      if (profile) return profile
-    }
     const base = await reservePostImageRequest(operatorUserId, description)
     // A fresh drawing (not a staff redo) always comes from the reference library:
-    // with no fitting photo it waits for staff to upload one instead of being drawn without.
+    // with no fitting photo, or for a post that cannot use one (an anime account, the
+    // profile photo as a post), nothing is drawn (owner, 2026-12-22).
     const automatic = !staffReference && !context
     const fromLibrary = options.fromLibrary
       ? await libraryPostRequest(operatorUserId, description, base, { staff: true })
       : automatic ? await libraryPostRequest(operatorUserId, description, base) : null
     if (options.fromLibrary && fromLibrary?.status !== 'ok') return null
-    if (automatic && fromLibrary?.status === 'none') {
+    if (automatic && fromLibrary?.status !== 'ok') {
       console.warn('[operator-post-reserve] no_reference', { operatorUserId })
       options.onNoReference?.()
       return null
