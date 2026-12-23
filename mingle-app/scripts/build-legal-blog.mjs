@@ -8,7 +8,7 @@
 // matching file before any rewrite.
 //
 // The words live in scripts/legal-blog-i18n/<lang>.json (ui, author, decks, articles).
-// The two articles' translations are made by scripts/localize-legal-blog-articles.py,
+// The hand-written articles' translations are made by scripts/localize-legal-blog-articles.py,
 // which takes the site header and footer from `--chrome <lang>` here.
 //
 //   node mingle-app/scripts/build-legal-blog.mjs
@@ -100,6 +100,7 @@ ${items.join("\n")}
 
 // Hand-written English articles (blogs/<slug>.html); their translations sit in blogs/<lang>/<slug>.html.
 const ARTICLES = [
+  { slug: "famous-quotes-fact-check", date: "2026-12-23", cover: "/assets/og-famous-quotes.png" },
   { slug: "hash-seoul", date: "2026-12-15", logos: ["logo-hash-seoul.png", "logo-mingle.png"] },
   { slug: "hashchat-social-network", date: "2026-11-02",
     logos: ["logo-mingle.png", "logo-line.png", "logo-wechat.jpg", "logo-hellotalk.png", "logo-instagram.png", "logo-discord.png"] },
@@ -349,12 +350,17 @@ function blogIndex(lang) {
   });
   const articleCards = ARTICLES.map((a) => {
     const c = T[lang].articles[a.slug];
-    return `            <a class="post-card" href="${esc(withLang(`/blogs/${a.slug}`, lang))}">
-              <div class="post-visual" aria-hidden="true">
+    const visual = a.cover
+      ? `<div class="post-visual post-visual--cover" aria-hidden="true">
+                <img src="${esc(a.cover)}" alt="" loading="lazy" />
+              </div>`
+      : `<div class="post-visual" aria-hidden="true">
                 <div class="logo-cloud">
 ${a.logos.map((logo) => `                  <span><img src="/assets/${logo}" alt="" /></span>`).join("\n")}
                 </div>
-              </div>
+              </div>`;
+    return `            <a class="post-card" href="${esc(withLang(`/blogs/${a.slug}`, lang))}">
+              ${visual}
               <div class="post-copy">
                 <p class="post-meta">${esc(c.meta)}</p>
                 <h3>${esc(c.title)}</h3>

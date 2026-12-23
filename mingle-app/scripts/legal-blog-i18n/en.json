@@ -93,6 +93,12 @@
   }
  },
  "articles": {
+  "famous-quotes-fact-check": {
+   "meta": "Fact check - December 23, 2026",
+   "title": "100 famous quotes, fact-checked",
+   "description": "Of the best-known lines of 100 world-famous people, 37 are fake. See where each one came from and what the person really said.",
+   "link": "Read the story"
+  },
   "hash-seoul": {
    "meta": "Guide - December 15, 2026",
    "title": "Hash Seoul: talk with the world on Gwanghwamun Square",

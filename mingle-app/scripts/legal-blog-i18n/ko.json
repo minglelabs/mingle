@@ -92,6 +92,12 @@
   }
  },
  "articles": {
+  "famous-quotes-fact-check": {
+   "meta": "팩트체크 - 2026년 12월 23일",
+   "title": "세계 명언 100개 팩트체크",
+   "description": "세계적으로 유명한 100명의 대표 명언 중 37개는 가짜였어요. 어디서 나온 말인지, 진짜로 한 말은 무엇인지 정리했어요.",
+   "link": "글 읽기"
+  },
   "hashchat-social-network": {
    "meta": "제품 이야기 - 2026년 11월 2일",
    "title": "HashChat: 언어 장벽 없는 소셜 네트워크",

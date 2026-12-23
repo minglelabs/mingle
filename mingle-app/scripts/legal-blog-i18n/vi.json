@@ -93,6 +93,12 @@
   }
  },
  "articles": {
+  "famous-quotes-fact-check": {
+   "meta": "Kiểm chứng - 23 tháng 12, 2026",
+   "title": "Kiểm chứng 100 câu nói nổi tiếng",
+   "description": "Trong số những câu nói nổi tiếng nhất của 100 nhân vật tầm thế giới, 37 câu là giả. Cùng xem từng câu từ đâu mà ra và họ đã thật sự nói gì.",
+   "link": "Đọc bài viết"
+  },
   "hashchat-social-network": {
    "meta": "Câu chuyện sản phẩm - 2 tháng 11, 2026",
    "title": "HashChat: Mạng xã hội không còn rào cản ngôn ngữ",

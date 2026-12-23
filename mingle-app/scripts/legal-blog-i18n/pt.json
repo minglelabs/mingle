@@ -93,6 +93,12 @@
   }
  },
  "articles": {
+  "famous-quotes-fact-check": {
+   "meta": "Checagem de fatos - 23 de dezembro de 2026",
+   "title": "100 frases famosas, checadas",
+   "description": "Das frases mais conhecidas de 100 personalidades mundialmente famosas, 37 são falsas. Veja de onde veio cada uma e o que a pessoa disse de verdade.",
+   "link": "Ler o artigo"
+  },
   "hashchat-social-network": {
    "meta": "História do produto - 2 de novembro de 2026",
    "title": "HashChat: a rede social sem barreiras linguísticas",
