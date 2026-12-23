@@ -100,7 +100,7 @@ ${items.join("\n")}
 
 // Hand-written English articles (blogs/<slug>.html); their translations sit in blogs/<lang>/<slug>.html.
 const ARTICLES = [
-  { slug: "famous-quotes-fact-check", date: "2026-12-23", cover: "/assets/og-famous-quotes.png" },
+  { slug: "famous-quotes-fact-check", date: "2026-12-23", cover: "/assets/og-famous-quotes-collection.png" },
   { slug: "hash-seoul", date: "2026-12-15", logos: ["logo-hash-seoul.png", "logo-mingle.png"] },
   { slug: "hashchat-social-network", date: "2026-11-02",
     logos: ["logo-mingle.png", "logo-line.png", "logo-wechat.jpg", "logo-hellotalk.png", "logo-instagram.png", "logo-discord.png"] },
