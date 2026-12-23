@@ -78,12 +78,6 @@ export const deDictionary: BaseAppDictionarySource = {
     likesLabel: "Likes",
     commentsLabel: "Kommentare",
   },
-  authLauncher: {
-    title: "Weiterleitung zur Anmeldung",
-    description: "Bitte warten Sie. Wir öffnen den Anmeldeablauf automatisch.",
-    launching: "Weiterleitung...",
-    retry: "Erneut versuchen",
-  },
   account: {
     title: "Konto",
     description: "Dies ist eine Kontoseite zur Prüfung geschützter Routen.",

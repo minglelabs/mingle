@@ -78,12 +78,6 @@ export const frDictionary: BaseAppDictionarySource = {
     likesLabel: "J'aime",
     commentsLabel: "Commentaires",
   },
-  authLauncher: {
-    title: "Redirection vers la connexion",
-    description: "Veuillez patienter. Nous ouvrirons automatiquement le parcours de connexion.",
-    launching: "Redirection...",
-    retry: "Réessayer",
-  },
   account: {
     title: "Compte",
     description: "Ceci est une page de compte pour vérifier les routes protégées.",

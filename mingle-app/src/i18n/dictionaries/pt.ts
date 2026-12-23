@@ -78,12 +78,6 @@ export const ptDictionary: BaseAppDictionarySource = {
     likesLabel: "Curtidas",
     commentsLabel: "Comentários",
   },
-  authLauncher: {
-    title: "Redirecionando para login",
-    description: "Aguarde. Vamos abrir o fluxo de login automaticamente.",
-    launching: "Redirecionando...",
-    retry: "Tentar novamente",
-  },
   account: {
     title: "Conta",
     description: "Esta é uma página de conta para verificar rotas protegidas.",

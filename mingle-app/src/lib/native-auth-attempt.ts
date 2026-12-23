@@ -1,5 +1,7 @@
-const STORAGE_KEY = "mingle:native-auth-attempt:v1";
-export const NATIVE_AUTH_ATTEMPT_TTL_MS = 180_000;
+const STORAGE_KEY = "mingle:native-auth-attempt:v2";
+
+/** As long as the browser can still finish the sign-in: NextAuth's OAuth cookies last 15 minutes. */
+export const NATIVE_AUTH_ATTEMPT_TTL_MS = 15 * 60 * 1000;
 
 export type NativeAuthAttempt = {
   requestId: string;
@@ -7,10 +9,21 @@ export type NativeAuthAttempt = {
   startedAt: number;
 };
 
-export function readNativeAuthAttempt(): NativeAuthAttempt | null {
-  if (typeof window === "undefined") return null;
+/**
+ * Kept in localStorage: Android may close the app while the browser is in
+ * front, and a sign-in that finished there was lost with sessionStorage.
+ */
+function storage(): Storage | null {
   try {
-    const value = JSON.parse(window.sessionStorage.getItem(STORAGE_KEY) || "null");
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function readNativeAuthAttempt(): NativeAuthAttempt | null {
+  try {
+    const value = JSON.parse(storage()?.getItem(STORAGE_KEY) || "null");
     if (value
       && typeof value.requestId === "string"
       && /^[A-Za-z0-9_-]{12,128}$/.test(value.requestId)
@@ -20,7 +33,7 @@ export function readNativeAuthAttempt(): NativeAuthAttempt | null {
       && Date.now() - value.startedAt < NATIVE_AUTH_ATTEMPT_TTL_MS) {
       return value;
     }
-    window.sessionStorage.removeItem(STORAGE_KEY);
+    storage()?.removeItem(STORAGE_KEY);
   } catch {
     // Storage is optional; the current in-memory flow still works.
   }
@@ -28,9 +41,9 @@ export function readNativeAuthAttempt(): NativeAuthAttempt | null {
 }
 
 export function saveNativeAuthAttempt(attempt: NativeAuthAttempt): void {
-  try { window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(attempt)); } catch {}
+  try { storage()?.setItem(STORAGE_KEY, JSON.stringify(attempt)); } catch {}
 }
 
 export function clearNativeAuthAttempt(): void {
-  try { window.sessionStorage.removeItem(STORAGE_KEY); } catch {}
+  try { storage()?.removeItem(STORAGE_KEY); } catch {}
 }

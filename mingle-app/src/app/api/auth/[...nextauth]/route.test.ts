@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextAuthOptions } from "next-auth";
 import { NextRequest } from "next/server";
 
-const { nextAuthMock, getAuthOptionsMock } = vi.hoisted(() => ({
+const { nextAuthMock, getAuthOptionsMock, finishWithoutCookiesMock, dropHandshakeMock } = vi.hoisted(() => ({
   nextAuthMock: vi.fn(),
   getAuthOptionsMock: vi.fn(),
+  finishWithoutCookiesMock: vi.fn(),
+  dropHandshakeMock: vi.fn(),
 }));
 
 vi.mock("next-auth/next", () => ({
@@ -13,6 +15,14 @@ vi.mock("next-auth/next", () => ({
 
 vi.mock("@/lib/auth-options", () => ({
   getAuthOptions: getAuthOptionsMock,
+}));
+
+vi.mock("@/lib/native-oauth-start", () => ({
+  finishNativeOAuthWithoutCookies: finishWithoutCookiesMock,
+}));
+
+vi.mock("@/lib/native-oauth-handshake-store", () => ({
+  dropNativeOAuthHandshake: dropHandshakeMock,
 }));
 
 import { GET, POST } from "@/app/api/auth/[...nextauth]/route";
@@ -46,6 +56,8 @@ describe("/api/auth/[...nextauth] route", () => {
     vi.clearAllMocks();
     nextAuthMock.mockResolvedValue(new Response(null, { status: 200 }));
     getAuthOptionsMock.mockReturnValue(buildAuthOptions());
+    finishWithoutCookiesMock.mockResolvedValue(null);
+    dropHandshakeMock.mockResolvedValue(undefined);
   });
 
   it("keeps credentials provider when requested signin provider is email-password", async () => {
@@ -97,6 +109,63 @@ describe("/api/auth/[...nextauth] route", () => {
       if (previous === undefined) delete process.env.NEXTAUTH_URL;
       else process.env.NEXTAUTH_URL = previous;
     }
+  });
+
+  describe("Google sends the browser back", () => {
+    const callback = (query: string, cookies = "") => GET(
+      new NextRequest(`https://app.example/api/auth/callback/google?${query}`, { headers: cookies ? { cookie: cookies } : {} }),
+      { params: Promise.resolve({ nextauth: ["callback", "google"] }) },
+    );
+    const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
+    const failed = () => redirect("https://app.example/api/auth/error?error=OAuthCallback");
+    const finished = "https://app.example/api/native-auth/complete?requestId=rq_1234567890ab";
+
+    it("finishes from the server's copy when the browser deleted the OAuth cookies", async () => {
+      finishWithoutCookiesMock.mockResolvedValue(redirect(finished));
+
+      const response = await callback("state=s&code=c");
+
+      expect(response.headers.get("location")).toBe(finished);
+      expect(nextAuthMock).not.toHaveBeenCalled();
+    });
+
+    it("leaves it to NextAuth when the server has no copy either", async () => {
+      nextAuthMock.mockResolvedValue(failed());
+
+      const response = await callback("state=s&code=c");
+
+      expect(nextAuthMock).toHaveBeenCalledTimes(1);
+      expect(response.headers.get("location")).toContain("error=OAuthCallback");
+    });
+
+    it("uses the browser's own cookies when they are there, and forgets the copy", async () => {
+      nextAuthMock.mockResolvedValue(redirect(finished));
+
+      const response = await callback("state=s&code=c", "__Secure-next-auth.state=x");
+
+      expect(response.headers.get("location")).toBe(finished);
+      expect(finishWithoutCookiesMock).not.toHaveBeenCalled();
+      expect(dropHandshakeMock).toHaveBeenCalledWith("s");
+    });
+
+    it("finishes the first of two attempts, whose cookies the second one replaced", async () => {
+      nextAuthMock.mockResolvedValue(failed());
+      finishWithoutCookiesMock.mockResolvedValue(redirect(finished));
+
+      const response = await callback("state=first&code=c", "__Secure-next-auth.state=second");
+
+      expect(response.headers.get("location")).toBe(finished);
+      expect(dropHandshakeMock).not.toHaveBeenCalled();
+    });
+
+    it("does not try again when the person refused on Google's page", async () => {
+      nextAuthMock.mockResolvedValue(failed());
+
+      const response = await callback("state=s&error=access_denied", "__Secure-next-auth.state=x");
+
+      expect(finishWithoutCookiesMock).not.toHaveBeenCalled();
+      expect(response.headers.get("location")).toContain("error=OAuthCallback");
+    });
   });
 
   function buildErrorRequest(cookies: Record<string, string>, userAgent: string) {

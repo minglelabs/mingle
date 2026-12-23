@@ -1,40 +1,36 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+
+const { startMock } = vi.hoisted(() => ({ startMock: vi.fn() }));
+
+vi.mock("@/lib/native-oauth-start", () => ({ startNativeOAuth: startMock }));
+
 import { GET } from "@/app/api/native-auth/start/route";
 
-function buildRequest(cookieHeader: string) {
-  return new NextRequest(
-    "https://app.example/api/native-auth/start?provider=google&callbackUrl=%2Fko%2Fconversations&requestId=rq_1234567890ab",
-    { headers: { cookie: cookieHeader } },
-  );
-}
-
+// What the start itself answers is covered in src/lib/native-oauth-start.test.ts.
 describe("/api/native-auth/start", () => {
-  const previousNextAuthUrl = process.env.NEXTAUTH_URL;
   beforeEach(() => {
-    process.env.NEXTAUTH_URL = "https://app.example";
-  });
-  afterEach(() => {
-    process.env.NEXTAUTH_URL = previousNextAuthUrl;
+    startMock.mockReset().mockResolvedValue(new Response(null, { status: 302 }));
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
   });
 
-  it("drops a website session left in the sheet so OAuth signs in fresh", async () => {
-    const response = await GET(buildRequest(
-      "__Secure-next-auth.session-token=old; __Secure-next-auth.session-token.0=old0; __Host-next-auth.csrf-token=x",
+  it("refuses an unknown provider", async () => {
+    const response = await GET(new NextRequest("https://app.example/api/native-auth/start?provider=email"));
+
+    expect(response.status).toBe(400);
+    expect(startMock).not.toHaveBeenCalled();
+  });
+
+  it("returns to our own complete route, whatever callback the request names", async () => {
+    await GET(new NextRequest(
+      "https://app.example/api/native-auth/start?provider=google&callbackUrl=https%3A%2F%2Fevil.example&requestId=short",
     ));
 
-    const setCookies = response.headers.getSetCookie();
-    const cleared = setCookies.filter((value) => /Max-Age=0/i.test(value)).map((value) => value.split("=", 1)[0]);
-    expect(cleared.sort()).toEqual(["__Secure-next-auth.session-token", "__Secure-next-auth.session-token.0"]);
-    expect(setCookies.some((value) => value.startsWith("__Host-next-auth.csrf-token"))).toBe(false);
-    expect(response.headers.get("location")).toContain("/ko/auth/native?provider=google");
-  });
-
-  it("sets the return cookie without touching other cookies when there is no session", async () => {
-    const response = await GET(buildRequest("__Host-next-auth.csrf-token=x"));
-
-    const setCookies = response.headers.getSetCookie();
-    expect(setCookies).toHaveLength(1);
-    expect(setCookies[0]).toMatch(/^mingle-native-auth-return=/);
+    const { provider, completePath } = startMock.mock.calls[0][1] as { provider: string; completePath: string };
+    const complete = new URL(completePath, "https://app.example");
+    expect(provider).toBe("google");
+    expect(complete.pathname).toBe("/api/native-auth/complete");
+    expect(complete.searchParams.get("callbackUrl")).toBe("/");
+    expect(complete.searchParams.has("requestId")).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ import {
   saveLastSignInMethod,
   type SignInMethod,
 } from "@/lib/last-sign-in-method";
+import { resolveEmailSignInFailedCopy } from "@/i18n/email-sign-in-failed-copy";
 import { resolveSignInFailedCopy } from "@/i18n/sign-in-failed-copy";
 import { ArrowLeft, Check, Loader2, Mail, Smartphone, X } from "lucide-react";
 import {
@@ -41,7 +42,15 @@ import {
   readNativeAuthAttempt,
   saveNativeAuthAttempt,
   NATIVE_AUTH_ATTEMPT_TTL_MS,
+  type NativeAuthAttempt,
 } from "@/lib/native-auth-attempt";
+import {
+  SIGN_IN_RETURN_GRACE_MS,
+  openInPhoneBrowser,
+  signsInWithBrowserApp,
+  watchReturnFromBrowser,
+} from "@/lib/native-browser-sign-in";
+import { isHaveAccountSkipPending } from "@/lib/onboarding-draft";
 import { resolveLegalDocumentPathSegment, type AppLocale } from "@/i18n";
 import type { AppDictionary } from "@/i18n/types";
 import LivePhoneDemo, {
@@ -174,7 +183,9 @@ export type MingleHomeRef = {
 const REQUIRE_AUTH_FOR_TRANSLATOR = true;
 
 const NATIVE_AUTH_EVENT = "mingle:native-auth";
-const NATIVE_AUTH_FLOW_TIMEOUT_MS = 86_400_000; // 24 hours — OAuth flows should allow ample time for completion
+const NATIVE_AUTH_POLL_MS = 1_200;
+/** The buttons are free again: a result that still comes is picked up quietly. */
+const NATIVE_AUTH_QUIET_POLL_MS = 5_000;
 type NativeAuthProvider = "apple" | "google";
 type NativeAuthStartCommand = {
   type: "native_auth_start";
@@ -235,7 +246,7 @@ type EmailAuthErrorCode =
   | "required"
   | "invalid_email"
   | "password_mismatch"
-  | "email_already_registered";
+  | "sign_in_failed";
 const LEGAL_SHEET_EXIT_MS = 240;
 const EMAIL_SHEET_EXIT_MS = 240;
 
@@ -548,9 +559,12 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
   const pendingNativeProviderRef = useRef<NativeAuthProvider | null>(null);
   const lastHandledBridgeTokenRef = useRef("");
   const pendingNativeRequestIdRef = useRef<string | null>(null);
-  const nativeAuthPollTimerRef = useRef<ReturnType<typeof setInterval> | null>(
-    null,
-  );
+  /** The attempt goes on, but its buttons are free again (the person came back without a result). */
+  const nativeAuthReleasedRef = useRef(false);
+  const stopNativeAuthWatchRef = useRef<(() => void) | null>(null);
+  /** The page of the last tap, until the app has opened it. */
+  const nativeAuthStartUrlRef = useRef<string | null>(null);
+  const stopNativeAuthPollerRef = useRef<(() => void) | null>(null);
   const legalSheetCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -582,13 +596,16 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
     : emailSheetMode === "forgot"
       ? 2
       : 0;
+  const emailSignInFailedCopy = resolveEmailSignInFailedCopy(props.locale);
   const emailAuthErrorMessage = emailAuthErrorCode === "required"
     ? props.dictionary.profile.emailRequiredFieldsMessage
     : emailAuthErrorCode === "invalid_email"
       ? props.dictionary.profile.emailInvalidFormatMessage
       : emailAuthErrorCode === "password_mismatch"
         ? props.dictionary.profile.emailPasswordMismatchMessage
-        : "";
+        : emailAuthErrorCode === "sign_in_failed"
+          ? emailSignInFailedCopy.message
+          : "";
   const legalSheetUrl = legalSheetKind === "privacy"
     ? privacyPolicyUrl
     : legalSheetKind === "terms"
@@ -625,12 +642,55 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
   }, []);
 
   const clearNativeAuthPoller = useCallback(() => {
-    if (nativeAuthPollTimerRef.current) {
-      clearInterval(nativeAuthPollTimerRef.current);
-      nativeAuthPollTimerRef.current = null;
-    }
+    stopNativeAuthPollerRef.current?.();
+    stopNativeAuthPollerRef.current = null;
     nativeAuthPollInFlightRef.current = false;
   }, []);
+
+  const stopNativeAuthWatch = useCallback(() => {
+    stopNativeAuthWatchRef.current?.();
+    stopNativeAuthWatchRef.current = null;
+  }, []);
+
+  /** The attempt is over, one way or another: nothing waits for a result any more. */
+  const retireNativeAuth = useCallback(() => {
+    clearNativeAuthPoller();
+    clearNativeAuthTimeout();
+    stopNativeAuthWatch();
+    clearNativeAuthAttempt();
+    pendingNativeRequestIdRef.current = null;
+    pendingNativeProviderRef.current = null;
+    nativeAuthReleasedRef.current = false;
+    nativeAuthStartUrlRef.current = null;
+  }, [clearNativeAuthPoller, clearNativeAuthTimeout, stopNativeAuthWatch]);
+
+  const unlockSignIn = useCallback((failed = false) => {
+    setIsSigningIn(false);
+    setSigningInProvider(null);
+    if (failed) setSocialSignInFailed(true);
+  }, []);
+
+  /** The browser finished: signs this page in with the result. */
+  const finishNativeSignIn = useCallback(
+    (provider: NativeAuthProvider, result: { bridgeToken?: string; callbackUrl?: string }) => {
+      const bridgeToken = (result.bridgeToken || "").trim();
+      if (!bridgeToken) {
+        unlockSignIn(true);
+        return;
+      }
+      // The app's event and the poll can both bring it.
+      if (bridgeToken === lastHandledBridgeTokenRef.current) return;
+      lastHandledBridgeTokenRef.current = bridgeToken;
+      setSocialSignInFailed(false);
+      setIsSigningIn(true);
+      setSigningInProvider(provider);
+      void signIn("native-bridge", {
+        token: bridgeToken,
+        callbackUrl: (result.callbackUrl || "").trim() || callbackUrl,
+      }).catch(() => unlockSignIn(true));
+    },
+    [callbackUrl, unlockSignIn],
+  );
 
   const pollNativeAuthResult = useCallback(
     async (requestId: string, provider: NativeAuthProvider) => {
@@ -648,66 +708,23 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
       if (pendingNativeRequestIdRef.current !== requestId) return;
       if (payload.status === "pending") return;
 
-      clearNativeAuthPoller();
-      clearNativeAuthTimeout();
-      clearNativeAuthAttempt();
-      pendingNativeRequestIdRef.current = null;
-      pendingNativeProviderRef.current = null;
-
+      retireNativeAuth();
+      // The result came by polling: ACK RN so pendingAuthEventRef is cleared.
       if (payload.status === "error") {
-        // Polling-path error: ACK RN so pendingAuthEventRef is cleared.
         postNativeAuthAckForPolling(provider, "error");
-        setIsSigningIn(false);
-        setSigningInProvider(null);
-        const normalizedMessage = (payload.message || "").trim().toLowerCase();
-        if (normalizedMessage === "native_auth_cancelled") {
-          return;
-        }
-        setSocialSignInFailed(true);
+        const cancelled = (payload.message || "").trim().toLowerCase() === "native_auth_cancelled";
+        unlockSignIn(!cancelled);
         return;
       }
-
-      if (payload.provider !== provider) {
-        return;
-      }
-      const bridgeToken = (payload.bridgeToken || "").trim();
-      if (!bridgeToken) {
-        setIsSigningIn(false);
-        setSigningInProvider(null);
-        setSocialSignInFailed(true);
-        return;
-      }
-      if (bridgeToken === lastHandledBridgeTokenRef.current) {
-        // Token already handled through the bridge path; avoid duplicate signIn.
-        // The ACK is still required so RN clears pendingAuthEventRef.
-        postNativeAuthAckForPolling(provider, "success", bridgeToken);
-        return;
-      }
-      lastHandledBridgeTokenRef.current = bridgeToken;
-      // Polling-path success: notify RN with an ACK.
-      postNativeAuthAckForPolling(provider, "success", bridgeToken);
-
-      const nextCallbackUrl = (payload.callbackUrl || "").trim() || callbackUrl;
-      void signIn("native-bridge", {
-        token: bridgeToken,
-        callbackUrl: nextCallbackUrl,
-      }).catch(() => {
-        setIsSigningIn(false);
-        setSigningInProvider(null);
-        setSocialSignInFailed(true);
-      });
+      postNativeAuthAckForPolling(provider, "success", (payload.bridgeToken || "").trim());
+      finishNativeSignIn(provider, payload);
     },
-    [
-      callbackUrl,
-      clearNativeAuthPoller,
-      clearNativeAuthTimeout,
-    ],
+    [finishNativeSignIn, retireNativeAuth, unlockSignIn],
   );
 
   const startNativeAuthPoller = useCallback(
-    (requestId: string, provider: NativeAuthProvider) => {
+    (requestId: string, provider: NativeAuthProvider, intervalMs = NATIVE_AUTH_POLL_MS) => {
       clearNativeAuthPoller();
-      nativeAuthPollInFlightRef.current = false;
 
       const run = () => {
         if (pendingNativeRequestIdRef.current !== requestId) return;
@@ -722,32 +739,67 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
           });
       };
 
+      // Back from the browser: ask at once, not at the next turn of the timer.
+      const runWhenVisible = () => {
+        if (document.visibilityState === "visible") run();
+      };
+      const timer = setInterval(run, intervalMs);
+      document.addEventListener("visibilitychange", runWhenVisible);
+      stopNativeAuthPollerRef.current = () => {
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", runWhenVisible);
+      };
       run();
-      nativeAuthPollTimerRef.current = setInterval(run, 1200);
     },
     [clearNativeAuthPoller, pollNativeAuthResult],
   );
 
+  /**
+   * Frees the buttons without giving the attempt up: the browser may still
+   * finish it, so its result is asked for until the attempt expires.
+   */
+  const releaseNativeAuth = useCallback(() => {
+    const requestId = pendingNativeRequestIdRef.current;
+    const provider = pendingNativeProviderRef.current;
+    if (!requestId || !provider || nativeAuthReleasedRef.current) return;
+    nativeAuthReleasedRef.current = true;
+    stopNativeAuthWatch();
+    unlockSignIn();
+    startNativeAuthPoller(requestId, provider, NATIVE_AUTH_QUIET_POLL_MS);
+  }, [startNativeAuthPoller, stopNativeAuthWatch, unlockSignIn]);
+
+  /** Waits for the browser's result, with the buttons locked until `releaseNativeAuth`. */
+  const waitForNativeAuth = useCallback(
+    (attempt: NativeAuthAttempt) => {
+      saveNativeAuthAttempt(attempt);
+      pendingNativeRequestIdRef.current = attempt.requestId;
+      pendingNativeProviderRef.current = attempt.provider;
+      nativeAuthReleasedRef.current = false;
+      setIsSigningIn(true);
+      setSigningInProvider(attempt.provider);
+      startNativeAuthPoller(attempt.requestId, attempt.provider);
+      clearNativeAuthTimeout();
+      nativeAuthTimeoutRef.current = setTimeout(() => {
+        const wasReleased = nativeAuthReleasedRef.current;
+        retireNativeAuth();
+        // Another way of signing in may be under way by now.
+        if (!wasReleased) unlockSignIn();
+      }, Math.max(0, attempt.startedAt + NATIVE_AUTH_ATTEMPT_TTL_MS - Date.now()));
+    },
+    [clearNativeAuthTimeout, retireNativeAuth, startNativeAuthPoller, unlockSignIn],
+  );
+
+  // The page or the app was closed while the browser was in front: the sign-in
+  // may have finished there, so ask for it before anything else.
   useEffect(() => {
-    if (!isNativeAuthBridgeEnabled() || status === "authenticated") return;
+    if (!isNativeAuthBridgeEnabled() || status !== "unauthenticated") return;
     if (pendingNativeProviderRef.current) return;
     const attempt = readNativeAuthAttempt();
     if (!attempt) return;
-    pendingNativeRequestIdRef.current = attempt.requestId;
-    pendingNativeProviderRef.current = attempt.provider;
-    setIsSigningIn(true);
-    setSigningInProvider(attempt.provider);
-    startNativeAuthPoller(attempt.requestId, attempt.provider);
-    nativeAuthTimeoutRef.current = setTimeout(() => {
-      if (pendingNativeRequestIdRef.current !== attempt.requestId) return;
-      clearNativeAuthPoller();
-      clearNativeAuthAttempt();
-      pendingNativeRequestIdRef.current = null;
-      pendingNativeProviderRef.current = null;
-      setIsSigningIn(false);
-      setSigningInProvider(null);
-    }, Math.max(0, attempt.startedAt + NATIVE_AUTH_ATTEMPT_TTL_MS - Date.now()));
-  }, [clearNativeAuthPoller, startNativeAuthPoller, status]);
+    waitForNativeAuth(attempt);
+    const releaseTimer = setTimeout(releaseNativeAuth, SIGN_IN_RETURN_GRACE_MS);
+    stopNativeAuthWatchRef.current = () => clearTimeout(releaseTimer);
+  }, [releaseNativeAuth, status, waitForNativeAuth]);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -766,10 +818,9 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
       // browser is signing in. Keep the request, spinner and poller alive.
       if (hasActiveFlow && status !== "authenticated") return;
 
-      clearNativeAuthTimeout();
-      clearNativeAuthPoller();
-      setIsSigningIn(false);
-      setSigningInProvider(null);
+      // Retire the request when the session is established or no flow is active.
+      retireNativeAuth();
+      unlockSignIn();
       setAuthPanelStep("provider");
       setSelectedProvider(null);
       setAgreedPrivacy(false);
@@ -791,13 +842,6 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
       resetSignupSetup();
       setForgotPasswordEmail("");
 
-      if (!hasActiveFlow || status === "authenticated") {
-        // Retire the request when the session is established or no flow is active.
-        clearNativeAuthAttempt();
-        pendingNativeRequestIdRef.current = null;
-        pendingNativeProviderRef.current = null;
-      }
-
       // Tell the RN layer to reset auth state.
       // On logout/session expiry this clears pendingAuthEventRef and retry timers so
       // auth events from a previous session are not replayed. Skip this while a flow is active.
@@ -810,7 +854,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
         }
       }
     }
-  }, [clearEmailSheetCloseTimer, clearNativeAuthPoller, clearNativeAuthTimeout, resetSignupSetup, status]);
+  }, [clearEmailSheetCloseTimer, resetSignupSetup, retireNativeAuth, status, unlockSignIn]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -829,8 +873,6 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
         return;
       }
 
-      clearNativeAuthTimeout();
-
       const pendingProvider = pendingNativeProviderRef.current;
       if (!pendingProvider) {
         // Ignore late/stale native auth events when no auth flow is in progress.
@@ -838,21 +880,40 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
         postNativeAuthAck(detail);
         return;
       }
-      if (pendingProvider && detail.provider !== pendingProvider) {
+      if (detail.provider !== pendingProvider) {
         return;
       }
       postNativeAuthAck(detail);
 
+      if (detail.type === "success") {
+        retireNativeAuth();
+        finishNativeSignIn(pendingProvider, detail);
+        return;
+      }
+
+      const message = (detail.message || "").trim().toLowerCase();
+      const cancelled = message === "native_auth_cancelled";
+      if (signsInWithBrowserApp()) {
+        if (message === "native_auth_already_in_flight") {
+          // The app still waits for an earlier tap and opens nothing for this one.
+          // It may send this twice; the page opens once.
+          const startUrl = nativeAuthStartUrlRef.current;
+          nativeAuthStartUrlRef.current = null;
+          if (startUrl) openInPhoneBrowser(startUrl);
+          return;
+        }
+        if (cancelled || message === "native_auth_timeout") {
+          // The app stopped waiting, but the browser may still finish the sign-in.
+          releaseNativeAuth();
+          return;
+        }
+      }
+
       const pendingRequestId = pendingNativeRequestIdRef.current;
-      if (
-        detail.type === "error"
-        && pendingRequestId
-        && (detail.message || "").trim().toLowerCase() === "native_auth_cancelled"
-      ) {
-        // The app reports a cancel when the person comes back from the browser
-        // without the sign-in link (Android). The sign-in may still have finished
-        // there with the link blocked, so ask the server once before calling it
-        // off; a finished sign-in goes on from that answer.
+      if (cancelled && pendingRequestId) {
+        // The sheet was closed. The sign-in may still have finished with the link
+        // blocked, so ask the server once before calling it off; a finished
+        // sign-in goes on from that answer.
         clearNativeAuthPoller();
         void pollNativeAuthResult(pendingRequestId, pendingProvider)
           .catch(() => {
@@ -860,57 +921,14 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
           })
           .finally(() => {
             if (pendingNativeRequestIdRef.current !== pendingRequestId) return;
-            clearNativeAuthAttempt();
-            pendingNativeRequestIdRef.current = null;
-            pendingNativeProviderRef.current = null;
-            setIsSigningIn(false);
-            setSigningInProvider(null);
+            retireNativeAuth();
+            unlockSignIn();
           });
         return;
       }
 
-      if (detail.type === "error") {
-        clearNativeAuthPoller();
-        clearNativeAuthAttempt();
-        pendingNativeRequestIdRef.current = null;
-        pendingNativeProviderRef.current = null;
-        setIsSigningIn(false);
-        setSigningInProvider(null);
-        const normalizedMessage = (detail.message || "").trim().toLowerCase();
-        if (normalizedMessage === "native_auth_cancelled") {
-          return;
-        }
-        setSocialSignInFailed(true);
-        return;
-      }
-
-      clearNativeAuthPoller();
-      clearNativeAuthAttempt();
-      pendingNativeRequestIdRef.current = null;
-      pendingNativeProviderRef.current = null;
-      const bridgeToken = (detail.bridgeToken || "").trim();
-      if (!bridgeToken) {
-        setIsSigningIn(false);
-        setSigningInProvider(null);
-        setSocialSignInFailed(true);
-        return;
-      }
-      if (bridgeToken === lastHandledBridgeTokenRef.current) {
-        // Token already handled through polling; only ACK RN and avoid duplicate signIn.
-        postNativeAuthAck(detail);
-        return;
-      }
-      lastHandledBridgeTokenRef.current = bridgeToken;
-
-      const nextCallbackUrl = (detail.callbackUrl || "").trim() || callbackUrl;
-      void signIn("native-bridge", {
-        token: bridgeToken,
-        callbackUrl: nextCallbackUrl,
-      }).catch(() => {
-        setIsSigningIn(false);
-        setSigningInProvider(null);
-        setSocialSignInFailed(true);
-      });
+      retireNativeAuth();
+      unlockSignIn(!cancelled);
     };
 
     const handleNativeAuthEvent = (event: Event) => {
@@ -935,17 +953,20 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
       );
     };
   }, [
-    callbackUrl,
     clearNativeAuthPoller,
-    clearNativeAuthTimeout,
+    finishNativeSignIn,
     pollNativeAuthResult,
+    releaseNativeAuth,
+    retireNativeAuth,
+    unlockSignIn,
   ]);
 
   const handleSocialSignIn = useCallback(
     (provider: "apple" | "google") => {
       // Guard synchronously: a second tap must not replace the request that
       // the native browser is already completing.
-      if (pendingNativeProviderRef.current) return;
+      const pendingProvider = pendingNativeProviderRef.current;
+      if (pendingProvider && !nativeAuthReleasedRef.current) return;
       setSocialSignInFailed(false);
       markPendingSignInMethod(provider);
       setIsSigningIn(true);
@@ -954,7 +975,10 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
         typeof window !== "undefined" && isNativeAuthBridgeEnabled();
       if (nativeBridgeEnabled) {
         try {
-          const requestId = createNativeAuthRequestId();
+          // Tapped again after coming back: the same request, so that whichever
+          // browser tab finishes counts, and the app knows the link it gets.
+          const requestId = (pendingProvider === provider && pendingNativeRequestIdRef.current)
+            || createNativeAuthRequestId();
           const completeUrl = new URL(
             "/api/native-auth/complete",
             window.location.origin,
@@ -979,32 +1003,17 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
               startUrl: startUrl.toString(),
             },
           };
-          saveNativeAuthAttempt({ requestId, provider, startedAt: Date.now() });
-          pendingNativeRequestIdRef.current = requestId;
-          pendingNativeProviderRef.current = provider;
-          clearNativeAuthTimeout();
-          startNativeAuthPoller(requestId, provider);
-          nativeAuthTimeoutRef.current = setTimeout(() => {
-            if (pendingNativeProviderRef.current !== provider) return;
-            clearNativeAuthPoller();
-            clearNativeAuthAttempt();
-            pendingNativeRequestIdRef.current = null;
-            pendingNativeProviderRef.current = null;
-            setIsSigningIn(false);
-            setSigningInProvider(null);
-            setSocialSignInFailed(true);
-          }, NATIVE_AUTH_FLOW_TIMEOUT_MS);
+          waitForNativeAuth({ requestId, provider, startedAt: Date.now() });
+          nativeAuthStartUrlRef.current = command.payload.startUrl;
+          if (signsInWithBrowserApp()) {
+            stopNativeAuthWatch();
+            stopNativeAuthWatchRef.current = watchReturnFromBrowser(releaseNativeAuth);
+          }
           window.ReactNativeWebView?.postMessage(JSON.stringify(command));
           return;
         } catch {
-          clearNativeAuthPoller();
-          clearNativeAuthTimeout();
-          clearNativeAuthAttempt();
-          pendingNativeRequestIdRef.current = null;
-          pendingNativeProviderRef.current = null;
-          setIsSigningIn(false);
-          setSigningInProvider(null);
-          setSocialSignInFailed(true);
+          retireNativeAuth();
+          unlockSignIn(true);
           return;
         }
       }
@@ -1016,10 +1025,12 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
     },
     [
       callbackUrl,
-      clearNativeAuthPoller,
-      clearNativeAuthTimeout,
       props.locale,
-      startNativeAuthPoller,
+      releaseNativeAuth,
+      retireNativeAuth,
+      stopNativeAuthWatch,
+      unlockSignIn,
+      waitForNativeAuth,
     ],
   );
 
@@ -1093,11 +1104,33 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
     clearEmailSheetCloseTimer();
     setIsEmailSheetClosing(false);
     setIsEmailSheetOpen(true);
-    setEmailSheetMode("login");
+    // Nobody signed in on this device yet: most who come here have no account,
+    // and they used to fail at the sign-in form first (2026-12-24).
+    const isNewcomer = readLastSignInMethod() === null && !isHaveAccountSkipPending();
+    setEmailSheetMode(isNewcomer ? "signup" : "login");
     setEmailAuthErrorCode(null);
     setIsEmailSubmitting(false);
     resetSignupSetup();
   }, [clearEmailSheetCloseTimer, resetSignupSetup]);
+
+  /** To the sign-up form with what was typed for signing in. */
+  const handleSignUpInstead = useCallback(() => {
+    if (isEmailSubmitting) return;
+    const email = loginEmail.trim();
+    if (email) {
+      setSignupEmail(email);
+      setSignupPassword(loginPassword);
+      setSignupPasswordConfirm("");
+    }
+    handleSwitchEmailSheetMode("signup");
+  }, [handleSwitchEmailSheetMode, isEmailSubmitting, loginEmail, loginPassword]);
+
+  const handleSignInInstead = useCallback(() => {
+    if (isEmailSubmitting) return;
+    const email = signupEmail.trim();
+    if (email) setLoginEmail(email);
+    handleSwitchEmailSheetMode("login");
+  }, [handleSwitchEmailSheetMode, isEmailSubmitting, signupEmail]);
 
   const handleCloseEmailSheet = useCallback(() => {
     if (isEmailSubmitting) return;
@@ -1148,10 +1181,12 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
       });
       if (!result?.ok || result.error) {
         setIsEmailSubmitting(false);
-        window.alert(props.dictionary.profile.emailAuthFailedMessage);
+        if (result?.error === "CredentialsSignin") setEmailAuthErrorCode("sign_in_failed");
+        else window.alert(props.dictionary.profile.emailAuthFailedMessage);
         return;
       }
 
+      retireNativeAuth();
       saveLastSignInMethod("email");
       const nextUrl = typeof result.url === "string" && result.url
         ? result.url
@@ -1167,6 +1202,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
     loginEmail,
     loginPassword,
     props.dictionary.profile.emailAuthFailedMessage,
+    retireNativeAuth,
   ]);
 
   const handleEmailSignUpSubmit = useCallback(async (event: FormEvent<HTMLFormElement>) => {
@@ -1239,6 +1275,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
         return;
       }
 
+      retireNativeAuth();
       saveLastSignInMethod("email");
       const nextUrl = typeof signInResponse.url === "string" && signInResponse.url
         ? signInResponse.url
@@ -1255,6 +1292,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
     props.dictionary.profile.emailAuthFailedMessage,
     props.dictionary.profile.emailAuthNotReadyMessage,
     props.locale,
+    retireNativeAuth,
     signupEmail,
     signupName,
     signupPassword,
@@ -1398,6 +1436,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
     return () => {
       clearNativeAuthPoller();
       clearNativeAuthTimeout();
+      stopNativeAuthWatch();
       clearLegalSheetCloseTimer();
       clearEmailSheetCloseTimer();
       pendingNativeRequestIdRef.current = null;
@@ -1408,6 +1447,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
     clearLegalSheetCloseTimer,
     clearNativeAuthPoller,
     clearNativeAuthTimeout,
+    stopNativeAuthWatch,
   ]);
 
   useImperativeHandle(ref, () => ({
@@ -1482,13 +1522,14 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
         : {};
       const result = await signIn("phone-code", { phone, code, callbackUrl, redirect: false, ...deviceFields });
       if (!result?.ok || result.error) return "wrong_code";
+      retireNativeAuth();
       saveLastSignInMethod("phone");
       window.location.assign(typeof result.url === "string" && result.url ? result.url : callbackUrl);
       return null;
     } catch {
       return "generic";
     }
-  }, [callbackUrl]);
+  }, [callbackUrl, retireNativeAuth]);
 
   // Keep loading and unauthenticated states within one stable layout.
   // The panel always stays mounted and only its inner content changes to avoid pop-in.
@@ -1964,7 +2005,18 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                       />
 
                       {emailAuthErrorCode ? (
-                        <p className="mt-3 text-sm text-rose-600">{emailAuthErrorMessage}</p>
+                        <p role="alert" className="mt-3 break-keep text-sm leading-relaxed text-rose-600">{emailAuthErrorMessage}</p>
+                      ) : null}
+                      {emailAuthErrorCode === "sign_in_failed" ? (
+                        <button
+                          type="button"
+                          data-qa="email-sign-up-instead"
+                          onClick={handleSignUpInstead}
+                          disabled={emailSheetDisabled}
+                          className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-xl border border-slate-300 bg-white text-[1rem] font-semibold text-slate-900 transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {emailSignInFailedCopy.signUp}
+                        </button>
                       ) : null}
 
                       <button
@@ -1989,7 +2041,7 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                         {props.dictionary.profile.emailNoAccountPrompt}{" "}
                         <button
                           type="button"
-                          onClick={() => handleSwitchEmailSheetMode("signup")}
+                          onClick={handleSignUpInstead}
                           disabled={emailSheetDisabled}
                           className="font-semibold text-slate-900 underline underline-offset-4 disabled:cursor-not-allowed disabled:opacity-60"
                         >
@@ -2123,11 +2175,11 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                         {props.dictionary.profile.emailAlreadyAccountPrompt}{" "}
                         <button
                           type="button"
-                          onClick={() => handleSwitchEmailSheetMode("login")}
+                          onClick={handleSignInInstead}
                           disabled={emailSheetDisabled}
                           className="font-semibold text-slate-900 underline underline-offset-4 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {props.dictionary.profile.emailBackToLoginLink}
+                          {props.dictionary.profile.emailSignInAction}
                         </button>
                       </p>
                     </form>

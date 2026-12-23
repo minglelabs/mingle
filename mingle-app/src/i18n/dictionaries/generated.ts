@@ -81,12 +81,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "喜欢",
       "commentsLabel": "评论",
     },
-    "authLauncher": {
-      "title": "重定向以登录",
-      "description": "请稍候。我们将自动打开登录流程。",
-      "launching": "正在重定向...",
-      "retry": "再试一次",
-    },
     "account": {
       "title": "账户",
       "description": "这是一个用于受保护路由验证的帐户页面。",
@@ -259,12 +253,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "喜歡",
       "commentsLabel": "評論",
     },
-    "authLauncher": {
-      "title": "重定向以登入",
-      "description": "請稍候。我們將自動開啟登入流程。",
-      "launching": "正在重定向...",
-      "retry": "再試一次",
-    },
     "account": {
       "title": "帳戶",
       "description": "這是一個用於受保護路由驗證的帳戶頁面。",
@@ -436,12 +424,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Видео",
       "likesLabel": "Нравится",
       "commentsLabel": "Комментарии",
-    },
-    "authLauncher": {
-      "title": "Перенаправление для входа в систему",
-      "description": "Пожалуйста, подождите. Мы автоматически откроем процесс входа.",
-      "launching": "Перенаправление...",
-      "retry": "Попробуйте еще раз",
     },
     "account": {
       "title": "Аккаунт",
@@ -616,12 +598,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "يحب",
       "commentsLabel": "التعليقات",
     },
-    "authLauncher": {
-      "title": "إعادة التوجيه لتسجيل الدخول",
-      "description": "من فضلك انتظر. سنفتح تدفق تسجيل الدخول تلقائيًا.",
-      "launching": "إعادة التوجيه...",
-      "retry": "حاول مرة أخرى",
-    },
     "account": {
       "title": "الحساب",
       "description": "هذه صفحة حساب للتحقق من المسار المحمي.",
@@ -766,12 +742,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Hou van",
       "commentsLabel": "Kommentaar",
     },
-    "authLauncher": {
-      "title": "Herlei tans om aan te meld",
-      "description": "Wag asseblief. Ons sal die aanmeldvloei outomaties oopmaak.",
-      "launching": "Herlei tans …",
-      "retry": "Probeer weer",
-    },
     "account": {
       "title": "Rekening",
       "description": "Dit is 'n rekeningbladsy vir beskermde roeteverifikasie.",
@@ -914,12 +884,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Video",
       "likesLabel": "Pëlqimet",
       "commentsLabel": "Komentet",
-    },
-    "authLauncher": {
-      "title": "Ridrejtimi për t'u identifikuar",
-      "description": "Ju lutem prisni. Do të hapim automatikisht rrjedhën e hyrjes.",
-      "launching": "Po ridrejton...",
-      "retry": "Provo sërish",
     },
     "account": {
       "title": "Llogaria",
@@ -1064,12 +1028,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Bəyənir",
       "commentsLabel": "Şərhlər",
     },
-    "authLauncher": {
-      "title": "Daxil olmaq üçün yönləndirilir",
-      "description": "Zəhmət olmasa gözləyin. Giriş axınını avtomatik açacağıq.",
-      "launching": "Yönləndirilir...",
-      "retry": "Yenidən cəhd edin",
-    },
     "account": {
       "title": "Hesab",
       "description": "Bu qorunan marşrutun yoxlanılması üçün hesab səhifəsidir.",
@@ -1212,12 +1170,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Bideoa",
       "likesLabel": "Atsegin dut",
       "commentsLabel": "Iruzkinak",
-    },
-    "authLauncher": {
-      "title": "Saioa hasteko birbideratzen",
-      "description": "Mesedez, itxaron. Saioa hasteko fluxua automatikoki irekiko dugu.",
-      "launching": "Birbideratzen...",
-      "retry": "Saiatu berriro",
     },
     "account": {
       "title": "Kontua",
@@ -1362,12 +1314,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Лайкі",
       "commentsLabel": "Каментарыі",
     },
-    "authLauncher": {
-      "title": "Перанакіраванне для ўваходу",
-      "description": "Please wait. Мы аўтаматычна адкрыем паток уваходу.",
-      "launching": "Перанакіраванне...",
-      "retry": "Паспрабуйце яшчэ раз",
-    },
     "account": {
       "title": "Рахунак",
       "description": "Гэта старонка ўліковага запісу для праверкі абароненага маршруту.",
@@ -1510,12 +1456,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "ভিডিও",
       "likesLabel": "পছন্দ",
       "commentsLabel": "মন্তব্য",
-    },
-    "authLauncher": {
-      "title": "সাইন ইন করতে পুনঃনির্দেশ করা হচ্ছে",
-      "description": "অনুগ্রহ করে অপেক্ষা করুন। আমরা স্বয়ংক্রিয়ভাবে সাইন-ইন প্রবাহ খুলব।",
-      "launching": "পুনঃনির্দেশ করা হচ্ছে...",
-      "retry": "আবার চেষ্টা করুন",
     },
     "account": {
       "title": "হিসাব",
@@ -1660,12 +1600,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Sviđa mi se",
       "commentsLabel": "Komentari",
     },
-    "authLauncher": {
-      "title": "Preusmjeravanje na prijavu",
-      "description": "Pričekajte. Automatski ćemo otvoriti tok prijave.",
-      "launching": "Preusmjeravanje...",
-      "retry": "Pokušajte ponovo",
-    },
     "account": {
       "title": "Račun",
       "description": "Ovo je stranica računa za verifikaciju zaštićene rute.",
@@ -1808,12 +1742,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "видео",
       "likesLabel": "Харесвания",
       "commentsLabel": "Коментари",
-    },
-    "authLauncher": {
-      "title": "Пренасочване към влизане",
-      "description": "моля изчакайте Автоматично ще отворим потока за влизане.",
-      "launching": "Пренасочва се...",
-      "retry": "Опитайте отново",
     },
     "account": {
       "title": "акаунт",
@@ -1958,12 +1886,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "M'agrada",
       "commentsLabel": "Comentaris",
     },
-    "authLauncher": {
-      "title": "S'està redirigint per iniciar la sessió",
-      "description": "Si us plau, espereu. Obrirem el flux d'inici de sessió automàticament.",
-      "launching": "S'està redirigint...",
-      "retry": "Torna-ho a provar",
-    },
     "account": {
       "title": "Compte",
       "description": "Aquesta és una pàgina del compte per a la verificació de la ruta protegida.",
@@ -2106,12 +2028,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Video",
       "likesLabel": "sviđanja",
       "commentsLabel": "Komentari",
-    },
-    "authLauncher": {
-      "title": "Preusmjeravanje na prijavu",
-      "description": "Molimo pričekajte. Automatski ćemo otvoriti tijek prijave.",
-      "launching": "Preusmjeravanje...",
-      "retry": "Pokušajte ponovno",
     },
     "account": {
       "title": "Račun",
@@ -2256,12 +2172,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Líbí se",
       "commentsLabel": "Komentáře",
     },
-    "authLauncher": {
-      "title": "Přesměrování k přihlášení",
-      "description": "Čekejte prosím. Automaticky otevřeme proces přihlášení.",
-      "launching": "Přesměrování...",
-      "retry": "Zkuste to znovu",
-    },
     "account": {
       "title": "účet",
       "description": "Toto je stránka účtu pro ověření chráněné trasy.",
@@ -2404,12 +2314,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Video",
       "likesLabel": "Synes godt om",
       "commentsLabel": "Kommentarer",
-    },
-    "authLauncher": {
-      "title": "Omdirigerer for at logge ind",
-      "description": "Vent venligst. We will open the sign-in flow automatically.",
-      "launching": "Omdirigerer...",
-      "retry": "Prøv igen",
     },
     "account": {
       "title": "Konto",
@@ -2554,12 +2458,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Vind ik leuk",
       "commentsLabel": "Opmerkingen",
     },
-    "authLauncher": {
-      "title": "Omleiden om in te loggen",
-      "description": "Wacht alstublieft. We openen de aanmeldingsstroom automatisch.",
-      "launching": "Omleiden...",
-      "retry": "Probeer het opnieuw",
-    },
     "account": {
       "title": "Rekening",
       "description": "Dit is een accountpagina voor beveiligde routeverificatie.",
@@ -2702,12 +2600,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Video",
       "likesLabel": "Meeldimised",
       "commentsLabel": "Kommentaarid",
-    },
-    "authLauncher": {
-      "title": "Sisselogimiseks ümbersuunamine",
-      "description": "Palun oodake. Avame sisselogimisvoo automaatselt.",
-      "launching": "Ümbersuunamine...",
-      "retry": "Proovi uuesti",
     },
     "account": {
       "title": "konto",
@@ -2852,12 +2744,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Tykkää",
       "commentsLabel": "Kommentit",
     },
-    "authLauncher": {
-      "title": "Uudelleenohjataan sisäänkirjautumiseen",
-      "description": "Odota. Avaamme kirjautumisprosessin automaattisesti.",
-      "launching": "Uudelleenohjataan...",
-      "retry": "Yritä uudelleen",
-    },
     "account": {
       "title": "Tili",
       "description": "Tämä on suojatun reitin vahvistuksen tilisivu.",
@@ -3000,12 +2886,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Vídeo",
       "likesLabel": "Gústame",
       "commentsLabel": "Comentarios",
-    },
-    "authLauncher": {
-      "title": "Redirixindo para iniciar sesión",
-      "description": "Por favor, agarde. Abriremos o fluxo de inicio de sesión automaticamente.",
-      "launching": "Redirixindo...",
-      "retry": "Téntao de novo",
     },
     "account": {
       "title": "Conta",
@@ -3150,12 +3030,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Μου αρέσει",
       "commentsLabel": "Σχόλια",
     },
-    "authLauncher": {
-      "title": "Ανακατεύθυνση για είσοδο",
-      "description": "Παρακαλώ περιμένετε. Θα ανοίξουμε αυτόματα τη ροή εισόδου.",
-      "launching": "Ανακατεύθυνση...",
-      "retry": "Προσπαθήστε ξανά",
-    },
     "account": {
       "title": "Λογαριασμός",
       "description": "Αυτή είναι μια σελίδα λογαριασμού για επαλήθευση προστατευμένης διαδρομής.",
@@ -3299,12 +3173,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "પસંદ",
       "commentsLabel": "ટિપ્પણીઓ",
     },
-    "authLauncher": {
-      "title": "સાઇન ઇન કરવા માટે રીડાયરેક્ટ કરી રહ્યું છે",
-      "description": "મહેરબાની કરીને રાહ જુઓ. અમે આપમેળે સાઇન-ઇન ફ્લો ખોલીશું.",
-      "launching": "રીડાયરેક્ટ કરી રહ્યું છે...",
-      "retry": "ફરી પ્રયાસ કરો",
-    },
     "account": {
       "title": "એકાઉન્ટ",
       "description": "આ સુરક્ષિત માર્ગ ચકાસણી માટેનું એકાઉન્ટ પેજ છે.",
@@ -3447,12 +3315,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "וידאו",
       "likesLabel": "אוהב",
       "commentsLabel": "הערות",
-    },
-    "authLauncher": {
-      "title": "מפנה מחדש לכניסה",
-      "description": "אנא המתן. נפתח את זרימת הכניסה אוטומטית.",
-      "launching": "מפנה מחדש...",
-      "retry": "נסה שוב",
     },
     "account": {
       "title": "חשבון",
@@ -3626,12 +3488,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "पसंद है",
       "commentsLabel": "टिप्पणियाँ",
     },
-    "authLauncher": {
-      "title": "साइन इन करने के लिए रीडायरेक्ट किया जा रहा है",
-      "description": "कृपया प्रतीक्षा करें. हम साइन-इन प्रवाह स्वचालित रूप से खोल देंगे।",
-      "launching": "पुनर्निर्देशन...",
-      "retry": "पुनः प्रयास करें",
-    },
     "account": {
       "title": "खाता",
       "description": "यह संरक्षित मार्ग सत्यापन के लिए एक खाता पृष्ठ है।",
@@ -3774,12 +3630,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Videó",
       "likesLabel": "Tetszik",
       "commentsLabel": "Megjegyzések",
-    },
-    "authLauncher": {
-      "title": "Átirányítás a bejelentkezéshez",
-      "description": "Kérjük, várjon. A bejelentkezési folyamatot automatikusan megnyitjuk.",
-      "launching": "Átirányítás...",
-      "retry": "Próbáld újra",
     },
     "account": {
       "title": "fiók",
@@ -3924,12 +3774,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Suka",
       "commentsLabel": "Komentar",
     },
-    "authLauncher": {
-      "title": "Mengalihkan untuk masuk",
-      "description": "Harap tunggu. We will open the sign-in flow automatically.",
-      "launching": "Mengarahkan...",
-      "retry": "Coba lagi",
-    },
     "account": {
       "title": "Akun",
       "description": "Ini adalah halaman akun untuk verifikasi rute yang dilindungi.",
@@ -4073,12 +3917,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "ಇಷ್ಟಗಳು",
       "commentsLabel": "ಕಾಮೆಂಟ್‌ಗಳು",
     },
-    "authLauncher": {
-      "title": "ಸೈನ್ ಇನ್ ಮಾಡಲು ಮರುನಿರ್ದೇಶಿಸಲಾಗುತ್ತಿದೆ",
-      "description": "ದಯವಿಟ್ಟು ನಿರೀಕ್ಷಿಸಿ. ನಾವು ಸೈನ್-ಇನ್ ಹರಿವನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ತೆರೆಯುತ್ತೇವೆ.",
-      "launching": "ಮರುನಿರ್ದೇಶಿಸಲಾಗುತ್ತಿದೆ...",
-      "retry": "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
-    },
     "account": {
       "title": "ಖಾತೆ",
       "description": "ಸಂರಕ್ಷಿತ ಮಾರ್ಗ ಪರಿಶೀಲನೆಗಾಗಿ ಇದು ಖಾತೆ ಪುಟವಾಗಿದೆ.",
@@ -4221,12 +4059,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Бейне",
       "likesLabel": "Ұнатады",
       "commentsLabel": "Пікірлер",
-    },
-    "authLauncher": {
-      "title": "Жүйеге кіру үшін қайта бағытталуда",
-      "description": "Күте тұрыңыз. Жүйеге кіру ағынын автоматты түрде ашамыз.",
-      "launching": "Қайта бағытталуда...",
-      "retry": "Қайталап көріңіз",
     },
     "account": {
       "title": "Есептік жазба",
@@ -4400,12 +4232,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "ชอบ",
       "commentsLabel": "ความคิดเห็น",
     },
-    "authLauncher": {
-      "title": "กำลังเปลี่ยนเส้นทางเพื่อลงชื่อเข้าใช้",
-      "description": "กรุณารอสักครู่. เราจะเปิดขั้นตอนการลงชื่อเข้าใช้โดยอัตโนมัติ",
-      "launching": "กำลังเปลี่ยนเส้นทาง...",
-      "retry": "ลองอีกครั้ง",
-    },
     "account": {
       "title": "บัญชี",
       "description": "นี่คือหน้าบัญชีสำหรับการตรวจสอบเส้นทางที่ได้รับการป้องกัน",
@@ -4548,12 +4374,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Video",
       "likesLabel": "Patīk",
       "commentsLabel": "komentāri",
-    },
-    "authLauncher": {
-      "title": "Notiek novirzīšana, lai pierakstītos",
-      "description": "Lūdzu, uzgaidiet. Mēs automātiski atvērsim pierakstīšanās plūsmu.",
-      "launching": "Notiek novirzīšana...",
-      "retry": "Mēģiniet vēlreiz",
     },
     "account": {
       "title": "Konts",
@@ -4698,12 +4518,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Patinka",
       "commentsLabel": "Komentarai",
     },
-    "authLauncher": {
-      "title": "Peradresuojama prisijungti",
-      "description": "Palaukite. Automatiškai atidarysime prisijungimo eigą.",
-      "launching": "Peradresuojama...",
-      "retry": "Bandykite dar kartą",
-    },
     "account": {
       "title": "sąskaita",
       "description": "Tai paskyros puslapis, skirtas apsaugoti maršrutą.",
@@ -4846,12 +4660,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Видео",
       "likesLabel": "Допаѓања",
       "commentsLabel": "Коментари",
-    },
-    "authLauncher": {
-      "title": "Се пренасочува за најавување",
-      "description": "Ве молиме почекајте. Ќе го отвориме протокот за најавување автоматски.",
-      "launching": "Се пренасочува...",
-      "retry": "Обидете се повторно",
     },
     "account": {
       "title": "Сметка",
@@ -4996,12 +4804,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "suka",
       "commentsLabel": "Komen",
     },
-    "authLauncher": {
-      "title": "Mengubah hala untuk log masuk",
-      "description": "Sila tunggu. Kami akan membuka aliran log masuk secara automatik.",
-      "launching": "Mengubah hala...",
-      "retry": "Cuba lagi",
-    },
     "account": {
       "title": "Akaun",
       "description": "Ini ialah halaman akaun untuk pengesahan laluan yang dilindungi.",
@@ -5144,12 +4946,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "വീഡിയോ",
       "likesLabel": "ഇഷ്ടപ്പെടുന്നു",
       "commentsLabel": "അഭിപ്രായങ്ങൾ",
-    },
-    "authLauncher": {
-      "title": "സൈൻ ഇൻ ചെയ്യാൻ റീഡയറക്‌ട് ചെയ്യുന്നു",
-      "description": "ദയവായി കാത്തിരിക്കൂ. ഞങ്ങൾ സൈൻ ഇൻ ഫ്ലോ സ്വയമേവ തുറക്കും.",
-      "launching": "റീഡയറക്‌ട് ചെയ്യുന്നു...",
-      "retry": "വീണ്ടും ശ്രമിക്കുക",
     },
     "account": {
       "title": "അക്കൗണ്ട്",
@@ -5294,12 +5090,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "आवडी",
       "commentsLabel": "टिप्पण्या",
     },
-    "authLauncher": {
-      "title": "साइन इन करण्यासाठी पुनर्निर्देशित करत आहे",
-      "description": "कृपया प्रतीक्षा करा. आम्ही साइन-इन प्रवाह स्वयंचलितपणे उघडू.",
-      "launching": "पुनर्निर्देशित करत आहे...",
-      "retry": "पुन्हा प्रयत्न करा",
-    },
     "account": {
       "title": "खाते",
       "description": "हे संरक्षित मार्ग सत्यापनासाठी खाते पृष्ठ आहे.",
@@ -5442,12 +5232,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Video",
       "likesLabel": "Liker",
       "commentsLabel": "Kommentarer",
-    },
-    "authLauncher": {
-      "title": "Omdirigerer for å logge på",
-      "description": "Vennligst vent. Vi åpner påloggingsflyten automatisk.",
-      "launching": "Omdirigerer...",
-      "retry": "Prøv igjen",
     },
     "account": {
       "title": "Konto",
@@ -5592,12 +5376,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "دوست دارد",
       "commentsLabel": "نظرات",
     },
-    "authLauncher": {
-      "title": "در حال تغییر مسیر برای ورود به سیستم",
-      "description": "لطفا صبر کنید. جریان ورود به سیستم را به صورت خودکار باز می کنیم.",
-      "launching": "در حال تغییر مسیر...",
-      "retry": "دوباره امتحان کنید",
-    },
     "account": {
       "title": "حساب",
       "description": "این یک صفحه حساب برای تأیید مسیر محافظت شده است.",
@@ -5740,12 +5518,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Wideo",
       "likesLabel": "Lubi",
       "commentsLabel": "Komentarze",
-    },
-    "authLauncher": {
-      "title": "Przekierowanie do logowania",
-      "description": "Proszę czekać. Automatycznie otworzymy proces logowania.",
-      "launching": "Przekierowywanie...",
-      "retry": "Spróbuj ponownie",
     },
     "account": {
       "title": "Konto",
@@ -5890,12 +5662,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "ਪਸੰਦ ਹੈ",
       "commentsLabel": "ਟਿੱਪਣੀਆਂ",
     },
-    "authLauncher": {
-      "title": "ਸਾਈਨ ਇਨ ਕਰਨ ਲਈ ਰੀਡਾਇਰੈਕਟ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ",
-      "description": "ਕਿਰਪਾ ਕਰਕੇ ਉਡੀਕ ਕਰੋ। ਅਸੀਂ ਆਪਣੇ ਆਪ ਸਾਈਨ-ਇਨ ਫਲੋ ਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂਗੇ।",
-      "launching": "ਰੀਡਾਇਰੈਕਟ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ...",
-      "retry": "ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
-    },
     "account": {
       "title": "ਖਾਤਾ",
       "description": "ਇਹ ਸੁਰੱਖਿਅਤ ਰੂਟ ਪੁਸ਼ਟੀਕਰਨ ਲਈ ਇੱਕ ਖਾਤਾ ਪੰਨਾ ਹੈ।",
@@ -6038,12 +5804,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Video",
       "likesLabel": "Like",
       "commentsLabel": "Comentarii",
-    },
-    "authLauncher": {
-      "title": "Redirecționare pentru a vă conecta",
-      "description": "Vă rugăm să așteptați. Vom deschide automat fluxul de conectare.",
-      "launching": "Se redirecționează...",
-      "retry": "Încercați din nou",
     },
     "account": {
       "title": "Cont",
@@ -6188,12 +5948,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Свиђа ми се",
       "commentsLabel": "Коментари",
     },
-    "authLauncher": {
-      "title": "Преусмеравање за пријављивање",
-      "description": "Молимо сачекајте. Аутоматски ћемо отворити ток пријаве.",
-      "launching": "Преусмеравање...",
-      "retry": "Покушајте поново",
-    },
     "account": {
       "title": "Рачун",
       "description": "Ово је страница налога за верификацију заштићене руте.",
@@ -6336,12 +6090,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Video",
       "likesLabel": "Páči sa mi",
       "commentsLabel": "Komentáre",
-    },
-    "authLauncher": {
-      "title": "Prebieha presmerovanie na prihlásenie",
-      "description": "Čakajte prosím. Automaticky otvoríme prihlasovací postup.",
-      "launching": "Prebieha presmerovanie...",
-      "retry": "Skúste to znova",
     },
     "account": {
       "title": "účtu",
@@ -6486,12 +6234,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Všeč mi je",
       "commentsLabel": "Komentarji",
     },
-    "authLauncher": {
-      "title": "Preusmerjanje na prijavo",
-      "description": "Počakajte prosim. Samodejno bomo odprli potek prijave.",
-      "launching": "Preusmerjanje ...",
-      "retry": "poskusi ponovno",
-    },
     "account": {
       "title": "Račun",
       "description": "To je stran računa za preverjanje zaščitene poti.",
@@ -6634,12 +6376,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Video",
       "likesLabel": "Anapenda",
       "commentsLabel": "Maoni",
-    },
-    "authLauncher": {
-      "title": "Inaelekeza ili kuingia",
-      "description": "Tafadhali subiri. Tutafungua mtiririko wa kuingia kiotomatiki.",
-      "launching": "Inaelekeza...",
-      "retry": "Jaribu tena",
     },
     "account": {
       "title": "Akaunti",
@@ -6784,12 +6520,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Gillar",
       "commentsLabel": "Kommentarer",
     },
-    "authLauncher": {
-      "title": "Omdirigerar för att logga in",
-      "description": "Vänta. Vi öppnar inloggningsflödet automatiskt.",
-      "launching": "Omdirigerar...",
-      "retry": "Försök igen",
-    },
     "account": {
       "title": "konto",
       "description": "Detta är en kontosida för verifiering av skyddad rutt.",
@@ -6932,12 +6662,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Video",
       "likesLabel": "Mga gusto",
       "commentsLabel": "Mga komento",
-    },
-    "authLauncher": {
-      "title": "Nagre-redirect para mag-sign in",
-      "description": "Mangyaring maghintay. Awtomatiko naming bubuksan ang daloy ng pag-sign in.",
-      "launching": "Nire-redirect...",
-      "retry": "Subukan muli",
     },
     "account": {
       "title": "Account",
@@ -7082,12 +6806,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "விரும்புகிறது",
       "commentsLabel": "கருத்துகள்",
     },
-    "authLauncher": {
-      "title": "உள்நுழைய திசைதிருப்பப்படுகிறது",
-      "description": "தயவுசெய்து காத்திருக்கவும். உள்நுழைவு ஓட்டத்தை தானாகவே திறப்போம்.",
-      "launching": "திசைதிருப்புகிறது...",
-      "retry": "மீண்டும் முயற்சிக்கவும்",
-    },
     "account": {
       "title": "கணக்கு",
       "description": "இது பாதுகாக்கப்பட்ட வழி சரிபார்ப்புக்கான கணக்குப் பக்கமாகும்.",
@@ -7230,12 +6948,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "వీడియో",
       "likesLabel": "ఇష్టపడ్డారు",
       "commentsLabel": "వ్యాఖ్యలు",
-    },
-    "authLauncher": {
-      "title": "సైన్ ఇన్ చేయడానికి దారి మళ్లిస్తోంది",
-      "description": "దయచేసి వేచి ఉండండి. మేము స్వయంచాలకంగా సైన్-ఇన్ విధానాన్ని తెరుస్తాము.",
-      "launching": "దారి మళ్లిస్తోంది...",
-      "retry": "మళ్లీ ప్రయత్నించండి",
     },
     "account": {
       "title": "ఖాతా",
@@ -7380,12 +7092,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Beğeniler",
       "commentsLabel": "Yorumlar",
     },
-    "authLauncher": {
-      "title": "Oturum açmaya yönlendiriliyorsunuz",
-      "description": "Lütfen bekleyin. Oturum açma akışını otomatik olarak açacağız.",
-      "launching": "Yönlendiriliyor...",
-      "retry": "Tekrar dene",
-    },
     "account": {
       "title": "Hesap",
       "description": "Bu, korumalı rota doğrulaması için bir hesap sayfasıdır.",
@@ -7529,12 +7235,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Лайки",
       "commentsLabel": "Коментарі",
     },
-    "authLauncher": {
-      "title": "Переспрямування для входу",
-      "description": "Будь ласка, зачекайте. Ми автоматично відкриємо процес входу.",
-      "launching": "Перенаправлення...",
-      "retry": "Спробуйте знову",
-    },
     "account": {
       "title": "Обліковий запис",
       "description": "Це сторінка облікового запису для перевірки захищеного маршруту.",
@@ -7677,12 +7377,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "ویڈیو",
       "likesLabel": "پسند کرتا ہے۔",
       "commentsLabel": "تبصرے",
-    },
-    "authLauncher": {
-      "title": "سائن ان کرنے کے لیے ری ڈائریکٹ کیا جا رہا ہے۔",
-      "description": "براہ کرم انتظار کریں۔ ہم خود بخود سائن ان فلو کھول دیں گے۔",
-      "launching": "ری ڈائریکٹ ہو رہا ہے...",
-      "retry": "دوبارہ کوشش کریں۔",
     },
     "account": {
       "title": "اکاؤنٹ",
@@ -7856,12 +7550,6 @@ export const generatedLocaleDictionaries = {
       "likesLabel": "Lượt thích",
       "commentsLabel": "Bình luận",
     },
-    "authLauncher": {
-      "title": "Chuyển hướng để đăng nhập",
-      "description": "Xin vui lòng chờ đợi. Chúng tôi sẽ tự động mở luồng đăng nhập.",
-      "launching": "Đang chuyển hướng...",
-      "retry": "Thử lại",
-    },
     "account": {
       "title": "Tài khoản",
       "description": "Đây là trang tài khoản để xác minh tuyến đường được bảo vệ.",
@@ -8004,12 +7692,6 @@ export const generatedLocaleDictionaries = {
       "videoLabel": "Fideo",
       "likesLabel": "Hoffi",
       "commentsLabel": "Sylwadau",
-    },
-    "authLauncher": {
-      "title": "Ailgyfeirio i fewngofnodi",
-      "description": "Arhoswch os gwelwch yn dda. Byddwn yn agor y llif mewngofnodi yn awtomatig.",
-      "launching": "Wrthi'n ailgyfeirio...",
-      "retry": "Ceisiwch eto",
     },
     "account": {
       "title": "Cyfrif",

@@ -78,12 +78,6 @@ export const jaDictionary: BaseAppDictionarySource = {
     likesLabel: "いいね",
     commentsLabel: "コメント",
   },
-  authLauncher: {
-    title: "ログインへ移動しています",
-    description: "しばらくお待ちください。自動でログイン画面を開きます。",
-    launching: "移動中...",
-    retry: "再試行",
-  },
   account: {
     title: "アカウント",
     description: "保護ルート確認用のアカウントページです。",

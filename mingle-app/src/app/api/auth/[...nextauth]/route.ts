@@ -12,6 +12,9 @@ import {
   resolveNativeAuthCompletePath,
 } from "@/lib/native-auth-return";
 import { resolveNativeOAuthProvider } from "@/lib/native-auth-bridge";
+import { dropNativeOAuthHandshake } from "@/lib/native-oauth-handshake-store";
+import { finishNativeOAuthWithoutCookies } from "@/lib/native-oauth-start";
+import { readNextAuthRedirectError } from "@/lib/next-auth-direct";
 import { resolveSignInCallbackUrl } from "@/app/[locale]/auth/signin/callback-url";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
 
@@ -241,7 +244,7 @@ function resolveBuiltInPageReplacement(
         status: "error",
         provider: "google",
         message: NATIVE_AUTH_OAUTH_FAILED_MESSAGE,
-      }));
+      }), request.headers?.get("accept-language"));
     }
   } else {
     // An older app opens `/{locale}/auth/signin?callbackUrl=/api/native-auth/complete…`
@@ -282,12 +285,32 @@ export async function GET(request: NextRequest, context: AppRouteContext) {
   );
   const builtInPageReplacement = resolveBuiltInPageReplacement(request, params?.nextauth);
   if (builtInPageReplacement) return builtInPageReplacement;
+
+  // A sign-in the app started: the browser may come back from Google without the
+  // OAuth cookies (Safari deletes them), so the server finishes it from its own copy.
+  const nativeProvider = action === "callback" ? resolveNativeOAuthProvider(provider) : null;
+  if (nativeProvider && !hasOAuthStateCookie(request)) {
+    const finished = await finishNativeOAuthWithoutCookies(request, nativeProvider);
+    if (finished) return finished;
+  }
+
   const response = await NextAuth(
     request,
     { params },
     resolveRouteAuthOptions(authOptions, params?.nextauth),
   );
   logNextAuthResponse(response, "GET", action, provider);
+  if (nativeProvider) {
+    const state = (request.nextUrl.searchParams.get("state") || "").trim();
+    if (readNextAuthRedirectError(response.headers.get("location")) === "OAuthCallback" && request.nextUrl.searchParams.has("code")) {
+      // The cookies were those of another attempt (Google opened twice): `state`
+      // does not match and the code is still unused, so this attempt's own copy finishes it.
+      const finished = await finishNativeOAuthWithoutCookies(request, nativeProvider);
+      if (finished) return finished;
+    } else if (state) {
+      void dropNativeOAuthHandshake(state);
+    }
+  }
   if (action === "callback") {
     const replayRedirect = resolveReplayRedirect(request, response);
     if (replayRedirect) {
@@ -296,6 +319,10 @@ export async function GET(request: NextRequest, context: AppRouteContext) {
     }
   }
   return response;
+}
+
+function hasOAuthStateCookie(request: NextRequest): boolean {
+  return request.cookies.has("__Secure-next-auth.state") || request.cookies.has("next-auth.state");
 }
 
 function resolveReplayRedirect(request: NextRequest, response: Response): string | null {

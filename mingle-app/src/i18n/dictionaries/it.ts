@@ -78,12 +78,6 @@ export const itDictionary: BaseAppDictionarySource = {
     likesLabel: "Mi piace",
     commentsLabel: "Commenti",
   },
-  authLauncher: {
-    title: "Reindirizzamento all'accesso",
-    description: "Attendi. Apriremo automaticamente il flusso di accesso.",
-    launching: "Reindirizzamento...",
-    retry: "Riprova",
-  },
   account: {
     title: "Account",
     description: "Questa è una pagina account per verificare le route protette.",
