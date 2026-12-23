@@ -13,8 +13,18 @@ function between(start: string, end: string): string {
 // Owner's iPhone, 2026-12-24: a tapped notification left the room that was open
 // on screen, a swipe back showed that room again, and the list ignored taps.
 describe("a room asked for from outside the chat list", () => {
-  it("is opened by the list itself while the list is on screen", () => {
-    expect(source).toContain("setChatListRoomOpener(openRoomInPlace);\n    return () => setChatListRoomOpener(null);");
+  it("is opened by the list itself while the list is on screen and past the first questions", () => {
+    expect(source).toContain(
+      'if (languageOnboardingPhase !== "ready") return;\n    setChatListRoomOpener(openRoomInPlace);\n    return () => setChatListRoomOpener(null);',
+    );
+  });
+
+  // The address says a room, the list is on screen, and nothing opens.
+  it("opens also when the router changed the address after the list was drawn", () => {
+    const sync = between("function RouterLocationSearchSync()", "function useConversationIdFromSearch()");
+    expect(sync).toContain("const searchParams = useSearchParams();");
+    expect(sync).toContain("notifyLocationSearchSync();\n  }, [searchParams]);");
+    expect(source).toContain("<RouterLocationSearchSync />");
   });
 
   it("closes the room that is open: it goes the way of a message from a profile", () => {
@@ -33,11 +43,10 @@ describe("a room asked for from outside the chat list", () => {
     expect(consumed).toBeLessThan(opener.indexOf("await startDirectConversationFromProfile("));
   });
 
-  it("is left to the route while signing in, onboarding or making a room", () => {
+  it("is left to the route while signing in or making a room", () => {
     const opener = between("const openRoomInPlace = ", "const request = ");
     for (const guard of [
       'sessionStatusRef.current !== "authenticated"',
-      'languageOnboardingPhase !== "ready"',
       "isCreatingConversationRef.current",
       "isImportingLegacyConversationRef.current",
     ]) expect(opener).toContain(guard);

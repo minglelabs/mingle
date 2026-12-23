@@ -18,7 +18,7 @@ import { buildClientApiPath, clientApiNamespace } from "@/lib/api-contract";
 import { buildProfileImageTransform } from "@/lib/profile-image-crop";
 import { NATIVE_CONVERSATION_SHARE_EVENT } from "@/lib/native-conversation-share-overlay";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   forwardRef,
   lazy,
@@ -1266,6 +1266,21 @@ function useNativeBannerPositionFromSearch(
     () => readNativeBannerPositionFromWindow(queryKey),
     () => initialValue,
   );
+}
+
+/**
+ * Tells the list about an address the router changed. The router writes it only
+ * after it has drawn the page, so the list drew itself from the old address and
+ * a room opened by the route stayed closed until something else drew the list
+ * again: for seconds, with the app opened from a notification (2026-12-24).
+ * A component of its own, so that the list itself is not drawn once more.
+ */
+function RouterLocationSearchSync() {
+  const searchParams = useSearchParams();
+  useEffect(() => {
+    notifyLocationSearchSync();
+  }, [searchParams]);
+  return null;
 }
 
 function useConversationIdFromSearch(): string | null {
@@ -4830,12 +4845,11 @@ export default function ConversationList({
   // A room asked for from outside this list while the list is on screen (a
   // tapped notification, a share, a profile link, the live room bubble) opens
   // right here, from what the list already has, and a room that was open gives
-  // way to it. False when something else has to come first (signing in,
-  // onboarding, a room being made): the route then opens it.
+  // way to it. False when something else has to come first (signing in, a room
+  // being made): the route then opens it.
   const openRoomInPlace = useCallback((conversationId: string): boolean => {
     if (
       sessionStatusRef.current !== "authenticated"
-      || languageOnboardingPhase !== "ready"
       || isCreatingConversationRef.current
       || isImportingLegacyConversationRef.current
     ) return false;
@@ -4885,13 +4899,14 @@ export default function ConversationList({
   }, [
     copy.openErrorMessage,
     hydrateConversationSummary,
-    languageOnboardingPhase,
     startDirectConversationFromProfile,
   ]);
   useEffect(() => {
+    // Not over the first questions, nor before it is known whether to ask them.
+    if (languageOnboardingPhase !== "ready") return;
     setChatListRoomOpener(openRoomInPlace);
     return () => setChatListRoomOpener(null);
-  }, [openRoomInPlace]);
+  }, [languageOnboardingPhase, openRoomInPlace]);
   useEffect(() => () => {
     // The list went away: a room still being looked up does not open.
     roomOpenRequestRef.current += 1;
@@ -6054,6 +6069,7 @@ export default function ConversationList({
   return (
     <main className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-white text-slate-900">
 
+      <RouterLocationSearchSync />
       <NativePushRegistration />
 
       {shouldShowLanguageBootstrapShell ? (

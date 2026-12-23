@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  CHAT_LIST_START_WAIT_MS,
   type DirectConversationNavigationRouter,
   replaceWithConversationListThenPush,
   setChatListRoomOpener,
@@ -100,6 +101,60 @@ describe("replaceWithConversationListThenPush", () => {
     setChatListRoomOpener(null);
     replaceWithConversationListThenPush(router, "/pt/conversations", "conversation-1");
     expect(router.push).toHaveBeenCalledTimes(2);
+  });
+
+  describe("on the chat list page while the list is still starting (the app was opened from a notification)", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      Object.assign(window, {
+        location: { href: "http://example.com/ko/conversations?nativeUi=1", pathname: "/ko/conversations" },
+        setTimeout: (callback: () => void, ms: number) => setTimeout(callback, ms),
+        clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+      });
+    });
+    afterEach(() => {
+      vi.advanceTimersByTime(CHAT_LIST_START_WAIT_MS);
+      vi.useRealTimers();
+    });
+
+    it("waits for the list, which opens the room as soon as it is ready", () => {
+      replaceWithConversationListThenPush(router, "/ko/conversations?nativeUi=1", "conversation-1");
+      expect(router.push).not.toHaveBeenCalled();
+
+      const openRoom = vi.fn(() => true);
+      setChatListRoomOpener(openRoom);
+      setChatListRoomOpener(openRoom);
+      vi.advanceTimersByTime(CHAT_LIST_START_WAIT_MS * 2);
+      expect(openRoom.mock.calls).toEqual([["conversation-1"]]);
+      expect(router.push).not.toHaveBeenCalled();
+      expect(replaceState).not.toHaveBeenCalled();
+    });
+
+    it("goes by the route when the list does not come, or cannot open it", () => {
+      replaceWithConversationListThenPush(router, "/ko/conversations?nativeUi=1", "conversation-1");
+      setChatListRoomOpener(() => false);
+      vi.advanceTimersByTime(CHAT_LIST_START_WAIT_MS - 1);
+      expect(router.push).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(router.push.mock.calls).toEqual([["/ko/conversations?nativeUi=1&conversation=conversation-1"]]);
+    });
+
+    it("opens only the later of two rooms", () => {
+      replaceWithConversationListThenPush(router, "/ko/conversations", "conversation-1");
+      replaceWithConversationListThenPush(router, "/ko/conversations", "conversation-2");
+      const openRoom = vi.fn(() => true);
+      setChatListRoomOpener(openRoom);
+      vi.advanceTimersByTime(CHAT_LIST_START_WAIT_MS * 2);
+      expect(openRoom.mock.calls).toEqual([["conversation-2"]]);
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it("lets go when the member has gone to another screen meanwhile", () => {
+      replaceWithConversationListThenPush(router, "/ko/conversations", "conversation-1");
+      Object.assign(window, { location: { href: "http://example.com/ko/feed", pathname: "/ko/feed" } });
+      vi.advanceTimersByTime(CHAT_LIST_START_WAIT_MS);
+      expect(router.push).not.toHaveBeenCalled();
+    });
   });
 
   it("does nothing when window is unavailable (SSR guard)", () => {
