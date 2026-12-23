@@ -42,6 +42,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import type { Utterance } from './ChatBubble'
 import { buildClientApiPath, clientApiNamespace, shouldRedetectFinalizeSourceLanguage } from '@/lib/api-contract'
 import type { ConversationHydrationCursor, ConversationHydrationUtterance } from '@/lib/app-conversations'
+import { dropHalfCharacters } from '@/lib/half-characters'
 import { canonicalizeTranslationLanguageCode } from '@/lib/translation-languages'
 import { classifyChineseLanguage, resolveChineseVariant } from '@/lib/chinese-variant'
 import { pickSourceLanguageBubbleFlags } from '@/lib/source-language-bubble-flags'
@@ -229,7 +230,10 @@ export function buildConversationContextLines(input: {
     lines.push({
       speaker: isOtherSpeakerUtterance(utterance, input.viewerUserId) ? 'other' : 'self',
       sourceLanguage: (utterance.originalLang || '').trim(),
-      text: text.length > CONVERSATION_CONTEXT_MAX_CHARS ? `…${text.slice(-CONVERSATION_CONTEXT_MAX_CHARS)}` : text,
+      // 200 with the mark: the server cuts what is longer at its end, the part that matters.
+      text: text.length > CONVERSATION_CONTEXT_MAX_CHARS
+        ? `…${dropHalfCharacters(text.slice(1 - CONVERSATION_CONTEXT_MAX_CHARS))}`
+        : text,
     })
   }
   return lines.slice(-CONVERSATION_CONTEXT_MAX_LINES)

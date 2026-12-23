@@ -307,6 +307,39 @@ describe('translate-texts', () => {
       expect(buildPrompt({ ...base, conversationContext: [] }).userPrompt).toBe(without.userPrompt)
     })
 
+    it('never holds half an emoji, which Claude and OpenAI refuse the whole request for', async () => {
+      const { buildPrompt } = await import('./translate-texts')
+      const { parseConversationContext } = await import('@/app/api/translate/finalize/utils')
+      const half = /\p{Surrogate}/u
+      // What the app sent before 2026-12-24, and what phones still keep for their next try:
+      // the mark and 200 characters, which the server cuts to 200, inside the last emoji.
+      const conversationContext = parseConversationContext([
+        { speaker: 'other', sourceLanguage: 'en', text: `…${'a'.repeat(198)}😀` },
+      ])
+      expect(half.test(conversationContext[0].text)).toBe(true)
+
+      const base = {
+        text: 'Thank you 🥰',
+        sourceLanguage: 'en',
+        targetLanguages: ['ko'],
+        provider: 'claude' as const,
+        shouldRedetectSourceLanguage: true,
+        immediatePreviousTurn: null,
+        isFinal: true,
+        conversationContext,
+      }
+      for (const ctx of [
+        base,
+        { ...base, text: '🥰 cut'.slice(1), shouldRedetectSourceLanguage: false },
+        { ...base, shouldRedetectSourceLanguage: false, isFinal: false, bubbleTail: { fixedSource: '', fixedTranslations: {} } },
+      ]) {
+        const { systemPrompt, userPrompt } = buildPrompt(ctx)
+        expect(half.test(systemPrompt + userPrompt)).toBe(false)
+        expect(userPrompt).toContain('a'.repeat(198))
+      }
+      expect(buildPrompt(base).userPrompt).toContain('Thank you 🥰')
+    })
+
     it('asks to continue a sentence the previous bubble left unfinished, only when there is a previous bubble', async () => {
       const { buildPrompt } = await import('./translate-texts')
       const base = {

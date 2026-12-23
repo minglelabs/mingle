@@ -11,6 +11,7 @@ import { GoogleGenerativeAI, SchemaType, type GenerateContentRequest, type Respo
 import { getTranslationLanguageName } from '@/lib/translation-languages'
 import { isTailRestKey, pickTailRests, tailRestKey } from '@/lib/bubble-tail'
 import { isChineseLanguage, toChineseVariant } from '@/lib/chinese-variant'
+import { dropHalfCharacters } from '@/lib/half-characters'
 import {
   resolveTranslationRuntimeSelection,
   type TranslationInfrastructureProvider,
@@ -846,7 +847,13 @@ function involvesChinese(ctx: Pick<TranslateContext, 'sourceLanguage' | 'targetL
   return isChineseLanguage(ctx.sourceLanguage) || ctx.targetLanguages.some((language) => isChineseLanguage(language))
 }
 
+/** Every provider's request is made of this, so nothing cut in half gets past it (see dropHalfCharacters). */
 export function buildPrompt(ctx: TranslateContext): { systemPrompt: string, userPrompt: string } {
+  const { systemPrompt, userPrompt } = composePrompt(ctx)
+  return { systemPrompt: dropHalfCharacters(systemPrompt), userPrompt: dropHalfCharacters(userPrompt) }
+}
+
+function composePrompt(ctx: TranslateContext): { systemPrompt: string, userPrompt: string } {
   if (ctx.systemPromptOverride && ctx.userPromptOverride) {
     return { systemPrompt: ctx.systemPromptOverride, userPrompt: ctx.userPromptOverride }
   }
