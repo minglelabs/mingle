@@ -12,8 +12,9 @@
  * nothing reaches the server's API, so it is safe against production (the
  * default).
  *
- * Needs playwright-core and its webkit build. When the package is not
- * installed here, PLAYWRIGHT_CORE names its folder.
+ * Needs Node 23.6 or later (it imports a .ts file), playwright-core and its
+ * webkit build. When the package is not installed here, PLAYWRIGHT_CORE names
+ * its folder.
  *
  * Why it exists: the same complaint (a notification that opens nothing, a
  * swipe back that stops halfway or shows the room again) came back several
@@ -21,6 +22,7 @@
  * 2026-12-24-notification-tap-and-back).
  */
 import { createRequire } from 'node:module'
+import { WEBVIEW_NAVIGATION_BRIDGE_SCRIPT } from '../rn/src/nativeNavigationBridge.ts'
 
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -111,6 +113,8 @@ function signedInPage({ listed, known, session, noNavigationApi, coldStartRoomId
     if (url.pathname.endsWith('/profile')) return json({ error: 'stub' }, 503)
     return json({})
   }
+  // The app around the page. It gets every message and answers none.
+  window.ReactNativeWebView = { postMessage() {} }
   navigator.sendBeacon = () => true
   XMLHttpRequest.prototype.send = function send() {}
   class SilentSocket extends EventTarget { constructor() { super(); this.readyState = 0 } send() {} close() {} }
@@ -139,6 +143,8 @@ async function openPhone(browser, options = {}) {
   await context.route((url) => url.origin === base.origin && url.pathname === '/en/conversations', answerAsSignedIn)
   await context.addInitScript(signedInPage, { listed: LISTED, known: KNOWN, session: SESSION, ...options })
   const page = await context.newPage()
+  // The app wraps the history once a page has loaded.
+  page.on('load', () => page.evaluate(WEBVIEW_NAVIGATION_BRIDGE_SCRIPT).catch(() => {}))
   const asked = { pages: 0 }
   page.on('request', (request) => {
     const url = new URL(request.url())
