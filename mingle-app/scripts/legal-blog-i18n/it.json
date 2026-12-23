@@ -93,6 +93,12 @@
   }
  },
  "articles": {
+  "famous-quotes-fact-check": {
+   "meta": "Verifica dei fatti - 23 dicembre 2026",
+   "title": "100 citazioni famose alla prova dei fatti",
+   "description": "Tra le frasi più note di 100 personaggi celebri in tutto il mondo, 37 sono false. Scopri da dove viene ciascuna e che cosa ha detto davvero la persona.",
+   "link": "Leggi l’articolo"
+  },
   "hashchat-social-network": {
    "meta": "Storia del prodotto - 2 novembre 2026",
    "title": "HashChat: il social network senza barriere linguistiche",

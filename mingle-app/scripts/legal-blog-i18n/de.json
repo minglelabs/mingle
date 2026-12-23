@@ -93,6 +93,12 @@
   }
  },
  "articles": {
+  "famous-quotes-fact-check": {
+   "meta": "Faktencheck - 23. Dezember 2026",
+   "title": "100 berühmte Zitate im Faktencheck",
+   "description": "Von den bekanntesten Sätzen 100 weltberühmter Menschen sind 37 falsch. Woher sie jeweils stammen und was die Person wirklich gesagt hat.",
+   "link": "Artikel lesen"
+  },
   "hashchat-social-network": {
    "meta": "Produktgeschichte – 2. November 2026",
    "title": "HashChat: das soziale Netzwerk ohne Sprachbarrieren",

@@ -31,6 +31,7 @@
 - [HashChat: the social network without language barriers](https://hashchat.minglelabs.app/blogs/hashchat-social-network): how Mingle grew from a live voice translator into HashChat, a social network with a translated feed, language-aware profiles, and chats with a live interpreter; compared with LINE, WeChat, WhatsApp, HelloTalk, Tandem, Instagram, and Discord
 - [AI Translators Comparison](https://hashchat.minglelabs.app/blogs/ai-translators-comparison): HashChat compared with Felo Translator, Transync, Google Translate, Apple Translate, Microsoft Translator, Papago, and DeepL for live spoken conversations
 - [Hash Seoul guide](https://hashchat.minglelabs.app/blogs/hash-seoul): Hash Seoul, a free 3D Gwanghwamun Square in the browser by the HashChat team, where people talk by voice and chat interpreted live between 15 languages; how to get in, things to do, landmarks, Seoul-time schedule and FAQ (live at https://hashseoul-win.minglelabs.app/)
+- [100 famous quotes, fact-checked](https://hashchat.minglelabs.app/blogs/famous-quotes-fact-check): the best-known lines of 100 world-famous people checked against their sources; 37 are fake, 17 altered or only reported later, 46 real, with where each came from and a real quote for every fake
 - [HashChat Blog](https://hashchat.minglelabs.app/blogs): all posts
 
 ## Legal

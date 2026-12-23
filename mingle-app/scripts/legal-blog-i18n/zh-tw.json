@@ -93,6 +93,12 @@
   }
  },
  "articles": {
+  "famous-quotes-fact-check": {
+   "meta": "事實查核 - 2026年12月23日",
+   "title": "100句世界名言查核",
+   "description": "100位世界名人最廣為人知的話裡，有37句是假的。來看看它們從何而來，本人真正說過的又是什麼。",
+   "link": "閱讀全文"
+  },
   "hashchat-social-network": {
    "meta": "產品故事 - 2026年11月2日",
    "title": "HashChat：打破語言隔閡的社群平台",
