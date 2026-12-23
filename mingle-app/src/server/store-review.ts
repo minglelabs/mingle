@@ -22,17 +22,25 @@ export async function isStoreReviewDue(userId: string, now = new Date()): Promis
   })
   if (asked) return false
 
+  // One look per room (LATERAL … LIMIT 1): as `session_key IN (…)` the planner
+  // read all of app_messages, 6 s each time a member opened the app.
   const rows = await prisma.$queryRaw<{ sent: bigint; replied: boolean }[]>`
     SELECT
       (SELECT count(*) FROM (SELECT 1 FROM app.app_messages WHERE user_id = ${userId} LIMIT ${STORE_REVIEW_MIN_SENT}) s) AS sent,
       EXISTS (
-        SELECT 1 FROM app.app_messages o
-        WHERE o.session_key IN (
-          SELECT session_key FROM app.app_messages
-          WHERE user_id = ${userId} AND session_key IS NOT NULL
-          ORDER BY created_at DESC LIMIT 50
-        )
-        AND o.user_id IS NOT NULL AND o.user_id <> ${userId}
+        SELECT 1
+        FROM (
+          SELECT DISTINCT recent.session_key FROM (
+            SELECT session_key FROM app.app_messages
+            WHERE user_id = ${userId} AND session_key IS NOT NULL
+            ORDER BY created_at DESC LIMIT 50
+          ) recent
+        ) room
+        CROSS JOIN LATERAL (
+          SELECT 1 FROM app.app_messages o
+          WHERE o.session_key = room.session_key AND o.user_id IS NOT NULL AND o.user_id <> ${userId}
+          LIMIT 1
+        ) reply
       ) AS replied`
   const row = rows[0]
   return Boolean(row && Number(row.sent) >= STORE_REVIEW_MIN_SENT && row.replied)

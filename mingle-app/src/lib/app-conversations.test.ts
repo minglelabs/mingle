@@ -169,18 +169,24 @@ function readRawSqlText(query: unknown): string {
 }
 
 function isLatestMessageQuery(query: unknown): boolean {
-  return readRawSqlText(query).includes("CROSS JOIN LATERAL");
+  return readRawSqlText(query).includes("AS latest");
+}
+
+function isMessageCountQuery(query: unknown): boolean {
+  return readRawSqlText(query).includes("AS counted");
 }
 
 // Routes the latest-message LATERAL query to `messages` (filtered by the bound
-// session-key array, like the real SQL) and every other $queryRaw (unread
-// counts) to `otherRows`. Contents are served by appMessageContent.findMany.
-function mockLatestMessages(messages: LatestMessageFixture[], otherRows: unknown[] = []) {
+// session-key array, like the real SQL), the message counts to `countRows` and
+// every other $queryRaw (unread counts) to `otherRows`. Contents are served by
+// appMessageContent.findMany.
+function mockLatestMessages(messages: LatestMessageFixture[], otherRows: unknown[] = [], countRows: unknown[] = []) {
   const withIds = messages.map((message, index) => ({
     ...message,
     id: message.id ?? `latest-msg-${index}`,
   }));
   mockQueryRaw.mockImplementation(async (query: unknown) => {
+    if (isMessageCountQuery(query)) return countRows;
     if (!isLatestMessageQuery(query)) return otherRows;
     const boundKeys = (query as { values: unknown[] }).values[0] as string[];
     return withIds
@@ -1257,16 +1263,9 @@ describe("app-conversations", () => {
         metadata: null,
         contents: [{ contentType: "SOURCE", language: "en", text: "newest message" }],
       },
-    ]);
-    mockAppMessageGroupBy.mockResolvedValue([
-      {
-        sessionKey: "session-a",
-        _count: { _all: 37 },
-      },
-      {
-        sessionKey: "session-b",
-        _count: { _all: 648 },
-      },
+    ], [], [
+      { sessionKey: "session-a", messageCount: 37 },
+      { sessionKey: "session-b", messageCount: 648 },
     ]);
 
     const conversations = await listConversationChannelsForUser("user-1");
@@ -1280,23 +1279,12 @@ describe("app-conversations", () => {
     expect(conversations[1]).toEqual(expect.objectContaining({
       messageCount: 37,
     }));
-    expect(mockAppMessageGroupBy).toHaveBeenCalledWith({
-      by: ["sessionKey"],
-      where: {
-        sessionKey: {
-          in: ["session-a", "session-b"],
-        },
-        OR: [
-          { isDeleted: false },
-          { isDeleted: null },
-        ],
-        // Call captions are not counted.
-        AND: [{ metadata: { path: ["voiceCaption"], equals: Prisma.AnyNull } }],
-      },
-      _count: {
-        _all: true,
-      },
-    });
+    const countQuery = mockQueryRaw.mock.calls.map(([query]) => query).find(isMessageCountQuery);
+    expect((countQuery as { values: unknown[] }).values).toEqual([["session-a", "session-b"]]);
+    const countSql = readRawSqlText(countQuery);
+    expect(countSql).toContain("(m.is_deleted = false OR m.is_deleted IS NULL)");
+    // Call captions are not counted.
+    expect(countSql).toContain("(m.metadata ->> 'voiceCaption') IS NULL");
   });
 
   it("shows the viewer's own display-language translation in the list preview, not the speaker's original language", async () => {
@@ -1527,9 +1515,47 @@ describe("app-conversations", () => {
       id: "conv-a",
       unreadMessageCount: 3,
     }));
-    // One unread-count query plus one latest-message query.
-    expect(mockQueryRaw).toHaveBeenCalledTimes(2);
+    // Unread counts, message counts and latest messages: one query each.
+    expect(mockQueryRaw).toHaveBeenCalledTimes(3);
     expect(latestMessageQueryCalls()).toHaveLength(1);
+  });
+
+  // 2026-12-24: a member of 643 rooms waited 7 s for the list, and with it for
+  // every page of the app. The planner had turned "messages of these rooms" into
+  // a read of the whole messages table. Each room must be looked up by itself.
+  it("reads messages room by room, so the number of rooms cannot turn into a read of the whole table", async () => {
+    const rooms = Array.from({ length: 700 }, (_, index) => ({
+      id: `conv-${index}`,
+      sequenceNumber: index + 1,
+      title: `Conversation (${index + 1})`,
+      status: "paused",
+      sessionKey: `session-${index}`,
+      selectedLanguages: ["en"],
+      speechLanguages: ["en"],
+      translationLanguagesLinked: true,
+      pendingInviteeUserIds: [],
+      createdAt: new Date("2026-04-12T09:00:00.000Z"),
+      updatedAt: new Date("2026-04-12T12:00:00.000Z"),
+      pausedAt: null,
+    }));
+    mockFindConversationMany.mockResolvedValue(rooms);
+    mockLatestMessages([]);
+
+    await expect(listConversationChannelsForUser("user-1")).resolves.toHaveLength(700);
+
+    expect(mockAppMessageGroupBy).not.toHaveBeenCalled();
+    expect(mockAppMessageFindMany).not.toHaveBeenCalled();
+    const messageQueries = mockQueryRaw.mock.calls
+      .map(([query]) => query)
+      .filter((query) => readRawSqlText(query).includes("app.app_messages"));
+    expect(messageQueries).toHaveLength(3);
+    for (const query of messageQueries) {
+      const sql = readRawSqlText(query);
+      expect(sql).toContain("CROSS JOIN LATERAL");
+      expect(sql).not.toMatch(/session_key\s+(IN|= ANY)/i);
+      // The rooms are one array parameter, not one parameter per room.
+      expect((query as { values: unknown[] }).values.length).toBeLessThanOrEqual(2);
+    }
   });
 
   it("hydrates only the latest visible message batch in chronological order", async () => {
