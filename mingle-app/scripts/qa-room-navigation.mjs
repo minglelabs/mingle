@@ -7,9 +7,10 @@
  *   node scripts/qa-room-navigation.mjs [--base <url>] [--engine webkit|chrome]
  *
  * webkit is the engine of the iPhone app, chrome (the installed Google Chrome)
- * the one of the Android app. The page is signed in as a made-up member with
- * made-up rooms: it answers its own API calls and nothing reaches the server's
- * API, so it is safe against production (the default).
+ * the one of the Android app. The server's page is turned into the one a
+ * signed-in member with a few rooms gets, and it answers its own API calls:
+ * nothing reaches the server's API, so it is safe against production (the
+ * default).
  *
  * Needs playwright-core and its webkit build. When the package is not
  * installed here, PLAYWRIGHT_CORE names its folder.
@@ -46,8 +47,39 @@ function loadPlaywright() {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+function room(id, title, minutesAgo) {
+  const at = new Date(Date.now() - minutesAgo * 60_000).toISOString()
+  return {
+    id, title, sequenceNumber: minutesAgo, status: 'paused', sessionKey: `conv_${id}`, isMultiMember: true,
+    messageCount: 1, unreadMessageCount: 0, selectedLanguages: ['en', 'ko'], viewerSelectedLanguages: ['en'],
+    speechLanguages: ['en'], translationLanguagesLinked: true, defaultDisplayLanguage: 'en',
+    latestMessagePreview: `hello from ${title}`, latestMessageAt: at, latestSpeaker: title,
+    otherMembers: [{ userId: `user_${id}`, name: title, image: null }], voiceCallParticipantCount: 0,
+    createdAt: at, updatedAt: at, pausedAt: at, shareToken: null, shareEnabled: false, isPublic: false,
+  }
+}
+const LISTED = [room('roomA', 'Alpha', 1), room('roomB', 'Bravo', 2), room('roomC', 'Charlie', 3)]
+// Zulu is not in the list: a first message from someone new.
+const KNOWN = [...LISTED, room('roomZ', 'Zulu', 4)]
+const SESSION = { user: { id: 'qa-user', name: 'QA', email: null, image: null }, expires: '2099-01-01T00:00:00.000Z' }
+
+/** The server renders the page signed out here; a member's page has these in it. */
+async function answerAsSignedIn(route) {
+  const response = await route.fetch()
+  const conversationId = new URL(route.request().url()).searchParams.get('conversation')
+  const isHtml = (response.headers()['content-type'] ?? '').includes('text/html')
+  const inPage = (text) => (isHtml ? JSON.stringify(text).slice(1, -1) : text)
+  let body = await response.text()
+  for (const [signedOut, signedIn] of [
+    ['"session":null', `"session":${JSON.stringify(SESSION)}`],
+    ['"initialConversations":[]', `"initialConversations":${JSON.stringify(LISTED)}`],
+    ...(conversationId ? [['"initialConversationIdToOpen":null', `"initialConversationIdToOpen":${JSON.stringify(conversationId)}`]] : []),
+  ]) body = body.split(inPage(signedOut)).join(inPage(signedIn))
+  await route.fulfill({ response, body })
+}
+
 /** Runs in the page before any of its own scripts. */
-function signedInPage({ noNavigationApi }) {
+function signedInPage({ listed, known, session, noNavigationApi, coldStartRoomId }) {
   const day = new Date().toISOString().slice(0, 10)
   for (const [key, value] of Object.entries({
     'mingle_demo_language_onboarding_confirmed_v1': '1',
@@ -61,34 +93,19 @@ function signedInPage({ noNavigationApi }) {
   })) localStorage.setItem(key, value)
   if (noNavigationApi) Object.defineProperty(window, 'navigation', { value: undefined, configurable: true })
 
-  const room = (id, title, minutes) => {
-    const at = new Date(Date.now() - minutes * 60_000).toISOString()
-    return {
-      id, title, sequenceNumber: minutes, status: 'paused', sessionKey: `conv_${id}`, isMultiMember: true,
-      messageCount: 1, unreadMessageCount: 0, selectedLanguages: ['en', 'ko'], viewerSelectedLanguages: ['en'],
-      speechLanguages: ['en'], translationLanguagesLinked: true, defaultDisplayLanguage: 'en',
-      latestMessagePreview: `hello from ${title}`, latestMessageAt: at, latestSpeaker: title,
-      otherMembers: [{ userId: `user_${id}`, name: title, image: null }], voiceCallParticipantCount: 0,
-      createdAt: at, updatedAt: at, pausedAt: at, shareToken: null, shareEnabled: false, isPublic: false,
-    }
-  }
-  const listed = [room('roomA', 'Alpha', 1), room('roomB', 'Bravo', 2), room('roomC', 'Charlie', 3)]
-  // Zulu is not in the list: a first message from someone new.
-  const known = new Map([...listed, room('roomZ', 'Zulu', 4)].map((entry) => [entry.id, entry]))
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   const realFetch = window.fetch
   window.fetch = async function fetchStub(input, init) {
     const url = new URL(typeof input === 'string' ? input : input?.url ?? String(input), location.href)
     if (url.origin !== location.origin) return json({})
     if (!url.pathname.startsWith('/api/')) return realFetch.call(this, input, init)
-    if (url.pathname === '/api/auth/session') {
-      return json({ user: { id: 'qa-user', name: 'QA', email: null, image: null }, expires: '2099-01-01T00:00:00.000Z' })
-    }
+    if (url.pathname === '/api/auth/session') return json(session)
     const match = url.pathname.match(/\/conversations(?:\/([^/]+))?(\/.*)?$/)
     if (match && !match[1]) return json({ conversations: listed })
     if (match && !match[2]) {
       await new Promise((resolve) => setTimeout(resolve, 120))
-      return known.has(match[1]) ? json({ conversation: known.get(match[1]), utterances: [], messages: [] }) : json({ error: 'not_found' }, 404)
+      const conversation = known.find((entry) => entry.id === match[1])
+      return conversation ? json({ conversation, utterances: [], messages: [] }) : json({ error: 'not_found' }, 404)
     }
     if (url.pathname.endsWith('/account/access')) return json({ allowed: true, reason: 'open' })
     if (url.pathname.endsWith('/profile')) return json({ error: 'stub' }, 503)
@@ -102,22 +119,15 @@ function signedInPage({ noNavigationApi }) {
   window.__qaAlerts = []
   window.alert = (message) => window.__qaAlerts.push(String(message))
 
-  // The server renders the page signed out; next-auth asks again on this event.
-  let sent = 0
-  const timer = setInterval(() => {
-    if (!window.__MINGLE_HYDRATED__) return
-    window.dispatchEvent(new StorageEvent('storage', {
-      key: 'nextauth.message',
-      newValue: JSON.stringify({ event: 'session', data: { trigger: 'getSession' }, timestamp: Math.floor(Date.now() / 1000) + sent }),
-    }))
-    sent += 1
-    if (sent >= 2) clearInterval(timer)
-  }, 250)
-
   let sequence = 100
   window.__qaPush = (conversationId) => window.dispatchEvent(new CustomEvent('mingle:native-push-tap', {
     detail: { path: `/en/conversations?conversation=${conversationId}`, sequence: ++sequence },
   }))
+  // The app was opened by a notification: it is there before the page is.
+  if (coldStartRoomId && !sessionStorage.getItem('qa-cold-start')) {
+    sessionStorage.setItem('qa-cold-start', '1')
+    window.__MINGLE_PENDING_NATIVE_PUSH_TAP = { path: `/en/conversations?conversation=${coldStartRoomId}`, sequence: 1 }
+  }
 }
 
 async function openPhone(browser, options = {}) {
@@ -126,7 +136,8 @@ async function openPhone(browser, options = {}) {
   })
   // What the page does not answer itself is dropped here.
   await context.route((url) => url.origin !== base.origin || url.pathname.startsWith('/api/'), (route) => route.abort())
-  await context.addInitScript(signedInPage, { noNavigationApi: Boolean(options.noNavigationApi) })
+  await context.route((url) => url.origin === base.origin && url.pathname === '/en/conversations', answerAsSignedIn)
+  await context.addInitScript(signedInPage, { listed: LISTED, known: KNOWN, session: SESSION, ...options })
   const page = await context.newPage()
   const asked = { pages: 0 }
   page.on('request', (request) => {
@@ -164,7 +175,7 @@ async function openPhone(browser, options = {}) {
     async openList() {
       await page.goto(LIST_URL, { waitUntil: 'commit' })
       await page.locator('button[aria-label^="Charlie,"]').first().waitFor({ timeout: 25_000 })
-      await sleep(1800)
+      await sleep(1500)
     },
     async tapRow(title) {
       await page.locator(`button[aria-label^="${title},"]`).first().tap({ timeout: 4000 })
@@ -194,7 +205,23 @@ async function openPhone(browser, options = {}) {
   }
 }
 
+/** The list is there first; the room must follow by itself, without another trip to the server. */
+async function coldStart(phone, id, title) {
+  await phone.page.goto(LIST_URL, { waitUntil: 'commit' })
+  phone.asked.pages = 0
+  await phone.page.locator('button[aria-label^="Charlie,"]').first().waitFor({ state: 'attached', timeout: 25_000 })
+  await phone.until(title, 3000)
+  await sleep(1500)
+  await phone.expect(title, id, 'cold start')
+  await phone.swipeBack()
+  await phone.expect('list', 'list', 'swipe back')
+  await phone.tapRow('Charlie')
+  await phone.expect('Charlie', 'roomC', 'next room')
+}
+
 const checks = {
+  'the app opened by a notification': (phone) => coldStart(phone, 'roomB', 'Bravo'),
+  'the app opened by a notification from a room the list does not have yet': (phone) => coldStart(phone, 'roomZ', 'Zulu'),
   'a notification opens its room from the list, and a swipe leads back': async (phone) => {
     await phone.openList()
     phone.asked.pages = 0
@@ -269,7 +296,11 @@ const checks = {
     await phone.expect('Bravo', 'roomB', 'next room')
   },
 }
-const optionsOf = { 'rooms still open after leaving one with no page behind it': { noNavigationApi: true } }
+const optionsOf = {
+  'the app opened by a notification': { coldStartRoomId: 'roomB' },
+  'the app opened by a notification from a room the list does not have yet': { coldStartRoomId: 'roomZ' },
+  'rooms still open after leaving one with no page behind it': { noNavigationApi: true },
+}
 
 const playwright = loadPlaywright()
 const browser = engine === 'chrome'

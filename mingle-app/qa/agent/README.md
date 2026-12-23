@@ -26,7 +26,7 @@ Scripts in `mingle-app/scripts/`:
 | Script | Purpose |
 | --- | --- |
 | `qa-agent-scenarios.mjs list \| select \| check` | Lists the catalog, selects scenarios for a diff, and validates frontmatter, path globs, history headings and taste ids. |
-| `qa-room-navigation.mjs [--base <url>] [--engine webkit\|chrome]` | Opens rooms from notifications and rows and swipes back, in the iPhone's and the Android app's browser engine; fails when the wrong screen shows or the page is asked for again. No account and no phone needed, safe against production, about 20 seconds. Run it after a change to rooms, history or the Next.js version. |
+| `qa-room-navigation.mjs [--base <url>] [--engine webkit\|chrome]` | Opens rooms from notifications (also with the app started by one) and rows and swipes back, in the iPhone's and the Android app's browser engine; fails when the wrong screen shows or the page is asked for again. No account and no phone needed, safe against production, about 20 seconds. Run it after a change to rooms, history or the Next.js version. |
 | `qa-agent-report.mjs <run-dir>` | Turns a run's `results.json` and screenshots into one self-contained `report.html` for publishing. |
 | `i18n-audit.mjs` (+ `src/i18n/i18n-coverage.test.ts`) | Static i18n check run at the start of every `/qa`: hardcoded UI copy, and strings missing in any of the 15 UI locales. `pnpm test:qa:i18n`. Also runs in CI. |
 | `qa-text-overflow.mjs` | The in-WebView scanner behind `qa-agent-device.mjs overflow`: clipped, off-screen, escaping, wrapped and overlapping text, per UI locale. `pnpm qa:i18n:long-labels` lists the labels most likely to overflow. |
