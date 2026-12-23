@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   findOrCreateDirectConversationSession,
@@ -325,6 +326,61 @@ export async function ensureSignupWelcomeOnboarding(args: {
 
   await ensureRoyceWelcome(userId, args.locale ?? undefined);
   await ensureHamzziWelcome({ userId, locale: args.locale ?? undefined, push: true });
+}
+
+/** Longer than any sign-up welcome seen so far (11 s on 2026-12-23), so that a stuck one holds nobody up. */
+const RUNNING_WELCOME_WAIT_MS = 20_000;
+
+// On globalThis: each route's bundle may hold its own copy of this module.
+const globalForWelcomes = globalThis as typeof globalThis & {
+  __mingleRunningSignupWelcomes?: Map<string, Promise<void>>;
+};
+/** Welcomes being made right now, by account. */
+const runningWelcomes = (globalForWelcomes.__mingleRunningSignupWelcomes ??= new Map());
+
+/**
+ * Starts the welcome of an account that a Google or Apple sign-in has just
+ * made, without holding up the sign-in. It takes about 2 s (9 s on a slow
+ * day), and until 2026-12-24 the person sat on Google's page for all of it.
+ *
+ * Only for sign-ups whose languages are saved right after (the profile route):
+ * that save writes the welcome again and tells the chat list, which may have
+ * loaded before these rooms were there.
+ */
+export function startSignupWelcomeOnboarding(args: { userId: string; locale?: string | null }): void {
+  const { userId } = args;
+  const run: Promise<void> = ensureSignupWelcomeOnboarding(args)
+    .catch((error) => {
+      console.error("[signup-welcome] sign-in onboarding failed", error);
+    })
+    .finally(() => {
+      if (runningWelcomes.get(userId) === run) runningWelcomes.delete(userId);
+    });
+  runningWelcomes.set(userId, run);
+  try {
+    // So that a server that is shutting down finishes it.
+    after(() => run);
+  } catch {
+    // Not inside a request: it goes on by itself.
+  }
+}
+
+/**
+ * Waits for a welcome that is still being made. Whoever changes the rooms made
+ * at sign-up needs all of them to exist: one that came a moment later would
+ * keep the languages it started with.
+ */
+export async function waitForSignupWelcomeOnboarding(userId: string): Promise<void> {
+  const run = runningWelcomes.get(userId);
+  if (!run) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    run,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, RUNNING_WELCOME_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
 }
 
 async function ensureRoyceWelcome(userId: string, locale: string | undefined): Promise<void> {
