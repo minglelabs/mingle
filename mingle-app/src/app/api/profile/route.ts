@@ -35,7 +35,7 @@ import {
   userProfileSelect,
   type UserProfile,
 } from "@/server/user-profile";
-import { ensureSignupWelcomeOnboarding } from "@/lib/signup-welcome-onboarding";
+import { ensureSignupWelcomeOnboarding, waitForSignupWelcomeOnboarding } from "@/lib/signup-welcome-onboarding";
 import { adoptFirstConversationLanguagesForUser } from "@/lib/app-conversations";
 import { matchesExpectedAccount } from "@/lib/request-account-guard";
 import { isDormantAccount } from "@/server/dormancy";
@@ -605,7 +605,7 @@ export async function PATCH(request: NextRequest) {
     ) {
       data.nationalityCountry = defaultNationalityForLanguage(initialDisplayLanguageCandidate);
     }
-    // OAuth signup (events.createUser in auth-options.ts) creates Royce's
+    // OAuth signup (events.createUser in auth-options.ts) starts Royce's
     // welcome message before this route ever runs, using a hardcoded "en"
     // locale because the language picked in the pre-login onboarding screen
     // only reaches the server here, via this same reconciliation PATCH. The
@@ -629,6 +629,8 @@ export async function PATCH(request: NextRequest) {
       select: { birthDate: true, blockMaleDms: true },
     });
 
+    // Google and Apple sign-ups: the welcome may still be on its way.
+    if (shouldRefreshWelcomeMessage) await waitForSignupWelcomeOnboarding(userId);
     if (shouldRefreshWelcomeMessage && data.defaultConversationLanguages?.length) {
       // The rooms made at sign-up were made before these languages were known.
       try {

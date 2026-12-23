@@ -7,7 +7,9 @@ const {
   mockUserUpdate,
   mockEnsureSignupWelcomeOnboarding,
   mockAdoptFirstLanguages,
+  mockWaitForSignupWelcomeOnboarding,
 } = vi.hoisted(() => ({
+  mockWaitForSignupWelcomeOnboarding: vi.fn(),
   mockAdoptFirstLanguages: vi.fn(),
   mockGetServerSession: vi.fn(),
   mockUserFindUnique: vi.fn(),
@@ -34,6 +36,7 @@ vi.mock("@/lib/prisma", () => ({
 
 vi.mock("@/lib/signup-welcome-onboarding", () => ({
   ensureSignupWelcomeOnboarding: mockEnsureSignupWelcomeOnboarding,
+  waitForSignupWelcomeOnboarding: mockWaitForSignupWelcomeOnboarding,
 }));
 
 vi.mock("@/lib/app-conversations", () => ({
@@ -475,6 +478,38 @@ describe("/api/profile route", () => {
     });
   });
 
+  it("lets a welcome that is still being made finish before its rooms take the first languages", async () => {
+    let finishWelcome = () => {};
+    mockWaitForSignupWelcomeOnboarding.mockReturnValueOnce(new Promise<void>((resolve) => { finishWelcome = resolve; }));
+    mockUserUpdate.mockResolvedValue({
+      id: "user_123",
+      name: null,
+      image: null,
+      handle: null,
+      bio: null,
+      nationality: "it",
+      primaryLanguages: ["it"],
+      defaultConversationLanguages: ["it", "en", "ko"],
+      _count: { followerRelations: 0, followingRelations: 0 },
+    });
+
+    const saving = PATCH(new NextRequest("https://example.com/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ primaryLanguages: ["it"], defaultConversationLanguages: ["it", "en", "ko"] }),
+    }));
+    await vi.waitFor(() => expect(mockWaitForSignupWelcomeOnboarding).toHaveBeenCalledWith("user_123"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // A room made after this point would have kept the languages it started with.
+    expect(mockAdoptFirstLanguages).not.toHaveBeenCalled();
+    expect(mockEnsureSignupWelcomeOnboarding).not.toHaveBeenCalled();
+
+    finishWelcome();
+    expect((await saving).status).toBe(200);
+    expect(mockAdoptFirstLanguages).toHaveBeenCalledTimes(1);
+    expect(mockEnsureSignupWelcomeOnboarding).toHaveBeenCalledTimes(1);
+  });
+
   it("does not resend the welcome message when the language is merely changed later", async () => {
     mockUserFindUnique.mockResolvedValue({
       defaultDisplayLanguage: "it",
@@ -506,6 +541,7 @@ describe("/api/profile route", () => {
     expect(mockEnsureSignupWelcomeOnboarding).not.toHaveBeenCalled();
     // A later change of languages leaves existing rooms as they are.
     expect(mockAdoptFirstLanguages).not.toHaveBeenCalled();
+    expect(mockWaitForSignupWelcomeOnboarding).not.toHaveBeenCalled();
   });
 
   it("maps 국적 from the onboarding language only while it is empty", async () => {

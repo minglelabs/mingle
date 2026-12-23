@@ -4,7 +4,7 @@ import { createNativeAuthBridgeToken, resolveNativeAuthRequestId, resolveSafeCal
 import { savePendingNativeAuthResult } from "@/lib/native-auth-pending-store";
 import { prisma } from "@/lib/prisma";
 import { createWithDefaultHandle } from "@/lib/handles";
-import { ensureSignupWelcomeOnboarding } from "@/lib/signup-welcome-onboarding";
+import { startSignupWelcomeOnboarding } from "@/lib/signup-welcome-onboarding";
 import { NEW_REGISTERED_USER_TRANSLATION_MODEL } from "@/lib/translation-models";
 
 export const runtime = "nodejs";
@@ -484,16 +484,7 @@ export async function POST(request: NextRequest) {
       name,
     });
     user = upserted.user;
-    if (upserted.created) {
-      try {
-        await ensureSignupWelcomeOnboarding({
-          userId: user.id,
-          locale: "en",
-        });
-      } catch (error) {
-        console.error("[signup-welcome] native Apple onboarding failed", error);
-      }
-    }
+    if (upserted.created) startSignupWelcomeOnboarding({ userId: user.id, locale: "en" });
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error(`[native-auth/apple/exchange] user upsert failed reason=${reason}`);

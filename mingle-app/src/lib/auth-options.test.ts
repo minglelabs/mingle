@@ -3,14 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockCreateWithDefaultHandle,
   mockCredentialsProvider,
-  mockEnsureSignupWelcomeOnboarding,
+  mockStartSignupWelcomeOnboarding,
   mockUserCreate,
   mockUserUpsert,
   mockVerifyNativeAuthBridgeToken,
 } = vi.hoisted(() => ({
   mockCreateWithDefaultHandle: vi.fn(),
   mockCredentialsProvider: vi.fn(),
-  mockEnsureSignupWelcomeOnboarding: vi.fn(),
+  mockStartSignupWelcomeOnboarding: vi.fn(),
   mockUserCreate: vi.fn(),
   mockUserUpsert: vi.fn(),
   mockVerifyNativeAuthBridgeToken: vi.fn(),
@@ -45,7 +45,7 @@ vi.mock("@/lib/handles", () => ({
 }));
 
 vi.mock("@/lib/signup-welcome-onboarding", () => ({
-  ensureSignupWelcomeOnboarding: mockEnsureSignupWelcomeOnboarding,
+  startSignupWelcomeOnboarding: mockStartSignupWelcomeOnboarding,
 }));
 
 vi.mock("@/lib/native-auth-bridge", () => ({
@@ -96,7 +96,7 @@ describe("getAuthOptions", () => {
     }
   });
 
-  it("runs Royce onboarding when NextAuth creates a new OAuth user", async () => {
+  it("starts the welcome when NextAuth creates a new OAuth user", async () => {
     const options = getAuthOptions("google");
 
     await options.events?.createUser?.({
@@ -108,7 +108,7 @@ describe("getAuthOptions", () => {
       },
     });
 
-    expect(mockEnsureSignupWelcomeOnboarding).toHaveBeenCalledWith({
+    expect(mockStartSignupWelcomeOnboarding).toHaveBeenCalledWith({
       userId: "oauth_new_user",
       locale: "en",
     });

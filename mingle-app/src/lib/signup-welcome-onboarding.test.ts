@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockUserFindFirst,
@@ -18,7 +18,9 @@ const {
   mockSendPushNotificationForUserNotification,
   mockSendPushNotificationForConversationMessage,
   mockEnsureHamzziAccount,
+  mockAfter,
 } = vi.hoisted(() => ({
+  mockAfter: vi.fn(),
   mockEnsureHamzziAccount: vi.fn(),
   mockUserFindFirst: vi.fn(),
   mockUserFindUnique: vi.fn(),
@@ -48,6 +50,8 @@ const transactionClient = {
   appMessageContent: { upsert: mockAppMessageContentUpsert, updateMany: mockAppMessageContentUpdateMany },
   appConversationChannelMember: { updateMany: mockMemberUpdateMany },
 };
+
+vi.mock("next/server", () => ({ after: mockAfter }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -80,6 +84,8 @@ import {
   ensureSignupWelcomeOnboarding,
   ROYCE_USER_ID,
   ROYCE_WELCOME_MESSAGE,
+  startSignupWelcomeOnboarding,
+  waitForSignupWelcomeOnboarding,
 } from "@/lib/signup-welcome-onboarding";
 import { ROYCE_WELCOME_TRANSLATIONS } from "@/lib/royce-welcome-translations";
 import { HAMZZI_WELCOME_MESSAGE, HAMZZI_WELCOME_TRANSLATIONS } from "@/lib/hamzzi-welcome-translations";
@@ -324,6 +330,68 @@ describe("signup welcome onboarding", () => {
     it("never welcomes Hamzzi itself", async () => {
       await ensureSignupWelcomeOnboarding({ userId: "hamzzi_user" });
       expect(mockEnsureHamzziAccount).not.toHaveBeenCalled();
+    });
+  });
+
+  // Google and Apple sign-ins: 2 to 11 s of Google's page until 2026-12-24.
+  describe("started without holding up the sign-in", () => {
+    afterEach(() => vi.useRealTimers());
+
+    const holdTheRoom = () => {
+      let makeRoom = () => {};
+      mockFindOrCreateDirectConversationSession.mockReturnValueOnce(new Promise((resolve) => {
+        makeRoom = () => resolve({ sessionKey: "session-welcome", reused: false });
+      }));
+      return () => makeRoom();
+    };
+
+    it("goes on after the answer, and whoever waits for it gets a finished welcome", async () => {
+      const makeRoom = holdTheRoom();
+      startSignupWelcomeOnboarding({ userId: "new_user", locale: "en" });
+      await vi.waitFor(() => expect(mockFindOrCreateDirectConversationSession).toHaveBeenCalled());
+      expect(mockAppMessageUpsert).not.toHaveBeenCalled();
+      // Handed to the server, which finishes it before it shuts down.
+      expect(mockAfter).toHaveBeenCalledTimes(1);
+
+      let waited = false;
+      const waiting = waitForSignupWelcomeOnboarding("new_user").then(() => { waited = true; });
+      await waitForSignupWelcomeOnboarding("somebody_else");
+      expect(waited).toBe(false);
+
+      makeRoom();
+      await waiting;
+      expect(mockAppMessageUpsert).toHaveBeenCalledTimes(1);
+      await mockAfter.mock.calls[0][0]();
+
+      // Nothing is left behind once it is done.
+      const again = vi.fn();
+      void waitForSignupWelcomeOnboarding("new_user").then(again);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(again).toHaveBeenCalled();
+    });
+
+    it("runs outside a request too", async () => {
+      mockAfter.mockImplementationOnce(() => { throw new Error("`after` was called outside a request scope"); });
+      startSignupWelcomeOnboarding({ userId: "new_user" });
+      await waitForSignupWelcomeOnboarding("new_user");
+      expect(mockAppMessageUpsert).toHaveBeenCalledTimes(1);
+    });
+
+    it("holds nobody up for a welcome that is stuck", async () => {
+      vi.useFakeTimers();
+      const makeRoom = holdTheRoom();
+      startSignupWelcomeOnboarding({ userId: "new_user" });
+      const waited = vi.fn();
+      const waiting = waitForSignupWelcomeOnboarding("new_user").then(waited);
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(waited).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await waiting;
+      expect(waited).toHaveBeenCalled();
+      vi.useRealTimers();
+      makeRoom();
+      await waitForSignupWelcomeOnboarding("new_user");
     });
   });
 });

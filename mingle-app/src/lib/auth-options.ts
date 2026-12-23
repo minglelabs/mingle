@@ -11,7 +11,7 @@ import { verifyNativeAuthBridgeToken } from "@/lib/native-auth-bridge";
 import { decodeSessionTokenWithDiagnostics, summarizeAuthLogMeta } from "@/lib/auth-log-diagnostics";
 import { prisma } from "@/lib/prisma";
 import { createWithDefaultHandle } from "@/lib/handles";
-import { ensureSignupWelcomeOnboarding } from "@/lib/signup-welcome-onboarding";
+import { startSignupWelcomeOnboarding } from "@/lib/signup-welcome-onboarding";
 import { NEW_REGISTERED_USER_TRANSLATION_MODEL } from "@/lib/translation-models";
 import { hashPhoneE164, isReviewPhoneNumber, verifyPhoneSignIn } from "@/server/phone-verification";
 import { identityMethodForProvider } from "@/server/identity/keys";
@@ -524,14 +524,7 @@ const authOptionsBase: Omit<NextAuthOptions, "providers"> = {
       const userId = normalizeUserId(user?.id);
       if (!userId) return;
 
-      try {
-        await ensureSignupWelcomeOnboarding({
-          userId,
-          locale: "en",
-        });
-      } catch (error) {
-        console.error("[signup-welcome] OAuth onboarding failed", error);
-      }
+      startSignupWelcomeOnboarding({ userId, locale: "en" });
     },
     async signIn({ user, account, isNewUser }) {
       const userId = normalizeUserId(user?.id);

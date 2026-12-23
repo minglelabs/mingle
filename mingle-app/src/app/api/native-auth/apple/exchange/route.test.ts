@@ -45,7 +45,7 @@ vi.mock("@/lib/native-auth-pending-store", () => ({
 }));
 
 vi.mock("@/lib/signup-welcome-onboarding", () => ({
-  ensureSignupWelcomeOnboarding: vi.fn(),
+  startSignupWelcomeOnboarding: vi.fn(),
 }));
 
 import { upsertNativeAppleUser } from "@/app/api/native-auth/apple/exchange/route";
