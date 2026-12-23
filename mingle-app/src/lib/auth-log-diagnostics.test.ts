@@ -36,7 +36,10 @@ describe("summarizeAuthLogMeta", () => {
 
 describe("session token diagnostics", () => {
   it("reads iat/exp/sub from a real NextAuth token without checking them", async () => {
+    // encode() reads the clock twice; a second passing in between made exp - iat one too long.
+    vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
     const token = await encode({ token: { sub: "user_1" }, secret: SECRET, maxAge: 30 * DAY });
+    vi.useRealTimers();
     const claims = readSessionClaimsUnverified(token, SECRET);
     expect(claims?.sub).toBe("user_1");
     expect((claims?.exp ?? 0) - (claims?.iat ?? 0)).toBe(30 * DAY);

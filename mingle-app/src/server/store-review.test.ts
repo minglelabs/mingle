@@ -39,6 +39,14 @@ describe('store review prompt', () => {
     await expect(isStoreReviewDue('u', now)).resolves.toBe(false)
   })
 
+  // 2026-12-24: 6 s per check, a read of every message in the service.
+  it('looks for a reply room by room', async () => {
+    await isStoreReviewDue('u', now)
+    const sql = (mocks.queryRaw.mock.calls[0][0] as readonly string[]).join('?')
+    expect(sql).toContain('CROSS JOIN LATERAL')
+    expect(sql).not.toMatch(/session_key\s+IN/i)
+  })
+
   it('only asks app builds that can show the sheet', () => {
     expect(shellSupportsStoreReview({ type: 'capabilities', storeReview: true })).toBe(true)
     expect(shellSupportsStoreReview({ type: 'capabilities' })).toBe(false)

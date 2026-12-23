@@ -1242,36 +1242,51 @@ async function selectMostRecentlyMessagedConversation(
   })[0] ?? null;
 }
 
+// Counted room by room through the (session_key, created_at) index. As one
+// `session_key IN (…) GROUP BY session_key` the planner gave up on that index
+// once a member was in 643 rooms and read all of app_messages (2 GB) for every
+// conversation list: 0.05 s became 7 s, and every page of the app waits for it
+// (2026-12-24, the account that welcomes each new member). An aggregate inside
+// LATERAL cannot be turned into a join, so the number of rooms never changes
+// the plan. The caption test (`->>`: no key, or a JSON null) is the one of
+// buildVoiceCaptionVisibleWhere() without a viewer.
 async function listVisibleMessageCountsBySessionKey(
   sessionKeys: string[],
 ): Promise<Map<string, number>> {
-  if (sessionKeys.length === 0) {
+  const uniqueSessionKeys = normalizeLatestMessageSessionKeys(sessionKeys);
+  if (uniqueSessionKeys.length === 0) {
     return new Map();
   }
 
-  const counts = await prisma.appMessage.groupBy({
-    by: ["sessionKey"],
-    where: {
-      sessionKey: {
-        in: sessionKeys,
-      },
-      ...buildVisibleMessageWhere(),
-      AND: [buildVoiceCaptionVisibleWhere()],
-    },
-    _count: {
-      _all: true,
-    },
-  });
+  const rows = await prisma.$queryRaw<Array<{
+    sessionKey: string;
+    messageCount: number | bigint;
+  }>>(Prisma.sql`
+    SELECT
+      k.session_key AS "sessionKey",
+      counted.total AS "messageCount"
+    FROM unnest(${uniqueSessionKeys}::text[]) AS k(session_key)
+    CROSS JOIN LATERAL (
+      SELECT COUNT(*)::int AS total
+      FROM app.app_messages AS m
+      WHERE m.session_key = k.session_key
+        AND (m.is_deleted = false OR m.is_deleted IS NULL)
+        AND (m.metadata ->> 'voiceCaption') IS NULL
+    ) AS counted
+    WHERE counted.total > 0
+  `);
 
   const countBySessionKey = new Map<string, number>();
-  for (const row of counts) {
+  for (const row of rows) {
     if (!row.sessionKey) continue;
-    countBySessionKey.set(row.sessionKey, normalizeConversationMessageCount(row._count._all));
+    countBySessionKey.set(row.sessionKey, normalizeConversationMessageCount(Number(row.messageCount)));
   }
 
   return countBySessionKey;
 }
 
+// Per room through the index too (see listVisibleMessageCountsBySessionKey), and
+// only the messages after the member's last read, so a long room costs nothing.
 async function listUnreadMessageCountsByChannelId(
   channelIds: string[],
   viewerUserId?: string | null,
@@ -1286,21 +1301,24 @@ async function listUnreadMessageCountsByChannelId(
   }>>(Prisma.sql`
     SELECT
       channel.id AS "channelId",
-      COUNT(message.id)::int AS "unreadCount"
-    FROM app.app_conversation_channels AS channel
-    JOIN app.app_conversation_channel_members AS member
-      ON member.channel_id = channel.id
-      AND member.user_id = ${viewerUserId}
-    LEFT JOIN app.app_messages AS message
-      ON message.session_key = channel.session_key
-      AND (message.is_deleted = false OR message.is_deleted IS NULL)
-      AND (message.metadata -> 'voiceCaption') IS NULL
-      AND message.user_id IS NOT NULL
-      AND message.user_id <> member.user_id
-      AND (member.last_read_at IS NULL OR message.created_at > member.last_read_at)
-    WHERE channel.id IN (${Prisma.join(channelIds)})
+      unread.total AS "unreadCount"
+    FROM app.app_conversation_channel_members AS member
+    JOIN app.app_conversation_channels AS channel
+      ON channel.id = member.channel_id
       AND (channel.is_deleted = false OR channel.is_deleted IS NULL)
-    GROUP BY channel.id
+    CROSS JOIN LATERAL (
+      SELECT COUNT(*)::int AS total
+      FROM app.app_messages AS message
+      WHERE message.session_key = channel.session_key
+        AND message.created_at > COALESCE(member.last_read_at, '-infinity'::timestamp)
+        AND (message.is_deleted = false OR message.is_deleted IS NULL)
+        AND (message.metadata -> 'voiceCaption') IS NULL
+        AND message.user_id IS NOT NULL
+        AND message.user_id <> member.user_id
+    ) AS unread
+    WHERE member.user_id = ${viewerUserId}
+      AND channel.id = ANY(${channelIds}::text[])
+      AND unread.total > 0
   `);
 
   const unreadCountByChannelId = new Map<string, number>();
