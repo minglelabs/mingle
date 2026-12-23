@@ -20,7 +20,8 @@
 
 html {
   background: var(--paper);
-  scroll-behavior: smooth;
+  /* No smooth scrolling: find-in-page restarts the animation on every key and looks stuck. */
+  scroll-padding-top: 88px;
 }
 
 body {
@@ -343,6 +344,10 @@ h1 {
 }
 
 @media (max-width: 560px) {
+  html {
+    scroll-padding-top: 0;
+  }
+
   body {
     word-break: normal;
   }
