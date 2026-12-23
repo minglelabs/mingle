@@ -1,5 +1,6 @@
 export const NATIVE_CONVERSATION_SHARE_EVENT = "mingle:native-conversation-share";
 export const NATIVE_CONVERSATION_SHARE_WINDOW_KEY = "__MINGLE_PENDING_NATIVE_CONVERSATION_SHARE";
+export const NATIVE_CONVERSATION_SHARE_HISTORY_STATE_KEY = "__MINGLE_NATIVE_CONVERSATION_SHARE_OVERLAY__";
 
 const SHARE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -53,4 +54,10 @@ export function parseNativeConversationShareOverlayRequest(
     ...(typeof navigationSequence === "number" ? { navigationSequence } : {}),
     ...(value.canCopyLink === true ? { canCopyLink: true } : {}),
   };
+}
+
+/** True while the current history entry is the one of a shared chat opened from a link. */
+export function hasNativeConversationShareHistoryEntry(): boolean {
+  if (typeof window === "undefined" || !isRecord(window.history.state)) return false;
+  return Boolean(window.history.state[NATIVE_CONVERSATION_SHARE_HISTORY_STATE_KEY]);
 }

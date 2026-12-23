@@ -154,7 +154,7 @@ describe('live room bubble: wiring', () => {
     expect(bubbleSource).toContain('postToApp({ type: "native_voice_close" });')
     expect(bubbleSource).toContain('data-qa="live-room-bubble-undo"')
     expect(bubbleSource).toContain('type: "native_voice_open"')
-    expect(bubbleSource).toContain('if (getLiveRoomHandlers().openRoom?.(view.conversationId)) return;')
+    expect(bubbleSource).toContain('replaceWithConversationListThenPush(router, conversationListHref, view.conversationId);')
     expect(bubbleSource).not.toContain('window.confirm')
   })
 

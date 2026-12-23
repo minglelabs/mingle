@@ -15,6 +15,7 @@ import ProfileBasicsGate from "@/components/profile-basics-gate";
 import PendingProfileSync from "@/components/pending-profile-sync";
 import DormantAccountGate from "@/components/dormant-account-gate";
 import PostCallHost from "@/components/post-call/post-call-host";
+import { CHAT_LIST_POPSTATE_SCRIPT } from "@/lib/chat-list-popstate";
 import { FIRST_RUN_COVER_SCRIPT } from "@/lib/first-run-cover";
 import FirstMessageGate from "@/components/first-message-gate";
 import DmOpenCoinsGate from "@/components/dm-open-coins-gate";
@@ -144,6 +145,10 @@ export default async function RootLayout({
         <script
           id="mingle-script-load-recovery"
           dangerouslySetInnerHTML={{ __html: SCRIPT_LOAD_RECOVERY_SCRIPT }}
+        />
+        <script
+          id="mingle-chat-list-popstate"
+          dangerouslySetInnerHTML={{ __html: CHAT_LIST_POPSTATE_SCRIPT }}
         />
         <HydrationMark />
         <AppLocalePreferenceSync />
