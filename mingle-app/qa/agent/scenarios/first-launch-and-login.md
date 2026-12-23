@@ -11,7 +11,7 @@ paths:
   - mingle-app/src/components/email-auth-sheet-state.ts
   - mingle-app/src/components/LivePhoneDemo/LanguageOnboardingModal.tsx
   - mingle-app/src/components/LivePhoneDemo/language-onboarding*.ts
-  - mingle-app/src/components/native-oauth-launcher.tsx
+  - mingle-app/src/lib/native-oauth-start.ts
   - mingle-app/src/i18n/**
   - mingle-app/rn/App.tsx
 history:
@@ -42,7 +42,7 @@ Chats tab is opened (owner: intended, 2026-10-31).
    not read like step 1 again. Step 3: pick a date of birth that is 12 or older. Step 4: pick any answer. Screenshot
    each step, then try the back gesture once on step 3 and confirm it returns to step 2.
 5. Screenshot the login screen (terms sheet with "Agree and continue"), including the top and bottom safe areas.
-6. Open the email sign-in sheet and screenshot it. Do not submit anything.
+6. Open the email sheet and screenshot it. Do not submit anything.
 7. Relaunch the app. The onboarding must not appear again.
 
 ## Oracle (pass when)
@@ -55,6 +55,8 @@ Chats tab is opened (owner: intended, 2026-10-31).
   not choose (the 2026-10-15 run saw a silent Keychain sign-in; record whether it still happens).
 - No permission prompt appears before the user does something that needs it (T22).
 - The login screen has no ad banner (T11) and no wrong-colour safe-area bands.
+- On a fresh install the email sheet opens on "Create account" (since 2026-12-24), with a link to log in. It opens on
+  "Log in" after "I already have an account", or once someone has signed in on the phone.
 - A fresh install shows no `최근 사용` / `Last used` badge on any sign-in button (the badge and sign-in failures are
   covered by `sign-in-error-and-account-switch`).
 - Labels fit, and buttons are not clipped or wrapped awkwardly (T16).

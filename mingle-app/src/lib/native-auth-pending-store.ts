@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client/index";
 import type { NativeOAuthProvider } from "@/lib/native-auth-bridge";
 import { prisma } from "@/lib/prisma";
 
-const PENDING_TTL_MS = 10 * 60 * 1000;
+export const NATIVE_AUTH_PENDING_TTL_MS = 10 * 60 * 1000;
 
 export type PendingNativeAuthResult =
   | {
@@ -147,7 +147,7 @@ async function cleanupExpired(now: Date) {
 
 export async function savePendingNativeAuthResult(requestId: string, result: PendingNativeAuthResult) {
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + PENDING_TTL_MS);
+  const expiresAt = new Date(now.getTime() + NATIVE_AUTH_PENDING_TTL_MS);
   await cleanupExpired(now);
 
   try {

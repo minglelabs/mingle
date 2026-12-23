@@ -1,9 +1,13 @@
+import { resolveReturnToAppCopy } from "@/i18n/return-to-app-copy";
+import { resolveSharePreviewLocale } from "@/i18n/share-preview-copy";
+import { resolveSignInFailedCopy } from "@/i18n/sign-in-failed-copy";
+import { getLocaleDirection } from "@/i18n/text-direction";
 import type { NativeOAuthProvider } from "@/lib/native-auth-bridge";
 
 /**
  * Getting a failed browser sign-in back into the native app.
  *
- * The app opens `/api/native-auth/start` in a system browser sheet. If the
+ * The app opens its sign-in in a system browser (`native-oauth-start`). If the
  * OAuth round trip fails, NextAuth sends the browser to its built-in sign-in
  * page, which must never show inside that sheet: the user would sign in to the
  * website there instead of the app. These helpers let the NextAuth route send
@@ -77,33 +81,39 @@ export function buildAppAuthRedirectUrl(params: {
 
 /**
  * A page that hands the browser back to the app through the custom scheme.
- * Some iOS browsers keep a blank tab after a custom-scheme redirect, so the
- * page opens the app itself and keeps a visible button as a fallback.
+ * Some iOS browsers keep a blank tab after a custom-scheme redirect, and
+ * Samsung Internet and the Daum app do not open the app by themselves (people
+ * stayed here for 23 to 36 seconds, 2026-12), so the page says how the sign-in
+ * went, in the person's language, over one large button.
  */
-export function renderReturnToAppResponse(redirectUrl: string): Response {
+export function renderReturnToAppResponse(redirectUrl: string, acceptLanguage?: string | null): Response {
+  const params = new URL(redirectUrl).searchParams;
+  // The callback is a page of the app: `/{locale}/...`.
+  const locale = resolveSharePreviewLocale({ routeLocale: params.get("callbackUrl")?.split("/")[1], acceptLanguage });
+  const copy = resolveReturnToAppCopy(locale);
+  const title = params.get("status") === "success" ? copy.signedIn : resolveSignInFailedCopy(locale);
   const html = `<!doctype html>
-<html lang="en">
+<html lang="${locale}" dir="${getLocaleDirection(locale)}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="refresh" content="0;url=${redirectUrl}" />
-    <title>Return to HashChat</title>
+    <title>HashChat</title>
     <style>
-      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #fff; color: #111827; }
-      main { min-height: 100dvh; display: grid; place-items: center; padding: 24px; text-align: center; }
-      .card { max-width: 320px; width: 100%; border: 1px solid #e5e7eb; border-radius: 16px; padding: 18px; background: #f9fafb; }
-      h1 { margin: 0; font-size: 18px; }
-      p { margin: 8px 0 0; font-size: 14px; color: #4b5563; line-height: 1.45; }
-      a { display: inline-block; margin-top: 14px; background: #111827; color: #fff; text-decoration: none; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 600; }
+      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #fff; color: #0f172a; }
+      main { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; max-width: 360px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+      img { border-radius: 18px; }
+      h1 { margin: 20px 0 0; font-size: 22px; line-height: 1.35; word-break: keep-all; }
+      p { margin: 10px 0 0; font-size: 15px; line-height: 1.5; color: #475569; word-break: keep-all; }
+      a { box-sizing: border-box; display: block; width: 100%; margin-top: 28px; padding: 16px; border-radius: 14px; background: #fbbc32; color: #0f172a; font-size: 17px; font-weight: 700; text-decoration: none; }
     </style>
   </head>
   <body>
     <main>
-      <section class="card">
-        <h1>Returning to HashChat</h1>
-        <p>If the app does not open automatically, tap the button below.</p>
-        <a href="${redirectUrl}" id="open-app">Open HashChat App</a>
-      </section>
+      <img src="/mingle-icon.png" alt="" width="72" height="72" />
+      <h1>${title}</h1>
+      <p>${copy.hint}</p>
+      <a href="${redirectUrl}" id="open-app">${copy.open}</a>
     </main>
     <script>
       const url = ${JSON.stringify(redirectUrl)};

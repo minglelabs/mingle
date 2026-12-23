@@ -137,7 +137,7 @@ const VITEST_TARGETS = [
     files: [
       'src/lib/native-auth-bridge.test.ts',
       'src/app/[locale]/auth/signin/page.test.ts',
-      'src/app/[locale]/auth/native/page.test.ts',
+      'src/lib/native-oauth-start.test.ts',
     ],
   },
   {
@@ -148,6 +148,8 @@ const VITEST_TARGETS = [
       'src/app/api/auth/[...nextauth]/route.test.ts',
       'src/app/api/native-auth/start/route.test.ts',
       'src/lib/native-auth-attempt.test.ts',
+      'src/lib/native-auth-return.test.ts',
+      'src/lib/native-browser-sign-in.test.ts',
     ],
   },
   {

@@ -70,12 +70,6 @@ export const koDictionary: BaseAppDictionarySource = {
     likesLabel: "좋아요",
     commentsLabel: "댓글",
   },
-  authLauncher: {
-    title: "로그인으로 이동 중",
-    description: "잠시만 기다려 주세요. 자동으로 로그인 화면으로 이동합니다.",
-    launching: "이동 중...",
-    retry: "다시 시도",
-  },
   account: {
     title: "계정",
     description: "보호 라우트 검증을 위한 계정 페이지입니다.",

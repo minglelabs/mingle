@@ -41,7 +41,8 @@ history:
 4. Sign in with Google as B, without signing out of anything in Safari. Screenshot the sheet and the result.
 5. With the owner's OK: sign out, uninstall the app, reinstall (`qa-agent-device.mjs install`), and sign in with
    Google as the account that was NOT used last. This is the 2026-11-13 reproduction.
-6. Start a Google sign-in and cancel it in the sheet (Cancel / swipe down). Screenshot the sign-in screen.
+6. Start a Google sign-in and cancel it in the sheet (Cancel / swipe down; on Android go back to the app from the
+   browser). Screenshot the sign-in screen, then start it again right away.
 7. Make one sign-in fail on purpose: with the owner, deny consent on Google's screen, or turn on airplane mode
    after the sheet opens. Screenshot whatever the sheet shows, then the app screen after the sheet closes.
 8. If an Apple ID is available, repeat steps 2-3 with Apple and check the badge moves to Apple.
@@ -58,7 +59,10 @@ history:
 - When a sign-in really fails (step 7), the sheet closes and the sign-in screen shows the failure message under the
   logo (`로그인하지 못했어요…` / English copy) in the app's language. It is not a system alert, and it never shows an
   empty return with no explanation (T5, T22).
-- A cancelled sign-in (step 6) returns quietly: no error message, no alert (T22).
+- A cancelled sign-in (step 6) returns quietly: no error message, no alert (T22). The buttons work again within about
+  3 seconds, and the second try opens Google again.
+- The browser goes to Google (or Apple) with no blank page of ours before it, and the page that returns to the app is
+  in the app's language.
 - `Last used` sits on the button of the last successful method only. It does not move after a cancel or a failure,
   and a fresh install shows none. The badge is not clipped by the button above it and fits in every locale (T16, T17).
 
@@ -66,7 +70,8 @@ history:
 
 - Screenshots of every sheet and the screen after it closes.
 - Railway `mingle-app` logs around each attempt, filtered with `native-auth` and `next-auth`. Record any
-  `OAuthAccountNotLinked`, `State cookie was missing` or `authError` lines with their time.
+  `OAuthAccountNotLinked`, `State cookie was missing` or `authError` lines with their time. `[native-oauth] finished
+  without cookies … error=-` is a sign-in the server completed after Safari had deleted the cookies.
 - QA snapshot of `localStorage["mingle:last-sign-in-method:v1"]` before and after steps 2, 6 and 7, if the bridge
   is reachable.
 

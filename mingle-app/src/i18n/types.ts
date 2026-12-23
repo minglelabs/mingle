@@ -120,12 +120,6 @@ export type BaseAppDictionarySource = {
     likesLabel: string;
     commentsLabel: string;
   };
-  authLauncher: {
-    title: string;
-    description: string;
-    launching: string;
-    retry: string;
-  };
   account: {
     title: string;
     description: string;

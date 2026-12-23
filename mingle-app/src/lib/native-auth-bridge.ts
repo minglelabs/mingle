@@ -131,7 +131,8 @@ export function createNativeAuthBridgeToken(args: CreateNativeAuthBridgeTokenArg
   return `${encodedPayload}.${signature}`;
 }
 
-export function verifyNativeAuthBridgeToken(token: string): NativeAuthBridgeTokenPayload | null {
+/** The token's content when we signed it, whatever its age. */
+function readSignedPayload(token: string): NativeAuthBridgeTokenPayload | null {
   try {
     const secret = getAuthSecret();
     const [encodedPayload, encodedSignature, extra] = token.split(".");
@@ -156,10 +157,7 @@ export function verifyNativeAuthBridgeToken(token: string): NativeAuthBridgeToke
     const expiresAt = Number(parsed.exp);
     if (!Number.isInteger(issuedAt) || !Number.isInteger(expiresAt)) return null;
     if (Number(parsed.v) !== TOKEN_VERSION) return null;
-
-    const now = Math.floor(Date.now() / 1000);
-    if (issuedAt > now + TOKEN_MAX_AGE_SKEW_SECONDS) return null;
-    if (expiresAt <= now - TOKEN_MAX_AGE_SKEW_SECONDS) return null;
+    if (issuedAt > Math.floor(Date.now() / 1000) + TOKEN_MAX_AGE_SKEW_SECONDS) return null;
     if (expiresAt <= issuedAt) return null;
 
     return {
@@ -175,4 +173,28 @@ export function verifyNativeAuthBridgeToken(token: string): NativeAuthBridgeToke
   } catch {
     return null;
   }
+}
+
+export function verifyNativeAuthBridgeToken(token: string): NativeAuthBridgeTokenPayload | null {
+  const payload = readSignedPayload(token);
+  if (!payload) return null;
+  return payload.exp > Math.floor(Date.now() / 1000) - TOKEN_MAX_AGE_SKEW_SECONDS ? payload : null;
+}
+
+/**
+ * A token the app picks up late, with a fresh expiry.
+ *
+ * A token lives 90 seconds because it also travels in the link that opens the
+ * app. The result waits on the server for 10 minutes though: an Android phone
+ * may have closed the app while the browser was in front, and the app asks for
+ * it only once it is open again. A token that still has most of its time left
+ * is returned as it is.
+ */
+export function renewNativeAuthBridgeToken(token: string, maxAgeSeconds: number): string | null {
+  const payload = readSignedPayload(token);
+  if (!payload) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (now - payload.iat > maxAgeSeconds) return null;
+  if (payload.exp - now > TOKEN_TTL_SECONDS / 2) return token;
+  return createNativeAuthBridgeToken(payload);
 }

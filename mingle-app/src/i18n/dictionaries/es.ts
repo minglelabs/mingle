@@ -78,12 +78,6 @@ export const esDictionary: BaseAppDictionarySource = {
     likesLabel: "Me gusta",
     commentsLabel: "Comentarios",
   },
-  authLauncher: {
-    title: "Redirigiendo al inicio de sesión",
-    description: "Espere un momento. Abriremos el flujo de inicio de sesión automáticamente.",
-    launching: "Redirigiendo...",
-    retry: "Reintentar",
-  },
   account: {
     title: "Cuenta",
     description: "Esta es una página de cuenta para verificar rutas protegidas.",
