@@ -1,3 +1,4 @@
+import { buildConversationListEntryState } from "@/lib/conversation-history-state";
 import {
   NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY,
   NATIVE_TAB_ROOT_QUERY_KEY,
@@ -10,6 +11,15 @@ export type DirectConversationNavigationRouter = {
 
 const CONVERSATION_QUERY_KEY = "conversation";
 export const DIRECT_CONVERSATION_NAVIGATION_GUARD_MS = 2500;
+
+/** Opens the room on the chat list that is on screen; false when it cannot now. */
+type ChatListRoomOpener = (conversationId: string) => boolean;
+let openRoomOnChatList: ChatListRoomOpener | null = null;
+
+/** The chat list registers how it opens a room; it clears this when it goes away. */
+export function setChatListRoomOpener(opener: ChatListRoomOpener | null): void {
+  openRoomOnChatList = opener;
+}
 
 function toRouteHref(url: URL): string {
   return `${url.pathname}${url.search}${url.hash}`;
@@ -33,6 +43,11 @@ function toRouteHref(url: URL): string {
  * router from the real `window.location`, so the list mounts normally then
  * and still consumes its own markers), but the picker/profile screen goes
  * straight to the room with no intermediate paint of the list route.
+ *
+ * With the chat list already on screen there is no route to go to: the list
+ * opens the room itself. Pushing the route there took a trip to the server and
+ * did not close a room that was open: a tapped notification left the old room
+ * on screen under the new room's address (2026-12-24).
  */
 export function replaceWithConversationListThenPush(
   router: DirectConversationNavigationRouter,
@@ -40,10 +55,15 @@ export function replaceWithConversationListThenPush(
   conversationId: string,
 ): void {
   if (typeof window === "undefined") return;
+  if (openRoomOnChatList?.(conversationId)) return;
 
   const listUrl = new URL(listHref, window.location.href);
   listUrl.searchParams.delete(CONVERSATION_QUERY_KEY);
-  window.history.replaceState(window.history.state, "", toRouteHref(listUrl));
+  window.history.replaceState(
+    buildConversationListEntryState(window.history.state),
+    "",
+    toRouteHref(listUrl),
+  );
 
   const roomUrl = new URL(listUrl.href);
   roomUrl.searchParams.delete(NATIVE_TAB_ROOT_QUERY_KEY);

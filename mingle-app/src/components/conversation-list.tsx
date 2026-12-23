@@ -198,6 +198,7 @@ import {
   flushDurableFinalizations,
 } from "@/components/LivePhoneDemo/durable-message-finalization";
 import {
+  canPageStepBack,
   NATIVE_HISTORY_BACK_ANIMATE_FLAG,
   postNativeAndroidBackCapability,
   registerNativeBackHandler,
@@ -213,13 +214,20 @@ import {
 } from "@/lib/native-qa-bridge";
 import { takeNativeRemountRestoreConversation } from "@/lib/native-remount-restore";
 import {
+  consumeCurrentHistoryEntry,
   consumeSlideSurfaceHistoryForScope,
   pushSlideSurfaceHistory,
   readSlideSurfaceHistory,
   readSlideSurfaceHistoryForScope,
   replaceSlideSurfaceHistory,
 } from "@/lib/slide-surface-history";
-import { DIRECT_CONVERSATION_NAVIGATION_GUARD_MS } from "@/lib/direct-conversation-navigation";
+import { setChatListPagePath } from "@/lib/chat-list-popstate";
+import { hasNativeConversationShareHistoryEntry } from "@/lib/native-conversation-share-overlay";
+import { hasNativeProfileHistoryEntry } from "@/lib/native-profile-link-overlay";
+import {
+  DIRECT_CONVERSATION_NAVIGATION_GUARD_MS,
+  setChatListRoomOpener,
+} from "@/lib/direct-conversation-navigation";
 import { publishLiveStt, publishVisibleRoom, rememberLiveRoom, setLiveRoomHandlers } from "@/lib/live-room-bubble";
 import {
   REALTIME_FALLBACK_POLL_INTERVAL_MS,
@@ -267,6 +275,8 @@ const WEB_CANVAS_BASE_WIDTH_PX = 400;
 const NATIVE_AD_BANNER_DEFAULT_HEIGHT_PX = 50;
 const NATIVE_INSET_QUERY_MAX_PX = 240;
 const ROW_ACTION_LONG_PRESS_DELAY_MS = 450;
+// A history.back() answers with a popstate well within this.
+const HISTORY_BACK_ANSWER_MS = 700;
 const ROW_ACTION_CANCEL_DISTANCE_PX = 10;
 const LIST_PULL_REFRESH_TRIGGER_PX = 72;
 const LIST_PULL_REFRESH_MAX_PX = 108;
@@ -817,12 +827,17 @@ function buildConversationOverlayUrl(conversationId: string): string | null {
   }
 }
 
-function clearNativeTabRootFromCurrentHistoryEntry(): void {
+function settleListHistoryEntryUnderRoom(): void {
   if (typeof window === "undefined") return;
 
   try {
     const currentUrl = new URL(window.location.href);
-    if (currentUrl.searchParams.get(NATIVE_TAB_ROOT_QUERY_KEY) !== "1") return;
+    const isTabRoot = currentUrl.searchParams.get(NATIVE_TAB_ROOT_QUERY_KEY) === "1";
+    // A list entry that still carries a room's mark would open that room on
+    // the way back, instead of the list.
+    const hasRoomMark = !currentUrl.searchParams.get(CONVERSATION_QUERY_KEY)
+      && Boolean(readConversationHistoryRouteFromState(window.history.state));
+    if (!isTabRoot && !hasRoomMark) return;
 
     // The tab-root marker is only a boundary for the tab switch itself. Once
     // the user explicitly opens a room, convert the current list entry back
@@ -830,7 +845,13 @@ function clearNativeTabRootFromCurrentHistoryEntry(): void {
     // remains available.
     currentUrl.searchParams.delete(NATIVE_TAB_ROOT_QUERY_KEY);
     currentUrl.searchParams.delete(NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY);
-    window.history.replaceState(window.history.state, "", currentUrl.toString());
+    window.history.replaceState(
+      hasRoomMark
+        ? buildConversationHistoryState(null, window.history.state)
+        : window.history.state,
+      "",
+      currentUrl.toString(),
+    );
     notifyLocationSearchSync();
   } catch {
     // Ignore history synchronization failures in restricted environments.
@@ -2352,7 +2373,11 @@ export default function ConversationList({
   // the iOS history-settle window so a delayed replay cannot reopen the profile.
   const pendingDirectConversationNavigationRef = useRef<PendingDirectConversationNavigation | null>(null);
   const directConversationNavigationTokenRef = useRef(0);
+  // Runs once such a navigation is done, for as long as a delayed replay can come.
   const directConversationNavigationReleaseTimerRef = useRef<number | null>(null);
+  // Counts the requests to open a room, so the last one wins.
+  const roomOpenRequestRef = useRef(0);
+  const unansweredHistoryBackTimerRef = useRef<number | null>(null);
   const suppressRowActionMenuUntilRef = useRef(0);
   const activeConversationRef = useRef<ConversationChannelSummary | null>(null);
   const conversationsRef = useRef<ConversationChannelSummary[]>(conversations);
@@ -3790,6 +3815,11 @@ export default function ConversationList({
   }, []);
 
   useLayoutEffect(() => {
+    setChatListPagePath(`/${locale}/conversations`);
+    return () => setChatListPagePath(null);
+  }, [locale]);
+
+  useLayoutEffect(() => {
     if (typeof window === "undefined") return;
 
     // Give every conversation-list history entry an explicit screen marker.
@@ -4668,7 +4698,7 @@ export default function ConversationList({
       const nextUrl = buildConversationOverlayUrl(conversation.id);
       if (nextUrl && currentConversationId !== conversation.id) {
         if (syncHistory === "push") {
-          clearNativeTabRootFromCurrentHistoryEntry();
+          settleListHistoryEntryUnderRoom();
           window.history.pushState(
             buildConversationHistoryState(conversation.id, window.history.state),
             "",
@@ -4700,8 +4730,16 @@ export default function ConversationList({
 
   const startDirectConversationFromProfile = useCallback(async (
     conversation: ConversationChannelSummary,
+    options?: {
+      // Also right after another such navigation is done (its guard still up).
+      whileSettling?: boolean;
+    },
   ) => {
-    if (!conversation.id || pendingDirectConversationNavigationRef.current) return;
+    if (!conversation.id) return;
+    if (
+      pendingDirectConversationNavigationRef.current
+      && !(options?.whileSettling && directConversationNavigationReleaseTimerRef.current !== null)
+    ) return;
 
     const surfaceEntries = readSlideSurfaceHistoryForScope(CONVERSATION_SURFACE_SCOPE);
     const profileEntry = [...surfaceEntries]
@@ -4789,9 +4827,82 @@ export default function ConversationList({
     if (target) void startDirectConversationFromProfile(target);
   }, [startDirectConversationFromProfile]);
 
+  // A room asked for from outside this list while the list is on screen (a
+  // tapped notification, a share, a profile link, the live room bubble) opens
+  // right here, from what the list already has, and a room that was open gives
+  // way to it. False when something else has to come first (signing in,
+  // onboarding, a room being made): the route then opens it.
+  const openRoomInPlace = useCallback((conversationId: string): boolean => {
+    if (
+      sessionStatusRef.current !== "authenticated"
+      || languageOnboardingPhase !== "ready"
+      || isCreatingConversationRef.current
+      || isImportingLegacyConversationRef.current
+    ) return false;
+
+    const request = roomOpenRequestRef.current + 1;
+    roomOpenRequestRef.current = request;
+    void (async () => {
+      try {
+        const target = conversationsRef.current.find((conversation) => conversation.id === conversationId)
+          ?? await hydrateConversationSummary(conversationId);
+        // A navigation still walking its own history entries back goes first.
+        for (
+          let waitedMs = 0;
+          waitedMs < DIRECT_CONVERSATION_NAVIGATION_GUARD_MS
+            && pendingDirectConversationNavigationRef.current
+            && directConversationNavigationReleaseTimerRef.current === null;
+          waitedMs += 50
+        ) {
+          await new Promise((resolve) => window.setTimeout(resolve, 50));
+        }
+        // A profile or a shared chat opened from a link lies over the list on
+        // a history entry of its own. It closes first: under the room, that
+        // entry would show it again on the way back.
+        await consumeCurrentHistoryEntry(() => (
+          hasNativeProfileHistoryEntry() || hasNativeConversationShareHistoryEntry()
+        ));
+        if (roomOpenRequestRef.current !== request || isCreatingConversationRef.current) return;
+        // What hangs over the list would stay over the room.
+        setRowActionMenu(null);
+        setShowSortMenu(false);
+        setRenameDialogConversationId(null);
+        setDeleteDialogConversationId(null);
+        setIsCreateChoiceModalOpen(false);
+        await startDirectConversationFromProfile(target, { whileSettling: true });
+      } catch (error) {
+        const aborted = isAbortLikeMutationError(error);
+        logConversationMutationFailure({
+          label: "route-open",
+          conversationId,
+          error,
+          aborted,
+        });
+        if (!aborted && roomOpenRequestRef.current === request) window.alert(copy.openErrorMessage);
+      }
+    })();
+    return true;
+  }, [
+    copy.openErrorMessage,
+    hydrateConversationSummary,
+    languageOnboardingPhase,
+    startDirectConversationFromProfile,
+  ]);
+  useEffect(() => {
+    setChatListRoomOpener(openRoomInPlace);
+    return () => setChatListRoomOpener(null);
+  }, [openRoomInPlace]);
+  useEffect(() => () => {
+    // The list went away: a room still being looked up does not open.
+    roomOpenRequestRef.current += 1;
+    if (unansweredHistoryBackTimerRef.current !== null) {
+      window.clearTimeout(unansweredHistoryBackTimerRef.current);
+    }
+  }, []);
+
   // The live room bubble (components/live-room-bubble.tsx) hides for the room
   // on screen, shows the room whose speech recognition is running, and asks
-  // this list to open a room or stop that recognition.
+  // this list to stop that recognition.
   const activeConversationIdForBubble = activeConversation?.id ?? null;
   const activeConversationTitleForBubble = displayRoomTitle(activeConversation?.title ?? "", locale);
   useEffect(() => {
@@ -4806,12 +4917,6 @@ export default function ConversationList({
   }, [liveConversationId, liveConversationTitle]);
   useEffect(() => {
     setLiveRoomHandlers({
-      openRoom: (conversationId) => {
-        const target = conversationsRef.current.find((conversation) => conversation.id === conversationId);
-        if (!target) return false;
-        void startDirectConversationFromProfile(target);
-        return true;
-      },
       stopStt: (conversationId) => {
         void conversationRoomRefs.current.get(conversationId)?.stopRecording({ forceNativeStop: isNativeAppRuntime() });
       },
@@ -4821,7 +4926,7 @@ export default function ConversationList({
       publishVisibleRoom(null);
       publishLiveStt(null);
     };
-  }, [startDirectConversationFromProfile]);
+  }, []);
 
   const handleCreateConversation = useCallback(async () => {
     if (
@@ -4968,6 +5073,7 @@ export default function ConversationList({
     const matchedConversation = conversations.find((conversation) => conversation.id === item.id);
     if (!matchedConversation) return;
 
+    roomOpenRequestRef.current += 1;
     setRowActionMenu(null);
     suppressRowActionMenuUntilRef.current = Date.now() + ROW_ACTION_LONG_PRESS_DELAY_MS + 120;
 
@@ -5113,13 +5219,28 @@ export default function ConversationList({
     if (
       typeof window !== "undefined"
       && currentConversationId === closingConversation.id
-      && window.history.length > 1
+      && canPageStepBack(window)
     ) {
       requestNativeBannerZone("hidden");
       pendingHistoryCloseAnimationRef.current = "animate";
       pendingConversationHistoryBackRef.current = true;
       closeConversationOverlay(closingConversation, { animateExit: true });
       window.history.back();
+      // A back that goes nowhere (the app opened straight on this room, and
+      // without the Navigation API that does not show) gets no popstate. The
+      // list then kept every tap on a room waiting for it, for good. The
+      // room's own entry becomes the list instead.
+      if (unansweredHistoryBackTimerRef.current !== null) {
+        window.clearTimeout(unansweredHistoryBackTimerRef.current);
+      }
+      unansweredHistoryBackTimerRef.current = window.setTimeout(() => {
+        unansweredHistoryBackTimerRef.current = null;
+        if (!pendingConversationHistoryBackRef.current || activeConversationRef.current) return;
+        if (readConversationIdFromLocation() !== closingConversation.id) return;
+        conversationHistoryPopStateTargetRef.current = null;
+        conversationHistoryPopStateTransitionRef.current = null;
+        replaceConversationOverlayUrl(null, "history-back-unanswered");
+      }, HISTORY_BACK_ANSWER_MS);
       return;
     }
 

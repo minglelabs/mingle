@@ -1,10 +1,16 @@
 import type { CSSProperties } from "react";
 
 import type { ConversationChannelSummary } from "@/lib/app-conversations";
+import { readConversationHistoryRouteFromState } from "@/lib/conversation-history-state";
+
+export {
+  buildConversationHistoryState,
+  CONVERSATION_HISTORY_ROUTE_STATE_KEY,
+  readConversationHistoryRouteFromState,
+} from "@/lib/conversation-history-state";
 
 export const MAX_RECENT_SEARCHES = 6;
 export const SEARCH_OVERLAY_HISTORY_STATE_KEY = "__mingleConversationSearchOpen";
-export const CONVERSATION_HISTORY_ROUTE_STATE_KEY = "__MINGLE_CONVERSATION_HISTORY_ROUTE__";
 export const ROW_ACTION_TOOLTIP_GAP_PX = 8;
 export const ROW_ACTION_TOOLTIP_ESTIMATED_MAX_HEIGHT_PX = 200;
 export const ROW_ACTION_TOOLTIP_FORCE_BELOW_VIEWPORT_RATIO = 0.4;
@@ -123,22 +129,6 @@ export function isSearchOverlayHistoryOpen(state: unknown): boolean {
   );
 }
 
-function isMergeableHistoryState(state: unknown): state is Record<string, unknown> {
-  return state !== null && typeof state === "object" && !Array.isArray(state);
-}
-
-export function readConversationHistoryRouteFromState(state: unknown): string | null | undefined {
-  if (!isMergeableHistoryState(state)) return undefined;
-  if (!Object.prototype.hasOwnProperty.call(state, CONVERSATION_HISTORY_ROUTE_STATE_KEY)) {
-    return undefined;
-  }
-
-  const rawRoute = state[CONVERSATION_HISTORY_ROUTE_STATE_KEY];
-  if (typeof rawRoute !== "string") return null;
-  const normalizedRoute = rawRoute.trim();
-  return normalizedRoute || null;
-}
-
 export function resolveConversationHistoryRoute(
   eventState: unknown,
   currentState: unknown,
@@ -170,25 +160,6 @@ export function resolveConversationHistoryNavigationDirection(
     return "forward";
   }
   return "unknown";
-}
-
-export function buildConversationHistoryState(
-  conversationId: string | null,
-  currentState: unknown,
-): Record<string, unknown> {
-  const nextState = isMergeableHistoryState(currentState)
-    ? { ...currentState }
-    : {};
-
-  // The old plain field is only used by the first version of the room history
-  // implementation. Remove it on list entries so a browser popstate cannot
-  // mistake a list entry for a room after a stale iOS gesture replay.
-  delete nextState.conversationId;
-  nextState[CONVERSATION_HISTORY_ROUTE_STATE_KEY] = conversationId;
-  if (conversationId) {
-    nextState.conversationId = conversationId;
-  }
-  return nextState;
 }
 
 export function compareConversationRecency(a: ConversationChannelSummary, b: ConversationChannelSummary): number {

@@ -22,13 +22,13 @@ import { buildNativeAwareTabPath } from "@/lib/tab-navigation";
 import { replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
 import { consumeCurrentHistoryEntry } from "@/lib/slide-surface-history";
 import {
+  hasNativeConversationShareHistoryEntry,
   NATIVE_CONVERSATION_SHARE_EVENT,
+  NATIVE_CONVERSATION_SHARE_HISTORY_STATE_KEY,
   NATIVE_CONVERSATION_SHARE_WINDOW_KEY,
   parseNativeConversationShareOverlayRequest,
   type NativeConversationShareOverlayRequest,
 } from "@/lib/native-conversation-share-overlay";
-
-const NATIVE_CONVERSATION_SHARE_HISTORY_STATE_KEY = "__MINGLE_NATIVE_CONVERSATION_SHARE_OVERLAY__";
 
 type NativeConversationShareOverlayWindow = Window & {
   [NATIVE_CONVERSATION_SHARE_WINDOW_KEY]?: unknown;
@@ -88,11 +88,6 @@ function waitForConversationRoute(conversationId: string): Promise<void> {
 function resolveLocale(pathname: string): AppLocale {
   const firstSegment = pathname.split("/").filter(Boolean)[0] ?? "";
   return resolveSupportedLocaleTag(firstSegment) ?? DEFAULT_LOCALE;
-}
-
-function hasNativeConversationShareHistoryEntry(): boolean {
-  if (typeof window === "undefined" || !isRecord(window.history.state)) return false;
-  return Boolean(window.history.state[NATIVE_CONVERSATION_SHARE_HISTORY_STATE_KEY]);
 }
 
 // The in-app version of a conversation-share link: unlike the public

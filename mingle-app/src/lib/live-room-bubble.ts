@@ -229,14 +229,12 @@ export function getRememberedLiveRoom(conversationId: string): Remembered | null
 }
 
 type LiveRoomHandlers = {
-  /** Open the room in place (the Chats tab is on screen). */
-  openRoom?: (conversationId: string) => boolean
   /** Stop the running speech recognition. */
   stopStt?: (conversationId: string) => void
 }
 let handlers: LiveRoomHandlers = {}
 
-/** The chat list registers how to open a room and how to stop its speech recognition; it clears them when it goes away. */
+/** The chat list registers how to stop its speech recognition; it clears this when it goes away. */
 export function setLiveRoomHandlers(next: LiveRoomHandlers | null): void {
   handlers = next ?? {}
 }

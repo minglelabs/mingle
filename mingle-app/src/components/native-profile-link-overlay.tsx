@@ -7,6 +7,8 @@ import { replaceWithConversationListThenPush } from "@/lib/direct-conversation-n
 import { buildNativeAwareTabPath } from "@/lib/tab-navigation";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 import {
+  hasNativeProfileHistoryEntry,
+  NATIVE_PROFILE_HISTORY_STATE_KEY,
   NATIVE_PROFILE_LINK_EVENT,
   NATIVE_PROFILE_LINK_WINDOW_KEY,
   parseNativeProfileLinkOverlayRequest,
@@ -15,8 +17,6 @@ import {
 import { consumeCurrentHistoryEntry } from "@/lib/slide-surface-history";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
-const NATIVE_PROFILE_HISTORY_STATE_KEY = "__MINGLE_NATIVE_PROFILE_OVERLAY__";
 
 type NativeProfileOverlayWindow = Window & {
   [NATIVE_PROFILE_LINK_WINDOW_KEY]?: unknown;
@@ -33,11 +33,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function resolveLocale(pathname: string): AppLocale {
   const firstSegment = pathname.split("/").filter(Boolean)[0] ?? "";
   return resolveSupportedLocaleTag(firstSegment) ?? DEFAULT_LOCALE;
-}
-
-function hasNativeProfileHistoryEntry(): boolean {
-  if (typeof window === "undefined" || !isRecord(window.history.state)) return false;
-  return Boolean(window.history.state[NATIVE_PROFILE_HISTORY_STATE_KEY]);
 }
 
 export default function NativeProfileLinkOverlay() {

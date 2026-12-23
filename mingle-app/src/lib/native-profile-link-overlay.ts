@@ -1,5 +1,6 @@
 export const NATIVE_PROFILE_LINK_EVENT = "mingle:native-profile-link";
 export const NATIVE_PROFILE_LINK_WINDOW_KEY = "__MINGLE_PENDING_NATIVE_PROFILE_LINK";
+export const NATIVE_PROFILE_HISTORY_STATE_KEY = "__MINGLE_NATIVE_PROFILE_OVERLAY__";
 
 const PROFILE_LINK_USER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -48,4 +49,10 @@ export function parseNativeProfileLinkOverlayRequest(
     ...(linkNonce ? { linkNonce } : {}),
     ...(typeof navigationSequence === "number" ? { navigationSequence } : {}),
   };
+}
+
+/** True while the current history entry is the one of a profile opened from a link. */
+export function hasNativeProfileHistoryEntry(): boolean {
+  if (typeof window === "undefined" || !isRecord(window.history.state)) return false;
+  return Boolean(window.history.state[NATIVE_PROFILE_HISTORY_STATE_KEY]);
 }

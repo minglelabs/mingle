@@ -131,8 +131,7 @@ export default function LiveRoomBubble({
 
   const openRoom = useCallback((view: LiveRoomBubbleView) => {
     // On the Chats tab the list opens the room in place; elsewhere, go there.
-    if (getLiveRoomHandlers().openRoom?.(view.conversationId)) return;
-    void replaceWithConversationListThenPush(router, conversationListHref, view.conversationId);
+    replaceWithConversationListThenPush(router, conversationListHref, view.conversationId);
   }, [conversationListHref, router]);
 
   const leave = useCallback((view: LiveRoomBubbleView) => {
