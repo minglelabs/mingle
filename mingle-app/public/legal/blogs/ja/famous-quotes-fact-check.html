@@ -206,6 +206,14 @@
         font-weight: 650;
       }
 
+      .other-label {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--green);
+        font-size: 0.86rem;
+        font-weight: 800;
+      }
+
       .origin,
       .where {
         color: var(--muted);
@@ -264,6 +272,11 @@
         .quotes tr {
           border-bottom: 1px solid var(--line);
           padding: 18px 0;
+        }
+
+        .quotes tr.has-other {
+          border-bottom: 0;
+          padding-bottom: 0;
         }
 
         .quotes tbody th,
@@ -346,29 +359,38 @@
 <div class="article-inner">
 <h2>宗教・哲学</h2>
 <table class="quotes">
-<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典と本当の言葉</th></tr></thead>
+<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典</th></tr></thead>
 <tbody>
 <tr class="is-real"><th scope="row">1. イエス・キリスト</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「隣人を自分のように愛しなさい」</q></td><td><span class="origin">マタイによる福音書 22:39</span></td></tr>
-<tr class="is-altered"><th scope="row">2. 釈迦</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「天上天下唯我独尊」</q></td><td><span class="origin">誕生の伝説に出てくる言葉。</span> <span class="truth"><strong>本当の言葉：</strong> 「もろもろの事象は過ぎ去るものである。怠ることなく修行を完成なさい」 <span class="where">(大パリニッバーナ経（涅槃経）)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">3. ムハンマド</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「山が私のところへ来ないなら、私が山のところへ行こう」</q></td><td><span class="origin">フランシス・ベーコンの随筆にある逸話から。</span> <span class="truth"><strong>本当の言葉：</strong> 「行為は意図によって決まる」 <span class="where">(ハディース)</span></span></td></tr>
+<tr class="is-altered has-other"><th rowspan="2" scope="row">2. 釈迦</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「天上天下唯我独尊」</q></td><td><span class="origin">誕生の伝説に出てくる言葉。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「もろもろの事象は過ぎ去るものである。怠ることなく修行を完成なさい」</q></td><td><span class="origin">大パリニッバーナ経（涅槃経）</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">3. ムハンマド</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「山が私のところへ来ないなら、私が山のところへ行こう」</q></td><td><span class="origin">フランシス・ベーコンの随筆にある逸話から。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「行為は意図によって決まる」</q></td><td><span class="origin">ハディース</span></td></tr>
 <tr class="is-real"><th scope="row">4. モーセ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「わたしの民を去らせなさい」</q></td><td><span class="origin">出エジプト記 5:1</span></td></tr>
 <tr class="is-real"><th scope="row">5. 使徒パウロ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「信仰と希望と愛、このうちで最も大いなるものは、愛である」</q></td><td><span class="origin">コリントの信徒への手紙一 13:13</span></td></tr>
 <tr class="is-real"><th scope="row">6. 孔子</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「学びて時にこれを習う、また説ばしからずや」</q></td><td><span class="origin">『論語』学而篇</span></td></tr>
 <tr class="is-real"><th scope="row">7. 老子</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「千里の行も足下より始まる」</q></td><td><span class="origin">『老子道徳経』第64章</span></td></tr>
 <tr class="is-altered"><th scope="row">8. 孫子</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「敵を知り己を知れば百戦百勝」</q></td><td><span class="origin">『孫子』が説いたのは勝利ではなく、危うくならないこと。</span> <span class="truth"><strong>原文：</strong> 「彼を知り己を知れば、百戦して殆うからず（百戰不殆）」 <span class="where">(『孫子』)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">9. ソクラテス</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「汝自身を知れ」</q></td><td><span class="origin">デルポイの神殿に刻まれていた格言。「悪法もまた法なり」も本人の言葉ではない。</span> <span class="truth"><strong>本当の言葉：</strong> 「吟味されない人生は生きるに値しない」 <span class="where">(プラトン『ソクラテスの弁明』)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">9. ソクラテス</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「汝自身を知れ」</q></td><td><span class="origin">デルポイの神殿に刻まれていた格言。「悪法もまた法なり」も本人の言葉ではない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「吟味されない人生は生きるに値しない」</q></td><td><span class="origin">プラトン『ソクラテスの弁明』</span></td></tr>
 <tr class="is-altered"><th scope="row">10. プラトン</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「政治に無関心でいることの代償は、最も劣悪な人間に支配されることである」</q></td><td><span class="origin">『国家』の一節をより強い表現に変えたもの。</span> <span class="truth"><strong>原文：</strong> 「支配することを拒む者への最大の罰は、自分より劣った人間に支配されることである」 <span class="where">(『国家』)</span></span></td></tr>
 <tr class="is-real"><th scope="row">11. アリストテレス</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「人間は社会的動物である」</q></td><td><span class="origin">『政治学』。原文は「ポリス的（政治的）動物」で、ポリスに生きるものという意味。</span></td></tr>
-<tr class="is-fake"><th scope="row">12. マルティン・ルター</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「我ここに立つ。他になしあたわず」</q></td><td><span class="origin">ヴォルムス帝国議会の記録にはない。</span> <span class="truth"><strong>本当の言葉：</strong> 「良心に背くことは、正しくもなく安全でもない」 <span class="where">(1521年)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">13. マキャヴェッリ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「目的は手段を正当化する」</q></td><td><span class="origin">『君主論』にこの文はない。</span> <span class="truth"><strong>本当の言葉：</strong> 「愛されるよりも恐れられるほうが、はるかに安全である」 <span class="where">(『君主論』)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">12. マルティン・ルター</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「我ここに立つ。他になしあたわず」</q></td><td><span class="origin">ヴォルムス帝国議会の記録にはない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「良心に背くことは、正しくもなく安全でもない」</q></td><td><span class="origin">1521年</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">13. マキャヴェッリ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「目的は手段を正当化する」</q></td><td><span class="origin">『君主論』にこの文はない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「愛されるよりも恐れられるほうが、はるかに安全である」</q></td><td><span class="origin">『君主論』</span></td></tr>
 <tr class="is-real"><th scope="row">14. デカルト</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「我思う、ゆえに我あり」</q></td><td><span class="origin">『方法序説』（1637年）</span></td></tr>
-<tr class="is-fake"><th scope="row">15. スピノザ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「たとえ明日世界が滅びるとしても、今日私はリンゴの木を植える」</q></td><td><span class="origin">初めて確認できるのは1944年のドイツの文書。ルターの言葉とする説にも根拠はない。</span> <span class="truth"><strong>本当の言葉：</strong> 「すべて高貴なものは、稀であるとともに困難である」 <span class="where">(『エチカ』)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">16. ヴォルテール</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「私はあなたの意見には反対だ。だが、あなたがそれを主張する権利は命をかけて守る」</q></td><td><span class="origin">伝記作家イヴリン・ベアトリス・ホールが書いた文（1906年）。</span> <span class="truth"><strong>本当の言葉：</strong> 「もし神が存在しないなら、創り出す必要があるだろう」 <span class="where">(1769年)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">17. ルソー</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「自然に帰れ」</q></td><td><span class="origin">著作にこの表現はない。</span> <span class="truth"><strong>本当の言葉：</strong> 「人間は自由なものとして生まれた。しかし、いたるところで鎖につながれている」 <span class="where">(『社会契約論』)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">15. スピノザ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「たとえ明日世界が滅びるとしても、今日私はリンゴの木を植える」</q></td><td><span class="origin">初めて確認できるのは1944年のドイツの文書。ルターの言葉とする説にも根拠はない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「すべて高貴なものは、稀であるとともに困難である」</q></td><td><span class="origin">『エチカ』</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">16. ヴォルテール</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「私はあなたの意見には反対だ。だが、あなたがそれを主張する権利は命をかけて守る」</q></td><td><span class="origin">伝記作家イヴリン・ベアトリス・ホールが書いた文（1906年）。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「もし神が存在しないなら、創り出す必要があるだろう」</q></td><td><span class="origin">1769年</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">17. ルソー</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「自然に帰れ」</q></td><td><span class="origin">著作にこの表現はない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「人間は自由なものとして生まれた。しかし、いたるところで鎖につながれている」</q></td><td><span class="origin">『社会契約論』</span></td></tr>
 <tr class="is-real"><th scope="row">18. カント</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「わが上なる星空と、わが内なる道徳法則」</q></td><td><span class="origin">『実践理性批判』（1788年）</span></td></tr>
 <tr class="is-real"><th scope="row">19. カール・マルクス</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「万国の労働者よ、団結せよ！」</q></td><td><span class="origin">『共産党宣言』（1848年、エンゲルスとの共著）</span></td></tr>
 <tr class="is-real"><th scope="row">20. ニーチェ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「神は死んだ」</q></td><td><span class="origin">『悦ばしき知識』（1882年）</span></td></tr>
-<tr class="is-fake"><th scope="row">21. フロイト</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「葉巻は、時にはただの葉巻である」</q></td><td><span class="origin">本人が残したもののどこにもない。</span> <span class="truth"><strong>本当の言葉：</strong> 「夢の解釈は、無意識へ至る王道である」 <span class="where">(『夢判断』)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">21. フロイト</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「葉巻は、時にはただの葉巻である」</q></td><td><span class="origin">本人が残したもののどこにもない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「夢の解釈は、無意識へ至る王道である」</q></td><td><span class="origin">『夢判断』</span></td></tr>
 </tbody>
 </table>
 </div>
@@ -377,20 +399,26 @@
 <div class="article-inner">
 <h2>古代から19世紀までの指導者</h2>
 <table class="quotes">
-<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典と本当の言葉</th></tr></thead>
+<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典</th></tr></thead>
 <tbody>
 <tr class="is-altered"><th scope="row">22. アレクサンドロス大王</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「私がもしアレクサンドロスでなかったら、ディオゲネスになりたい」</q></td><td><span class="origin">約400年後にプルタルコスが伝えた逸話。</span></td></tr>
 <tr class="is-real"><th scope="row">23. 始皇帝</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「朕を始皇帝とし、後世は数をもって計り、二世、三世より万世に至るまで、これを無窮に伝えよ」</q></td><td><span class="origin">『史記』</span></td></tr>
 <tr class="is-real"><th scope="row">24. カエサル</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「来た、見た、勝った」</q></td><td><span class="origin">紀元前47年の戦勝報告。「ブルータス、お前もか」はシェイクスピアの台詞。</span></td></tr>
 <tr class="is-altered"><th scope="row">25. クレオパトラ</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「私は凱旋式で引き回されはしない」</q></td><td><span class="origin">ローマの歴史家リウィウスが伝えた言葉。</span></td></tr>
 <tr class="is-altered"><th scope="row">26. ネロ</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「なんという芸術家が、私とともに死ぬことか！」</q></td><td><span class="origin">死の直前の言葉としてスエトニウスが伝えたもの。</span></td></tr>
-<tr class="is-fake"><th scope="row">27. チンギス・カン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「自分に打ち勝ったその瞬間、私はチンギス・カンになった」</q></td><td><span class="origin">韓国で有名な言葉。韓国の作家キム・ジョンレの著書にある架空の手紙から。</span> <span class="truth"><strong>本当の言葉：</strong> 「我は神の罰である」 <span class="where">(ペルシアの歴史家の記録)</span></span></td></tr>
-<tr class="is-altered"><th scope="row">28. ジャンヌ・ダルク</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「私は恐れない。このために生まれてきたのだから」</q></td><td><span class="origin">彼女についての証言が形を変えたもの。</span> <span class="truth"><strong>本当の言葉：</strong> 「もし私が神の恩寵のうちにないのなら、神がそこへお入れくださいますように。もしあるのなら、神がそのままお守りくださいますように」 <span class="where">(1431年、裁判記録)</span></span></td></tr>
-<tr class="is-altered"><th scope="row">29. エリザベス1世</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「私はイングランドと結婚している」</q></td><td><span class="origin">1559年の議会演説を短くしたもの。</span> <span class="truth"><strong>本当の言葉：</strong> 「私の体はか弱い女のものだが、心と胆力は王のものである」 <span class="where">(1588年)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">30. ルイ14世</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「朕は国家なり」</q></td><td><span class="origin">18世紀末になって初めて現れる。</span> <span class="truth"><strong>本当の言葉：</strong> 「私は去る。だが、国家は永遠に残る」 <span class="where">(1715年、臨終の床で)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">31. マリー・アントワネット</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「パンがなければお菓子を食べればいいじゃない」</q></td><td><span class="origin">ルソーの『告白』に出てくる、名前の書かれていない王女の話から。</span> <span class="truth"><strong>本当の言葉：</strong> 「不幸のなかで初めて、人は自分が何者であるかを知るのです」 <span class="where">(1791年)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">27. チンギス・カン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「自分に打ち勝ったその瞬間、私はチンギス・カンになった」</q></td><td><span class="origin">韓国で有名な言葉。韓国の作家キム・ジョンレの著書にある架空の手紙から。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「我は神の罰である」</q></td><td><span class="origin">ペルシアの歴史家の記録</span></td></tr>
+<tr class="is-altered has-other"><th rowspan="2" scope="row">28. ジャンヌ・ダルク</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「私は恐れない。このために生まれてきたのだから」</q></td><td><span class="origin">彼女についての証言が形を変えたもの。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「もし私が神の恩寵のうちにないのなら、神がそこへお入れくださいますように。もしあるのなら、神がそのままお守りくださいますように」</q></td><td><span class="origin">1431年、裁判記録</span></td></tr>
+<tr class="is-altered has-other"><th rowspan="2" scope="row">29. エリザベス1世</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「私はイングランドと結婚している」</q></td><td><span class="origin">1559年の議会演説を短くしたもの。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「私の体はか弱い女のものだが、心と胆力は王のものである」</q></td><td><span class="origin">1588年</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">30. ルイ14世</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「朕は国家なり」</q></td><td><span class="origin">18世紀末になって初めて現れる。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「私は去る。だが、国家は永遠に残る」</q></td><td><span class="origin">1715年、臨終の床で</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">31. マリー・アントワネット</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「パンがなければお菓子を食べればいいじゃない」</q></td><td><span class="origin">ルソーの『告白』に出てくる、名前の書かれていない王女の話から。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「不幸のなかで初めて、人は自分が何者であるかを知るのです」</q></td><td><span class="origin">1791年</span></td></tr>
 <tr class="is-altered"><th scope="row">32. ナポレオン</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「余の辞書に不可能の文字はない」</q></td><td><span class="origin">手紙の一文が形を変えたもの。</span> <span class="truth"><strong>原文：</strong> 「不可能だと君は書いてきたが、それはフランス語ではない」 <span class="where">(1813年、手紙)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">33. ジョージ・ワシントン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「嘘はつけません。桜の木を切ったのは僕です」</q></td><td><span class="origin">伝記作家ウィームズの創作。</span> <span class="truth"><strong>本当の言葉：</strong> 「戦争に備えることは、平和を守る最も有効な手段の一つである」 <span class="where">(1790年)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">33. ジョージ・ワシントン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「嘘はつけません。桜の木を切ったのは僕です」</q></td><td><span class="origin">伝記作家ウィームズの創作。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「戦争に備えることは、平和を守る最も有効な手段の一つである」</q></td><td><span class="origin">1790年</span></td></tr>
 <tr class="is-real"><th scope="row">34. ベンジャミン・フランクリン</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「時は金なり」</q></td><td><span class="origin">『若き商人への助言』（1748年）</span></td></tr>
 <tr class="is-real"><th scope="row">35. リンカーン</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「人民の、人民による、人民のための政治」</q></td><td><span class="origin">ゲティスバーグ演説（1863年）</span></td></tr>
 <tr class="is-real"><th scope="row">36. ビスマルク</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「現下の大問題は、演説や多数決によってではなく、鉄と血によって決せられる」</q></td><td><span class="origin">プロイセン議会での発言（1862年）</span></td></tr>
@@ -402,21 +430,27 @@
 <div class="article-inner">
 <h2>20世紀の政治と革命</h2>
 <table class="quotes">
-<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典と本当の言葉</th></tr></thead>
+<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典</th></tr></thead>
 <tbody>
-<tr class="is-fake"><th scope="row">37. レーニン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「何も起こらない数十年もあれば、数十年分の出来事が起こる数週間もある」</q></td><td><span class="origin">著作にも演説にもない。</span> <span class="truth"><strong>本当の言葉：</strong> 「共産主義とは、ソビエト権力プラス全国の電化である」 <span class="where">(1920年)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">38. スターリン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「一人の死は悲劇だが、百万人の死は統計である」</q></td><td><span class="origin">第一次世界大戦後のフランスで生まれた言葉とみられる。</span> <span class="truth"><strong>本当の言葉：</strong> 「一歩も退くな！」 <span class="where">(1942年)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">37. レーニン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「何も起こらない数十年もあれば、数十年分の出来事が起こる数週間もある」</q></td><td><span class="origin">著作にも演説にもない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「共産主義とは、ソビエト権力プラス全国の電化である」</q></td><td><span class="origin">1920年</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">38. スターリン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「一人の死は悲劇だが、百万人の死は統計である」</q></td><td><span class="origin">第一次世界大戦後のフランスで生まれた言葉とみられる。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「一歩も退くな！」</q></td><td><span class="origin">1942年</span></td></tr>
 <tr class="is-altered"><th scope="row">39. ヒトラー</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「嘘は大きければ大きいほど信じられる」</q></td><td><span class="origin">『わが闘争』の文が形を変えたもの。ユダヤ人がこの手口を使っていると中傷した箇所。</span> <span class="truth"><strong>原文：</strong> 「大衆は、小さな嘘よりも大きな嘘の犠牲になりやすい」 <span class="where">(『わが闘争』)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">40. ゲッベルス</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「嘘も繰り返し言い続ければ、人々は信じるようになる」</q></td><td><span class="origin">信頼できる出典がない。</span> <span class="truth"><strong>本当の言葉：</strong> 「諸君は総力戦を望むか？」 <span class="where">(1943年)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">40. ゲッベルス</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「嘘も繰り返し言い続ければ、人々は信じるようになる」</q></td><td><span class="origin">信頼できる出典がない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「諸君は総力戦を望むか？」</q></td><td><span class="origin">1943年</span></td></tr>
 <tr class="is-real"><th scope="row">41. チャーチル</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「私が差し出せるものは、血と労苦と涙と汗だけである」</q></td><td><span class="origin">首相として初の議会演説（1940年）</span></td></tr>
 <tr class="is-real"><th scope="row">42. フランクリン・ルーズベルト</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「我々が恐れなければならないのは、恐怖そのものだけである」</q></td><td><span class="origin">大統領就任演説（1933年）</span></td></tr>
 <tr class="is-real"><th scope="row">43. マッカーサー</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「老兵は死なず、ただ消え去るのみ」</q></td><td><span class="origin">議会での退任演説（1951年）。古い軍歌の引用。</span></td></tr>
 <tr class="is-real"><th scope="row">44. 毛沢東</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「政権は銃口から生まれる」</q></td><td><span class="origin">『戦争と戦略の問題』（1938年）</span></td></tr>
-<tr class="is-fake"><th scope="row">45. ガンディー</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「世界に変化を望むなら、自らがその変化となれ」</q></td><td><span class="origin">本人の著作にはない。</span> <span class="truth"><strong>本当の言葉：</strong> 「非暴力は私の信仰の第一条であり、私の信条の最後の一条でもある」 <span class="where">(1922年、裁判で)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">46. チェ・ゲバラ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「現実主義者であれ。だが、胸には不可能な夢を抱け」</q></td><td><span class="origin">本人の著作では確認できない。1968年の五月革命のスローガンに似ている。</span> <span class="truth"><strong>本当の言葉：</strong> 「真の革命家は、偉大な愛の感情に導かれている」 <span class="where">(1965年)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">45. ガンディー</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「世界に変化を望むなら、自らがその変化となれ」</q></td><td><span class="origin">本人の著作にはない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「非暴力は私の信仰の第一条であり、私の信条の最後の一条でもある」</q></td><td><span class="origin">1922年、裁判で</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">46. チェ・ゲバラ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「現実主義者であれ。だが、胸には不可能な夢を抱け」</q></td><td><span class="origin">本人の著作では確認できない。1968年の五月革命のスローガンに似ている。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「真の革命家は、偉大な愛の感情に導かれている」</q></td><td><span class="origin">1965年</span></td></tr>
 <tr class="is-real"><th scope="row">47. ジョン・F・ケネディ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「国があなたのために何をしてくれるかを問うのではなく、あなたが国のために何ができるかを問うてほしい」</q></td><td><span class="origin">大統領就任演説（1961年）</span></td></tr>
 <tr class="is-real"><th scope="row">48. キング牧師</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「私には夢がある」</q></td><td><span class="origin">ワシントン大行進（1963年）</span></td></tr>
-<tr class="is-fake"><th scope="row">49. ネルソン・マンデラ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「何事も、成し遂げるまでは不可能に見える」</q></td><td><span class="origin">ネルソン・マンデラ財団にも記録がない。</span> <span class="truth"><strong>本当の言葉：</strong> 「それは、そのためなら死ぬ覚悟もできている理想です」 <span class="where">(1964年、裁判で)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">49. ネルソン・マンデラ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「何事も、成し遂げるまでは不可能に見える」</q></td><td><span class="origin">ネルソン・マンデラ財団にも記録がない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「それは、そのためなら死ぬ覚悟もできている理想です」</q></td><td><span class="origin">1964年、裁判で</span></td></tr>
 <tr class="is-real"><th scope="row">50. ダイアナ元妃</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「この結婚には3人いたので、少し混み合っていました」</q></td><td><span class="origin">BBCのインタビュー（1995年）</span></td></tr>
 </tbody>
 </table>
@@ -426,22 +460,29 @@
 <div class="article-inner">
 <h2>科学と探検</h2>
 <table class="quotes">
-<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典と本当の言葉</th></tr></thead>
+<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典</th></tr></thead>
 <tbody>
 <tr class="is-altered"><th scope="row">51. アルキメデス</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「エウレカ！（わかったぞ！）」</q></td><td><span class="origin">約200年後にウィトルウィウスが伝えた逸話。</span></td></tr>
 <tr class="is-real"><th scope="row">52. ヒポクラテス</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「人生は短く、芸術は長い」</q></td><td><span class="origin">『箴言』。ここでの「芸術」はもともと医術のこと。</span></td></tr>
 <tr class="is-altered"><th scope="row">53. マルコ・ポーロ</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「私は見たことの半分も話していない」</q></td><td><span class="origin">臨終の床での言葉と年代記が伝える。</span></td></tr>
-<tr class="is-fake"><th scope="row">54. コロンブス</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「岸を見失う勇気がなければ、大海を渡ることは決してできない」</q></td><td><span class="origin">アンドレ・ジッドの小説（1925年）の一文が変わったもの。</span> <span class="truth"><strong>本当の言葉：</strong> 「50人もいれば、彼ら全員を服従させ、何でも思いどおりにさせられる」 <span class="where">(先住民について、1492年、航海日誌)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">55. ガリレオ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「それでも地球は動く」</q></td><td><span class="origin">死後100年以上たった本に初めて登場する。</span> <span class="truth"><strong>本当の言葉：</strong> 「宇宙という書物は、数学の言葉で書かれている」 <span class="where">(1623年)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">54. コロンブス</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「岸を見失う勇気がなければ、大海を渡ることは決してできない」</q></td><td><span class="origin">アンドレ・ジッドの小説（1925年）の一文が変わったもの。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「50人もいれば、彼ら全員を服従させ、何でも思いどおりにさせられる」</q></td><td><span class="origin">先住民について、1492年、航海日誌</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">55. ガリレオ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「それでも地球は動く」</q></td><td><span class="origin">死後100年以上たった本に初めて登場する。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「宇宙という書物は、数学の言葉で書かれている」</q></td><td><span class="origin">1623年</span></td></tr>
 <tr class="is-real"><th scope="row">56. ニュートン</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「私がより遠くを見渡せたとすれば、それは巨人の肩の上に立っていたからです」</q></td><td><span class="origin">ロバート・フックへの手紙（1676年）</span></td></tr>
-<tr class="is-fake"><th scope="row">57. ダーウィン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「生き残るのは最も強い種でも最も賢い種でもなく、最も変化に適応できる種である」</q></td><td><span class="origin">経営学者レオン・メギンソンが1963年に言い換えたもの。</span> <span class="truth"><strong>本当の言葉：</strong> 「かくも単純な始まりから、きわめて美しく、きわめて驚くべき生物が際限なく進化し、いまも進化しつつある」 <span class="where">(『種の起源』)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">57. ダーウィン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「生き残るのは最も強い種でも最も賢い種でもなく、最も変化に適応できる種である」</q></td><td><span class="origin">経営学者レオン・メギンソンが1963年に言い換えたもの。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「かくも単純な始まりから、きわめて美しく、きわめて驚くべき生物が際限なく進化し、いまも進化しつつある」</q></td><td><span class="origin">『種の起源』</span></td></tr>
 <tr class="is-real"><th scope="row">58. エジソン</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「天才とは、1％のひらめきと99％の汗である」</q></td><td><span class="origin">1932年に掲載されたインタビューで、自分の言葉だと認めている。</span></td></tr>
-<tr class="is-fake"><th scope="row">59. ニコラ・テスラ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「宇宙の秘密を知りたければ、エネルギー、周波数、振動の観点から考えよ」</q></td><td><span class="origin">知人の主張だけで、記録はない。</span> <span class="truth"><strong>本当の言葉：</strong> 「現在は彼らのものだ。だが、私が本当に働いてきた目的である未来は、私のものだ」 <span class="where">(1927年)</span></span></td></tr>
-<tr class="is-altered"><th scope="row">60. マリー・キュリー</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「人生に恐れるべきものは何もない。あるのは理解すべきものだけである」</q></td><td><span class="origin">死後に出た本にしかなく、元の出典はわかっていない。</span> <span class="truth"><strong>本当の言葉：</strong> 「私は、科学にはすばらしい美しさがあると考える者の一人です」 <span class="where">(1933年)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">61. アインシュタイン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「狂気とは、同じことを何度も繰り返しながら、違う結果を期待することである」</q></td><td><span class="origin">アメリカの依存症回復グループから生まれたとみられる。確認できる最古の例は、1981年のアラノン（Al-Anon）の会合。</span> <span class="truth"><strong>本当の言葉：</strong> 「神はサイコロを振らない」 <span class="where">(1926年、手紙)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">59. ニコラ・テスラ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「宇宙の秘密を知りたければ、エネルギー、周波数、振動の観点から考えよ」</q></td><td><span class="origin">知人の主張だけで、記録はない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「現在は彼らのものだ。だが、私が本当に働いてきた目的である未来は、私のものだ」</q></td><td><span class="origin">1927年</span></td></tr>
+<tr class="is-altered has-other"><th rowspan="2" scope="row">60. マリー・キュリー</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「人生に恐れるべきものは何もない。あるのは理解すべきものだけである」</q></td><td><span class="origin">死後に出た本にしかなく、元の出典はわかっていない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「私は、科学にはすばらしい美しさがあると考える者の一人です」</q></td><td><span class="origin">1933年</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">61. アインシュタイン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「狂気とは、同じことを何度も繰り返しながら、違う結果を期待することである」</q></td><td><span class="origin">アメリカの依存症回復グループから生まれたとみられる。確認できる最古の例は、1981年のアラノン（Al-Anon）の会合。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「神はサイコロを振らない」</q></td><td><span class="origin">1926年、手紙</span></td></tr>
 <tr class="is-real"><th scope="row">62. オッペンハイマー</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「今や我は死なり、世界の破壊者なり」</q></td><td><span class="origin">放送での回想（1965年）。ヒンドゥー教の聖典の引用。</span></td></tr>
 <tr class="is-real"><th scope="row">63. ニール・アームストロング</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「これは一人の人間にとっては小さな一歩だが、人類にとっては偉大な飛躍である」</q></td><td><span class="origin">月面着陸（1969年）</span></td></tr>
-<tr class="is-fake"><th scope="row">64. ガガーリン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「宇宙へ行ったが、神は見えなかった」</q></td><td><span class="origin">飛行中の交信記録にはない。</span> <span class="truth"><strong>本当の言葉：</strong> 「さあ、行こう！（パイェーハリ！）」 <span class="where">(1961年、打ち上げの瞬間)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">64. ガガーリン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「宇宙へ行ったが、神は見えなかった」</q></td><td><span class="origin">飛行中の交信記録にはない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「さあ、行こう！（パイェーハリ！）」</q></td><td><span class="origin">1961年、打ち上げの瞬間</span></td></tr>
 <tr class="is-real"><th scope="row">65. スティーヴン・ホーキング</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「足元を見るのではなく、星を見上げよう」</q></td><td><span class="origin">ロンドン・パラリンピック開会式（2012年）</span></td></tr>
 </tbody>
 </table>
@@ -451,24 +492,32 @@
 <div class="article-inner">
 <h2>文学と芸術</h2>
 <table class="quotes">
-<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典と本当の言葉</th></tr></thead>
+<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典</th></tr></thead>
 <tbody>
 <tr class="is-real"><th scope="row">66. ダンテ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「この門をくぐる者は、一切の希望を捨てよ」</q></td><td><span class="origin">『神曲』地獄篇。「地獄の最も熱い場所は、中立を保つ者のために用意されている」は偽物。</span></td></tr>
 <tr class="is-real"><th scope="row">67. シェイクスピア</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「生きるべきか、死ぬべきか、それが問題だ」</q></td><td><span class="origin">『ハムレット』</span></td></tr>
 <tr class="is-real"><th scope="row">68. ゲーテ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「人間は努力するかぎり迷うものだ」</q></td><td><span class="origin">『ファウスト』</span></td></tr>
 <tr class="is-real"><th scope="row">69. トルストイ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「幸福な家庭はどれも似たものだが、不幸な家庭はそれぞれに不幸である」</q></td><td><span class="origin">『アンナ・カレーニナ』の冒頭</span></td></tr>
 <tr class="is-real"><th scope="row">70. ドストエフスキー</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「美は世界を救う」</q></td><td><span class="origin">『白痴』</span></td></tr>
-<tr class="is-fake"><th scope="row">71. マーク・トウェイン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「20年後、あなたはやったことよりも、やらなかったことに失望するだろう」</q></td><td><span class="origin">H・ジャクソン・ブラウン・ジュニアの本（1990年）から。</span> <span class="truth"><strong>本当の言葉：</strong> 「私が死んだという報道は誇張だ」 <span class="where">(1897年)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">72. オスカー・ワイルド</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「自分らしくあれ。ほかの人の席はもう埋まっているのだから」</q></td><td><span class="origin">2000年のアメリカの広告から生まれたとみられる。</span> <span class="truth"><strong>本当の言葉：</strong> 「我々は皆ドブの中にいる。だが、星を見上げている者もいる」 <span class="where">(1892年)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">73. バーナード・ショー</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「長く生きていれば、いつかこんなことになるとわかっていた」</q></td><td><span class="origin">墓碑銘とされるが、遺灰は自宅の庭にまかれ、墓石はない。</span> <span class="truth"><strong>本当の言葉：</strong> 「すべての進歩は、理屈に合わない人間にかかっている」 <span class="where">(1903年)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">71. マーク・トウェイン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「20年後、あなたはやったことよりも、やらなかったことに失望するだろう」</q></td><td><span class="origin">H・ジャクソン・ブラウン・ジュニアの本（1990年）から。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「私が死んだという報道は誇張だ」</q></td><td><span class="origin">1897年</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">72. オスカー・ワイルド</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「自分らしくあれ。ほかの人の席はもう埋まっているのだから」</q></td><td><span class="origin">2000年のアメリカの広告から生まれたとみられる。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「我々は皆ドブの中にいる。だが、星を見上げている者もいる」</q></td><td><span class="origin">1892年</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">73. バーナード・ショー</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「長く生きていれば、いつかこんなことになるとわかっていた」</q></td><td><span class="origin">墓碑銘とされるが、遺灰は自宅の庭にまかれ、墓石はない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「すべての進歩は、理屈に合わない人間にかかっている」</q></td><td><span class="origin">1903年</span></td></tr>
 <tr class="is-real"><th scope="row">74. ヘミングウェイ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「人間は滅ぼされることはあっても、打ち負かされることはない」</q></td><td><span class="origin">『老人と海』（1952年）</span></td></tr>
 <tr class="is-real"><th scope="row">75. ジョージ・オーウェル</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「すべての動物は平等である。しかし、一部の動物はほかの動物よりもっと平等である」</q></td><td><span class="origin">『動物農場』（1945年）</span></td></tr>
-<tr class="is-fake"><th scope="row">76. レオナルド・ダ・ヴィンチ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「シンプルさは究極の洗練である」</q></td><td><span class="origin">本人の書いたものには見つからない。アップルが1977年に宣伝文句として使った。</span> <span class="truth"><strong>本当の言葉：</strong> 「充実した一日が幸せな眠りをもたらすように、充実した一生は幸せな死をもたらす」 <span class="where">(手稿)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">77. ミケランジェロ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「大理石の中に天使が見えた。だから、天使を自由にするまで彫り続けた」</q></td><td><span class="origin">出典不明。</span> <span class="truth"><strong>本当の言葉：</strong> 「最も優れた芸術家の抱くどんな構想も、すでに大理石の中に宿っている」 <span class="where">(ソネット)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">78. モーツァルト</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「愛、愛、愛、それこそが天才の魂である」</q></td><td><span class="origin">友人ジャカンがモーツァルトの記念帳に書いた言葉。</span> <span class="truth"><strong>本当の言葉：</strong> 「死は、人間の最も良き、最も真実の友です」 <span class="where">(1787年、手紙)</span></span></td></tr>
-<tr class="is-altered"><th scope="row">79. ベートーヴェン</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「運命はかく扉を叩く」</q></td><td><span class="origin">記録の捏造が疑われている秘書シンドラーの主張。</span> <span class="truth"><strong>本当の言葉：</strong> 「私は運命の喉首をつかんでやる」 <span class="where">(1801年、手紙)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">76. レオナルド・ダ・ヴィンチ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「シンプルさは究極の洗練である」</q></td><td><span class="origin">本人の書いたものには見つからない。アップルが1977年に宣伝文句として使った。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「充実した一日が幸せな眠りをもたらすように、充実した一生は幸せな死をもたらす」</q></td><td><span class="origin">手稿</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">77. ミケランジェロ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「大理石の中に天使が見えた。だから、天使を自由にするまで彫り続けた」</q></td><td><span class="origin">出典不明。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「最も優れた芸術家の抱くどんな構想も、すでに大理石の中に宿っている」</q></td><td><span class="origin">ソネット</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">78. モーツァルト</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「愛、愛、愛、それこそが天才の魂である」</q></td><td><span class="origin">友人ジャカンがモーツァルトの記念帳に書いた言葉。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「死は、人間の最も良き、最も真実の友です」</q></td><td><span class="origin">1787年、手紙</span></td></tr>
+<tr class="is-altered has-other"><th rowspan="2" scope="row">79. ベートーヴェン</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「運命はかく扉を叩く」</q></td><td><span class="origin">記録の捏造が疑われている秘書シンドラーの主張。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「私は運命の喉首をつかんでやる」</q></td><td><span class="origin">1801年、手紙</span></td></tr>
 <tr class="is-real"><th scope="row">80. ゴッホ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「星を見ていると、いつも夢見心地になる」</q></td><td><span class="origin">弟テオへの手紙（1888年）</span></td></tr>
-<tr class="is-fake"><th scope="row">81. ピカソ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「優れた芸術家は真似る、偉大な芸術家は盗む」</q></td><td><span class="origin">スティーブ・ジョブズがピカソの言葉としてよく引用した。</span> <span class="truth"><strong>本当の言葉：</strong> 「芸術とは、我々に真実を気づかせてくれる嘘である」 <span class="where">(1923年)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">81. ピカソ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「優れた芸術家は真似る、偉大な芸術家は盗む」</q></td><td><span class="origin">スティーブ・ジョブズがピカソの言葉としてよく引用した。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「芸術とは、我々に真実を気づかせてくれる嘘である」</q></td><td><span class="origin">1923年</span></td></tr>
 </tbody>
 </table>
 </div>
@@ -477,23 +526,32 @@
 <div class="article-inner">
 <h2>社会・大衆文化・スポーツ</h2>
 <table class="quotes">
-<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典と本当の言葉</th></tr></thead>
+<thead><tr><th scope="col">人物</th><th scope="col">最も有名な言葉</th><th scope="col">出典</th></tr></thead>
 <tbody>
 <tr class="is-real"><th scope="row">82. ナイチンゲール</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「私が成功したのは、決して言い訳をせず、言い訳を受け入れもしなかったからです」</q></td><td><span class="origin">手紙（1861年）</span></td></tr>
 <tr class="is-real"><th scope="row">83. ヘレン・ケラー</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「世界で最も美しいものは、見ることも触れることもできません。ただ心で感じるものです」</q></td><td><span class="origin">手紙（1891年）。恩師アン・サリヴァンの言葉を伝えたもの。</span></td></tr>
 <tr class="is-real"><th scope="row">84. アンネ・フランク</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「それでもなお私は、人間の本性はやはり善なのだと信じています」</q></td><td><span class="origin">1944年7月15日の日記</span></td></tr>
-<tr class="is-altered"><th scope="row">85. マザー・テレサ</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「誰もが偉大なことをできるわけではありません。でも、小さなことを大きな愛をもって行うことはできます」</q></td><td><span class="origin">マザー・テレサ・センターは、実際の発言ではなく言い換えとしている。</span> <span class="truth"><strong>本当の言葉：</strong> 「今日の最も重い病は、ハンセン病でも結核でもなく、自分は誰からも必要とされていないという思いです」 <span class="where">(1971年)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">86. アル・カポネ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「優しい言葉だけより、優しい言葉に銃を添えたほうが多くを得られる」</q></td><td><span class="origin">コメディアン、アーウィン・コーリーのジョーク。</span> <span class="truth"><strong>本当の言葉：</strong> 「私はただの商売人だ。人々が欲しがるものを与えているだけだ」</span></td></tr>
-<tr class="is-fake"><th scope="row">87. ヘンリー・フォード</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「もし人々に何が欲しいかと尋ねていたら、もっと速い馬が欲しいと答えただろう」</q></td><td><span class="origin">本人が言ったという記録はない。</span> <span class="truth"><strong>本当の言葉：</strong> 「黒であるかぎり、お客は好きな色の車を選べる」 <span class="where">(1922年、自伝)</span></span></td></tr>
+<tr class="is-altered has-other"><th rowspan="2" scope="row">85. マザー・テレサ</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「誰もが偉大なことをできるわけではありません。でも、小さなことを大きな愛をもって行うことはできます」</q></td><td><span class="origin">マザー・テレサ・センターは、実際の発言ではなく言い換えとしている。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「今日の最も重い病は、ハンセン病でも結核でもなく、自分は誰からも必要とされていないという思いです」</q></td><td><span class="origin">1971年</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">86. アル・カポネ</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「優しい言葉だけより、優しい言葉に銃を添えたほうが多くを得られる」</q></td><td><span class="origin">コメディアン、アーウィン・コーリーのジョーク。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「私はただの商売人だ。人々が欲しがるものを与えているだけだ」</q></td><td></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">87. ヘンリー・フォード</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「もし人々に何が欲しいかと尋ねていたら、もっと速い馬が欲しいと答えただろう」</q></td><td><span class="origin">本人が言ったという記録はない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「黒であるかぎり、お客は好きな色の車を選べる」</q></td><td><span class="origin">1922年、自伝</span></td></tr>
 <tr class="is-real"><th scope="row">88. ココ・シャネル</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「流行は過ぎ去るが、スタイルは残る」</q></td><td><span class="origin">雑誌インタビュー（1965年）</span></td></tr>
-<tr class="is-fake"><th scope="row">89. ウォルト・ディズニー</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「夢見ることができれば、それは実現できる」</q></td><td><span class="origin">ディズニーの社員トム・フィッツジェラルドが書いた言葉。</span> <span class="truth"><strong>本当の言葉：</strong> 「ただ一つ、決して忘れないでほしい。すべては一匹のネズミから始まったということを」 <span class="where">(1954年)</span></span></td></tr>
-<tr class="is-altered"><th scope="row">90. チャップリン</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「人生はクローズアップで見れば悲劇だが、ロングショットで見れば喜劇だ」</q></td><td><span class="origin">1972年に新聞が伝えた言葉。</span> <span class="truth"><strong>本当の言葉：</strong> 「我々は考えすぎて、感じることが少なすぎる」 <span class="where">(『独裁者』、1940年)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">91. マリリン・モンロー</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「最悪のときの私を受け止められないなら、最高のときの私にふさわしくない」</q></td><td><span class="origin">出典不明。</span> <span class="truth"><strong>本当の言葉：</strong> 「寝るときに何を着るかって？ シャネルの5番よ」 <span class="where">(1952年)</span></span></td></tr>
-<tr class="is-fake"><th scope="row">92. オードリー・ヘプバーン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「美しい唇のためには、優しい言葉だけを話しなさい」</q></td><td><span class="origin">作家サム・レヴェンソンの文。ヘプバーンが好んで引用した。</span> <span class="truth"><strong>本当の言葉：</strong> 「ユニセフが子どもたちにとってどんな存在か、私は証言できます。第二次世界大戦の直後に助けてもらった一人だからです」</span></td></tr>
-<tr class="is-altered"><th scope="row">93. エルヴィス・プレスリー</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「真実は太陽のようなものだ。しばらくは遮れても、消えてなくなりはしない」</q></td><td><span class="origin">聖書に書き込んだメモとされるが、確認されていない。</span> <span class="truth"><strong>本当の言葉：</strong> 「私が見た夢は、どれも百回はかなってきました」 <span class="where">(1971年、受賞スピーチ)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">89. ウォルト・ディズニー</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「夢見ることができれば、それは実現できる」</q></td><td><span class="origin">ディズニーの社員トム・フィッツジェラルドが書いた言葉。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「ただ一つ、決して忘れないでほしい。すべては一匹のネズミから始まったということを」</q></td><td><span class="origin">1954年</span></td></tr>
+<tr class="is-altered has-other"><th rowspan="2" scope="row">90. チャップリン</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「人生はクローズアップで見れば悲劇だが、ロングショットで見れば喜劇だ」</q></td><td><span class="origin">1972年に新聞が伝えた言葉。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「我々は考えすぎて、感じることが少なすぎる」</q></td><td><span class="origin">『独裁者』、1940年</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">91. マリリン・モンロー</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「最悪のときの私を受け止められないなら、最高のときの私にふさわしくない」</q></td><td><span class="origin">出典不明。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「寝るときに何を着るかって？ シャネルの5番よ」</q></td><td><span class="origin">1952年</span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">92. オードリー・ヘプバーン</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「美しい唇のためには、優しい言葉だけを話しなさい」</q></td><td><span class="origin">作家サム・レヴェンソンの文。ヘプバーンが好んで引用した。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「ユニセフが子どもたちにとってどんな存在か、私は証言できます。第二次世界大戦の直後に助けてもらった一人だからです」</q></td><td></td></tr>
+<tr class="is-altered has-other"><th rowspan="2" scope="row">93. エルヴィス・プレスリー</th><td class="said"><span class="verdict verdict--altered">変形・伝聞</span> <q>「真実は太陽のようなものだ。しばらくは遮れても、消えてなくなりはしない」</q></td><td><span class="origin">聖書に書き込んだメモとされるが、確認されていない。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「私が見た夢は、どれも百回はかなってきました」</q></td><td><span class="origin">1971年、受賞スピーチ</span></td></tr>
 <tr class="is-real"><th scope="row">94. ブルース・リー</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「友よ、水になれ」</q></td><td><span class="origin">テレビインタビュー（1971年）</span></td></tr>
 <tr class="is-real"><th scope="row">95. ジョン・レノン</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「人生とは、ほかの計画を立てるのに忙しくしている間に起こる出来事のことだ」</q></td><td><span class="origin">楽曲「Beautiful Boy」（1980年）から。似た言葉は以前からあった。</span></td></tr>
-<tr class="is-fake"><th scope="row">96. アンディ・ウォーホル</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「まず有名になれ。そうすれば、うんこをしても人々は拍手してくれる」</q></td><td><span class="origin">本人が言った記録はない。主に韓国で広まっている言葉。</span> <span class="truth"><strong>本当の言葉：</strong> 「金を稼ぐことは芸術であり、うまくいっているビジネスは最高の芸術だ」 <span class="where">(1975年)</span></span></td></tr>
+<tr class="is-fake has-other"><th rowspan="2" scope="row">96. アンディ・ウォーホル</th><td class="said"><span class="verdict verdict--fake">偽物</span> <q>「まず有名になれ。そうすれば、うんこをしても人々は拍手してくれる」</q></td><td><span class="origin">本人が言った記録はない。主に韓国で広まっている言葉。</span></td></tr>
+<tr class="other"><td class="said"><span class="other-label">この人が実際に残した別の名言</span><span class="verdict verdict--real">本物</span> <q>「金を稼ぐことは芸術であり、うまくいっているビジネスは最高の芸術だ」</q></td><td><span class="origin">1975年</span></td></tr>
 <tr class="is-real"><th scope="row">97. モハメド・アリ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「蝶のように舞い、蜂のように刺す」</q></td><td><span class="origin">1964年、初のタイトル戦の頃</span></td></tr>
 <tr class="is-real"><th scope="row">98. マラドーナ</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「少しはマラドーナの頭で、少しは神の手で」</q></td><td><span class="origin">ワールドカップのイングランド戦（1986年）</span></td></tr>
 <tr class="is-real"><th scope="row">99. マイケル・ジャクソン</th><td class="said"><span class="verdict verdict--real">本物</span> <q>「嘘は短距離を走るが、真実はマラソンを走る」</q></td><td><span class="origin">報道向け声明（2003年）</span></td></tr>
