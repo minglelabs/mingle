@@ -73,3 +73,32 @@
     max-width: 96px;
   }
 }
+
+/* Phones: logo, blog link and language picker only. Legal is in the footer too, and the
+   picker already shows a flag, so the row fits without the logo and links overlapping. */
+@media (max-width: 480px) {
+  .nav-links a[href^="/legal"],
+  .language-picker > span {
+    display: none;
+  }
+
+  .brand {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 350px) {
+  .nav,
+  .nav-actions,
+  .brand {
+    gap: 7px;
+  }
+
+  .language-picker {
+    padding: 0 5px;
+  }
+
+  .language-picker select {
+    max-width: 74px;
+  }
+}
