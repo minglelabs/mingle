@@ -5,6 +5,8 @@ import { env } from './env';
 const SONIOX_WS_URL = 'wss://stt-rt.soniox.com/transcribe-websocket';
 const SAMPLE_RATE = 16000;
 const KEEPALIVE_IDLE_MS = 5000;
+/** Soniox documents a limit without its number; the phones' relay (mingle-stt) sends 200 at most too. */
+const AGENT_TEXT_MAX_CHARS = 200;
 
 type SonioxToken = {
     text?: string;
@@ -24,11 +26,13 @@ export type SttSegment = {
     finalizedAt: number;
     // Length of the spoken words (first to last), for billing.
     durationMs: number;
+    // Wall-clock time of the first spoken word.
+    speechStartAt: number;
     // Every language Soniox labeled in the line (the phone's sttLanguages).
     languages: string[];
 };
 
-export type SttPartial = { text: string; lang: string | null };
+export type SttPartial = { text: string; lang: string | null; /** Wall-clock times of the line's first word and of its last so far. */ speechStartAt: number; speechEndAt: number };
 
 /**
  * How lines are cut, as the speaker set it in the app (mingle-stt
@@ -67,6 +71,9 @@ export class SonioxStream extends EventEmitter {
     private stopped = false;
     private ready = false;
     private pending: Buffer[] = [];
+    /** Audio kept back while `holdMs` is set, oldest first. */
+    private held: { chunk: Buffer; at: number }[] = [];
+    private holdMs = 0;
     private finalText = '';
     private finalLangs = new Map<string, number>();
     private lastFinalEndMs = 0;
@@ -108,13 +115,46 @@ export class SonioxStream extends EventEmitter {
         const chunk = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
         if (this.audioStartedAt === 0) this.audioStartedAt = Date.now();
         this.sentMs += (samples.length / SAMPLE_RATE) * 1000;
-        if (!this.ready || !this.ws) {
-            this.pending.push(Buffer.from(chunk));
-            if (this.pending.length > 250) this.pending.shift();
-            return;
+        this.held.push({ chunk: Buffer.from(chunk), at: Date.now() });
+        this.releaseHeld();
+    }
+
+    /**
+     * Sends this speaker's audio `ms` late (0: at once, catching up on what was
+     * kept back). While someone else talks, their words have to reach Soniox
+     * before their echo in this microphone does; no audio is lost.
+     */
+    setHold(ms: number): void {
+        if (ms === this.holdMs) return;
+        this.holdMs = ms;
+        this.releaseHeld();
+    }
+
+    /**
+     * What this speaker's phone is playing (another person's words, or a
+     * translation read aloud). Soniox leaves its echo out of the transcript.
+     */
+    sendAgentText(text: string, endOfSegment = false): void {
+        if (this.stopped || !this.ready || !this.ws || (!text && !endOfSegment)) return;
+        const chars = Array.from(text);
+        do {
+            const piece = chars.splice(0, AGENT_TEXT_MAX_CHARS).join('');
+            this.ws.send(JSON.stringify({ type: 'agent_text', text: piece, end_of_segment: endOfSegment && chars.length === 0 }));
+        } while (chars.length > 0);
+    }
+
+    private releaseHeld(): void {
+        const due = Date.now() - this.holdMs;
+        while (this.held.length && (this.holdMs === 0 || this.held[0].at <= due)) {
+            const { chunk } = this.held.shift()!;
+            if (!this.ready || !this.ws) {
+                this.pending.push(chunk);
+                if (this.pending.length > 250) this.pending.shift();
+                continue;
+            }
+            this.ws.send(chunk);
+            this.lastSendAt = Date.now();
         }
-        this.ws.send(chunk);
-        this.lastSendAt = Date.now();
     }
 
     stop(): void {
@@ -141,6 +181,7 @@ export class SonioxStream extends EventEmitter {
                 num_channels: 1,
                 language_hints: [this.languageHint],
                 enable_language_identification: true,
+                enable_agent_text_input: true,
                 ...sonioxSegmentationConfig(this.segmentation),
             }));
             this.ready = true;
@@ -172,6 +213,8 @@ export class SonioxStream extends EventEmitter {
         }
         let nonFinal = '';
         let nonFinalLang: string | null = null;
+        let nonFinalStartMs = -1;
+        let nonFinalEndMs = -1;
         for (const token of message.tokens || []) {
             const text = token.text || '';
             if (token.is_final) {
@@ -185,6 +228,8 @@ export class SonioxStream extends EventEmitter {
                 if (typeof token.start_ms === 'number' && (this.firstFinalStartMs < 0 || token.start_ms < this.firstFinalStartMs)) this.firstFinalStartMs = token.start_ms;
             } else {
                 nonFinal += text;
+                if (nonFinalStartMs < 0 && typeof token.start_ms === 'number') nonFinalStartMs = token.start_ms;
+                if (typeof token.end_ms === 'number') nonFinalEndMs = token.end_ms;
                 nonFinalLang = token.language || nonFinalLang;
             }
         }
@@ -193,7 +238,11 @@ export class SonioxStream extends EventEmitter {
         }
         this.nonFinalText = nonFinal;
         const preview = (this.finalText + nonFinal).trim();
-        if (preview) this.emit('partial', { text: preview, lang: this.dominantLang() || nonFinalLang } satisfies SttPartial);
+        const startMs = this.firstFinalStartMs >= 0 ? this.firstFinalStartMs : nonFinalStartMs;
+        const speechStartAt = this.audioStartedAt > 0 && startMs >= 0 ? this.audioStartedAt + startMs : Date.now();
+        const endMs = Math.max(nonFinalEndMs, this.finalText ? this.lastFinalEndMs : -1);
+        const speechEndAt = this.audioStartedAt > 0 && endMs >= 0 ? this.audioStartedAt + endMs : Date.now();
+        if (preview) this.emit('partial', { text: preview, lang: this.dominantLang() || nonFinalLang, speechStartAt, speechEndAt } satisfies SttPartial);
     }
 
     // Silence mode: once the words stop for the speaker's silence, Soniox is
@@ -209,7 +258,7 @@ export class SonioxStream extends EventEmitter {
             }
             return;
         }
-        if (!pending || now - this.textChangedAt < this.segmentation.silenceMs) return;
+        if (!pending || now - this.textChangedAt < this.segmentation.silenceMs + this.holdMs) return;
         this.finalizeSentAt = now;
         this.ws.send(JSON.stringify({ type: 'finalize' }));
     }
@@ -238,10 +287,11 @@ export class SonioxStream extends EventEmitter {
         const durationMs = this.firstFinalStartMs >= 0 && this.lastFinalEndMs > this.firstFinalStartMs
             ? this.lastFinalEndMs - this.firstFinalStartMs
             : 0;
+        const speechStartAt = speechEndAt - durationMs;
         this.finalText = '';
         this.finalLangs.clear();
         this.firstFinalStartMs = -1;
         if (!text) return;
-        this.emit('segment', { text, lang, speechEndAt, finalizedAt, durationMs, languages } satisfies SttSegment);
+        this.emit('segment', { text, lang, speechStartAt, speechEndAt, finalizedAt, durationMs, languages } satisfies SttSegment);
     }
 }

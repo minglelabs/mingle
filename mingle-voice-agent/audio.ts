@@ -87,26 +87,3 @@ export function isVoiced(samples: Int16Array, threshold = 500): boolean {
     for (let i = 0; i < samples.length; i++) if (Math.abs(samples[i]) >= threshold) return true;
     return false;
 }
-
-// Character-bigram Dice similarity, used by the echo guard.
-export function textSimilarity(a: string, b: string): number {
-    const normalize = (value: string) => value.toLowerCase().replace(/[\s\p{P}]/gu, '');
-    const x = normalize(a);
-    const y = normalize(b);
-    if (!x || !y) return 0;
-    if (x === y) return 1;
-    const grams = (value: string) => {
-        const map = new Map<string, number>();
-        for (let i = 0; i < value.length - 1; i++) {
-            const gram = value.slice(i, i + 2);
-            map.set(gram, (map.get(gram) || 0) + 1);
-        }
-        return map;
-    };
-    const gx = grams(x);
-    const gy = grams(y);
-    let overlap = 0;
-    for (const [gram, count] of gx) overlap += Math.min(count, gy.get(gram) || 0);
-    const total = Math.max(1, x.length - 1) + Math.max(1, y.length - 1);
-    return (2 * overlap) / total;
-}

@@ -12,7 +12,8 @@ import {
     type RemoteTrack,
 } from '@livekit/rtc-node';
 import { env } from './env';
-import { textSimilarity } from './audio';
+import { isVoiced } from './audio';
+import { beganOver, findEchoOf, mayBeEcho, noteSound, waitsForWords, type Heard } from './echo-guard';
 import { ChunkQueue } from './chunk-queue';
 import { SonioxStream, type SttPartial, type SttSegment } from './soniox-stream';
 import { translateUtterance, type TranslateTurn } from './translate';
@@ -26,18 +27,20 @@ const LANE_SAMPLE_RATE = TTS_SAMPLE_RATE;
 const FRAME_MS = 20;
 const SAMPLES_PER_FRAME = (LANE_SAMPLE_RATE * FRAME_MS) / 1000;
 const STT_SAMPLE_RATE = 16000;
-// A line heard within this window that matches what a lane just played (or
-// what another speaker just said) is the speaker's mic picking up the call
-// audio, not new speech.
-const ECHO_WINDOW_MS = 12_000;
-const ECHO_SIMILARITY = 0.6;
+// How long what was heard on the call is kept, to find its echo in a microphone.
+const HEARD_WINDOW_MS = 12_000;
+// A phone that sends the others' voices back: its audio goes to Soniox this
+// much late while they talk, so their words (agent text) are there before
+// their echo. Measured with Soniox v6: all of the echo went, no real word did.
+const ECHO_HOLD_MS = 600;
+const OTHERS_QUIET_MS = 1_200;
+// A line of such a phone waits at most this long for the other's words.
+const ECHO_DECIDE_MS = 1_500;
 const RECENT_TURNS = 4;
 const PARTIAL_THROTTLE_MS = 150;
 const IDLE_LEAVE_MS = 30_000;
 export const CAPTION_TOPIC = 'interpreter';
 export const LANE_TRACK_PREFIX = 'tr:';
-
-type Recent = { text: string; at: number };
 
 // One published track per listening language. Lines are played strictly in
 // the order they were finalized; translation and TTS run ahead in parallel.
@@ -45,7 +48,9 @@ type Lane = {
     lang: string;
     source: AudioSource;
     chain: Promise<void>;
-    recent: Recent[];
+    /** What it read aloud lately. */
+    heard: Heard[];
+    playing: boolean;
 };
 
 type Speaker = {
@@ -56,7 +61,17 @@ type Speaker = {
     /** Their chosen translation model (the app's default when unset). */
     translationModel?: string;
     stream: AudioStream;
-    recent: Recent[];
+    /** What they said lately; the last one may still go on (`live`). */
+    heard: Heard[];
+    live: Heard | null;
+    /** Finished lines not yet known to be theirs or an echo. */
+    waiting: Heard[];
+    /** How much of the live line the others' streams were told (agent text). */
+    toldLength: number;
+    /** Their phone sent the others' voices back in this call. */
+    echoes: boolean;
+    /** When their microphone had sound. */
+    sounds: { startAt: number; endAt: number }[];
     partialSeq: number;
     /** The line being said: one id from its first partial to the saved room message. */
     lineId: string | null;
@@ -113,8 +128,8 @@ function isListening(participant: RemoteParticipant): boolean {
     return isInterpreting(participant) && participant.attributes.listen !== 'off';
 }
 
-function pruneRecent(list: Recent[], now: number): void {
-    while (list.length && now - list[0].at > ECHO_WINDOW_MS) list.shift();
+function pruneHeard(list: Heard[], now: number): void {
+    while (list.length && now - list[0].endAt > HEARD_WINDOW_MS) list.shift();
 }
 
 export class Interpreter {
@@ -199,7 +214,7 @@ export class Interpreter {
         const existing = this.lanes.get(lang);
         if (existing) return existing;
         const source = new AudioSource(LANE_SAMPLE_RATE, 1, 1000);
-        const lane: Lane = { lang, source, chain: Promise.resolve(), recent: [] };
+        const lane: Lane = { lang, source, chain: Promise.resolve(), heard: [], playing: false };
         this.lanes.set(lang, lane);
         const track = LocalAudioTrack.createAudioTrack(`${LANE_TRACK_PREFIX}${lang}`, source);
         const options = new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE });
@@ -221,7 +236,12 @@ export class Interpreter {
             lang,
             stt,
             stream,
-            recent: [],
+            heard: [],
+            live: null,
+            waiting: [],
+            toldLength: 0,
+            echoes: false,
+            sounds: [],
             partialSeq: 0,
             lineId: null,
             line: null,
@@ -244,12 +264,18 @@ export class Interpreter {
                 // Breaking out releases the reader and cancels the stream.
                 for await (const frame of stream) {
                     if (speaker.stopped) break;
-                    stt.write(frame.data);
+                    this.hear(speaker, frame.data);
                 }
             } catch (error) {
                 if (!speaker.stopped) console.warn(`[interpreter] audio stream ended`, error);
             }
         })();
+    }
+
+    private hear(speaker: Speaker, samples: Int16Array): void {
+        if (isVoiced(samples)) noteSound(speaker.sounds, Date.now());
+        speaker.stt.setHold(speaker.echoes && this.othersSound(speaker) ? ECHO_HOLD_MS : 0);
+        speaker.stt.write(samples);
     }
 
     private stopSpeaker(identity: string): void {
@@ -291,27 +317,88 @@ export class Interpreter {
             .map((participant) => participant.identity);
     }
 
-    private findEcho(speaker: Speaker, text: string, lang: string): string | null {
+    /** The lanes this person's phone plays. */
+    private lanesHeardBy(speaker: Speaker): Lane[] {
+        const participant = this.room.remoteParticipants.get(speaker.identity);
+        const lang = participant && isListening(participant) ? listenLangOf(participant) : null;
+        const lane = lang ? this.lanes.get(lang) : undefined;
+        return lane ? [lane] : [];
+    }
+
+    /** All this person was heard to say, decided or not: an echo is told by its later start. */
+    private wordsOf(speaker: Speaker): Heard[] {
+        return [...speaker.heard, ...speaker.waiting, ...(speaker.live ? [speaker.live] : [])];
+    }
+
+    /** What came out of this person's phone lately: the others and the translations read to them. */
+    private heardBy(speaker: Speaker): Heard[] {
         const now = Date.now();
-        const lane = this.lanes.get(lang);
-        const candidates: Recent[] = [];
-        if (lane) {
-            pruneRecent(lane.recent, now);
-            candidates.push(...lane.recent);
+        const heard: Heard[] = [];
+        for (const lane of this.lanesHeardBy(speaker)) {
+            pruneHeard(lane.heard, now);
+            heard.push(...lane.heard);
         }
         for (const other of this.speakers.values()) {
             if (other === speaker) continue;
-            pruneRecent(other.recent, now);
-            candidates.push(...other.recent);
+            pruneHeard(other.heard, now);
+            heard.push(...this.wordsOf(other));
         }
-        for (const candidate of candidates) {
-            if (textSimilarity(candidate.text, text) >= ECHO_SIMILARITY) return candidate.text;
+        return heard;
+    }
+
+    /** The line may be another's voice whose words are still on their way. */
+    private undecided(speaker: Speaker, said: Heard): boolean {
+        if (Date.now() - said.endAt > ECHO_DECIDE_MS + (speaker.echoes ? ECHO_HOLD_MS : 0)) return false;
+        const others = [...this.speakers.values()].filter((other) => other !== speaker);
+        // Until a phone here echoes, nobody's words wait.
+        if (!speaker.echoes && !others.some((other) => other.echoes)) return false;
+        return waitsForWords(said, others.map((other) => ({
+            stretches: other.sounds,
+            texts: this.wordsOf(other),
+        })));
+    }
+
+    private othersSound(speaker: Speaker): boolean {
+        const now = Date.now();
+        for (const other of this.speakers.values()) {
+            const sound = other === speaker ? undefined : other.sounds.at(-1);
+            if (!sound || now - sound.endAt >= OTHERS_QUIET_MS) continue;
+            // Their phone sending this person's own voice back is nobody talking.
+            if (other.echoes && beganOver(sound, speaker.sounds)) continue;
+            return true;
         }
-        return null;
+        return this.lanesHeardBy(speaker).some((lane) => lane.playing || now - (lane.heard.at(-1)?.endAt ?? 0) < OTHERS_QUIET_MS);
+    }
+
+    /**
+     * Tells the others' streams what they are hearing this person say, as it
+     * grows. Only a phone that echoes: on one that does not, Soniox left out a
+     * real "네" said right after the other's.
+     */
+    private tellOthers(speaker: Speaker, text: string, ended: boolean): void {
+        const added = text.slice(speaker.toldLength);
+        const told = speaker.toldLength > 0;
+        speaker.toldLength = ended ? 0 : Math.max(speaker.toldLength, text.length);
+        if (!added && !(ended && told)) return;
+        for (const other of this.speakers.values()) {
+            if (other !== speaker && other.echoes) other.stt.sendAgentText(added, ended);
+        }
     }
 
     private onPartial(speaker: Speaker, partial: SttPartial): void {
         const now = Date.now();
+        const said = { text: partial.text, startAt: partial.speechStartAt, endAt: partial.speechEndAt };
+        const heard = this.heardBy(speaker);
+        // The call's own sound in this microphone: not shown, and not told to
+        // the others' streams (it is their words, which would then be left out).
+        if (findEchoOf(said, heard)) {
+            speaker.echoes = true;
+            speaker.live = null;
+            return;
+        }
+        speaker.live = said;
+        if (mayBeEcho(said, heard) || this.undecided(speaker, said)) return;
+        this.tellOthers(speaker, partial.text, false);
         if (now - speaker.lastPartialAt < PARTIAL_THROTTLE_MS) return;
         speaker.lastPartialAt = now;
         // The same id as the line's room message (app-report.ts), so a reader's
@@ -356,8 +443,6 @@ export class Interpreter {
         }
         const line = speaker.line;
         if (line.inflight || !shouldRequestInterimFill(text, line.lastRequestedText)) return;
-        // The call's own audio picked up by this mic: its final is dropped too.
-        if (this.findEcho(speaker, text, sourceLang)) return;
         const previousState = this.previousStateOf(line, sourceLang);
         line.lastRequestedText = text;
         line.inflight = requestTranslate({ room: this.roomName, ...this.contextFor(speaker, line), ...this.readerHint(speaker, sourceLang), text, sourceLanguage: sourceLang, isFinal: false, ...(previousState ? { currentTurnPreviousState: previousState } : {}) })
@@ -404,26 +489,49 @@ export class Interpreter {
     private onSegment(speaker: Speaker, segment: SttSegment): void {
         speaker.partialSeq++;
         ++this.segmentSeq;
+        const shown = speaker.lineId !== null;
         const id = speaker.lineId ?? newLineId(this.roomName);
-        const partialId = id;
+        const said = { text: segment.text, startAt: segment.speechStartAt, endAt: segment.speechEndAt };
+        speaker.live = null;
         const line: Line = speaker.line && speaker.line.id === id
             ? speaker.line
             : { id, tail: { translatedSource: '', translations: {} }, lastRequestedText: '', inflight: null, spoken: {}, shown: {} };
         speaker.lineId = null;
         speaker.line = null;
+        speaker.waiting.push(said);
+        const decide = () => {
+            if (!speaker.stopped && this.undecided(speaker, said)) setTimeout(decide, 100);
+            else {
+                speaker.waiting.splice(speaker.waiting.indexOf(said), 1);
+                this.finishLine(speaker, segment, said, line, shown);
+            }
+        };
+        decide();
+    }
+
+    private finishLine(speaker: Speaker, segment: SttSegment, said: Heard, line: Line, shown: boolean): void {
+        const { id } = line;
+        const partialId = id;
+        const echo = findEchoOf(said, this.heardBy(speaker));
+        if (echo) {
+            speaker.echoes = true;
+            this.tellOthers(speaker, '', true);
+        } else {
+            speaker.heard.push(said);
+            this.tellOthers(speaker, segment.text, true);
+        }
         // Written down only for someone who reads it (the speaker included): a
         // line nobody has interpretation on for is dropped (not saved, not paid).
         if (!this.hasReaders(speaker)) return;
         const sourceLang = normalizeLang(segment.lang) || speaker.lang;
         this.stats.segments++;
-        const echo = this.findEcho(speaker, segment.text, sourceLang);
         if (echo) {
             this.stats.echoSuppressed++;
-            console.log(`[interpreter:${this.roomName}] echo suppressed from ${speaker.name}: "${segment.text}" ~ "${echo}"`);
-            this.send({ type: 'echo', id, partialId, speaker: speaker.identity, speakerName: speaker.name, lang: sourceLang, text: segment.text, matched: echo });
+            console.log(`[interpreter:${this.roomName}] echo suppressed from ${speaker.name}: ${segment.text.length}ch, shown=${shown}`);
+            // Taken back only where it was shown while it was said.
+            if (shown) this.send({ type: 'echo', id, partialId, speaker: speaker.identity, speakerName: speaker.name, lang: sourceLang, text: segment.text, matched: echo });
             return;
         }
-        speaker.recent.push({ text: segment.text, at: Date.now() });
         const recentTurns = this.turns.slice(-RECENT_TURNS);
         this.turns.push({ text: segment.text, lang: sourceLang });
         if (this.turns.length > 20) this.turns.shift();
@@ -524,7 +632,9 @@ export class Interpreter {
                             ...(segment ? { speechEndToPlayMs: playAt - segment.speechEndAt } : {}),
                         };
                         this.stats.interpreted++;
-                        lane.recent.push({ text, at: playAt });
+                        lane.playing = true;
+                        lane.heard.push({ text, startAt: playAt, endAt: Number.POSITIVE_INFINITY });
+                        this.tellListeners(lane, text);
                         console.log(`[interpreter:${this.roomName}] ${id} -> ${targetLang} "${text}" ${JSON.stringify(metrics)}`);
                         this.send({ type: 'play', id, lang: targetLang, text, playAt, metrics });
                         this.send({ type: 'lane', lang: targetLang, playing: true });
@@ -542,6 +652,9 @@ export class Interpreter {
                 this.send({ type: 'error', id, lang: targetLang, message });
             } finally {
                 if (playAt) {
+                    lane.playing = false;
+                    const sound = lane.heard.at(-1);
+                    if (sound) sound.endAt = Date.now();
                     const audioMs = Math.round((played / LANE_SAMPLE_RATE) * 1000);
                     const listeners = this.listenersFor(targetLang);
                     addUsage(this.usage, targetLang, listeners, audioMs);
@@ -551,6 +664,13 @@ export class Interpreter {
                 }
             }
         });
+    }
+
+    /** The streams of those a translation is read to are told its words before it plays. */
+    private tellListeners(lane: Lane, text: string): void {
+        for (const speaker of this.speakers.values()) {
+            if (speaker.echoes && this.lanesHeardBy(speaker).includes(lane)) speaker.stt.sendAgentText(text, true);
+        }
     }
 
     private carry = new Map<Lane, Int16Array>();
