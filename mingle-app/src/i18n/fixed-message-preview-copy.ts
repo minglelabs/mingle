@@ -1,5 +1,5 @@
 import { resolveLegalDocumentLocale, resolveSupportedLocaleTag, type LegalDocumentLocale } from './config'
-import { VOICE_CALL_ENDED_MESSAGE_TEXT, VOICE_CALL_MESSAGE_TEXT } from '@/lib/voice-call-message'
+import { VOICE_CALL_ENDED_MESSAGE_TEXT, VOICE_CALL_INVITE_MESSAGE_TEXT, VOICE_CALL_MESSAGE_TEXT } from '@/lib/voice-call-message'
 import { VOICE_MESSAGE_TEXT } from '@/lib/voice-message'
 import { resolveVoiceMessageCopy } from './voice-message-copy'
 import { voiceTalkCopy } from './voice-talk-copy'
@@ -33,6 +33,7 @@ export function localizeFixedMessagePreview(preview: string, locale: string): st
   const text = preview.trim()
   if (text === VOICE_MESSAGE_TEXT) return `🎤 ${resolveVoiceMessageCopy(locale).name}`
   if (text === VOICE_CALL_ENDED_MESSAGE_TEXT) return `📞 ${voiceTalkCopy(locale).ended}`
+  if (text === VOICE_CALL_INVITE_MESSAGE_TEXT) return `📞 ${voiceTalkCopy(locale).inviteTitle}`
   if (text !== PHOTO_MESSAGE_TEXT && text !== VOICE_CALL_MESSAGE_TEXT) return preview
   const copy = COPY[resolveLegalDocumentLocale(resolveSupportedLocaleTag(locale) || 'en')]
   return text === PHOTO_MESSAGE_TEXT ? `📷 ${copy.photo}` : `📞 ${copy.voiceTalk}`

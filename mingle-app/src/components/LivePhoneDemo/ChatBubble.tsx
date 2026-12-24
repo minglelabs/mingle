@@ -1676,7 +1676,8 @@ function ChatBubble({
     ? <>{messageColumn}</>
     : <>{avatarColumn}{messageColumn}</>
   // A solo-era turn carries no speakerUserId (see isOwnMessage), whoever sent it, so the server's own flag decides there.
-  const canRecall = !isDraft && !isRecalled && (utterance.sentByViewer === true || isOwnMessage)
+  // A call's or game's card is not somebody's words to take back.
+  const canRecall = !isDraft && !isRecalled && !announcementCard && (utterance.sentByViewer === true || isOwnMessage)
   // Photos carry no text of their own to translate again.
   const canRetranslate = !isDraft && !isRecalled && !messageImage && !wordlessVoice && !announcementCard
   const replyReference = isDraft || isRecalled ? null : buildMessageReplyReference(utterance)

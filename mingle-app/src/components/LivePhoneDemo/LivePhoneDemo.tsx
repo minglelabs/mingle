@@ -354,7 +354,7 @@ import VoiceTalkPanel, {
 } from './VoiceTalkPanel'
 import HashRushRoomLayer from '@/features/hash-rush/HashRushRoomLayer'
 import { VoiceTalkRoomContext, type VoiceTalkRoomState } from './voice-talk-room-context'
-import { voiceCallMessageOf, resolveJoiningVoiceCallId } from '@/lib/voice-call-message'
+import { awaitedVoiceCallMessageId, voiceCallMessageOf, resolveJoiningVoiceCallId, VOICE_CALL_MESSAGE_CHECKS_MS } from '@/lib/voice-call-message'
 import { takeVoiceRoomEntry } from '@/lib/voice-room-entry'
 import { takePostCallEntry } from '@/lib/post-call'
 import { DuoCallSelfFace } from './DuoCallStage'
@@ -2281,8 +2281,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const [voiceTalkReading, setVoiceTalkReading] = useState<{ lineId: string, lang: string } | null>(null)
   // Turning read-aloud on in a call asks the language, as speaker / earphone mode does.
   const [voiceTalkListenNoticeOpen, setVoiceTalkListenNoticeOpen] = useState(false)
-  const [voiceTalkState, setVoiceTalkState] = useState<{ live: boolean, joined: boolean, connected: boolean, callId: string | null }>(
-    { live: false, joined: false, connected: false, callId: null },
+  const [voiceTalkState, setVoiceTalkState] = useState<{ live: boolean, joined: boolean, connected: boolean, callId: string | null, callStartedAtMs: number | null }>(
+    { live: false, joined: false, connected: false, callId: null, callStartedAtMs: null },
   )
   // The interpreter's lines while they are being said (or just were), drawn
   // as live bubbles for this viewer while interpretation is on.
@@ -2357,9 +2357,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const [voiceTalkParticipants, setVoiceTalkParticipants] = useState<VoiceTalkParticipantChip[]>([])
   // When this phone began joining a call (kept until it is out of it).
   const [voiceTalkJoinStartedAtMs, setVoiceTalkJoinStartedAtMs] = useState<number | null>(null)
-  const handleVoiceTalkAvailability = useCallback((next: { live: boolean, joined: boolean, connected: boolean, callId: string | null }) => {
+  const handleVoiceTalkAvailability = useCallback((next: { live: boolean, joined: boolean, connected: boolean, callId: string | null, callStartedAtMs: number | null }) => {
     setVoiceTalkState((prev) => (
-      prev.live === next.live && prev.joined === next.joined && prev.connected === next.connected && prev.callId === next.callId ? prev : next
+      prev.live === next.live && prev.joined === next.joined && prev.connected === next.connected && prev.callId === next.callId && prev.callStartedAtMs === next.callStartedAtMs ? prev : next
     ))
     setVoiceTalkJoinStartedAtMs((prev) => (next.joined ? prev ?? Date.now() : null))
   }, [])
@@ -7164,6 +7164,26 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       announcements,
     })
   }, [utterances, voiceTalkJoinStartedAtMs, voiceTalkState.callId, voiceTalkState.joined])
+  // A call that starts or ends leaves a message, and the push that brings it
+  // can be lost: the room looks for it itself until it is there.
+  const lastVoiceCallIdRef = useRef<string | null>(null)
+  const { callId: liveVoiceCallId, callStartedAtMs: liveVoiceCallStartedAtMs } = voiceTalkState
+  useEffect(() => {
+    const previousCallId = lastVoiceCallIdRef.current
+    lastVoiceCallIdRef.current = liveVoiceCallId
+    // No such message in a 1:1 call from a post or the always-open room, and no end in a voice room.
+    if (headerMode !== 'conversation' || isDuoCall || alwaysInVoiceTalk || (isVoiceRoom && !liveVoiceCallId)) return
+    const awaited = awaitedVoiceCallMessageId({
+      previousCallId,
+      call: liveVoiceCallId ? { id: liveVoiceCallId, startedAtMs: liveVoiceCallStartedAtMs } : null,
+      now: Date.now(),
+    })
+    if (!awaited) return
+    const timers = VOICE_CALL_MESSAGE_CHECKS_MS.map((delay) => window.setTimeout(() => {
+      if (!utterancesRef.current.some((utterance) => utterance.id === awaited)) void refreshConversationMessages('push')
+    }, delay))
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [alwaysInVoiceTalk, headerMode, isDuoCall, isVoiceRoom, liveVoiceCallId, liveVoiceCallStartedAtMs, refreshConversationMessages])
   const voiceTalkRoom = useMemo<VoiceTalkRoomState | null>(() => (
     headerMode === 'conversation' && conversationId && voiceTalkAvailable
       ? {
