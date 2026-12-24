@@ -26,6 +26,8 @@ describe("ProfileImagePreview", () => {
     expect(html).toContain("Seamless conversations.");
     expect(html).toContain("Primary language");
     expect(html).toContain("Korean");
-    expect(html).toContain("rounded-[24px]");
+    // The photo fills the top 60% edge to edge, never a circle.
+    expect(html).toContain("h-[60%]");
+    expect(html).not.toContain("rounded-full border");
   });
 });

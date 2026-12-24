@@ -89,7 +89,8 @@ export type FeedPostCardProps = {
   onOpenComments: (postId: string) => void;
   onOpenActions: (postId: string) => void;
   onOpenAuthor: (authorId: string) => void;
-  onOpenImage: (src: string) => void;
+  /** `images`: all photos of the post when it has several, to swipe between in full screen. */
+  onOpenImage: (src: string, images?: readonly string[]) => void;
   onLikeChange: (postId: string, state: LikeState) => void;
   onFollowed: (authorId: string) => void;
   onToast: (message: string) => void;
@@ -499,11 +500,11 @@ export default function FeedPostCard({
         // The photo under the finger: in a carousel, the one being shown.
         const tapped = targetEl.closest("[data-feed-image]")?.getAttribute("src") ?? post.image?.url;
         if (onImage && !imageFailed && tapped) {
-          onOpenImage(tapped);
+          onOpenImage(tapped, carouselImages?.map((image) => image.url));
         }
       }, 320);
     },
-    [addLike, readOnly, imageFailed, onOpenImage, post.image],
+    [addLike, readOnly, imageFailed, onOpenImage, post.image, carouselImages],
   );
 
   useEffect(() => {
