@@ -14,6 +14,7 @@ import { canDrawImagesHere } from '@/server/operator-avatars/generate'
 import type { ImageEngine } from '@/server/seedream/client'
 import { runOperatorEngagement, type EngagementRunResult } from '@/server/operator-engagement/engagement'
 import { getAutomationSettings, getAutomationState, saveAutomationState } from './settings'
+import { isReviewQueueFull } from '@/server/operator-review/review-queue-limit'
 import { refreshOperatorPresence } from '@/server/operator-presence'
 import { refreshOperatorAvatarsForDay } from '@/server/operator-avatars/avatar-refresh'
 
@@ -208,10 +209,11 @@ function due(lastAt: string | null, intervalMs: number, now: Date): boolean {
 
 export type AutomationRunSummary = {
   avatar: 'off' | 'waiting' | 'none' | 'generated' | 'failed'
-  account: 'off' | 'waiting' | 'target_reached' | 'created' | 'failed'
-  posts: 'off' | 'waiting' | DailyPostsResult
+  /** `review_full`: enough waits for staff already, nothing new is made (review-queue-limit.ts). */
+  account: 'off' | 'waiting' | 'review_full' | 'target_reached' | 'created' | 'failed'
+  posts: 'off' | 'waiting' | 'review_full' | DailyPostsResult
   engagement: 'off' | 'waiting' | EngagementRunResult | 'failed'
-  avatarRefresh: 'off' | 'waiting' | 'none' | 'started'
+  avatarRefresh: 'off' | 'waiting' | 'review_full' | 'none' | 'started'
 }
 
 /** `noReference`: posts not written because no reference photo fits the account. */
@@ -223,8 +225,8 @@ export type DailyPostsResult = { accounts: number; written: number; failed: numb
  * more (staff, 2026-11-25: 40% one post, 20% another). Every post has a photo
  * drawn from the reference library (owner, 2026-12-22): an account no unused
  * library photo fits writes nothing, and a post reaches the review queue only
- * once its photo is drawn (one at a time, so the pool is not flooded). Never
- * throws.
+ * once its photo is drawn (one at a time, so the pool is not flooded). It stops
+ * as soon as enough waits for staff (review-queue-limit.ts). Never throws.
  */
 export async function writeDailyOperatorPosts(chancePercent: number, now: Date, random: () => number = Math.random, secondChancePercent = 0): Promise<DailyPostsResult> {
   if (!canDrawImagesHere()) return { accounts: 0, written: 0, failed: 0, noReference: 0 }
@@ -240,8 +242,16 @@ export async function writeDailyOperatorPosts(chancePercent: number, now: Date, 
     }))
     .filter((account) => account.count > 0)
   const result: DailyPostsResult = { accounts: picked.length, written: 0, failed: 0, noReference: 0 }
+  // In a random order: the first accounts would get every post once the day stops at a full queue.
+  for (let index = picked.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(Math.random() * (index + 1))
+    ;[picked[index], picked[other]] = [picked[other], picked[index]]
+  }
+  let full = false
   for (const { id, count } of picked) {
+    if (full) break
     try {
+      if (await isReviewQueueFull()) break
       const library = await referencePostKinds(id)
       const wanted = Math.min(count, library.photos)
       result.noReference += count - wanted
@@ -259,6 +269,7 @@ export async function writeDailyOperatorPosts(chancePercent: number, now: Date, 
       })).slice(0, wanted)
       result.failed += wanted - posts.length
       for (const post of posts) {
+        if (await isReviewQueueFull()) { full = true; break }
         let noReference = false
         const image = post.imagePrompt
           ? await drawReservePostImage(id, post.imagePrompt, undefined, undefined, { onNoReference: () => { noReference = true } })
@@ -310,6 +321,7 @@ export async function runOperatorAutomation(options: { now?: () => Date } = {}):
   if (settings.accounts.enabled) {
     const accountIntervalMs = WEEK_MS / settings.accounts.perWeek
     if (!due(state.lastAccountAt, accountIntervalMs, now())) summary.account = 'waiting'
+    else if (await isReviewQueueFull()) summary.account = 'review_full'
     else {
       console.info('[operator-automation] account_step_start')
       const step = await createNextSeedAccount(WORKER_CONTEXT, { totalTarget: settings.accounts.totalTarget, now: now(), inReview: true })
@@ -326,6 +338,8 @@ export async function runOperatorAutomation(options: { now?: () => Date } = {}):
   if (settings.posts.enabled) {
     const today = koreanDay(now())
     if (state.lastPostsDay === today) summary.posts = 'waiting'
+    // The day is not marked: once staff have cleared the queue, the day's posts are written after all.
+    else if (await isReviewQueueFull()) summary.posts = 'review_full'
     else {
       // Marked first: a restart mid-run must not write a second batch the same day.
       await saveAutomationState({ lastPostsDay: today })
@@ -348,6 +362,7 @@ export async function runOperatorAutomation(options: { now?: () => Date } = {}):
   if (settings.avatarRefresh.enabled) {
     const today = koreanDay(now())
     if (state.lastAvatarRefreshDay === today) summary.avatarRefresh = 'waiting'
+    else if (await isReviewQueueFull()) summary.avatarRefresh = 'review_full'
     else {
       // Marked first, as for the daily posts: a restart must not start a second batch the same day.
       await saveAutomationState({ lastAvatarRefreshDay: today })

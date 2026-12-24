@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   kinds: vi.fn(),
   fitText: vi.fn(),
   canDraw: vi.fn(() => true),
+  full: vi.fn(async () => false),
 }))
 
 vi.mock('@/lib/prisma', () => ({
@@ -34,6 +35,8 @@ vi.mock('@/server/operators/create-operator', () => ({ createOperatorAccount: vi
 vi.mock('@/server/operators/persona-draft', () => ({ generatePersonaDrafts: vi.fn() }))
 vi.mock('@/server/operators/seed-plan', () => ({ mostUnderrepresentedCountry: () => 'KR' }))
 
+vi.mock('@/server/operator-review/review-queue-limit', () => ({ isReviewQueueFull: m.full }))
+
 import { koreanDay, writeDailyOperatorPosts } from './worker'
 import { normalizeAutomationSettings, parseAutomationSettings } from './settings'
 
@@ -45,6 +48,9 @@ beforeEach(() => {
   m.reserveCreate.mockResolvedValue({ id: 'r1' })
   m.kinds.mockResolvedValue({ kinds: ['self', 'scene'], photos: 5 })
   m.canDraw.mockReturnValue(true)
+  m.full.mockResolvedValue(false)
+  // Leaves the accounts in their order (they are shuffled with it).
+  vi.spyOn(Math, 'random').mockReturnValue(0.999)
   m.draw.mockResolvedValue({ objectKey: 'post-images/a/1.jpg', width: 1280, height: 960 })
 })
 
@@ -69,6 +75,15 @@ describe('daily operator posts', () => {
     // The row is made with its photo already in.
     expect(m.reserveCreate.mock.calls[0][0].data).toMatchObject({ imageObjectKey: 'post-images/a/1.jpg', imageWidth: 1280 })
     expect(m.generate.mock.calls[0][0].photoKinds).toEqual(['self', 'scene'])
+  })
+
+  it('stops as soon as enough waits for staff', async () => {
+    m.userFindMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
+    m.generate.mockResolvedValue([{ topic: 'food', text: '라면', language: 'ko', imagePrompt: '[scene] ramen' }])
+    // Full once the first post is in.
+    m.full.mockImplementation(async () => m.reserveCreate.mock.calls.length >= 1)
+    expect(await writeDailyOperatorPosts(100, new Date('2026-11-01T00:00:00Z'), () => 0.5)).toEqual({ accounts: 3, written: 1, failed: 0, noReference: 0 })
+    expect(m.draw).toHaveBeenCalledTimes(1)
   })
 
   it('writes a second post for an account that also wins the second roll', async () => {

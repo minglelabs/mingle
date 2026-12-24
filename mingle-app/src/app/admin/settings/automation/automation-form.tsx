@@ -385,6 +385,7 @@ export function AutomationForm({ initial, imageModel }: { initial: Payload; imag
       <ul className="list-disc space-y-1 break-words pl-5 text-sm leading-6 text-slate-500">
         <li>사진은 계정의 성별·나이·나라·도시·소개에 맞춰 유형(얼굴, 가린 얼굴, 뒷모습, 몸 위주, 사물, 동물, 풍경 등)을 뽑아 만듭니다. 이미지 모델: {imageModel}</li>
         <li>수동 실행은 이 탭이 열려 있는 동안 하나씩 진행하고, 자동 규칙이 꺼져 있어도 동작합니다.</li>
+        <li>예약하지 않은 글·새 계정·새 프사가 검수에 합쳐서 10개 이상 있으면 새 계정, 새 글, 새 프사를 자동으로 만들지 않습니다. 10개 아래로 줄면 다시 만듭니다.</li>
         <li>자동으로 만든 계정과 매일 새 글은 바로 공개되지 않고 검수 대기열 맨 앞에 올라갑니다. 검수에서 게시해야 앱에 보입니다.</li>
       </ul>
     </form>

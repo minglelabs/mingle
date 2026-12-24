@@ -4,8 +4,23 @@ vi.mock('@/lib/prisma', () => ({ prisma: {} }))
 vi.mock('@/server/operator-avatars/generate', () => ({ requestAvatarImage: vi.fn() }))
 vi.mock('@/server/posts/post-image-storage', () => ({ putPostImage: vi.fn() }))
 
-import { buildPostImagePrompt, pickPostImageStyle } from './post-image'
+import { buildPostImagePrompt, isWritingReference, pickPostImageStyle } from './post-image'
 import { PHOTO_AXES, PHOTO_LIGHTS } from '@/server/operator-avatars/photo-realism'
+
+describe('library photos used as they are', () => {
+  const photo = (summary: string, kind: 'thing' | 'face' = 'thing', style: 'photo' | 'screenshot' = 'photo') => isWritingReference({ kind, summary, attributes: { style } as never })
+  it('is a page of writing or study material', () => {
+    expect(photo('Overhead photo of a handwritten spiral notebook page lying on a wooden table. Blue ink.')).toBe(true)
+    expect(photo('A photo of an open Korean textbook page (page number 242) on a wooden surface.')).toBe(true)
+    expect(photo('A close-up of a sheet of white paper across a dark wooden table, shot from above. It holds handwritten hangul.')).toBe(true)
+  })
+  it('is not a scene that only has a notebook in it, a person or a screenshot', () => {
+    expect(photo('Overhead view of a café table in warm wood tones. An open notebook lies on the right.')).toBe(false)
+    expect(photo('A tidy study desk set against a cream backdrop. A notebook with handwritten notes.')).toBe(false)
+    expect(photo('A woman writes in a notebook.', 'face')).toBe(false)
+    expect(photo('A screenshot of a handwritten note.', 'thing', 'screenshot')).toBe(false)
+  })
+})
 
 describe('post photo prompt', () => {
   it('describes a phone snapshot without people', () => {

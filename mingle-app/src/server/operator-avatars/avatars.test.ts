@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   setAvatar: vi.fn(),
   drafts: vi.fn(),
   createAccount: vi.fn(),
+  reviewFull: vi.fn(async () => false),
 }))
 
 vi.mock('@/lib/prisma', () => ({
@@ -25,6 +26,7 @@ vi.mock('@/lib/prisma', () => ({
   },
 }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: vi.fn() }))
+vi.mock('@/server/operator-review/review-queue-limit', () => ({ isReviewQueueFull: mocks.reviewFull }))
 vi.mock('@/server/operators/operator-avatar', () => ({ setOperatorAvatarFromBytes: mocks.setAvatar }))
 vi.mock('@/server/operators/persona-draft', () => ({ generatePersonaDrafts: mocks.drafts }))
 vi.mock('@/server/operators/create-operator', () => ({ createOperatorAccount: mocks.createAccount }))
@@ -395,6 +397,9 @@ describe('automation rules', () => {
     mocks.drafts.mockResolvedValue({ drafts: [{ name: 'Yui', handle: 'yui' }], missing: 0 })
     mocks.createAccount.mockResolvedValue({ userId: 'op_new', handle: 'yui', requestedHandle: 'yui', bioQueued: false })
     mocks.userFindFirst.mockResolvedValue(null) // no account without a photo
+    mocks.reviewFull.mockResolvedValueOnce(true)
+    expect(await runOperatorAutomation({ now: () => NOW })).toMatchObject({ account: 'review_full' })
+    expect(mocks.createAccount).not.toHaveBeenCalled()
     expect(await runOperatorAutomation({ now: () => NOW })).toMatchObject({ avatar: 'none', account: 'created', posts: 'off', engagement: 'off' })
     // The country is drawn by the plan's shares (staff 2026-11-28).
     expect(mocks.drafts.mock.calls[0][0]).toMatchObject({ count: 1, countries: [expect.any(String)] })
