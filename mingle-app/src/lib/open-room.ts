@@ -7,7 +7,13 @@ export const OPEN_ROOM_TOPIC_MAX = 20;
 export const OPEN_ROOM_PASSWORD_MIN = 4;
 export const OPEN_ROOM_PASSWORD_MAX = 32;
 
-export type OpenRoomPerson = { userId: string; name: string | null; image: string | null };
+export type OpenRoomPerson = {
+  userId: string;
+  name: string | null;
+  image: string | null;
+  /** 국적 (ISO 3166-1 alpha-2) for the flag on the photo. None: no flag. */
+  country?: string | null;
+};
 
 export type OpenRoomCard = {
   id: string;
@@ -95,7 +101,7 @@ export function parseOpenRooms(body: unknown): OpenRoomCard[] {
     const person = (value: unknown): OpenRoomPerson | null => {
       const candidate = value as Partial<OpenRoomPerson> | null;
       return candidate && typeof candidate.userId === "string"
-        ? { userId: candidate.userId, name: candidate.name ?? null, image: candidate.image ?? null }
+        ? { userId: candidate.userId, name: candidate.name ?? null, image: candidate.image ?? null, country: typeof candidate.country === "string" ? candidate.country : null }
         : null;
     };
     return [{

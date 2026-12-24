@@ -26,7 +26,7 @@ import {
 import type { ConversationChannelSummary } from '@/lib/app-conversations'
 import { parseRoomMemberSummaries } from './VoiceTalkPanel'
 import { openRoomPeopleNeedReload, resolveOpenRoomPeople, type OpenRoomMember } from './open-room-people'
-import { displayRoomTitle } from '@/lib/voice-lounge-title'
+import { displayRoomTitle } from '@/lib/royce-room-title'
 
 export type OpenRoomInfo = {
   id: string

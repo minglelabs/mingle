@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowDown, ArrowUp, ChevronUp, Crown, Hand, Headphones, Languages, Loader2, Mic, MicOff, PhoneCall, PhoneOff, Plus, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronUp, Clock, Crown, Hand, Headphones, Languages, Loader2, Mic, MicOff, PhoneCall, PhoneOff, Plus, Volume2, VolumeX } from 'lucide-react'
 import type { ReactNode } from 'react'
 import FlagEmoji from '@/components/flag-emoji'
 import { countryFlagEmoji } from '@/lib/nationality'
@@ -31,7 +31,7 @@ export type VoiceRoomSeat = {
   micOn: boolean
 }
 
-export type VoiceRoomListener = { userId: string; name: string | null; image: string | null; handRaised: boolean }
+export type VoiceRoomListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; invited?: boolean }
 export type VoiceRoomBystander = { id: string; name: string | null; image: string | null; viewing: boolean }
 
 export type VoiceRoomStageLabels = {
@@ -51,6 +51,8 @@ export type VoiceRoomStageLabels = {
   audience: string
   quiet: string
   toStage: string
+  /** A listener the host invited, who has not answered yet. */
+  invited: string
   offStage: string
   stepDown: string
   stepUp: string
@@ -72,7 +74,7 @@ export type VoiceRoomStageProps = {
   connecting: boolean
   /** The call has a stage: listeners raise a hand, the host moves people. */
   stageEnabled: boolean
-  /** The lounge (owner, 2026-12-08): taking the mic is going up on the stage, on one's own. */
+  /** Royce's room (owner, 2026-12-08): taking the mic is going up on the stage, on one's own. */
   stageOpen: boolean
   isHost: boolean
   myRole: 'speaker' | 'listener' | null
@@ -308,14 +310,14 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
                       </span>
                     ) : null}
                     {props.isHost ? (
-                      <span aria-hidden="true" className="absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white">
-                        <ArrowUp size={9} strokeWidth={3} />
+                      <span aria-hidden="true" data-invited={listener.invited ? '1' : '0'} className={`absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-white ring-2 ring-white ${listener.invited ? 'bg-slate-400' : 'bg-emerald-500'}`}>
+                        {listener.invited ? <Clock size={9} strokeWidth={3} /> : <ArrowUp size={9} strokeWidth={3} />}
                       </span>
                     ) : null}
                   </span>
                 )
                 return props.isHost ? (
-                  <button key={listener.userId} type="button" data-qa="voice-room-invite" aria-label={`${labels.toStage}: ${listener.name || ''}`} title={labels.toStage} disabled={props.busy} onClick={() => props.onInvite(listener.userId)} className="shrink-0 disabled:opacity-50">
+                  <button key={listener.userId} type="button" data-qa="voice-room-invite" aria-label={`${listener.invited ? labels.invited : labels.toStage}: ${listener.name || ''}`} title={listener.invited ? labels.invited : labels.toStage} disabled={props.busy} onClick={() => props.onInvite(listener.userId)} className="shrink-0 disabled:opacity-50">
                     {face}
                   </button>
                 ) : (
