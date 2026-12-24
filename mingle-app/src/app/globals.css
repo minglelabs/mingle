@@ -493,3 +493,17 @@ html[data-hash-rush-open="true"] [data-sonner-toaster] {
   .selfie-head-turn .selfie-head-features,
   .selfie-head-turn .selfie-head-outline { animation: none; }
 }
+
+/* A long press on a chat bubble opens our menu; iOS would otherwise select the
+   nearest selectable text, such as the "Stop" bar (room-text-selection.ts). */
+@media (pointer: coarse) {
+  html[data-chat-room-open] body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  html[data-chat-room-open] :is(input, textarea, [contenteditable="true"]) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
