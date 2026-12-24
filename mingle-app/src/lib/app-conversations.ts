@@ -2,6 +2,8 @@ import crypto from "crypto";
 import { normalizeMessageReplyReference, toRecalledMessageReplyReference, type MessageReplyReference } from "@/lib/message-reply";
 import { normalizeConversationMessageImage, type ConversationMessageImage } from '@/lib/conversation-image';
 import { normalizeVoiceCallMessage, type VoiceCallMessage } from '@/lib/voice-call-message';
+import type { VoiceTalkNotice } from '@/lib/voice-talk-notice';
+import { readVoiceTalkNotices } from '@/server/voice/voice-talk-presence';
 import { normalizeVoiceMessage, type VoiceMessage } from '@/lib/voice-message';
 import { normalizeHashRushMessage, type HashRushMessage } from '@/lib/hash-rush-message';
 import { readVoiceCaptionTag } from '@/lib/voice-caption';
@@ -233,6 +235,8 @@ export type ConversationHydrationState = {
   oldestMessageCursor: ConversationHydrationCursor | null;
   leaveNotices: ConversationHydrationLeaveNotice[];
   inviteNotices: ConversationHydrationInviteNotice[];
+  /** Who came into and left the room's voice talks, over this page's stretch of the room. */
+  voiceTalkNotices?: VoiceTalkNotice[];
   // UI chrome like the notices above, not a message: true while the room has
   // an ACTIVE, materialized member (a membership row with leftAt null) whose
   // account is run by HashChat staff. Clients show the pinned "HashChat staff
@@ -3672,6 +3676,13 @@ async function getConversationHydrationStateForRecord(args: {
     ? []
     : inviteRecords;
 
+  // Never on a public share page. Best-effort: they must not fail the room's history.
+  const voiceTalkNotices = cutoffMs !== null ? [] : await readVoiceTalkNotices({
+    sessionKey: conversationRecord.sessionKey,
+    since: hasMoreUtterances ? oldestMessage?.createdAt ?? null : null,
+    nameOf: (userId) => nameByUserId.get(userId) ?? null,
+  }).catch(() => []);
+
   const inviteNotices: ConversationHydrationInviteNotice[] = effectiveInviteRecords.map((invite) => {
     const inviteeBadge = badgeByUserId.get(invite.inviteeUserId)
       ?? resolveAccountBadge(pendingInviteeProfileById.get(invite.inviteeUserId));
@@ -3791,6 +3802,7 @@ async function getConversationHydrationStateForRecord(args: {
           messageId: oldestMessage.id,
         }
       : null,
+    voiceTalkNotices,
     leaveNotices: (members ?? [])
       .filter((member) => Boolean(member.leftAt))
       .map((member) => ({

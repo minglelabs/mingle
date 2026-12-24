@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { buildVoiceCaptionClientMessageId, voiceCaptionLineStartedAtMs } from '@/lib/voice-caption'
+import { formatVoiceCallDuration, normalizeVoiceCallMessage, resolveVoiceCallMessageState } from '@/lib/voice-call-message'
+import { mergeVoiceTalkNotices, normalizeVoiceTalkNotices, visibleVoiceTalkNotices, type VoiceTalkNotice } from '@/lib/voice-talk-notice'
+import { compareUtteranceOrder } from '@/components/LivePhoneDemo/utterance-order'
+import { localizeFixedMessagePreview } from '@/i18n/fixed-message-preview-copy'
+import { newLineId } from '../../../mingle-voice-agent/app-report'
+
+const notice = (id: string, kind: 'joined' | 'left', atMs: number, userId = 'u'): VoiceTalkNotice => ({ id, callId: 'c', userId, name: 'Mina', kind, atMs })
+
+describe('voice talk notices', () => {
+  it('leaves out a connection that dropped and came back', () => {
+    const list = [notice('1', 'joined', 1000), notice('2', 'left', 50_000), notice('3', 'joined', 55_000), notice('4', 'left', 90_000), notice('5', 'joined', 200_000)]
+    expect(visibleVoiceTalkNotices(list).map((n) => n.id)).toEqual(['1', '4', '5'])
+    expect(visibleVoiceTalkNotices([notice('1', 'left', 1000), notice('2', 'joined', 2000, 'other')])).toHaveLength(2)
+  })
+  it('keeps older notices when a newer page of the room comes', () => {
+    const old = [notice('1', 'joined', 1000)]
+    expect(mergeVoiceTalkNotices(old, [])).toBe(old)
+    expect(mergeVoiceTalkNotices(old, [notice('1', 'joined', 1000)])).toBe(old)
+    expect(mergeVoiceTalkNotices([notice('2', 'left', 3000)], old).map((n) => n.id)).toEqual(['1', '2'])
+    expect(normalizeVoiceTalkNotices([{ id: 'x' }, null, notice('1', 'left', 5)])).toHaveLength(1)
+  })
+})
+
+describe('the message of an ended voice talk', () => {
+  it('is never joinable, even while the room still lists the call as live', () => {
+    const message = normalizeVoiceCallMessage({ callId: 'c', ended: true, durationSec: 204 })!
+    expect(message).toEqual({ callId: 'c', ended: true, durationSec: 204 })
+    expect(resolveVoiceCallMessageState({ message, liveCallId: 'c', joined: false })).toBe('ended')
+    expect(normalizeVoiceCallMessage({ callId: 'c' })).toEqual({ callId: 'c' })
+  })
+  it('says how long it was, and shows in the list in the viewer’s language', () => {
+    expect([0, 204, 3725].map(formatVoiceCallDuration)).toEqual(['0:00', '3:24', '1:02:05'])
+    expect(localizeFixedMessagePreview('📞 Voice talk ended', 'ko')).toBe('📞 종료된 보이스톡')
+  })
+})
+
+describe('the place of a line said in a voice talk', () => {
+  it('is when its first words were written, the same live and saved', () => {
+    const at = Date.UTC(2026, 11, 24, 14, 0, 0)
+    const first = newLineId('voice-abc-mjk3x1', at)
+    const second = newLineId('voice-abc-mjk3x1', at + 400)
+    expect(voiceCaptionLineStartedAtMs(first)).toBe(at)
+    expect(voiceCaptionLineStartedAtMs('voice-abc-3f2b8c1e-1111-4222-8333-444455556666')).toBeNull()
+    expect(buildVoiceCaptionClientMessageId(first).length).toBeLessThan(190)
+    // The second line reached this phone first, and was finished and saved first.
+    const saved = { id: buildVoiceCaptionClientMessageId(second), createdAtMs: at + 9000, serverCreatedAtMs: voiceCaptionLineStartedAtMs(second)! }
+    const live = { id: buildVoiceCaptionClientMessageId(first), createdAtMs: at + 5000, serverCreatedAtMs: voiceCaptionLineStartedAtMs(first)! }
+    expect([saved, live].sort(compareUtteranceOrder)).toEqual([live, saved])
+  })
+})

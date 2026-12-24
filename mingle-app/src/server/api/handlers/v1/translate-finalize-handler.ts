@@ -1,3 +1,4 @@
+import { beginFinalize, type FinalizeResult } from '@/server/translation/finalize-outcomes'
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import {
@@ -489,9 +490,30 @@ function streamTranslateFinalize(request: NextRequest, body: Record<string, unkn
   return response
 }
 
+/** A message's final translation: its outcome is kept for the server's own delivery (finalize-outcomes.ts). */
 async function runTranslateFinalize(
   request: NextRequest,
   body: Record<string, unknown>,
+  onPartialTranslations?: PartialTranslationsListener,
+): Promise<NextResponse> {
+  const settle = body.isFinal === true
+    ? beginFinalize(
+      typeof body.sessionKey === 'string' ? body.sessionKey.trim() : null,
+      typeof body.clientMessageId === 'string' ? body.clientMessageId.trim() : null,
+    )
+    : () => undefined
+  try {
+    return await translateFinalize(request, body, settle, onPartialTranslations)
+  } finally {
+    // Refused, failed or empty: nothing was settled above.
+    settle(null)
+  }
+}
+
+async function translateFinalize(
+  request: NextRequest,
+  body: Record<string, unknown>,
+  onTranslated: (result: FinalizeResult) => void,
   onPartialTranslations?: PartialTranslationsListener,
 ): Promise<NextResponse> {
   const text = typeof body.text === 'string' ? body.text.trim() : ''
@@ -769,6 +791,12 @@ async function runTranslateFinalize(
         translations = own.translations
         if (own.mixed) meta = { ...meta, sourceLanguagesMixed: true }
         if (own.usage) meta = { ...meta, usage: meta.usage ? sumTranslationUsage(meta.usage, own.usage) : own.usage }
+      }
+      if (isFinal) {
+        onTranslated({
+          sourceText: text, translations, sourceLanguage: meta.sourceLanguage ?? null,
+          provider: meta.provider, model: meta.model,
+        })
       }
       const responsePayload: Record<string, unknown> = {
         translations,

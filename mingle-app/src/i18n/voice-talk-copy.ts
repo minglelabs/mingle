@@ -51,6 +51,13 @@ export type VoiceTalkCopy = {
   messageJoin: string
   joined: string
   ended: string
+  /** The small lines when somebody comes into or leaves the voice talk. */
+  noticeJoinedMe: string
+  noticeJoined: (name: string) => string
+  noticeLeftMe: string
+  noticeLeft: (name: string) => string
+  /** The message a voice talk leaves when it is over. */
+  endedTitle: string
 }
 
 const N = VOICE_TALK_MAX_SEATS
@@ -92,6 +99,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: '참여하기',
     joined: '참여 중',
     ended: '종료된 보이스톡',
+    noticeJoinedMe: '보이스톡에 들어갔습니다.',
+    noticeJoined: (name) => `${name}님이 보이스톡에 들어왔습니다.`,
+    noticeLeftMe: '보이스톡에서 나갔습니다.',
+    noticeLeft: (name) => `${name}님이 보이스톡에서 나갔습니다.`,
+    endedTitle: '보이스톡이 종료되었습니다.',
   },
   en: {
     start: 'Voice talk',
@@ -129,6 +141,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'Join',
     joined: 'In the call',
     ended: 'Voice talk ended',
+    noticeJoinedMe: 'You joined the voice talk.',
+    noticeJoined: (name) => `${name} joined the voice talk.`,
+    noticeLeftMe: 'You left the voice talk.',
+    noticeLeft: (name) => `${name} left the voice talk.`,
+    endedTitle: 'The voice talk has ended.',
   },
   ja: {
     start: 'ボイストーク',
@@ -166,6 +183,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: '参加する',
     joined: '参加中',
     ended: '終了したボイストーク',
+    noticeJoinedMe: 'ボイストークに参加しました。',
+    noticeJoined: (name) => `${name}さんがボイストークに参加しました。`,
+    noticeLeftMe: 'ボイストークから退出しました。',
+    noticeLeft: (name) => `${name}さんがボイストークから退出しました。`,
+    endedTitle: 'ボイストークが終了しました。',
   },
   'zh-CN': {
     start: '语音通话',
@@ -203,6 +225,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: '加入',
     joined: '通话中',
     ended: '语音通话已结束',
+    noticeJoinedMe: '你加入了语音通话。',
+    noticeJoined: (name) => `${name} 加入了语音通话。`,
+    noticeLeftMe: '你退出了语音通话。',
+    noticeLeft: (name) => `${name} 退出了语音通话。`,
+    endedTitle: '语音通话已结束。',
   },
   'zh-TW': {
     start: '語音通話',
@@ -240,6 +267,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: '加入',
     joined: '通話中',
     ended: '語音通話已結束',
+    noticeJoinedMe: '你加入了語音通話。',
+    noticeJoined: (name) => `${name} 加入了語音通話。`,
+    noticeLeftMe: '你離開了語音通話。',
+    noticeLeft: (name) => `${name} 離開了語音通話。`,
+    endedTitle: '語音通話已結束。',
   },
   fr: {
     start: 'Appel vocal',
@@ -277,6 +309,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'Rejoindre',
     joined: "Dans l'appel",
     ended: 'Appel vocal terminé',
+    noticeJoinedMe: "Vous avez rejoint l'appel vocal.",
+    noticeJoined: (name) => `${name} a rejoint l'appel vocal.`,
+    noticeLeftMe: "Vous avez quitté l'appel vocal.",
+    noticeLeft: (name) => `${name} a quitté l'appel vocal.`,
+    endedTitle: "L'appel vocal est terminé.",
   },
   de: {
     start: 'Sprachanruf',
@@ -314,6 +351,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'Beitreten',
     joined: 'Im Anruf',
     ended: 'Sprachanruf beendet',
+    noticeJoinedMe: 'Du bist dem Sprachanruf beigetreten.',
+    noticeJoined: (name) => `${name} ist dem Sprachanruf beigetreten.`,
+    noticeLeftMe: 'Du hast den Sprachanruf verlassen.',
+    noticeLeft: (name) => `${name} hat den Sprachanruf verlassen.`,
+    endedTitle: 'Der Sprachanruf ist beendet.',
   },
   es: {
     start: 'Llamada de voz',
@@ -351,6 +393,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'Unirse',
     joined: 'En la llamada',
     ended: 'Llamada de voz terminada',
+    noticeJoinedMe: 'Te uniste a la llamada de voz.',
+    noticeJoined: (name) => `${name} se unió a la llamada de voz.`,
+    noticeLeftMe: 'Saliste de la llamada de voz.',
+    noticeLeft: (name) => `${name} salió de la llamada de voz.`,
+    endedTitle: 'La llamada de voz ha terminado.',
   },
   pt: {
     start: 'Chamada de voz',
@@ -388,6 +435,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'Entrar',
     joined: 'Na chamada',
     ended: 'Chamada de voz encerrada',
+    noticeJoinedMe: 'Você entrou na chamada de voz.',
+    noticeJoined: (name) => `${name} entrou na chamada de voz.`,
+    noticeLeftMe: 'Você saiu da chamada de voz.',
+    noticeLeft: (name) => `${name} saiu da chamada de voz.`,
+    endedTitle: 'A chamada de voz foi encerrada.',
   },
   it: {
     start: 'Chiamata vocale',
@@ -425,6 +477,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'Partecipa',
     joined: 'In chiamata',
     ended: 'Chiamata vocale terminata',
+    noticeJoinedMe: 'Ora sei nella chiamata vocale.',
+    noticeJoined: (name) => `${name} è nella chiamata vocale.`,
+    noticeLeftMe: 'Hai lasciato la chiamata vocale.',
+    noticeLeft: (name) => `${name} ha lasciato la chiamata vocale.`,
+    endedTitle: 'La chiamata vocale è terminata.',
   },
   ru: {
     start: 'Голосовой звонок',
@@ -462,6 +519,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'Присоединиться',
     joined: 'В звонке',
     ended: 'Звонок завершён',
+    noticeJoinedMe: 'Вы присоединились к голосовому звонку.',
+    noticeJoined: (name) => `${name} теперь в голосовом звонке.`,
+    noticeLeftMe: 'Вы вышли из голосового звонка.',
+    noticeLeft: (name) => `${name} больше не в голосовом звонке.`,
+    endedTitle: 'Голосовой звонок завершён.',
   },
   ar: {
     start: 'مكالمة صوتية',
@@ -499,6 +561,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'انضمام',
     joined: 'في المكالمة',
     ended: 'انتهت المكالمة الصوتية',
+    noticeJoinedMe: 'انضممت إلى المكالمة الصوتية.',
+    noticeJoined: (name) => `انضم ${name} إلى المكالمة الصوتية.`,
+    noticeLeftMe: 'غادرت المكالمة الصوتية.',
+    noticeLeft: (name) => `غادر ${name} المكالمة الصوتية.`,
+    endedTitle: 'انتهت المكالمة الصوتية.',
   },
   hi: {
     start: 'वॉइस कॉल',
@@ -536,6 +603,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'जुड़ें',
     joined: 'कॉल में',
     ended: 'वॉइस कॉल खत्म',
+    noticeJoinedMe: 'आप वॉइस कॉल में शामिल हुए।',
+    noticeJoined: (name) => `${name} वॉइस कॉल में शामिल हुए।`,
+    noticeLeftMe: 'आपने वॉइस कॉल छोड़ दी।',
+    noticeLeft: (name) => `${name} ने वॉइस कॉल छोड़ दी।`,
+    endedTitle: 'वॉइस कॉल खत्म हो गई।',
   },
   th: {
     start: 'โทรด้วยเสียง',
@@ -573,6 +645,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'เข้าร่วม',
     joined: 'อยู่ในสาย',
     ended: 'การโทรด้วยเสียงสิ้นสุดแล้ว',
+    noticeJoinedMe: 'คุณเข้าร่วมการโทรด้วยเสียงแล้ว',
+    noticeJoined: (name) => `${name} เข้าร่วมการโทรด้วยเสียงแล้ว`,
+    noticeLeftMe: 'คุณออกจากการโทรด้วยเสียงแล้ว',
+    noticeLeft: (name) => `${name} ออกจากการโทรด้วยเสียงแล้ว`,
+    endedTitle: 'การโทรด้วยเสียงสิ้นสุดแล้ว',
   },
   vi: {
     start: 'Gọi thoại',
@@ -610,6 +687,11 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     messageJoin: 'Tham gia',
     joined: 'Đang trong cuộc gọi',
     ended: 'Cuộc gọi thoại đã kết thúc',
+    noticeJoinedMe: 'Bạn đã tham gia cuộc gọi thoại.',
+    noticeJoined: (name) => `${name} đã tham gia cuộc gọi thoại.`,
+    noticeLeftMe: 'Bạn đã rời cuộc gọi thoại.',
+    noticeLeft: (name) => `${name} đã rời cuộc gọi thoại.`,
+    endedTitle: 'Cuộc gọi thoại đã kết thúc.',
   },
 }
 

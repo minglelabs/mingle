@@ -1,5 +1,11 @@
 import { resolveNationalityCountry } from "@/lib/nationality";
 import { prisma } from "@/lib/prisma";
+import {
+  VOICE_CALL_ENDED_MESSAGE_TEXT,
+  buildVoiceCallEndedMessageClientId,
+  buildVoiceCallMessageClientId,
+} from "@/lib/voice-call-message";
+import { VOICE_CALL_JOINED_EVENT_TYPE, VOICE_CALL_LEFT_EVENT_TYPE } from "@/server/voice/voice-talk-presence";
 import type { VoiceCallRecord, VoiceStore, VoiceTx } from "@/server/voice/voice-calls";
 
 // Event recorded on the room's timeline when a call ends. The chat UI can
@@ -18,7 +24,25 @@ const callSelect = {
 
 type PrismaTx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
-function bindTx(tx: PrismaTx): VoiceTx {
+/** What open rooms have to load once the change is committed. */
+type RoomChange = { sessionKey: string | null; listsToo: boolean };
+
+function bindTx(tx: PrismaTx, change: RoomChange): VoiceTx {
+  // Only a call the room was told of ("<name> started a voice talk") says who
+  // comes and goes: not the lounge, whose talk is always on, nor the hidden
+  // room of a 1:1 voice talk from a post.
+  const announced = async (channelId: string, callId: string) => {
+    const channel = await tx.appConversationChannel.findUnique({
+      where: { id: channelId },
+      select: { sessionKey: true, isVoiceRoom: true },
+    });
+    if (!channel) return null;
+    const message = await tx.appMessage.findUnique({
+      where: { sessionKey_clientMessageId: { sessionKey: channel.sessionKey, clientMessageId: buildVoiceCallMessageClientId(callId) } },
+      select: { userId: true },
+    });
+    return message ? { ...channel, starterUserId: message.userId } : null;
+  };
   return {
     async findLiveCall(channelId) {
       return tx.appVoiceCall.findFirst({ where: { channelId, status: "live" }, select: callSelect });
@@ -152,18 +176,67 @@ function bindTx(tx: PrismaTx): VoiceTx {
           },
         },
       });
+      // The room is told, in the same card as the start. Not a voice room:
+      // entering and leaving one starts and ends its talk every time.
+      const room = await announced(input.channelId, input.callId);
+      if (!room || room.isVoiceRoom) return;
+      const clientMessageId = buildVoiceCallEndedMessageClientId(input.callId);
+      await tx.appMessage.upsert({
+        where: { sessionKey_clientMessageId: { sessionKey: room.sessionKey, clientMessageId } },
+        update: {},
+        create: {
+          userId: input.lastUserId ?? room.starterUserId,
+          sessionKey: room.sessionKey,
+          clientMessageId,
+          sourceLanguage: "en",
+          metadata: { voiceCall: { callId: input.callId, ended: true, durationSec: input.durationSec } },
+          contents: { create: { contentType: "SOURCE", language: "en", text: VOICE_CALL_ENDED_MESSAGE_TEXT } },
+        },
+      });
+      change.sessionKey = room.sessionKey;
+      change.listsToo = true;
+    },
+    async recordPresence(input) {
+      const room = await announced(input.channelId, input.callId);
+      if (!room) return;
+      await tx.appEventLog.create({
+        data: {
+          eventType: input.kind === "joined" ? VOICE_CALL_JOINED_EVENT_TYPE : VOICE_CALL_LEFT_EVENT_TYPE,
+          sessionKey: room.sessionKey,
+          metadata: { callId: input.callId, userId: input.userId },
+          createdAt: input.at,
+        },
+      });
+      change.sessionKey = room.sessionKey;
     },
   };
 }
 
+/** Open rooms load the new line or card; a failure only delays it until their next refresh. */
+async function tellRoom(change: RoomChange): Promise<void> {
+  if (!change.sessionKey) return;
+  try {
+    // Imported here: app-conversations reaches this module.
+    const { listChannelMemberUserIdsBySessionKey } = await import("@/lib/app-conversations");
+    const { notifyConversationMessage } = await import("@/server/conversation-realtime");
+    const members = change.listsToo ? await listChannelMemberUserIdsBySessionKey(change.sessionKey) : [];
+    await notifyConversationMessage(change.sessionKey, members, undefined, { timeoutMs: 3000 });
+  } catch (error) {
+    console.warn("[voice] room_notice_failed", error instanceof Error ? error.name : "unknown");
+  }
+}
+
 export const prismaVoiceStore: VoiceStore = {
   async withChannelLock(channelId, fn) {
-    return prisma.$transaction(async (tx) => {
+    const change: RoomChange = { sessionKey: null, listsToo: false };
+    const result = await prisma.$transaction(async (tx) => {
       // Serialize joins/leaves per channel so the 8-person cap and the
       // single-live-call rule hold under concurrent requests.
       await tx.$queryRaw`SELECT id FROM app.app_conversation_channels WHERE id = ${channelId} FOR UPDATE`;
-      return fn(bindTx(tx));
+      return fn(bindTx(tx, change));
     });
+    void tellRoom(change);
+    return result;
   },
   async findCallByRoom(livekitRoom): Promise<VoiceCallRecord | null> {
     return prisma.appVoiceCall.findUnique({ where: { livekitRoom }, select: callSelect });

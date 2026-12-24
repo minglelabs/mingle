@@ -5,6 +5,25 @@
 export type VoiceCallMessage = {
   /** The call this message announces. The button joins it while it is live. */
   callId: string
+  /** The message the call leaves when it is over (owner, 2026-12-24), with how long it was. */
+  ended?: true
+  durationSec?: number
+}
+
+/** The ended call's message, stored as its source text. */
+export const VOICE_CALL_ENDED_MESSAGE_TEXT = '📞 Voice talk ended'
+
+export function buildVoiceCallEndedMessageClientId(callId: string): string {
+  return `voice-call-ended-${callId}`
+}
+
+/** 204 -> "3:24", 3725 -> "1:02:05". */
+export function formatVoiceCallDuration(durationSec: number): string {
+  const total = Math.max(0, Math.floor(durationSec))
+  const two = (value: number) => String(value).padStart(2, '0')
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(total % 60)}` : `${minutes}:${two(total % 60)}`
 }
 
 /** Stored as the message's source text; shown where only text fits (room list preview). */
@@ -17,8 +36,13 @@ export function buildVoiceCallMessageClientId(callId: string): string {
 
 export function normalizeVoiceCallMessage(value: unknown): VoiceCallMessage | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const callId = (value as { callId?: unknown }).callId
-  return typeof callId === 'string' && callId.trim() ? { callId: callId.trim() } : null
+  const { callId, ended, durationSec } = value as { callId?: unknown; ended?: unknown; durationSec?: unknown }
+  if (typeof callId !== 'string' || !callId.trim()) return null
+  return {
+    callId: callId.trim(),
+    ...(ended === true ? { ended: true as const } : {}),
+    ...(ended === true && typeof durationSec === 'number' && durationSec >= 0 ? { durationSec } : {}),
+  }
 }
 
 /** What the Join button of an announcement does, given the room's call right now. */
@@ -31,7 +55,7 @@ export function resolveVoiceCallMessageState(input: {
   /** This phone is in the live call. */
   joined: boolean
 }): VoiceCallMessageState {
-  if (!input.liveCallId || input.liveCallId !== input.message.callId) return 'ended'
+  if (input.message.ended || !input.liveCallId || input.liveCallId !== input.message.callId) return 'ended'
   return input.joined ? 'joined' : 'joinable'
 }
 

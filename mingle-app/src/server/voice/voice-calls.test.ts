@@ -77,7 +77,7 @@ describe("voice calls", () => {
     expect(done).toEqual({ ended: true });
     expect(await getLiveCallView(store, CHANNEL)).toBeNull();
     expect(store.endedEvents).toEqual([
-      { channelId: CHANNEL, callId: "call-1", durationSec: 754, participantCount: 2 },
+      { channelId: CHANNEL, callId: "call-1", durationSec: 754, participantCount: 2, lastUserId: "user-2" },
     ]);
   });
 
@@ -238,3 +238,34 @@ describe('interpretation in a call', () => {
     expect(voiceCaptionViewers(off)).toEqual([])
   })
 })
+
+describe("who comes and goes in a call", () => {
+  const join = (store: ReturnType<typeof createMemoryVoiceStore>, userId: string) => joinVoiceCall(store, { channelId: "ch", userId, lang: "ko", interpretOn: false });
+
+  it("tells of everyone but the one who started it and the one who ended it", async () => {
+    const store = createMemoryVoiceStore();
+    const call = await join(store, "a");
+    await join(store, "b");
+    await join(store, "b");
+    await leaveVoiceCall(store, { channelId: "ch", userId: "a" });
+    await leaveVoiceCall(store, { channelId: "ch", userId: "a" });
+    await leaveVoiceCall(store, { channelId: "ch", userId: "b" });
+    expect(store.presence).toEqual([
+      { callId: call.id, userId: "b", kind: "joined" },
+      { callId: call.id, userId: "a", kind: "left" },
+    ]);
+    expect(store.endedEvents).toMatchObject([{ callId: call.id, lastUserId: "b" }]);
+  });
+
+  it("does not say twice what the media server reports too", async () => {
+    const store = createMemoryVoiceStore();
+    const call = await join(store, "a");
+    await join(store, "b");
+    const event = (name: string, identity: string) => applyLiveKitWebhookEvent(store, { event: name, room: { name: call.room }, participant: { identity } }, new Date());
+    await event("participant_joined", "b");
+    await event("participant_left", "b");
+    await event("participant_left", "b");
+    await event("participant_joined", "b");
+    expect(store.presence.map((entry) => entry.kind)).toEqual(["joined", "left", "joined"]);
+  });
+});

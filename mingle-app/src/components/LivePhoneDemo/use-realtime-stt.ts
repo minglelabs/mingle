@@ -17,6 +17,7 @@ import { MESSAGE_REACTIONS_REFRESH_EVENT } from '@/lib/message-reactions'
 import { MESSAGE_READ_RECEIPTS_REFRESH_EVENT } from '@/lib/message-read-receipts'
 import { publishRoomPresence } from '@/lib/room-presence'
 import { normalizeVoiceCallMessage } from '@/lib/voice-call-message'
+import { mergeVoiceTalkNotices, normalizeVoiceTalkNotices, type VoiceTalkNotice } from '@/lib/voice-talk-notice'
 import { isWordlessVoiceMessage, normalizeVoiceMessage } from '@/lib/voice-message'
 import { normalizeHashRushMessage } from '@/lib/hash-rush-message'
 import { normalizeMessageReplyReference, type MessageReplyReference } from '@/lib/message-reply'
@@ -1042,6 +1043,7 @@ type ConversationHydrationPayload = {
   leaveNotices?: ConversationHydrationLeaveNoticePayload[]
   recalledMessageIds?: string[]
   inviteNotices?: ConversationHydrationInviteNoticePayload[]
+  voiceTalkNotices?: unknown
   operatorDisclosure?: boolean
 }
 
@@ -3351,6 +3353,7 @@ export default function useRealtimeSTT({
   const [isSharedRoom, setIsSharedRoom] = useState(false)
   const [leaveNotices, setLeaveNotices] = useState<ConversationLeaveNotice[]>([])
   const [inviteNotices, setInviteNotices] = useState<ConversationInviteNotice[]>([])
+  const [voiceTalkNotices, setVoiceTalkNotices] = useState<VoiceTalkNotice[]>([])
   // Server-owned like the notices: whether the room has an active member run
   // by HashChat staff (hydration's operatorDisclosure). Drives the pinned
   // disclosure notice; false until the first hydration response.
@@ -4083,6 +4086,7 @@ export default function useRealtimeSTT({
     setInviteNotices((current) => (
       areConversationInviteNoticesEqual(current, nextInviteNotices) ? current : nextInviteNotices
     ))
+    setVoiceTalkNotices((current) => mergeVoiceTalkNotices(current, normalizeVoiceTalkNotices(payload.voiceTalkNotices)))
     setOperatorDisclosure(payload.operatorDisclosure === true)
     applyRecalledMessageIds(payload.recalledMessageIds)
     const nextMessageCount = normalizePersistedMessageCount(
@@ -4265,7 +4269,8 @@ export default function useRealtimeSTT({
         setInviteNotices((current) => (
           areConversationInviteNoticesEqual(current, nextInviteNotices) ? current : nextInviteNotices
         ))
-        setOperatorDisclosure(payload.operatorDisclosure === true)
+        setVoiceTalkNotices((current) => mergeVoiceTalkNotices(current, normalizeVoiceTalkNotices(payload.voiceTalkNotices)))
+    setOperatorDisclosure(payload.operatorDisclosure === true)
         applyRecalledMessageIds(payload.recalledMessageIds)
 
         const nextUsageSec = (
@@ -7959,6 +7964,7 @@ export default function useRealtimeSTT({
     persistedUtteranceCount,
     leaveNotices,
     inviteNotices,
+    voiceTalkNotices,
     operatorDisclosure,
     isInitialServerHydrationPending,
     replaceConversationHistoryForQa,

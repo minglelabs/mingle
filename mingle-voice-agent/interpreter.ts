@@ -78,6 +78,8 @@ type Line = {
     spoken: Record<string, string>;
     /** Per language, what readers were last sent. */
     shown: Record<string, string>;
+    /** The line is finished: an interim answer still on its way is not used. */
+    finished?: boolean;
 };
 
 export type InterpreterStats ={ segments: number; interpreted: number; echoSuppressed: number; errors: number };
@@ -360,7 +362,7 @@ export class Interpreter {
         line.lastRequestedText = text;
         line.inflight = requestTranslate({ room: this.roomName, ...this.contextFor(speaker, line), ...this.readerHint(speaker, sourceLang), text, sourceLanguage: sourceLang, isFinal: false, ...(previousState ? { currentTurnPreviousState: previousState } : {}) })
             .then((reply) => {
-                if (!reply?.tailFill) return;
+                if (!reply?.tailFill || line.finished) return;
                 line.tail = reply.tailFill;
                 this.showTranslations(line, reply.tailFill.translations, reply.provider);
                 for (const lang of this.spokenLanguages(speaker, sourceLang)) {
@@ -439,8 +441,9 @@ export class Interpreter {
             finalizedAt: segment.finalizedAt,
         });
         void (async () => {
-            // The last clause request finishes first: the final keeps what it fixed.
-            await line.inflight?.catch(() => undefined);
+            // Not held up by a clause request still running (it cost up to a second
+            // after every short line): the final translates all it had not fixed.
+            line.finished = true;
             const context = this.contextFor(speaker, line);
             const previousState = this.previousStateOf(line, sourceLang);
             const reply = await requestTranslate({

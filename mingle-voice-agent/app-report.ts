@@ -148,7 +148,12 @@ export async function requestSpeakerStt(room: string, speaker: string): Promise<
     }
 }
 
-/** A line id that stays unique across interpreter restarts in the same room. */
-export function newLineId(room: string): string {
-    return `${room}-${randomUUID()}`;
+/**
+ * A line id that stays unique across interpreter restarts in the same room.
+ * It carries the moment the line's first words were written down: every phone
+ * places the line by it, while it is said and once it is saved
+ * (mingle-app `voiceCaptionLineStartedAtMs`), so lines never change places.
+ */
+export function newLineId(room: string, now = Date.now()): string {
+    return `${room}-t${now.toString(36)}-${randomUUID()}`;
 }

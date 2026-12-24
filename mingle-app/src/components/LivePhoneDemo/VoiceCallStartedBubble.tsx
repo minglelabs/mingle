@@ -1,7 +1,7 @@
 'use client'
 
 import { Phone, PhoneOff } from 'lucide-react'
-import { resolveVoiceCallMessageState, type VoiceCallMessage } from '@/lib/voice-call-message'
+import { formatVoiceCallDuration, resolveVoiceCallMessageState, type VoiceCallMessage } from '@/lib/voice-call-message'
 import { useVoiceTalkRoom } from './voice-talk-room-context'
 import { voiceTalkCopy } from '@/i18n/voice-talk-copy'
 import VoiceTalkParticipantStrip from './VoiceTalkParticipantStrip'
@@ -9,7 +9,8 @@ import VoiceTalkParticipantStrip from './VoiceTalkParticipantStrip'
 /**
  * The message a voice talk leaves when it starts: who started it, and a Join
  * button that works for as long as that call is live. Declining the call when
- * it rang does not remove this, so it is also the way back in.
+ * it rang does not remove this, so it is also the way back in. The message a
+ * call leaves when it is over is the same card, always in its ended look.
  */
 export default function VoiceCallStartedBubble(props: {
   message: VoiceCallMessage
@@ -23,13 +24,15 @@ export default function VoiceCallStartedBubble(props: {
     ? resolveVoiceCallMessageState({ message: props.message, liveCallId: room.liveCallId, joined: room.joined })
     : 'ended'
   const name = props.speakerName.trim()
-  const title = props.isOwnMessage ? copy.messageStartedByMe : name ? copy.startedBy(name) : copy.startedBySomeone
+  const ended = props.message.ended === true
+  const title = ended ? copy.endedTitle : props.isOwnMessage ? copy.messageStartedByMe : name ? copy.startedBy(name) : copy.startedBySomeone
   const live = state !== 'ended'
 
   return (
     <div
       data-voice-call-message={props.message.callId}
       data-voice-call-state={state}
+      data-voice-call-ended-message={ended ? '' : undefined}
       className={`w-[min(260px,100%)] rounded-2xl border px-3.5 py-3 shadow-sm ${
         live ? 'border-emerald-200 bg-emerald-50' : 'border-gray-200 bg-gray-50'
       }`}
@@ -64,7 +67,7 @@ export default function VoiceCallStartedBubble(props: {
           data-qa="voice-call-message-status"
           className={`mt-2 text-center text-[0.8rem] font-medium ${state === 'joined' ? 'text-emerald-700' : 'text-gray-400'}`}
         >
-          {state === 'joined' ? copy.joined : copy.ended}
+          {state === 'joined' ? copy.joined : ended ? formatVoiceCallDuration(props.message.durationSec ?? 0) : copy.ended}
         </p>
       )}
     </div>
