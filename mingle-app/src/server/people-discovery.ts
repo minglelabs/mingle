@@ -4,8 +4,10 @@ import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
 
 /**
  * People discovery for the home (홈) tab: a grid of other users. People who
- * are online now come first, then Korean speakers for a foreigner and
- * foreigners for a Korean, newest activity first inside each group.
+ * are online now come first, then everyone seen in the last twelve hours,
+ * strictly by when they were last here (owner, 2026-12-24), then the rest.
+ * Among those online and among the rest, Korean speakers come first for a
+ * foreigner and foreigners for a Korean.
  *
  * Ranked in SQL over the whole candidate set. `tier` packs the ordering keys
  * before `lastSeenAt`: three times the group below, plus how likely an
@@ -20,6 +22,8 @@ import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
  * 2026-12-02), plus 8 for "recently active" (seen in the last
  * RECENTLY_ACTIVE_WINDOW_MS but not online) or 16 for everyone else. So
  * groups 0-7 are online now, 8-15 recently active, 16-19 the rest.
+ * "Recently active" has one tier for members (24) and one after it for
+ * operator accounts (36): none of the other keys count there, only the time.
  * Pagination is keyset on (tier asc, lastSeenAt desc, id desc). Someone can go
  * offline between two pages and show up again; the client drops repeats.
  *
@@ -210,6 +214,11 @@ export function buildPeopleDiscoverySql({
     ) THEN 0
     ELSE 1 END`;
 
+  const tier = Prisma.sql`(CASE
+    WHEN u.last_seen_at < (${onlineSince}::timestamptz AT TIME ZONE 'UTC')
+      AND u.last_seen_at >= (${recentSince}::timestamptz AT TIME ZONE 'UTC') THEN ${onlineRank} * 3
+    ELSE (${onlineRank} + ${sideRank} + ${photoRank}) * 3 + ${reachRank} END)::int`;
+
   // Born between these dates = the age range (today in UTC).
   const yearsAgo = (years: number) => {
     const date = new Date(now);
@@ -243,7 +252,7 @@ export function buildPeopleDiscoverySql({
       SELECT
         u.id,
         u.last_seen_at,
-        ((${onlineRank} + ${sideRank} + ${photoRank}) * 3 + ${reachRank})::int AS tier
+        ${tier} AS tier
       FROM app.app_users u
       WHERE u.is_active = true
         AND u.is_deleted = false
