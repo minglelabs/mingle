@@ -1,7 +1,7 @@
 'use client'
 
 import { Phone, PhoneOff } from 'lucide-react'
-import { formatVoiceCallDuration, resolveVoiceCallMessageState, type VoiceCallMessage } from '@/lib/voice-call-message'
+import { resolveVoiceCallMessageState, type VoiceCallMessage } from '@/lib/voice-call-message'
 import { useVoiceTalkRoom } from './voice-talk-room-context'
 import { voiceTalkCopy } from '@/i18n/voice-talk-copy'
 import VoiceTalkParticipantStrip from './VoiceTalkParticipantStrip'
@@ -10,7 +10,8 @@ import VoiceTalkParticipantStrip from './VoiceTalkParticipantStrip'
  * The message a voice talk leaves when it starts: who started it, and a Join
  * button that works for as long as that call is live. Declining the call when
  * it rang does not remove this, so it is also the way back in. The message a
- * call leaves when it is over is the same card, always in its ended look.
+ * call leaves when it is over is the same card, always in its ended look,
+ * with nothing under its title.
  */
 export default function VoiceCallStartedBubble(props: {
   message: VoiceCallMessage
@@ -62,12 +63,12 @@ export default function VoiceCallStartedBubble(props: {
         >
           {copy.messageJoin}
         </button>
-      ) : (
+      ) : ended ? null : (
         <p
           data-qa="voice-call-message-status"
           className={`mt-2 text-center text-[0.8rem] font-medium ${state === 'joined' ? 'text-emerald-700' : 'text-gray-400'}`}
         >
-          {state === 'joined' ? copy.joined : ended ? formatVoiceCallDuration(props.message.durationSec ?? 0) : copy.ended}
+          {state === 'joined' ? copy.joined : copy.ended}
         </p>
       )}
     </div>

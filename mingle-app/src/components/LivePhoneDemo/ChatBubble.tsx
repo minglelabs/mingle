@@ -28,7 +28,7 @@ import ConversationImageBubble from './ConversationImageBubble'
 import VoiceCallStartedBubble from './VoiceCallStartedBubble'
 import HashRushStartedBubble from './HashRushStartedBubble'
 import { normalizeHashRushMessage, type HashRushMessage } from '@/lib/hash-rush-message'
-import { normalizeVoiceCallMessage, type VoiceCallMessage } from '@/lib/voice-call-message'
+import { voiceCallMessageOf, type VoiceCallMessage } from '@/lib/voice-call-message'
 import { isWordlessVoiceMessage, normalizeVoiceMessage, type VoiceMessage } from '@/lib/voice-message'
 import VoiceMessageBubble, { VoiceMessagePlayRow } from './VoiceMessageBubble'
 import { normalizeConversationMessageImage, type ConversationMessageImage } from '@/lib/conversation-image'
@@ -951,7 +951,7 @@ function ChatBubble({
   const voiceRecording = isRecalled ? undefined : normalizeVoiceMessage(utterance.voiceMessage)
   // Once its words are written down it is a text bubble with the recording on top.
   const wordlessVoice = isWordlessVoiceMessage(utterance) ? voiceRecording : undefined
-  const voiceCallMessage = isRecalled ? null : normalizeVoiceCallMessage(utterance.voiceCall)
+  const voiceCallMessage = isRecalled ? null : voiceCallMessageOf(utterance)
   const hashRushMessage = isRecalled ? null : normalizeHashRushMessage(utterance.hashRush)
   // A card (a call or a game that started), not text: no language row, no controls.
   const announcementCard = !!voiceCallMessage || !!hashRushMessage

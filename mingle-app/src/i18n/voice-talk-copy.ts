@@ -103,7 +103,7 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeJoined: (name) => `${name}님이 보이스톡에 들어왔습니다.`,
     noticeLeftMe: '보이스톡에서 나갔습니다.',
     noticeLeft: (name) => `${name}님이 보이스톡에서 나갔습니다.`,
-    endedTitle: '보이스톡이 종료되었습니다.',
+    endedTitle: '보이스톡을 종료했습니다.',
   },
   en: {
     start: 'Voice talk',
@@ -187,7 +187,7 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeJoined: (name) => `${name}さんがボイストークに参加しました。`,
     noticeLeftMe: 'ボイストークから退出しました。',
     noticeLeft: (name) => `${name}さんがボイストークから退出しました。`,
-    endedTitle: 'ボイストークが終了しました。',
+    endedTitle: 'ボイストークを終了しました。',
   },
   'zh-CN': {
     start: '语音通话',

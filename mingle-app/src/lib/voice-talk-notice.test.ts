@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildVoiceCaptionClientMessageId, voiceCaptionLineStartedAtMs } from '@/lib/voice-caption'
-import { formatVoiceCallDuration, normalizeVoiceCallMessage, resolveVoiceCallMessageState } from '@/lib/voice-call-message'
+import { normalizeVoiceCallMessage, resolveVoiceCallMessageState, voiceCallMessageOf } from '@/lib/voice-call-message'
 import { mergeVoiceTalkNotices, normalizeVoiceTalkNotices, visibleVoiceTalkNotices, type VoiceTalkNotice } from '@/lib/voice-talk-notice'
 import { compareUtteranceOrder } from '@/components/LivePhoneDemo/utterance-order'
 import { localizeFixedMessagePreview } from '@/i18n/fixed-message-preview-copy'
@@ -30,8 +30,12 @@ describe('the message of an ended voice talk', () => {
     expect(resolveVoiceCallMessageState({ message, liveCallId: 'c', joined: false })).toBe('ended')
     expect(normalizeVoiceCallMessage({ callId: 'c' })).toEqual({ callId: 'c' })
   })
-  it('says how long it was, and shows in the list in the viewer’s language', () => {
-    expect([0, 204, 3725].map(formatVoiceCallDuration)).toEqual(['0:00', '3:24', '1:02:05'])
+  it('is an end also in a copy an older page kept without the mark', () => {
+    expect(voiceCallMessageOf({ id: 'voice-call-ended-c', voiceCall: { callId: 'c' } })).toEqual({ callId: 'c', ended: true })
+    expect(voiceCallMessageOf({ id: 'voice-call-c', voiceCall: { callId: 'c' } })).toEqual({ callId: 'c' })
+    expect(voiceCallMessageOf({ id: 'voice-call-ended-c' })).toBeNull()
+  })
+  it('shows in the list in the viewer’s language', () => {
     expect(localizeFixedMessagePreview('📞 Voice talk ended', 'ko')).toBe('📞 종료된 보이스톡')
   })
 })
