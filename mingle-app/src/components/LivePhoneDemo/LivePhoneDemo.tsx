@@ -354,7 +354,7 @@ import VoiceTalkPanel, {
 } from './VoiceTalkPanel'
 import HashRushRoomLayer from '@/features/hash-rush/HashRushRoomLayer'
 import { VoiceTalkRoomContext, type VoiceTalkRoomState } from './voice-talk-room-context'
-import { normalizeVoiceCallMessage, resolveJoiningVoiceCallId } from '@/lib/voice-call-message'
+import { voiceCallMessageOf, resolveJoiningVoiceCallId } from '@/lib/voice-call-message'
 import { takeVoiceRoomEntry } from '@/lib/voice-room-entry'
 import { takePostCallEntry } from '@/lib/post-call'
 import { DuoCallSelfFace } from './DuoCallStage'
@@ -7154,8 +7154,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     if (!voiceTalkState.joined || voiceTalkState.callId) return null
     const announcements: Array<{ callId: string, createdAtMs: number | null }> = []
     for (const utterance of utterances) {
-      const callId = utterance.recalled ? null : normalizeVoiceCallMessage(utterance.voiceCall)?.callId
-      if (callId && !normalizeVoiceCallMessage(utterance.voiceCall)?.ended) announcements.push({ callId, createdAtMs: utterance.createdAtMs ?? null })
+      const voiceCall = utterance.recalled ? null : voiceCallMessageOf(utterance)
+      if (voiceCall && !voiceCall.ended) announcements.push({ callId: voiceCall.callId, createdAtMs: utterance.createdAtMs ?? null })
     }
     return resolveJoiningVoiceCallId({
       joined: voiceTalkState.joined,

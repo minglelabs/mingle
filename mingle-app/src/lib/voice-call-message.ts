@@ -5,7 +5,7 @@
 export type VoiceCallMessage = {
   /** The call this message announces. The button joins it while it is live. */
   callId: string
-  /** The message the call leaves when it is over (owner, 2026-12-24), with how long it was. */
+  /** The message the call leaves when it is over (owner, 2026-12-24). */
   ended?: true
   durationSec?: number
 }
@@ -13,17 +13,10 @@ export type VoiceCallMessage = {
 /** The ended call's message, stored as its source text. */
 export const VOICE_CALL_ENDED_MESSAGE_TEXT = '📞 Voice talk ended'
 
-export function buildVoiceCallEndedMessageClientId(callId: string): string {
-  return `voice-call-ended-${callId}`
-}
+const VOICE_CALL_ENDED_MESSAGE_ID_PREFIX = 'voice-call-ended-'
 
-/** 204 -> "3:24", 3725 -> "1:02:05". */
-export function formatVoiceCallDuration(durationSec: number): string {
-  const total = Math.max(0, Math.floor(durationSec))
-  const two = (value: number) => String(value).padStart(2, '0')
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  return hours > 0 ? `${hours}:${two(minutes)}:${two(total % 60)}` : `${minutes}:${two(total % 60)}`
+export function buildVoiceCallEndedMessageClientId(callId: string): string {
+  return `${VOICE_CALL_ENDED_MESSAGE_ID_PREFIX}${callId}`
 }
 
 /** Stored as the message's source text; shown where only text fits (room list preview). */
@@ -43,6 +36,16 @@ export function normalizeVoiceCallMessage(value: unknown): VoiceCallMessage | nu
     ...(ended === true ? { ended: true as const } : {}),
     ...(ended === true && typeof durationSec === 'number' && durationSec >= 0 ? { durationSec } : {}),
   }
+}
+
+/**
+ * The call message a room message is. Its id says too that the call is over:
+ * a page from before that message existed kept a copy on the phone without the
+ * mark, which read "<name> started a voice talk".
+ */
+export function voiceCallMessageOf(message: { id: string; voiceCall?: unknown }): VoiceCallMessage | null {
+  const voiceCall = normalizeVoiceCallMessage(message.voiceCall)
+  return voiceCall && message.id.startsWith(VOICE_CALL_ENDED_MESSAGE_ID_PREFIX) ? { ...voiceCall, ended: true } : voiceCall
 }
 
 /** What the Join button of an announcement does, given the room's call right now. */
