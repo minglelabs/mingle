@@ -206,6 +206,7 @@ async function openPhone(browser, { listIsLate = false, ...options } = {}) {
       address: new URLSearchParams(location.search).get('conversation') ?? 'list',
       mark: mark ?? 'list',
       alerts: window.__qaAlerts,
+      page: location.pathname,
     }
   }, SCREENS)
   const until = async (title, timeout = 6000) => {
@@ -251,10 +252,16 @@ async function openPhone(browser, { listIsLate = false, ...options } = {}) {
       await until(to)
       await sleep(900)
     },
+    /** Android's back button: the app asks the page first. */
+    async pressBack(to = 'list') {
+      if (!await page.evaluate(() => window.__MINGLE_HANDLE_NATIVE_BACK__())) throw new Error('the page did not take the back button')
+      await until(to)
+      await sleep(900)
+    },
     /** What is on screen, in the address and on the history entry must agree. */
     async expect(where, id, step) {
       const now = await shown()
-      if (now.screen !== where || now.address !== id || now.mark !== id || now.alerts.length) {
+      if (now.screen !== where || now.address !== id || now.mark !== id || now.alerts.length || now.page !== '/en/conversations') {
         throw new Error(`${step}: expected ${where}, got ${JSON.stringify(now)}`)
       }
     },
@@ -383,6 +390,27 @@ const checks = {
     await phone.expect('Alpha', 'roomA', 'swipe back')
     await phone.swipeBack()
     await phone.expect('list', 'list', 'second swipe back')
+  },
+  'the back button closes the follower first, then the room': async (phone) => {
+    await phone.openList()
+    await phone.tapRow('Alpha')
+    phone.asked.pages = 0
+    await phone.openFollower('roomA')
+    await phone.pressBack('Alpha')
+    await phone.expect('Alpha', 'roomA', 'back button')
+    await phone.pressBack()
+    await phone.expect('list', 'list', 'second back button')
+  },
+  'the page loaded again with the follower open': async (phone) => {
+    await phone.openList()
+    await phone.openFollower()
+    await phone.page.reload({ waitUntil: 'commit' })
+    await phone.until('Nina', 25_000)
+    await sleep(1500)
+    phone.asked.pages = 0
+    await phone.expect('Nina', 'list', 'loaded again')
+    await phone.swipeBack()
+    await phone.expect('list', 'list', 'swipe back')
   },
   'a notification of a message while the follower is open': async (phone) => {
     await phone.openList()

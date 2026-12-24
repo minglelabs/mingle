@@ -49,27 +49,28 @@ describe("the history entry of a profile over the screen", () => {
 });
 
 describe("openProfileOverCurrentScreen", () => {
-  /** A page where `covered` says whether something lies over the profile's layer. */
-  function openedOn({ covered = false } = {}) {
-    const target = new EventTarget();
-    const probes: Array<{ style: { cssText: string }; remove: () => void }> = [];
-    const onPage: unknown[] = [];
-    const page = Object.assign(target, { innerWidth: 390, innerHeight: 844, setTimeout, clearTimeout }) as unknown as Record<string, unknown> & EventTarget;
+  type Layer = { zIndex?: number; transform?: string };
+  const SCALED_FRAME: Layer = { transform: "matrix(0.975, 0, 0, 0.975, 0, 0)" };
+
+  /** A page whose middle is inside these elements, the first one lying on <body>. */
+  function openedOn(...layers: Layer[]) {
+    const body = {};
+    let onTop: Record<string, unknown> = body;
+    for (const layer of layers) onTop = { ...layer, parentElement: onTop };
+    const page = Object.assign(new EventTarget(), {
+      innerWidth: 390,
+      innerHeight: 844,
+      setTimeout,
+      clearTimeout,
+      getComputedStyle: ({ zIndex, transform }: Layer) => ({ zIndex: String(zIndex ?? "auto"), transform: transform ?? "none", willChange: "auto" }),
+    }) as unknown as Record<string, unknown> & EventTarget;
     vi.stubGlobal("window", page);
     vi.stubGlobal("CustomEvent", class extends Event {
       detail: unknown;
       constructor(type: string, init?: { detail?: unknown }) { super(type); this.detail = init?.detail; }
     });
-    vi.stubGlobal("document", {
-      createElement: () => {
-        const probe = { style: { cssText: "" }, remove: () => { onPage.splice(onPage.indexOf(probe), 1); } };
-        probes.push(probe);
-        return probe;
-      },
-      body: { appendChild: (node: unknown) => { onPage.push(node); } },
-      elementFromPoint: () => (covered ? { tagName: "DIV" } : onPage[onPage.length - 1]),
-    });
-    return { page, probes, onPage };
+    vi.stubGlobal("document", { body, elementFromPoint: () => onTop });
+    return page;
   }
   /** The overlay as it is: takes the request out of the slot when it opens it. */
   function mountOverlay(page: Record<string, unknown> & EventTarget) {
@@ -85,30 +86,43 @@ describe("openProfileOverCurrentScreen", () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   it("opens the profile over the screen and never goes to its page", () => {
-    const { page, probes, onPage } = openedOn();
-    const opened = mountOverlay(page);
-    const openAsPage = vi.fn();
-    openProfileOverCurrentScreen("u_42", openAsPage);
-    expect(opened).toEqual([{ userId: "u_42" }]);
-    vi.advanceTimersByTime(NATIVE_PROFILE_OVERLAY_WAIT_MS * 2);
-    expect(openAsPage).not.toHaveBeenCalled();
-    // The layer that was tried is the profile's own, and it is gone.
-    expect(probes[0].style.cssText).toContain(`z-index:${NATIVE_LINK_OVERLAY_Z_INDEX}`);
-    expect(onPage).toEqual([]);
+    const screens: Record<string, Layer[]> = {
+      "a page": [{}, SCALED_FRAME, {}],
+      "a page's own dialog, inside its scaled frame": [{}, SCALED_FRAME, { zIndex: 150 }],
+      "a chat room": [{ zIndex: 101 }, { zIndex: 300 }],
+      "a shared chat, or another profile": [{ zIndex: NATIVE_LINK_OVERLAY_Z_INDEX }],
+      "a profile over a shared chat": [{ zIndex: NATIVE_LINK_OVERLAY_Z_INDEX + 1 }],
+    };
+    for (const [screen, layers] of Object.entries(screens)) {
+      const opened = mountOverlay(openedOn(...layers));
+      const openAsPage = vi.fn();
+      openProfileOverCurrentScreen("u_42", openAsPage);
+      expect(opened, screen).toEqual([{ userId: "u_42" }]);
+      vi.advanceTimersByTime(NATIVE_PROFILE_OVERLAY_WAIT_MS * 2);
+      expect(openAsPage, screen).not.toHaveBeenCalled();
+    }
   });
 
   it("goes to the page at once when an open sheet would cover the profile", () => {
-    const { page } = openedOn({ covered: true });
-    const opened = mountOverlay(page);
-    const openAsPage = vi.fn();
-    openProfileOverCurrentScreen("u_42", openAsPage);
-    expect(openAsPage).toHaveBeenCalledTimes(1);
-    expect(opened).toEqual([]);
-    expect(page[NATIVE_PROFILE_LINK_WINDOW_KEY]).toBeUndefined();
+    const screens: Record<string, Layer[]> = {
+      "the coin store": [{ zIndex: 130 }, {}],
+      "a photo": [{ zIndex: 10010 }],
+      // A phone of 400pt or wider: the page's frame is not scaled.
+      "a page's own dialog": [{}, {}, { zIndex: 150 }],
+    };
+    for (const [screen, layers] of Object.entries(screens)) {
+      const page = openedOn(...layers);
+      const opened = mountOverlay(page);
+      const openAsPage = vi.fn();
+      openProfileOverCurrentScreen("u_42", openAsPage);
+      expect(openAsPage, screen).toHaveBeenCalledTimes(1);
+      expect(opened, screen).toEqual([]);
+      expect(page[NATIVE_PROFILE_LINK_WINDOW_KEY], screen).toBeUndefined();
+    }
   });
 
   it("goes to the page when the overlay does not come up, so a tap is never lost", () => {
-    const { page } = openedOn();
+    const page = openedOn();
     const openAsPage = vi.fn();
     openProfileOverCurrentScreen("u_42", openAsPage);
     vi.advanceTimersByTime(NATIVE_PROFILE_OVERLAY_WAIT_MS - 1);

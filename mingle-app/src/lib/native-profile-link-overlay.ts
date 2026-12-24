@@ -83,14 +83,23 @@ export function hasNativeProfileHistoryEntry(): boolean {
 
 type ProfileRequestWindow = Window & { [NATIVE_PROFILE_LINK_WINDOW_KEY]?: unknown };
 
-/** Whether a full-screen layer with this z-index on <body> would be what the person sees. */
-function wouldBeSeen(zIndex: number): boolean {
-  const probe = document.createElement("div");
-  probe.style.cssText = `position:fixed;inset:0;z-index:${zIndex}`;
-  document.body.appendChild(probe);
-  const onTop = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
-  probe.remove();
-  return onTop === probe;
+/**
+ * How high what the person sees in the middle of the screen lies, beside the
+ * other layers on <body>. Read from the screen as it is: WebKit answers with
+ * the screen before the change when something was added just now, so trying out
+ * a layer said "covered" half of the time (2026-12-24).
+ */
+function layerOnTop(): number {
+  const path: Element[] = [];
+  let element = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+  for (; element && element !== document.body; element = element.parentElement) path.unshift(element);
+  for (const layer of path) {
+    const { transform, willChange, zIndex } = window.getComputedStyle(layer);
+    if (zIndex !== "auto") return Number(zIndex);
+    // One flat layer (the page's scaled frame), whatever z-index is inside.
+    if (transform !== "none" || willChange.includes("transform")) return 0;
+  }
+  return 0;
 }
 
 /**
@@ -103,7 +112,8 @@ function wouldBeSeen(zIndex: number): boolean {
  * sheet or photo lies higher, or the overlay does not come up.
  */
 export function openProfileOverCurrentScreen(userId: string, openAsPage: () => void): void {
-  if (!wouldBeSeen(NATIVE_LINK_OVERLAY_Z_INDEX)) {
+  // 115 and 116 are the profile and the shared chat themselves.
+  if (layerOnTop() > NATIVE_LINK_OVERLAY_Z_INDEX + 1) {
     openAsPage();
     return;
   }
