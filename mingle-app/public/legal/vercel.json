@@ -58,6 +58,23 @@
         {
           "type": "header",
           "key": "user-agent",
+          "value": ".*(Android|HarmonyOS|OpenHarmony).*"
+        },
+        {
+          "type": "header",
+          "key": "x-vercel-ip-country",
+          "value": "CN"
+        }
+      ],
+      "destination": "https://mingle-2-0-0-production.up.railway.app/zh-CN/conversations",
+      "permanent": false
+    },
+    {
+      "source": "/get",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
           "value": ".*Android.*"
         },
         {
