@@ -233,7 +233,7 @@ import {
   DIRECT_CONVERSATION_NAVIGATION_GUARD_MS,
   setChatListRoomOpener,
 } from "@/lib/direct-conversation-navigation";
-import { publishLiveStt, publishVisibleRoom, rememberLiveRoom, setLiveRoomHandlers } from "@/lib/live-room-bubble";
+import { publishLiveStt, publishVisibleRoom, rememberLiveRoom, setLiveRoomHandlers, type LiveRoomPhoto } from "@/lib/live-room-bubble";
 import {
   REALTIME_FALLBACK_POLL_INTERVAL_MS,
   shouldRunRealtimeFallbackRefresh,
@@ -1934,6 +1934,13 @@ type ConversationListProps = {
   appleOAuthEnabled: boolean;
   googleOAuthEnabled: boolean;
 };
+
+/** The photo a room has in the list, for the live room bubble: the other person's, or the group's overlapping ones. */
+function bubblePhotos(members: readonly LiveRoomPhoto[] | null | undefined, blocked: boolean): LiveRoomPhoto[] {
+  return (members ?? []).slice(0, 4).map(({ userId, image, imageCropScale, imageCropX, imageCropY }) => ({
+    userId, image: blocked ? null : image, imageCropScale, imageCropX, imageCropY,
+  }));
+}
 
 export default function ConversationList({
   locale,
@@ -4913,10 +4920,18 @@ export default function ConversationList({
   // this list to stop that recognition.
   const activeConversationIdForBubble = activeConversation?.id ?? null;
   const activeConversationTitleForBubble = displayRoomTitle(activeConversation?.title ?? "", locale);
+  const activeConversationMembers = activeConversation?.otherMembers;
+  const activeConversationBlocked = activeConversation?.isBlockedCounterpart === true;
+  const bubbleSource = useRef(null);
   useEffect(() => {
-    publishVisibleRoom(activeConversationIdForBubble);
-    if (activeConversationIdForBubble) rememberLiveRoom(activeConversationIdForBubble, { title: activeConversationTitleForBubble });
-  }, [activeConversationIdForBubble, activeConversationTitleForBubble]);
+    publishVisibleRoom(activeConversationIdForBubble, bubbleSource);
+    if (activeConversationIdForBubble) {
+      rememberLiveRoom(activeConversationIdForBubble, {
+        title: activeConversationTitleForBubble,
+        members: bubblePhotos(activeConversationMembers, activeConversationBlocked),
+      });
+    }
+  }, [activeConversationIdForBubble, activeConversationTitleForBubble, activeConversationMembers, activeConversationBlocked]);
   const liveConversationForBubble = liveConversationId
     ? conversations.find((conversation) => conversation.id === liveConversationId) ?? null
     : null;
@@ -4928,9 +4943,7 @@ export default function ConversationList({
       conversationId: liveConversationId,
       title: liveConversationTitle,
       // The photo the room has in the list: the other person's, or the group's overlapping ones.
-      members: (liveConversationMembers ?? []).slice(0, 4).map(({ userId, image, imageCropScale, imageCropX, imageCropY }) => ({
-        userId, image: liveConversationBlocked ? null : image, imageCropScale, imageCropX, imageCropY,
-      })),
+      members: bubblePhotos(liveConversationMembers, liveConversationBlocked),
     } : null);
   }, [liveConversationId, liveConversationTitle, liveConversationMembers, liveConversationBlocked]);
   useEffect(() => {
@@ -4941,7 +4954,7 @@ export default function ConversationList({
     });
     return () => {
       setLiveRoomHandlers(null);
-      publishVisibleRoom(null);
+      publishVisibleRoom(null, bubbleSource);
       publishLiveStt(null);
     };
   }, []);

@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('sonner', () => ({ toast: vi.fn() }))
+const wallet = vi.hoisted(() => ({ current: null as unknown, loaded: null as unknown }))
+vi.mock('./coin-wallet-client', () => ({
+  getCoinWalletState: () => ({ status: 'ready', wallet: wallet.current }),
+  isCoinBillingActive: (value: { billingMode?: string } | null) => value?.billingMode === 'enforce',
+  refreshCoinWallet: async () => { wallet.current = wallet.loaded },
+}))
 
-import { buildCoinRateToast, claimCoinRateToast, coinRatePerMinute, resetCoinRateToastsSeenForTest } from './coin-rate-toast'
+import { buildCoinRateToast, claimCoinRateToast, coinRatePerMinute, resetCoinRateToastsSeenForTest, showCoinRateToast } from './coin-rate-toast'
+import { toast } from 'sonner'
 
 const rates = { sttCoinsPerMinute: 10, voiceWithTtsCoinsPerMinute: 16.4, ttsCoinsPerAudioMinute: 17.5 }
 
@@ -33,5 +40,23 @@ describe('coin rate toast', () => {
     expect(claimCoinRateToast('speech', false)).toBe(false)
     expect(claimCoinRateToast('read_aloud', true)).toBe(true)
     expect(claimCoinRateToast('read_aloud', true)).toBe(false)
+  })
+
+  it('tells of voice talk translation every time it goes on, also before the wallet is loaded', async () => {
+    resetCoinRateToastsSeenForTest()
+    vi.mocked(toast).mockClear()
+    const paid = { billingMode: 'enforce', exhausted: false, rates }
+    wallet.loaded = paid
+    showCoinRateToast('voice_caption', true, 'ko')
+    await Promise.resolve(); await Promise.resolve()
+    expect(toast).toHaveBeenCalledTimes(1)
+    showCoinRateToast('voice_caption', true, 'ko')
+    expect(toast).toHaveBeenCalledTimes(2)
+    showCoinRateToast('voice_caption', false, 'ko')
+    showCoinRateToast('voice_caption', false, 'ko')
+    expect(toast).toHaveBeenCalledTimes(3)
+    showCoinRateToast('speech', true, 'ko')
+    showCoinRateToast('speech', true, 'ko')
+    expect(toast).toHaveBeenCalledTimes(4)
   })
 })

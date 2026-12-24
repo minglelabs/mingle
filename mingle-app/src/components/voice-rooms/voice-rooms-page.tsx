@@ -60,7 +60,7 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
   // server's list has it (owner, 2026-12-24): a tap goes back in, like the bubble.
   const currentRoom = useMemo(() => (
     // The host's always-open room has its card on top already.
-    liveRoom?.kind === "voice" && liveRoom.conversationId !== hostRoomId
+    liveRoom?.kind === "voice" && liveRoom.isVoiceRoom && liveRoom.conversationId !== hostRoomId
       ? { id: liveRoom.conversationId, title: liveRoom.title, count: liveRoom.count, host: liveRoom.face, listAnyway: openedVoiceRooms.has(liveRoom.conversationId) }
       : null
   ), [hostRoomId, liveRoom]);

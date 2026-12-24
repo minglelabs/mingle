@@ -17,6 +17,7 @@ import {
   publishVisibleRoom,
   rememberLiveRoom,
   resetLiveRoomBubbleForTests,
+  setLiveRoomOwnCall,
   restBubble,
 } from './live-room-bubble'
 
@@ -56,15 +57,40 @@ describe('live room bubble: when it shows', () => {
     expect(getLiveRoomBubbleForTests()).toBeNull()
   })
 
-  // Owner, 2026-12-24: starting a voice talk in a private chat drew the bubble,
-  // even before the chat was left. Only a voice room has one.
-  it('never shows for a voice talk in a private chat', () => {
+  // Owner, 2026-12-24: never over the chat itself, but there once the chat is
+  // left, like speech recognition.
+  it('shows a chat’s voice talk only after the chat is left, with the chat’s photo', () => {
     publishVisibleRoom('chat')
+    rememberLiveRoom('chat', { title: 'Minnya', members: [{ userId: 'b', image: 'b.jpg' }] })
     applyNativeVoiceEvent({ type: 'state', phase: 'connecting', conversationId: 'chat' })
     applyNativeVoiceEvent({ type: 'status', conversationId: 'chat', call: { participants: [{ userId: 'b', image: 'b.jpg' }], stage: null } })
-    applyNativeVoiceEvent(room('chat', [member('me', { isLocal: true }), member('b', { isSpeaking: true })]))
+    applyNativeVoiceEvent(room('chat', [member('me', { isLocal: true, isSpeaking: true }), member('b')]))
     expect(getLiveRoomBubbleForTests()).toBeNull()
     publishVisibleRoom(null)
+    expect(getLiveRoomBubbleForTests()).toMatchObject({
+      kind: 'voice', isVoiceRoom: false, conversationId: 'chat', title: 'Minnya', count: 2,
+      members: [{ userId: 'b', image: 'b.jpg' }], face: { userId: 'b', speaking: false },
+    })
+    applyNativeVoiceEvent(room('chat', [member('me', { isLocal: true }), member('b', { isSpeaking: true })]))
+    expect(getLiveRoomBubbleForTests()?.face?.speaking).toBe(true)
+    publishVisibleRoom('chat')
+    expect(getLiveRoomBubbleForTests()).toBeNull()
+  })
+
+  it('stays away from the room on screen when an older list goes away late', () => {
+    applyNativeVoiceEvent(room('chat', [member('me', { isLocal: true }), member('b', { name: 'Bo' })]))
+    publishVisibleRoom('chat', 'old list')
+    publishVisibleRoom('chat', 'new list')
+    publishVisibleRoom(null, 'old list')
+    expect(getLiveRoomBubbleForTests()).toBeNull()
+    publishVisibleRoom(null, 'new list')
+    // A page loaded during the call does not know the room's name: the people in it name it.
+    expect(getLiveRoomBubbleForTests()?.title).toBe('Bo')
+  })
+
+  it('never shows for a 1:1 voice talk from a post, also while the app is still leaving it', () => {
+    setLiveRoomOwnCall('post-call')
+    applyNativeVoiceEvent(room('post-call', [member('me', { isLocal: true }), member('b')]))
     expect(getLiveRoomBubbleForTests()).toBeNull()
   })
 
@@ -180,7 +206,7 @@ describe('live room bubble: wiring', () => {
   })
 
   it('gets the room on screen and the live speech recognition from the chat list', () => {
-    expect(listSource).toContain('publishVisibleRoom(activeConversationIdForBubble);')
+    expect(listSource).toContain('publishVisibleRoom(activeConversationIdForBubble, bubbleSource);')
     expect(listSource).toContain('publishLiveStt(liveConversationId ? {')
     expect(listSource).toContain('image: liveConversationBlocked ? null : image')
     expect(listSource).toContain('setLiveRoomHandlers(null);')

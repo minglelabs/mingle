@@ -112,7 +112,7 @@ export default function HostRoomCard({ copy, onOpenRoom, onRoomId }: {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[1.3rem] font-extrabold leading-tight tracking-[-0.02em]">{copy.loungeName}</span>
-            <span className="mt-1 block text-[14px] font-medium leading-snug text-slate-900/85">{copy.loungeDescription}</span>
+            <span className="mt-1 block text-[14px] font-medium leading-snug text-slate-900/85 [&:lang(ko)]:break-keep">{copy.loungeDescription}</span>
           </span>
         </span>
         {hostHere || (room && room.memberCount > 0) ? (

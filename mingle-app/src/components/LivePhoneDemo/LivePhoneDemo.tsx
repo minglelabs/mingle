@@ -7238,12 +7238,16 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const handleVoiceTalkInterpretChange = useCallback((on: boolean, options?: { auto?: boolean }) => {
     voiceTalkPressedRef.current.interpretOn = { value: on, until: Date.now() + 3000 }
     setVoiceTalkInterpretOn(on)
-    showCoinRateToast('voice_caption', on, uiLocale)
+    if (!on) showCoinRateToast('voice_caption', false, uiLocale)
     if (!conversationId) return
     // Switched by hand before the default was due: the default never comes.
     if (!options?.auto) takeVoiceTalkDefault('translate', conversationId)
     void setVoiceTalkInterpret(conversationId, on).then((accepted) => {
-      if (accepted) return
+      if (accepted) {
+        // It is on and paid from here, by hand or by itself. Not when it was switched off meanwhile.
+        if (on && voiceTalkPressedRef.current.interpretOn?.value !== false) showCoinRateToast('voice_caption', true, uiLocale)
+        return
+      }
       // The server refused: no Hash. Back off, and say why.
       voiceTalkPressedRef.current.interpretOn = { value: false, until: Date.now() + 3000 }
       setVoiceTalkInterpretOn(false)
