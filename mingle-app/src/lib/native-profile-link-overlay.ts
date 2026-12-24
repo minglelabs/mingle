@@ -11,8 +11,13 @@ export const NATIVE_PROFILE_HISTORY_STATE_KEY = "__MINGLE_NATIVE_PROFILE_OVERLAY
  */
 export const NATIVE_LINK_OVERLAY_Z_INDEX = 115;
 
-/** How long the overlay may take to come up (its code is loaded on demand). */
-export const NATIVE_PROFILE_OVERLAY_WAIT_MS = 2000;
+/**
+ * How long the overlay may take to come up. Its code is loaded on demand: right
+ * after the app was opened that takes 5 s on a slow 4G and 10 s on a 3G. The
+ * page of the profile takes just as long there (measured 2026-12-24), so giving
+ * up sooner showed nothing sooner and only lost the screen to go back to.
+ */
+export const NATIVE_PROFILE_OVERLAY_WAIT_MS = 15_000;
 
 const PROFILE_LINK_USER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
