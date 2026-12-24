@@ -2,6 +2,7 @@
 
 import { clientApiNamespace, namespaceSupportsPostingFeed } from "@/lib/api-contract";
 import { replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
+import { openProfileOverCurrentScreen } from "@/lib/native-profile-link-overlay";
 import {
   createNativePushTapHandler,
   NATIVE_PUSH_TAP_EVENT,
@@ -40,6 +41,9 @@ export default function NativePushTapReceiver() {
       },
       openConversation: (conversationListHref, conversationId) => {
         replaceWithConversationListThenPush(router, conversationListHref, conversationId);
+      },
+      openProfile: (userId, href) => {
+        openProfileOverCurrentScreen(userId, () => router.push(href));
       },
       loadDocument: (href) => {
         window.location.assign(href);

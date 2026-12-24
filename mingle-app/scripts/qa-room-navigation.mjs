@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Opens and leaves rooms the way the app does, in a real browser engine, and
- * fails when a room does not open, the way back does not lead to the chat
- * list, or either of them asks the server for the page again.
+ * Opens and leaves rooms and the profile of a new follower the way the app
+ * does, in a real browser engine, and fails when one does not open or lies
+ * hidden behind another screen, the way back does not lead to the screen
+ * before it, or either of them asks the server for the page again.
  *
  *   node scripts/qa-room-navigation.mjs [--base <url>] [--engine webkit|chrome]
  *
@@ -19,7 +20,7 @@
  * Why it exists: the same complaint (a notification that opens nothing, a
  * swipe back that stops halfway or shows the room again) came back several
  * times, each time from another cause (docs/ui-ux-codex-thread-history.md,
- * 2026-12-24-notification-tap-and-back).
+ * 2026-12-24-notification-tap-and-back, 2026-12-24-follower-over-the-screen).
  */
 import { createRequire } from 'node:module'
 import { WEBVIEW_NAVIGATION_BRIDGE_SCRIPT } from '../rn/src/nativeNavigationBridge.ts'
@@ -63,10 +64,33 @@ function room(id, title, minutesAgo) {
 const LISTED = [room('roomA', 'Alpha', 1), room('roomB', 'Bravo', 2), room('roomC', 'Charlie', 3)]
 // Zulu is not in the list: a first message from someone new.
 const KNOWN = [...LISTED, room('roomZ', 'Zulu', 4)]
+const FOLLOWER_PATH = '/en/users/user_new'
+const FOLLOWER_SURFACE = '[role=dialog][aria-label="Nina"]'
+const FOLLOWER = {
+  id: 'user_new', name: 'Nina', readerName: null, handle: 'nina', image: null, bio: 'hi', gender: 'female',
+  nationality: 'en', primaryLanguages: ['en'], interestLanguages: [], languageLevels: {}, location: null,
+  followersCount: 1, followingCount: 2, isFollowing: false, isBlocked: false,
+}
+const FOLLOWER_POST = {
+  id: 'post_new', author: { id: FOLLOWER.id, handle: FOLLOWER.handle, name: FOLLOWER.name, imageUrl: null },
+  sourceText: 'good morning', sourceLanguage: 'en', bodyVersion: 1, displayText: null, displayLanguage: 'en',
+  translationState: 'same_language', backgroundKey: 'warm-cream', image: null, likeCount: 0, commentCount: 0,
+  likedByMe: false, followingAuthor: false, isMine: false, publishedAt: new Date().toISOString(),
+  visibility: 'public', deletedAt: null,
+}
+const CALL = {
+  id: 'call_new', status: 'ringing', role: 'author', conversationId: 'roomCall',
+  ringEndsAt: new Date(Date.now() + 600_000).toISOString(),
+  peer: { userId: 'user_caller', name: 'Caller', image: null, country: 'KR', age: 30, language: 'ko' },
+}
 const SESSION = { user: { id: 'qa-user', name: 'QA', email: null, image: null }, expires: '2099-01-01T00:00:00.000Z' }
 
-/** The server renders the page signed out here; a member's page has these in it. */
-async function answerAsSignedIn(route) {
+/**
+ * The server renders the page signed out here; a member's page has these in it.
+ * With `listIsLate` it is the page the server sends when the rooms take too
+ * long to read (server/page-data-in-time).
+ */
+async function answerAsSignedIn(route, listIsLate) {
   const response = await route.fetch()
   const conversationId = new URL(route.request().url()).searchParams.get('conversation')
   const isHtml = (response.headers()['content-type'] ?? '').includes('text/html')
@@ -74,14 +98,16 @@ async function answerAsSignedIn(route) {
   let body = await response.text()
   for (const [signedOut, signedIn] of [
     ['"session":null', `"session":${JSON.stringify(SESSION)}`],
-    ['"initialConversations":[]', `"initialConversations":${JSON.stringify(LISTED)}`],
+    listIsLate
+      ? ['"initialConversationsRequireRefresh":false', '"initialConversationsRequireRefresh":true']
+      : ['"initialConversations":[]', `"initialConversations":${JSON.stringify(LISTED)}`],
     ...(conversationId ? [['"initialConversationIdToOpen":null', `"initialConversationIdToOpen":${JSON.stringify(conversationId)}`]] : []),
   ]) body = body.split(inPage(signedOut)).join(inPage(signedIn))
   await route.fulfill({ response, body })
 }
 
 /** Runs in the page before any of its own scripts. */
-function signedInPage({ listed, known, session, noNavigationApi, coldStartRoomId }) {
+function signedInPage({ listed, known, follower, post, call, session, noNavigationApi, coldStartPath }) {
   const day = new Date().toISOString().slice(0, 10)
   for (const [key, value] of Object.entries({
     'mingle_demo_language_onboarding_confirmed_v1': '1',
@@ -102,6 +128,11 @@ function signedInPage({ listed, known, session, noNavigationApi, coldStartRoomId
     if (url.origin !== location.origin) return json({})
     if (!url.pathname.startsWith('/api/')) return realFetch.call(this, input, init)
     if (url.pathname === '/api/auth/session') return json(session)
+    if (url.pathname.endsWith(`/users/${follower.id}`)) return json(follower)
+    if (url.pathname.endsWith(`/users/${follower.id}/posts`)) return json({ posts: [post], nextCursor: null })
+    if (url.pathname.endsWith('/post-calls')) return json(window.__qaRing ? { listening: true, call } : {})
+    // A message to the follower: the room the list does not have yet.
+    if (url.pathname.endsWith('/conversations/direct')) return json({ conversation: known[known.length - 1], reused: false })
     const match = url.pathname.match(/\/conversations(?:\/([^/]+))?(\/.*)?$/)
     if (match && !match[1]) return json({ conversations: listed })
     if (match && !match[2]) {
@@ -124,24 +155,28 @@ function signedInPage({ listed, known, session, noNavigationApi, coldStartRoomId
   window.alert = (message) => window.__qaAlerts.push(String(message))
 
   let sequence = 100
-  window.__qaPush = (conversationId) => window.dispatchEvent(new CustomEvent('mingle:native-push-tap', {
-    detail: { path: `/en/conversations?conversation=${conversationId}`, sequence: ++sequence },
+  window.__qaPush = (path) => window.dispatchEvent(new CustomEvent('mingle:native-push-tap', {
+    detail: { path, sequence: ++sequence },
   }))
   // The app was opened by a notification: it is there before the page is.
-  if (coldStartRoomId && !sessionStorage.getItem('qa-cold-start')) {
+  if (coldStartPath && !sessionStorage.getItem('qa-cold-start')) {
     sessionStorage.setItem('qa-cold-start', '1')
-    window.__MINGLE_PENDING_NATIVE_PUSH_TAP = { path: `/en/conversations?conversation=${coldStartRoomId}`, sequence: 1 }
+    window.__MINGLE_PENDING_NATIVE_PUSH_TAP = { path: coldStartPath, sequence: 1 }
   }
 }
 
-async function openPhone(browser, options = {}) {
+const roomPath = (conversationId) => `/en/conversations?conversation=${conversationId}`
+
+async function openPhone(browser, { listIsLate = false, ...options } = {}) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US', userAgent: USER_AGENT,
   })
   // What the page does not answer itself is dropped here.
   await context.route((url) => url.origin !== base.origin || url.pathname.startsWith('/api/'), (route) => route.abort())
-  await context.route((url) => url.origin === base.origin && url.pathname === '/en/conversations', answerAsSignedIn)
-  await context.addInitScript(signedInPage, { listed: LISTED, known: KNOWN, session: SESSION, ...options })
+  await context.route((url) => url.origin === base.origin && url.pathname === '/en/conversations', (route) => answerAsSignedIn(route, listIsLate))
+  await context.addInitScript(signedInPage, {
+    listed: LISTED, known: KNOWN, follower: FOLLOWER, post: FOLLOWER_POST, call: CALL, session: SESSION, ...options,
+  })
   const page = await context.newPage()
   // The app wraps the history once a page has loaded.
   page.on('load', () => page.evaluate(WEBVIEW_NAVIGATION_BRIDGE_SCRIPT).catch(() => {}))
@@ -151,29 +186,36 @@ async function openPhone(browser, options = {}) {
     const isDocument = request.isNavigationRequest() && request.frame() === page.mainFrame()
     // Tab links are fetched ahead of time (prefetch); that holds nothing up.
     const isPageData = url.searchParams.has('_rsc') && !request.headers()['next-router-prefetch']
-    if (isDocument || (isPageData && url.pathname.endsWith('/conversations'))) asked.pages += 1
+    const isOfAScreen = url.pathname.endsWith('/conversations') || url.pathname === FOLLOWER_PATH
+    if (isDocument || (isPageData && isOfAScreen)) asked.pages += 1
   })
 
-  const shown = () => page.evaluate(() => {
-    const room = [...document.querySelectorAll('[role=main][aria-label]')].find((element) => {
+  // Rooms, and the follower's profile where it is open.
+  const SCREENS = `${FOLLOWER_SURFACE}, [role=main][aria-label]`
+  const shown = () => page.evaluate((screens) => {
+    const isIn = (element) => {
       const box = element.getBoundingClientRect()
       return box.width > 0 && box.x < 385
-    })
+    }
+    const open = [...document.querySelectorAll(screens)].filter(isIn)
+    const onTop = document.elementFromPoint(innerWidth / 2, innerHeight / 2)
     const mark = (history.state || {}).__MINGLE_CONVERSATION_HISTORY_ROUTE__ ?? null
     return {
-      screen: room ? room.getAttribute('aria-label') : 'list',
+      // The one that is seen: another may lie under it, or hide it.
+      screen: open.length ? open.find((element) => element.contains(onTop))?.getAttribute('aria-label') ?? 'hidden' : 'list',
       address: new URLSearchParams(location.search).get('conversation') ?? 'list',
       mark: mark ?? 'list',
       alerts: window.__qaAlerts,
     }
-  })
+  }, SCREENS)
   const until = async (title, timeout = 6000) => {
-    await page.waitForFunction((wanted) => {
-      const rooms = [...document.querySelectorAll('[role=main][aria-label]')].map((element) => [element.getAttribute('aria-label'), element.getBoundingClientRect()])
-      if (wanted === 'list') return !rooms.some(([, box]) => box.width > 0 && box.x < 385)
-      return rooms.some(([label, box]) => label === wanted && box.width > 0 && Math.abs(box.x) < 2)
-    }, title, { timeout, polling: 20 }).catch(() => {})
+    await page.waitForFunction(([wanted, screens]) => {
+      const open = [...document.querySelectorAll(screens)].map((element) => [element.getAttribute('aria-label'), element.getBoundingClientRect()])
+      if (wanted === 'list') return !open.some(([, box]) => box.width > 0 && box.x < 385)
+      return open.some(([label, box]) => label === wanted && box.width > 0 && Math.abs(box.x) < 2)
+    }, [title, SCREENS], { timeout, polling: 20 }).catch(() => {})
   }
+  const push = (path) => page.evaluate((target) => window.__qaPush(target), path)
   return {
     page,
     asked,
@@ -188,17 +230,25 @@ async function openPhone(browser, options = {}) {
       await until(title)
       await sleep(400)
     },
-    async push(conversationId, title) {
-      await page.evaluate((id) => window.__qaPush(id), conversationId)
+    push,
+    async openRoomByPush(conversationId, title) {
+      await push(roomPath(conversationId))
       await until(title)
       await sleep(700)
     },
-    async swipeBack() {
+    /** "… followed you" is tapped; the address stays the one of the screen under it. */
+    async openFollower(under = 'list') {
+      await push(FOLLOWER_PATH)
+      await until('Nina')
+      await sleep(700)
+      await this.expect('Nina', under, 'notification of a new follower')
+    },
+    async swipeBack(to = 'list') {
       await page.mouse.move(6, 420)
       await page.mouse.down()
       for (let x = 6; x <= 300; x += 21) { await page.mouse.move(x, 421); await sleep(12) }
       await page.mouse.up()
-      await until('list')
+      await until(to)
       await sleep(900)
     },
     /** What is on screen, in the address and on the history entry must agree. */
@@ -231,7 +281,7 @@ const checks = {
   'a notification opens its room from the list, and a swipe leads back': async (phone) => {
     await phone.openList()
     phone.asked.pages = 0
-    await phone.push('roomB', 'Bravo')
+    await phone.openRoomByPush('roomB', 'Bravo')
     await phone.expect('Bravo', 'roomB', 'notification')
     await phone.swipeBack()
     await phone.expect('list', 'list', 'swipe back')
@@ -240,7 +290,7 @@ const checks = {
     await phone.openList()
     await phone.tapRow('Alpha')
     phone.asked.pages = 0
-    await phone.push('roomB', 'Bravo')
+    await phone.openRoomByPush('roomB', 'Bravo')
     await phone.expect('Bravo', 'roomB', 'notification')
     await phone.swipeBack()
     await phone.expect('list', 'list', 'swipe back')
@@ -248,7 +298,7 @@ const checks = {
   'a notification from a room the list does not have yet': async (phone) => {
     await phone.openList()
     phone.asked.pages = 0
-    await phone.push('roomZ', 'Zulu')
+    await phone.openRoomByPush('roomZ', 'Zulu')
     await phone.expect('Zulu', 'roomZ', 'notification')
     await phone.swipeBack()
     await phone.expect('list', 'list', 'swipe back')
@@ -259,7 +309,7 @@ const checks = {
     await phone.page.locator('[role=main][aria-label="Alpha"] button[aria-label="Menu"]').first().tap()
     await sleep(700)
     phone.asked.pages = 0
-    await phone.push('roomB', 'Bravo')
+    await phone.openRoomByPush('roomB', 'Bravo')
     await phone.expect('Bravo', 'roomB', 'notification')
     await phone.swipeBack()
     await phone.expect('list', 'list', 'swipe back')
@@ -267,7 +317,10 @@ const checks = {
   'two notifications in a row: the later one opens': async (phone) => {
     await phone.openList()
     phone.asked.pages = 0
-    await phone.page.evaluate(() => { window.__qaPush('roomZ'); setTimeout(() => window.__qaPush('roomC'), 60) })
+    await phone.page.evaluate(([first, second]) => {
+      window.__qaPush(first)
+      setTimeout(() => window.__qaPush(second), 60)
+    }, [roomPath('roomZ'), roomPath('roomC')])
     await phone.until('Charlie')
     await sleep(900)
     await phone.expect('Charlie', 'roomC', 'second notification')
@@ -301,10 +354,111 @@ const checks = {
     await phone.tapRow('Bravo')
     await phone.expect('Bravo', 'roomB', 'next room')
   },
+  'the app opened by a new follower': async (phone) => {
+    await phone.page.goto(LIST_URL, { waitUntil: 'commit' })
+    phone.asked.pages = 0
+    await phone.until('Nina', 25_000)
+    await sleep(1500)
+    await phone.expect('Nina', 'list', 'cold start')
+    await phone.swipeBack()
+    await phone.expect('list', 'list', 'swipe back')
+    await phone.tapRow('Charlie')
+    await phone.expect('Charlie', 'roomC', 'next room')
+  },
+  'a new follower opens over the list, and a swipe leads back to it': async (phone) => {
+    await phone.openList()
+    phone.asked.pages = 0
+    await phone.openFollower()
+    await phone.swipeBack()
+    await phone.expect('list', 'list', 'swipe back')
+    await phone.tapRow('Charlie')
+    await phone.expect('Charlie', 'roomC', 'next room')
+  },
+  'a new follower opens over a room, and a swipe leads back to the room': async (phone) => {
+    await phone.openList()
+    await phone.tapRow('Alpha')
+    phone.asked.pages = 0
+    await phone.openFollower('roomA')
+    await phone.swipeBack('Alpha')
+    await phone.expect('Alpha', 'roomA', 'swipe back')
+    await phone.swipeBack()
+    await phone.expect('list', 'list', 'second swipe back')
+  },
+  'a notification of a message while the follower is open': async (phone) => {
+    await phone.openList()
+    phone.asked.pages = 0
+    await phone.openFollower()
+    await phone.openRoomByPush('roomB', 'Bravo')
+    await phone.expect('Bravo', 'roomB', 'notification')
+    await phone.swipeBack()
+    await phone.expect('list', 'list', 'swipe back')
+  },
+  'a message to the follower opens its room, and a swipe leads back to the list': async (phone) => {
+    await phone.openList()
+    phone.asked.pages = 0
+    await phone.openFollower()
+    await phone.page.locator(FOLLOWER_SURFACE).getByRole('button', { name: 'Message', exact: true }).tap()
+    await phone.until('Zulu')
+    await sleep(700)
+    await phone.expect('Zulu', 'roomZ', 'message')
+    await phone.swipeBack()
+    await phone.expect('list', 'list', 'swipe back')
+  },
+  'a post of the follower, and back to the follower and to the list': async (phone) => {
+    await phone.openList()
+    await phone.openFollower()
+    await phone.page.locator(`${FOLLOWER_SURFACE} .post-grid-tile`).first().tap()
+    await phone.page.waitForURL(/\/posts\/viewer/, { timeout: 15_000 })
+    await phone.until('list')
+    await sleep(700)
+    phone.asked.pages = 0
+    // On this page the swipe is the iPhone's own.
+    await phone.page.evaluate(() => { history.back() })
+    await phone.until('Nina')
+    await sleep(900)
+    await phone.expect('Nina', 'list', 'back from the post')
+    await phone.swipeBack()
+    await phone.expect('list', 'list', 'swipe back')
+  },
+  'a new follower under an open sheet opens as a page instead': async (phone) => {
+    await phone.openList()
+    // Stands in for the store, the language list, a photo.
+    await phone.page.evaluate(() => {
+      const sheet = document.createElement('div')
+      sheet.style.cssText = 'position:fixed;inset:0;z-index:140;background:#fff'
+      document.body.append(sheet)
+    })
+    await phone.push(FOLLOWER_PATH)
+    await phone.page.waitForURL((url) => url.pathname === FOLLOWER_PATH, { timeout: 15_000 })
+    phone.asked.pages = 0
+  },
+  'an incoming call is seen inside a room': async (phone) => {
+    await phone.openList()
+    await phone.tapRow('Alpha')
+    phone.asked.pages = 0
+    await phone.page.evaluate(() => { window.__qaRing = true; document.dispatchEvent(new Event('visibilitychange')) })
+    await phone.page.waitForFunction(() => (
+      document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[data-qa="incoming-post-call"]')
+    ), null, { timeout: 5000, polling: 50 }).catch(() => { throw new Error('the call is not seen') })
+  },
+  'the list page that came without its list': async (phone) => {
+    await phone.openList()
+    await phone.tapRow('Alpha')
+    await phone.page.reload({ waitUntil: 'commit' })
+    await phone.until('Alpha', 25_000)
+    await sleep(2500)
+    phone.asked.pages = 0
+    await phone.swipeBack()
+    await phone.expect('list', 'list', 'swipe back')
+    await phone.tapRow('Charlie')
+    await phone.expect('Charlie', 'roomC', 'next room')
+  },
 }
 const optionsOf = {
-  'the app opened by a notification': { coldStartRoomId: 'roomB' },
-  'the app opened by a notification from a room the list does not have yet': { coldStartRoomId: 'roomZ' },
+  'the app opened by a notification': { coldStartPath: roomPath('roomB') },
+  'the app opened by a notification from a room the list does not have yet': { coldStartPath: roomPath('roomZ') },
+  'the app opened by a new follower': { coldStartPath: FOLLOWER_PATH },
+  'the list page that came without its list': { listIsLate: true },
   'rooms still open after leaving one with no page behind it': { noNavigationApi: true },
 }
 

@@ -2,6 +2,7 @@ import MyPage from "@/components/my-page";
 import { getDictionary, isSupportedLocale } from "@/i18n";
 import { getAuthOptions } from "@/lib/auth-options";
 import { isNativeTabRootSearch } from "@/lib/tab-navigation";
+import { pageDataInTime } from "@/server/page-data-in-time";
 import { getUserProfile } from "@/server/user-profile";
 import { getServerSession } from "next-auth";
 import { notFound } from "next/navigation";
@@ -40,13 +41,9 @@ export default async function MyPagePage({ params, searchParams }: MyPagePagePro
   if (!isNativeTabRoot) {
     const session = await getServerSession(getAuthOptions());
     const userId = typeof session?.user?.id === "string" ? session.user.id.trim() : "";
-    if (userId) {
-      try {
-        initialProfile = await getUserProfile(userId);
-      } catch {
-        // Keep the session-backed name and let the client refresh retry the profile request.
-      }
-    }
+    // Without it the page keeps the session-backed name and the client refresh
+    // asks for the profile again.
+    if (userId) initialProfile = await pageDataInTime("mypage", getUserProfile(userId));
   }
 
   return (

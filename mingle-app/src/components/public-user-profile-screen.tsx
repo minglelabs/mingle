@@ -92,6 +92,10 @@ type PublicUserProfileScreenProps = {
   onStartDirectConversation?: (
     conversation: ConversationChannelSummary,
   ) => void | Promise<void>;
+  /** Its layer, where 110 is not enough (see native-profile-link-overlay). */
+  zIndex?: number;
+  /** "instant": there at once instead of sliding in. */
+  transitionMode?: "animate" | "instant";
 };
 
 type PublicUserProfile = {
@@ -285,6 +289,8 @@ export default function PublicUserProfileScreen({
   open = true,
   onClose,
   onStartDirectConversation,
+  zIndex,
+  transitionMode,
 }: PublicUserProfileScreenProps) {
   const { data: session, status: sessionStatus } = useSession();
   const router = useRouter();
@@ -705,6 +711,8 @@ export default function PublicUserProfileScreen({
         onClose={navigateBack}
         ariaLabel={nameLabel}
         nativeBackPriority={40}
+        zIndex={zIndex}
+        transitionMode={transitionMode}
         className="fixed inset-0 z-[110] flex min-h-0 w-full flex-col overflow-hidden bg-white text-slate-950"
         style={{ touchAction: "pan-y" }}
       >

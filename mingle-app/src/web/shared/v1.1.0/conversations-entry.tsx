@@ -1,10 +1,8 @@
 import { cookies, headers } from "next/headers";
 import { getServerSession } from "next-auth";
 import ConversationList from "@/components/conversation-list";
-import {
-  listConversationChannelsForUser,
-  type ConversationChannelSummary,
-} from "@/lib/app-conversations";
+import { listConversationChannelsForUser } from "@/lib/app-conversations";
+import { pageDataInTime } from "@/server/page-data-in-time";
 import { getUserProfile } from "@/server/user-profile";
 import { getDictionary } from "@/i18n";
 import type { AppLocale } from "@/i18n/config";
@@ -17,6 +15,7 @@ import {
   findUserIdForIdentity,
   normalizeSessionUserIdentity,
   sanitizeRequestIdentityValue,
+  type SessionUserIdentity,
 } from "@/lib/request-user-identity";
 
 type V110ConversationsEntryProps = {
@@ -37,6 +36,17 @@ function readSearchParamValue(
 function parseNativeInsetPx(rawValue: string): number {
   const numericValue = Number.parseInt(rawValue, 10);
   return Number.isFinite(numericValue) && numericValue > 0 ? numericValue : 0;
+}
+
+/** The member's rooms and languages; no rooms for someone who is signed out. */
+async function readInitialList(identity: SessionUserIdentity) {
+  const userId = await findUserIdForIdentity(identity);
+  if (!userId) return { conversations: [], profile: null };
+  const [conversations, profile] = await Promise.all([
+    listConversationChannelsForUser(userId, { includeMessageSummaries: true }),
+    getUserProfile(userId),
+  ]);
+  return { conversations, profile };
 }
 
 export default async function V110ConversationsEntry({
@@ -66,36 +76,22 @@ export default async function V110ConversationsEntry({
       || cookieStore.get("mingle_sid")?.value,
     ),
   };
-  let initialConversations: ConversationChannelSummary[] = [];
-  let initialPrimaryLanguage: string | null = null;
-  let initialPrimaryLanguages: string[] = [];
-  let initialDefaultConversationLanguages: string[] = [];
-  if (!isExplicitNativeTabRoot) {
-    const userId = await findUserIdForIdentity(identity);
-    if (userId) {
-      const [nextConversations, profile] = await Promise.all([
-        listConversationChannelsForUser(userId, {
-          includeMessageSummaries: true,
-        }),
-        getUserProfile(userId),
-      ]);
-      initialConversations = nextConversations;
-      initialPrimaryLanguage = profile?.nationality ?? null;
-      initialPrimaryLanguages = profile?.primaryLanguages ?? [];
-      initialDefaultConversationLanguages = profile?.defaultConversationLanguages ?? [];
-    }
-  }
+  // Null (the tab bar's page, or a list that did not come in time): the list
+  // shows what the phone has kept and asks the API for the rest.
+  const initial = isExplicitNativeTabRoot
+    ? null
+    : await pageDataInTime("conversations", readInitialList(identity));
 
   return (
     <ConversationList
       locale={locale as AppLocale}
       dictionary={getDictionary(locale as AppLocale)}
-      initialConversations={initialConversations}
-      initialConversationsRequireRefresh={isExplicitNativeTabRoot}
+      initialConversations={initial?.conversations ?? []}
+      initialConversationsRequireRefresh={initial === null}
       initialConversationIdToOpen={initialConversationId || null}
-      initialPrimaryLanguage={initialPrimaryLanguage}
-      initialPrimaryLanguages={initialPrimaryLanguages}
-      initialDefaultConversationLanguages={initialDefaultConversationLanguages}
+      initialPrimaryLanguage={initial?.profile?.nationality ?? null}
+      initialPrimaryLanguages={initial?.profile?.primaryLanguages ?? []}
+      initialDefaultConversationLanguages={initial?.profile?.defaultConversationLanguages ?? []}
       initialNativeUi={initialNativeUi}
       initialNativeBannerPosition={readSearchParamValue(searchParams, "nativeBannerPosition")}
       initialNativeTopInsetPx={parseNativeInsetPx(readSearchParamValue(searchParams, "nativeTopInsetPx"))}
