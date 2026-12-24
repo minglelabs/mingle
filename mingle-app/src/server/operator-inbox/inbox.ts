@@ -2,7 +2,7 @@ import { summarizeMessageReactions, type MessageReactionKind, type MessageReacti
 import type { MessageReadReceiptMember } from '@/lib/message-read-receipts'
 import { MESSAGE_RECALLED_AT_METADATA_KEY, readMessageRecalledAtMs } from '@/lib/message-recall'
 import { Prisma } from '@prisma/client'
-import { isVoiceMessageMetadata } from '@/lib/voice-message'
+import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
 import { prisma } from '@/lib/prisma'
 import { notifyConversationMessage } from '@/server/conversation-realtime'
 import {
@@ -488,7 +488,7 @@ function buildPreview(row: LatestMessageRow, viewerLanguage: string | null, oper
   }
   const sourceLanguage = canonicalLanguage(row.sourceLanguage) || row.sourceLanguage
   const sourceText = normalizePreviewText(source?.text)
-  const kind = isPhotoMessageMetadata(row.metadata) ? 'photo' as const : isVoiceMessageMetadata(row.metadata) ? 'voice' as const : 'text' as const
+  const kind = isPhotoMessageMetadata(row.metadata) ? 'photo' as const : isWordlessVoiceMessageMetadata(row.metadata) ? 'voice' as const : 'text' as const
   const viewer = canonicalLanguage(viewerLanguage)
   const viewerTranslation = kind === 'text' && viewer && viewer !== sourceLanguage ? translations[viewer] : undefined
   return {

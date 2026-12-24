@@ -15,7 +15,7 @@ import PublicUserProfileScreen from "@/components/public-user-profile-screen";
 import SlideSurface from "@/components/slide-surface";
 import { storeAppLocale } from "@/components/app-locale-preference-sync";
 import { buildClientApiPath, clientApiNamespace } from "@/lib/api-contract";
-import { buildProfileImageTransform } from "@/lib/profile-image-crop";
+import { RoomMemberFace, RoomMemberPhotoCluster } from "@/components/room-member-photos";
 import { NATIVE_CONVERSATION_SHARE_EVENT } from "@/lib/native-conversation-share-overlay";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -40,7 +40,7 @@ import {
   persistLanguageOnboardingChoice,
 } from "@/components/LivePhoneDemo/language-onboarding.storage";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Bell, Check, Globe, Loader2, LogOut, Mic, PencilLine, Phone, Search, Settings, Share2, Trash2, UserRound, Ticket } from "lucide-react";
+import { ArrowRight, Bell, Check, Globe, Loader2, LogOut, Mic, PencilLine, Phone, Search, Settings, Share2, Trash2, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { requestContactSyncPromptCheck } from "@/lib/native-contacts";
 import { hasPendingInvite, useHasPendingInvite, openInviteTicket } from "@/lib/native-invite";
@@ -1366,31 +1366,6 @@ function isAccountBadgeTarget(target: EventTarget | null): boolean {
     && target.closest("[data-account-badge]") !== null;
 }
 
-// Corner-anchored overlap positions for a multi-member room's collage,
-// capped at 4 visible photos — same "up to 4, overlapping" idea as
-// LanguageRowAvatarStack (LivePhoneDemo/language-row-avatar-stack.tsx), but
-// arranged in a fixed square so the room avatar keeps the exact footprint a
-// solo room's generated avatar already occupies in the row, instead of
-// growing wider the more members a room has.
-const CONVERSATION_AVATAR_CLUSTER_LAYOUT: Record<number, Array<{ top: string; left: string }>> = {
-  2: [
-    { top: "0%", left: "0%" },
-    { top: "38%", left: "38%" },
-  ],
-  3: [
-    { top: "0%", left: "0%" },
-    { top: "0%", left: "38%" },
-    { top: "38%", left: "19%" },
-  ],
-  4: [
-    { top: "0%", left: "0%" },
-    { top: "0%", left: "38%" },
-    { top: "38%", left: "0%" },
-    { top: "38%", left: "38%" },
-  ],
-};
-const CONVERSATION_AVATAR_CLUSTER_ITEM_SIZE_PX = 34;
-
 function ConversationRoomAvatar({ item }: { item: ConversationItem }) {
   const otherMembers = item.otherMembers;
 
@@ -1421,74 +1396,24 @@ function ConversationRoomAvatar({ item }: { item: ConversationItem }) {
     return (
       <div className="rounded-full bg-gradient-to-br from-rose-50 via-white to-amber-50 p-0.5 shadow-sm ring-1 ring-black/5">
         <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-gray-100">
-          {member.image && !item.isBlockedCounterpart ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={member.image}
-              alt={item.title}
-              width={56}
-              height={56}
-              className="h-full w-full object-cover"
-              style={{
-                transform: buildProfileImageTransform(56, {
-                  scale: member.imageCropScale,
-                  x: member.imageCropX,
-                  y: member.imageCropY,
-                }),
-              }}
-            />
-          ) : (
-            <UserRound size={28} className="text-gray-400" aria-hidden="true" />
-          )}
+          <RoomMemberFace
+            member={item.isBlockedCounterpart ? { ...member, image: null } : member}
+            size={56}
+            iconSize={28}
+            alt={item.title}
+          />
         </div>
       </div>
     );
   }
 
-  // 2+ other members: KakaoTalk-style overlapping photo cluster, capped at 4
-  // slots. A 5th+ member simply isn't shown — matches the "up to 4" spec
-  // without adding a separate overflow affordance the request didn't ask for.
-  const clusterMembers = otherMembers.slice(0, 4);
-  const layout = CONVERSATION_AVATAR_CLUSTER_LAYOUT[clusterMembers.length]
-    ?? CONVERSATION_AVATAR_CLUSTER_LAYOUT[4];
-
+  // 2+ other members: KakaoTalk-style overlapping photo cluster.
   return (
-    <div className="relative h-14 w-14 shrink-0" title={item.title}>
-      {clusterMembers.map((member, index) => {
-        const position = layout[index] ?? layout[layout.length - 1];
-        return (
-          <span
-            key={member.userId}
-            className="absolute flex items-center justify-center overflow-hidden rounded-full border-2 border-white bg-gray-100"
-            style={{
-              top: position.top,
-              left: position.left,
-              width: CONVERSATION_AVATAR_CLUSTER_ITEM_SIZE_PX,
-              height: CONVERSATION_AVATAR_CLUSTER_ITEM_SIZE_PX,
-              zIndex: index + 1,
-            }}
-          >
-            {member.image && !item.isBlockedCounterpart ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={member.image}
-                alt=""
-                className="h-full w-full object-cover"
-                style={{
-                  transform: buildProfileImageTransform(CONVERSATION_AVATAR_CLUSTER_ITEM_SIZE_PX, {
-                    scale: member.imageCropScale,
-                    x: member.imageCropX,
-                    y: member.imageCropY,
-                  }),
-                }}
-              />
-            ) : (
-              <UserRound size={16} className="text-gray-400" aria-hidden="true" />
-            )}
-          </span>
-        );
-      })}
-    </div>
+    <RoomMemberPhotoCluster
+      members={item.isBlockedCounterpart ? otherMembers.map((member) => ({ ...member, image: null })) : otherMembers}
+      size={56}
+      title={item.title}
+    />
   );
 }
 
@@ -4992,12 +4917,22 @@ export default function ConversationList({
     publishVisibleRoom(activeConversationIdForBubble);
     if (activeConversationIdForBubble) rememberLiveRoom(activeConversationIdForBubble, { title: activeConversationTitleForBubble });
   }, [activeConversationIdForBubble, activeConversationTitleForBubble]);
-  const liveConversationTitle = liveConversationId
-    ? displayRoomTitle(conversations.find((conversation) => conversation.id === liveConversationId)?.title ?? "", locale)
-    : "";
+  const liveConversationForBubble = liveConversationId
+    ? conversations.find((conversation) => conversation.id === liveConversationId) ?? null
+    : null;
+  const liveConversationTitle = displayRoomTitle(liveConversationForBubble?.title ?? "", locale);
+  const liveConversationMembers = liveConversationForBubble?.otherMembers;
+  const liveConversationBlocked = liveConversationForBubble?.isBlockedCounterpart === true;
   useEffect(() => {
-    publishLiveStt(liveConversationId ? { conversationId: liveConversationId, title: liveConversationTitle } : null);
-  }, [liveConversationId, liveConversationTitle]);
+    publishLiveStt(liveConversationId ? {
+      conversationId: liveConversationId,
+      title: liveConversationTitle,
+      // The photo the room has in the list: the other person's, or the group's overlapping ones.
+      members: (liveConversationMembers ?? []).slice(0, 4).map(({ userId, image, imageCropScale, imageCropX, imageCropY }) => ({
+        userId, image: liveConversationBlocked ? null : image, imageCropScale, imageCropX, imageCropY,
+      })),
+    } : null);
+  }, [liveConversationId, liveConversationTitle, liveConversationMembers, liveConversationBlocked]);
   useEffect(() => {
     setLiveRoomHandlers({
       stopStt: (conversationId) => {

@@ -1,15 +1,17 @@
 /**
  * A voice message (owner, 2026-12-24): the recording itself, sent by holding a
- * button and played by a tap on its bubble, like WeChat. Not speech-to-text
- * and not a voice talk. It is an ordinary room message whose metadata names
- * the stored recording (`metadata.voiceMessage`), as a photo's does.
+ * button and played by a tap on its bubble, like WeChat. It is an ordinary
+ * room message whose metadata names the stored recording
+ * (`metadata.voiceMessage`), as a photo's does. A few seconds after it is sent
+ * the server writes down what was said: that becomes the message's text, with
+ * translations, in the same bubble (server/voice-message).
  *
  * The recording is a 16 kHz mono WAV: iPhones and Android phones record in
  * different compressed formats and cannot all play each other's.
  */
-export type VoiceMessage = { conversationId: string; messageId: string; durationMs: number }
+export type VoiceMessage = { conversationId: string; messageId: string; durationMs: number; /** Its words are being written down. */ transcribing?: true }
 
-/** Stored as the message's source text; shown where only text fits. */
+/** The message's source text until its words are written down (or for good, when there are none). */
 export const VOICE_MESSAGE_TEXT = '🎤 Voice message'
 export const VOICE_MESSAGE_SAMPLE_RATE = 16_000
 export const VOICE_MESSAGE_MIN_MS = 1_000
@@ -22,17 +24,23 @@ const ID = /^[\w-]{1,128}$/
 
 export function normalizeVoiceMessage(value: unknown): VoiceMessage | undefined {
   if (!value || typeof value !== 'object') return undefined
-  const { conversationId, messageId, durationMs } = value as Record<string, unknown>
+  const { conversationId, messageId, durationMs, transcribing } = value as Record<string, unknown>
   if (typeof conversationId !== 'string' || !ID.test(conversationId) || typeof messageId !== 'string' || !ID.test(messageId)
     || typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs <= 0) return undefined
-  return { conversationId, messageId, durationMs: Math.round(durationMs) }
+  return { conversationId, messageId, durationMs: Math.round(durationMs), ...(transcribing === true ? { transcribing } : {}) }
 }
 
-/** True when a stored message's metadata marks it as a voice message (its text is only VOICE_MESSAGE_TEXT). */
-export function isVoiceMessageMetadata(metadata: unknown): boolean {
+/** True for a voice message whose words were not written down: it has nothing to read, translate or copy. */
+export function isWordlessVoiceMessage(utterance: { voiceMessage?: unknown; originalText?: string | null }): boolean {
+  const text = utterance.originalText?.trim()
+  return Boolean(utterance.voiceMessage) && (!text || text === VOICE_MESSAGE_TEXT)
+}
+
+/** The same for a stored message: its metadata marks a voice message and its text is only VOICE_MESSAGE_TEXT. */
+export function isWordlessVoiceMessageMetadata(metadata: unknown): boolean {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return false
   const voice = (metadata as Record<string, unknown>).voiceMessage
-  return Boolean(voice) && typeof voice === 'object' && !Array.isArray(voice)
+  return Boolean(voice) && typeof voice === 'object' && !Array.isArray(voice) && (voice as Record<string, unknown>).transcript !== 'ready'
 }
 
 /** Whole seconds as the bubble shows them, at least 1. */

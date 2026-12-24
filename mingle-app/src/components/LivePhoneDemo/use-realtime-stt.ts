@@ -17,7 +17,7 @@ import { MESSAGE_REACTIONS_REFRESH_EVENT } from '@/lib/message-reactions'
 import { MESSAGE_READ_RECEIPTS_REFRESH_EVENT } from '@/lib/message-read-receipts'
 import { publishRoomPresence } from '@/lib/room-presence'
 import { normalizeVoiceCallMessage } from '@/lib/voice-call-message'
-import { normalizeVoiceMessage } from '@/lib/voice-message'
+import { isWordlessVoiceMessage, normalizeVoiceMessage } from '@/lib/voice-message'
 import { normalizeHashRushMessage } from '@/lib/hash-rush-message'
 import { normalizeMessageReplyReference, type MessageReplyReference } from '@/lib/message-reply'
 import { MESSAGE_RECALLED_EVENT, normalizeRecalledMessageIds, type MessageRecalledEventDetail } from '@/lib/message-recall'
@@ -223,7 +223,7 @@ export function buildConversationContextLines(input: {
 }): ConversationContextLinePayload[] {
   const lines: ConversationContextLinePayload[] = []
   for (const utterance of input.utterances) {
-    if (utterance.image || utterance.voiceMessage || utterance.id === input.excludeUtteranceId) continue
+    if (utterance.image || isWordlessVoiceMessage(utterance) || utterance.id === input.excludeUtteranceId) continue
     const text = (utterance.originalText || '').replace(/\s+/g, ' ').trim()
     if (!text) continue
     const createdAtMs = inferUtteranceCreatedAtMs(utterance)
@@ -2485,6 +2485,7 @@ function areUtterancesEqual(left: Utterance, right: Utterance): boolean {
     && left.image?.height === right.image?.height
     && left.voiceMessage?.messageId === right.voiceMessage?.messageId
     && left.voiceMessage?.durationMs === right.voiceMessage?.durationMs
+    && left.voiceMessage?.transcribing === right.voiceMessage?.transcribing
     && left.originalText === right.originalText
     && left.originalDisplayText === right.originalDisplayText
     && left.originalLang === right.originalLang

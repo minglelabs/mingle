@@ -17,7 +17,7 @@ import { isCoinUsageFree } from '@/server/coins/pricing'
 import { canSpendCoins, chargeCoinUsageSafely } from '@/server/coins/wallet'
 import { notifyConversationMessage } from '@/server/conversation-realtime'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
-import { isVoiceMessageMetadata } from '@/lib/voice-message'
+import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
 import { resolveTranslationProviderConfig, translateTexts } from '@/server/translation/translate-texts'
 import { messageIdentity } from './message-reaction-controller'
 
@@ -62,7 +62,7 @@ export async function retranslateConversationMessage(request: NextRequest, conve
   if (!message || message.isDeleted || readMessageRecalledAtMs(message.metadata) !== null) {
     return NextResponse.json({ error: 'message_not_found' }, { status: 404 })
   }
-  if (isPhotoMessageMetadata(message.metadata) || isVoiceMessageMetadata(message.metadata)) {
+  if (isPhotoMessageMetadata(message.metadata) || isWordlessVoiceMessageMetadata(message.metadata)) {
     return NextResponse.json({ error: 'not_retranslatable' }, { status: 400 })
   }
   const source = message.contents.find(isLiveContent)

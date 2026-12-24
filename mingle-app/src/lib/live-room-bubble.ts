@@ -14,11 +14,21 @@ export const NATIVE_VOICE_EVENT_NAME = 'mingle:native-voice'
 
 export type LiveRoomMember = { userId: string; name: string; isLocal: boolean; isSpeaking: boolean }
 
+/** One of a room's other members, with the photo the chat list shows (components/room-member-photos.tsx). */
+export type LiveRoomPhoto = { userId: string; image: string | null; imageCropScale?: number | null; imageCropX?: number | null; imageCropY?: number | null }
+
+export type LiveSttRoom = {
+  conversationId: string
+  title: string
+  /** The room's other members, at most four: whose photos stand for the room. */
+  members?: readonly LiveRoomPhoto[]
+}
+
 export type LiveRoomState = {
   /** The call this phone is in. */
   voice: { conversationId: string; members: LiveRoomMember[] } | null
   /** The room whose speech recognition is running (Chats tab only). */
-  stt: { conversationId: string; title: string } | null
+  stt: LiveSttRoom | null
   /** The room on screen now, if any. */
   visibleRoomId: string | null
 }
@@ -33,6 +43,8 @@ export type LiveRoomBubbleView = {
   face: { userId: string; name: string; image: string | null; speaking: boolean } | null
   /** How many people are in the call (0 for speech recognition). */
   count: number
+  /** Speech recognition: the room's own photo, one face or a group's overlapping ones (owner, 2026-12-24). Empty for a call. */
+  members: readonly LiveRoomPhoto[]
 }
 
 type Remembered = { title: string; lang: string }
@@ -70,12 +82,17 @@ export function resolveLiveRoomBubble(input: {
       title: input.titleOf(voice.conversationId),
       face: { userId: hostId, name: host?.name ?? '', image: input.imageOf(hostId), speaking: host?.isSpeaking === true },
       count: voice.members.length,
+      members: [],
     }
   }
   if (stt && stt.conversationId !== visibleRoomId) {
-    return { kind: 'stt', conversationId: stt.conversationId, title: stt.title, face: null, count: 0 }
+    return { kind: 'stt', conversationId: stt.conversationId, title: stt.title, face: null, count: 0, members: stt.members ?? [] }
   }
   return null
+}
+
+function samePhotos(left: readonly LiveRoomPhoto[] = [], right: readonly LiveRoomPhoto[] = []): boolean {
+  return left === right || JSON.stringify(left) === JSON.stringify(right)
 }
 
 function sameView(left: LiveRoomBubbleView | null, right: LiveRoomBubbleView | null): boolean {
@@ -83,7 +100,7 @@ function sameView(left: LiveRoomBubbleView | null, right: LiveRoomBubbleView | n
   return left.kind === right.kind && left.conversationId === right.conversationId && left.title === right.title
     && left.face?.userId === right.face?.userId && left.face?.name === right.face?.name
     && left.face?.image === right.face?.image && left.face?.speaking === right.face?.speaking
-    && left.count === right.count
+    && left.count === right.count && samePhotos(left.members, right.members)
 }
 
 /**
@@ -187,8 +204,8 @@ export function publishVisibleRoom(conversationId: string | null): void {
 }
 
 /** The room whose speech recognition is running (null: none). Reported by the chat list. */
-export function publishLiveStt(room: { conversationId: string; title: string } | null): void {
-  if (state.stt?.conversationId === room?.conversationId && state.stt?.title === room?.title) return
+export function publishLiveStt(room: LiveSttRoom | null): void {
+  if (state.stt?.conversationId === room?.conversationId && state.stt?.title === room?.title && samePhotos(state.stt?.members, room?.members)) return
   state = { ...state, stt: room }
   refresh()
 }

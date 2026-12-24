@@ -5,6 +5,7 @@ import type {
 } from '@/lib/app-conversations'
 import type { Utterance } from '@/components/LivePhoneDemo/ChatBubble'
 import { canonicalizeTranslationLanguageCode } from '@/lib/translation-languages'
+import { isWordlessVoiceMessage } from '@/lib/voice-message'
 import { inboxPersonLabel } from './inbox-format'
 
 /** The admin-only reading language. */
@@ -79,7 +80,7 @@ function isKorean(language: string | null | undefined): boolean {
  * no server id.
  */
 export function staffKoreanCandidateId(utterance: RoomUtterance): string | null {
-  if (utterance.image || utterance.voiceMessage || !utterance.serverMessageId) return null
+  if (utterance.image || isWordlessVoiceMessage(utterance) || !utterance.serverMessageId) return null
   if (isKorean(utterance.originalLang)) return null
   if (Object.keys(utterance.translations).some(isKorean)) return null
   return utterance.serverMessageId

@@ -5,7 +5,7 @@ import { getSttLanguageDisplayName, sanitizeSttLanguageSelection } from '@/lib/s
 import { reserveLearnerPlan, reservePosterProfile } from '@/server/operator-post-reserve/generate'
 import { generateJson, type GenerateJsonRequest, operatorTextModel } from '@/server/llm/generate-json'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
-import { isVoiceMessageMetadata } from '@/lib/voice-message'
+import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
 import { operatorSleepState, type SleepPhase } from './sleep'
 
 /**
@@ -169,7 +169,7 @@ export async function loadAutoReplyContext(args: {
     if (!fromOperator && !counterpartName) counterpartName = message.user?.name?.trim() || message.user?.handle || null
     if (!fromOperator) counterpartId = message.userId
     const source = message.contents.find((content) => content.language === message.sourceLanguage) ?? message.contents[0]
-    const text = isPhotoMessageMetadata(message.metadata) ? '[photo]' : isVoiceMessageMetadata(message.metadata) ? '[voice message, you have not heard it]' : clip(source?.text, MESSAGE_MAX_CHARS)
+    const text = isPhotoMessageMetadata(message.metadata) ? '[photo]' : isWordlessVoiceMessageMetadata(message.metadata) ? '[voice message, you have not heard it]' : clip(source?.text, MESSAGE_MAX_CHARS)
     if (!text) continue
     transcript.push({ from: fromOperator ? 'me' : 'them', at: message.createdAt.toISOString(), text })
   }

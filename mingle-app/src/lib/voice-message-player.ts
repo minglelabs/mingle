@@ -54,9 +54,18 @@ function markHeard(messageId: string): void {
   try { window.localStorage.setItem(HEARD_KEY, JSON.stringify([...heard])) } catch { /* only until the app closes */ }
 }
 
+/**
+ * A voice bubble is on screen. When it goes (the room is left, or the message
+ * was unsent) its playback ends, unless the same message is drawn again at
+ * once: its bubble is a new one when its words arrive.
+ */
 export function registerVoiceBubble(voice: PlayableVoice): () => void {
   bubbles.set(voice.messageId, voice)
-  return () => { if (bubbles.get(voice.messageId) === voice) bubbles.delete(voice.messageId) }
+  return () => {
+    if (bubbles.get(voice.messageId) !== voice) return
+    bubbles.delete(voice.messageId)
+    setTimeout(() => { if (state.messageId === voice.messageId && !bubbles.has(voice.messageId)) stopVoicePlayback() }, 0)
+  }
 }
 
 /** The next voice message someone else sent after this one that was not heard yet. */
