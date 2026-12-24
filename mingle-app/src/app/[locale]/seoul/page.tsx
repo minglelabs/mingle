@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import HashSeoulScreen from "@/components/hash-seoul/hash-seoul-screen";
+import HashSeoulScreen, { HashSeoulFallback } from "@/components/hash-seoul/hash-seoul-screen";
 import { isSupportedLocale } from "@/i18n";
 
 type SeoulRouteProps = {
@@ -12,7 +12,7 @@ export default async function SeoulRoute({ params }: SeoulRouteProps) {
   const { locale } = await params;
   if (!isSupportedLocale(locale)) notFound();
   return (
-    <Suspense fallback={<main className="fixed inset-0 bg-[#0b1638]" />}>
+    <Suspense fallback={<HashSeoulFallback />}>
       <HashSeoulScreen locale={locale} />
     </Suspense>
   );

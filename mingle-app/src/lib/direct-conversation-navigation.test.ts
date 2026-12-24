@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CHAT_LIST_START_WAIT_MS,
   type DirectConversationNavigationRouter,
+  isRoomOverVoiceTab,
+  isVoiceTabPath,
+  pushRoomOverVoiceTab,
   replaceWithConversationListThenPush,
   setChatListRoomOpener,
 } from "@/lib/direct-conversation-navigation";
@@ -162,5 +165,47 @@ describe("replaceWithConversationListThenPush", () => {
     replaceWithConversationListThenPush(router, "/pt/conversations", "conversation-1");
     expect(router.push).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("pushRoomOverVoiceTab", () => {
+  const listHref = "/ko/conversations?nativeTabRoot=1&nativeSkipConversationRestore=1&nativeUi=1";
+  const replaceState = vi.fn();
+  let stored: Map<string, string>;
+
+  beforeEach(() => {
+    stored = new Map();
+    replaceState.mockClear();
+    vi.stubGlobal("window", {
+      location: { href: "http://example.com/ko/voice?nativeTabRoot=1", pathname: "/ko/voice" },
+      history: { state: {}, replaceState },
+      sessionStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => stored.delete(key),
+      },
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leaves the voice tab's entry under the room", () => {
+    const router = { replace: vi.fn(), push: vi.fn() };
+    pushRoomOverVoiceTab(router, listHref, "room-1");
+    expect(router.push).toHaveBeenCalledWith("/ko/conversations?nativeUi=1&conversation=room-1");
+    expect(replaceState).not.toHaveBeenCalled();
+    expect(isRoomOverVoiceTab("room-1")).toBe(true);
+    expect(isRoomOverVoiceTab("room-2")).toBe(false);
+  });
+
+  it("is over once a room is opened any other way", () => {
+    const router = { replace: vi.fn(), push: vi.fn() };
+    pushRoomOverVoiceTab(router, listHref, "room-1");
+    replaceWithConversationListThenPush(router, listHref, "room-1");
+    expect(isRoomOverVoiceTab("room-1")).toBe(false);
+  });
+
+  it("knows the voice tab's address", () => {
+    expect(isVoiceTabPath("/ko/voice")).toBe(true);
+    expect(isVoiceTabPath("/ko/conversations")).toBe(false);
   });
 });

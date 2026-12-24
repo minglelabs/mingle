@@ -7,12 +7,13 @@ import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BottomTabBar from "@/components/bottom-tab-bar";
+import HashSeoulPicture from "@/components/hash-seoul/hash-seoul-picture";
 import OpenRooms from "@/components/search/open-rooms";
 import type { AppDictionary, AppLocale } from "@/i18n";
 import { voiceRoomsCopy } from "@/i18n/voice-rooms-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
-import { HASH_SEOUL_CARD_IMAGE, setHashSeoulOpenedFromVoiceTab } from "@/lib/hash-seoul";
-import { replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
+import { setHashSeoulOpenedFromVoiceTab } from "@/lib/hash-seoul";
+import { pushRoomOverVoiceTab } from "@/lib/direct-conversation-navigation";
 import { markVoiceRoomEntry } from "@/lib/voice-room-entry";
 import { buildNativeAwareTabPath } from "@/lib/tab-navigation";
 
@@ -71,7 +72,8 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
     // A voice room is always in a voice talk: the room joins its call as it opens.
     markVoiceRoomEntry(conversationId);
     const listHref = buildNativeAwareTabPath(`/${locale}/conversations`, searchParams, { skipConversationRestore: true, tabRoot: true });
-    void replaceWithConversationListThenPush(router, listHref, conversationId);
+    // Back from the room is back to this tab, not to the chat list (owner, 2026-12-24).
+    pushRoomOverVoiceTab(router, listHref, conversationId);
   }, [locale, router, searchParams]);
 
   const excludeIds = useMemo(() => (loungeId ? [loungeId] : []), [loungeId]);
@@ -150,14 +152,14 @@ export function HashSeoulCard({ href, copy }: { href: string; copy: ReturnType<t
   return (
     <Link
       href={href}
-      prefetch={false}
+      // Fetched while the tab is on screen: the tap shows its loading picture at once.
+      prefetch
       onClick={() => setHashSeoulOpenedFromVoiceTab(true)}
       data-qa="voice-seoul-card"
       className="block overflow-hidden rounded-[1.6rem] bg-[#0f1d4a] shadow-[0_16px_36px_rgba(15,29,74,0.3)] transition active:scale-[0.99]"
     >
       <span className="relative block aspect-[1200/628] w-full overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={HASH_SEOUL_CARD_IMAGE} alt={copy.seoulName} className="h-full w-full object-cover" />
+        <HashSeoulPicture alt={copy.seoulName} className="h-full w-full object-cover" />
         <span className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#0f1d4a] to-transparent" aria-hidden="true" />
       </span>
       <span className="block px-5 pb-5 pt-1">

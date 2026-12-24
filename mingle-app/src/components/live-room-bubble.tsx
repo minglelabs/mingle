@@ -17,7 +17,7 @@ import { liveRoomBubbleCopy } from "@/i18n/live-room-bubble-copy";
 import { voiceTalkCopy } from "@/i18n/voice-talk-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
-import { replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
+import { isVoiceTabPath, pushRoomOverVoiceTab, replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
 import {
   BUBBLE_DROP_RADIUS,
   BUBBLE_HANDLE_WIDTH,
@@ -131,7 +131,8 @@ export default function LiveRoomBubble({
 
   const openRoom = useCallback((view: LiveRoomBubbleView) => {
     // On the Chats tab the list opens the room in place; elsewhere, go there.
-    replaceWithConversationListThenPush(router, conversationListHref, view.conversationId);
+    if (isVoiceTabPath(window.location.pathname)) pushRoomOverVoiceTab(router, conversationListHref, view.conversationId);
+    else replaceWithConversationListThenPush(router, conversationListHref, view.conversationId);
   }, [conversationListHref, router]);
 
   const leave = useCallback((view: LiveRoomBubbleView) => {

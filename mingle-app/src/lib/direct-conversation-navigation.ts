@@ -37,8 +37,56 @@ export function setChatListRoomOpener(opener: ChatListRoomOpener | null): void {
   }
 }
 
+const ROOM_OVER_VOICE_TAB_KEY = "mingle.room-over-voice-tab";
+
+function rememberRoomOverVoiceTab(conversationId: string | null): void {
+  try {
+    if (conversationId) window.sessionStorage.setItem(ROOM_OVER_VOICE_TAB_KEY, conversationId);
+    else window.sessionStorage.removeItem(ROOM_OVER_VOICE_TAB_KEY);
+  } catch {
+    // No storage: the chat list shows for a moment on the way back to the voice tab.
+  }
+}
+
+/** The room lies on the voice tab: the screen before it is that tab, not the chat list the room is drawn over. */
+export function isRoomOverVoiceTab(conversationId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(ROOM_OVER_VOICE_TAB_KEY) === conversationId;
+  } catch {
+    return false;
+  }
+}
+
+export function isVoiceTabPath(pathname: string): boolean {
+  return /^\/[^/]+\/voice\/?$/.test(pathname);
+}
+
 function toRouteHref(url: URL): string {
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+function roomHref(listUrl: URL, conversationId: string): string {
+  const roomUrl = new URL(listUrl.href);
+  roomUrl.searchParams.delete(NATIVE_TAB_ROOT_QUERY_KEY);
+  roomUrl.searchParams.delete(NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY);
+  roomUrl.searchParams.set(CONVERSATION_QUERY_KEY, conversationId);
+  return toRouteHref(roomUrl);
+}
+
+/**
+ * Opens a room from the voice tab and leaves the tab's own entry under it, so
+ * back (the button or an edge swipe) leads to the tab (owner, 2026-12-24). A
+ * voice room is not in the chat list, so the list was never where it was.
+ */
+export function pushRoomOverVoiceTab(
+  router: DirectConversationNavigationRouter,
+  listHref: string,
+  conversationId: string,
+): void {
+  if (typeof window === "undefined") return;
+  dropRoomWaitingForChatList();
+  rememberRoomOverVoiceTab(conversationId);
+  router.push(roomHref(new URL(listHref, window.location.href), conversationId));
 }
 
 /**
@@ -73,6 +121,7 @@ export function replaceWithConversationListThenPush(
   conversationId: string,
 ): void {
   if (typeof window === "undefined") return;
+  rememberRoomOverVoiceTab(null);
   // The later request wins.
   dropRoomWaitingForChatList();
   if (openRoomOnChatList?.(conversationId)) return;
@@ -86,11 +135,7 @@ export function replaceWithConversationListThenPush(
       toRouteHref(listUrl),
     );
 
-    const roomUrl = new URL(listUrl.href);
-    roomUrl.searchParams.delete(NATIVE_TAB_ROOT_QUERY_KEY);
-    roomUrl.searchParams.delete(NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY);
-    roomUrl.searchParams.set(CONVERSATION_QUERY_KEY, conversationId);
-    router.push(toRouteHref(roomUrl));
+    router.push(roomHref(listUrl, conversationId));
   };
 
   const isChatListStarting = !openRoomOnChatList && window.location.pathname === listUrl.pathname;

@@ -30,6 +30,9 @@ function isNativeAppRuntime(): boolean {
     && typeof (window as Window & { ReactNativeWebView?: { postMessage?: unknown } }).ReactNativeWebView?.postMessage === "function";
 }
 
+/** Empty until a tab has run in the app, so the first page load still matches the server's. */
+const lastKnown = { native: false, heightPx: 0 };
+
 /**
  * The ad banner pinned under the top bar of a tab (owner, 2026-11-25: the
  * voice-room tab and the explore tab, like the chat list). The banner is drawn
@@ -40,16 +43,21 @@ function isNativeAppRuntime(): boolean {
  * false (signed out, nothing to show yet).
  */
 export function useTabNativeBanner(active: boolean): number {
-  const [native, setNative] = useState(false);
-  const [heightPx, setHeightPx] = useState(0);
+  // From what the last tab knew, so the strip is there on the first frame and the content does not drop by it.
+  const [native, setNative] = useState(() => lastKnown.native);
+  const [heightPx, setHeightPx] = useState(() => lastKnown.heightPx);
 
   useEffect(() => {
     if (!isNativeAppRuntime()) return;
     const read = (detail: unknown) => {
       const layout = parseNativeUiBannerLayoutDetail(detail);
-      if (layout?.position === "top" && layout.topInsetPx > 0) setHeightPx(layout.topInsetPx);
+      if (layout?.position === "top" && layout.topInsetPx > 0) {
+        lastKnown.heightPx = layout.topInsetPx;
+        setHeightPx(layout.topInsetPx);
+      }
     };
     const timer = window.setTimeout(() => {
+      lastKnown.native = true;
       setNative(true);
       const cached = readCachedNativeUiBannerLayout(window);
       if (cached) read(cached);

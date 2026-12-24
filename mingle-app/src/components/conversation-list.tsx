@@ -225,6 +225,8 @@ import { setChatListPagePath } from "@/lib/chat-list-popstate";
 import { hasNativeConversationShareHistoryEntry } from "@/lib/native-conversation-share-overlay";
 import { hasNativeProfileHistoryEntry } from "@/lib/native-profile-link-overlay";
 import {
+  isRoomOverVoiceTab,
+  isVoiceTabPath,
   DIRECT_CONVERSATION_NAVIGATION_GUARD_MS,
   setChatListRoomOpener,
 } from "@/lib/direct-conversation-navigation";
@@ -5241,6 +5243,16 @@ export default function ConversationList({
       && currentConversationId === closingConversation.id
       && canPageStepBack(window)
     ) {
+      if (isRoomOverVoiceTab(closingConversation.id)) {
+        // The room stays until the voice tab takes the screen: closing it first showed the chat list in between.
+        window.history.back();
+        window.setTimeout(() => {
+          if (activeConversationRef.current?.id !== closingConversation.id) return;
+          if (readConversationIdFromLocation() !== closingConversation.id) return;
+          closeConversationOverlay(closingConversation, { animateExit: true, replaceUrl: true });
+        }, HISTORY_BACK_ANSWER_MS);
+        return;
+      }
       requestNativeBannerZone("hidden");
       pendingHistoryCloseAnimationRef.current = "animate";
       pendingConversationHistoryBackRef.current = true;
@@ -5661,6 +5673,11 @@ export default function ConversationList({
 
       if (!currentActiveConversation) return;
       if (historyTargetConversationId === currentActiveConversation.id) return;
+      // On the way to the voice tab this whole page goes; the list under the room is not to be seen.
+      if (isRoomOverVoiceTab(currentActiveConversation.id) && isVoiceTabPath(window.location.pathname)) {
+        consumeNativeHistoryCloseAnimationFlag();
+        return;
+      }
 
       const animateExit = pendingHistoryCloseAnimationRef.current === "animate"
         || consumeNativeHistoryCloseAnimationFlag();
