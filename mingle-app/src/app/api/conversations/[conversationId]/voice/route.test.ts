@@ -16,7 +16,7 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 vi.mock("next-auth", () => ({ getServerSession: mockGetServerSession }));
 vi.mock("@/lib/auth-options", () => ({ getAuthOptions: () => ({}) }));
-vi.mock("@/lib/app-conversations", () => ({ getConversationSessionKeyForMember: mockSessionKeyForMember }));
+vi.mock("@/lib/app-conversations", () => ({ getConversationSessionKeyForMember: mockSessionKeyForMember, rejoinVoiceRoom: async () => false }));
 vi.mock("@/lib/request-user-identity", () => ({ resolveOrCreateUserIdForRequest: mockResolveUser }));
 vi.mock("@/lib/prisma", () => ({ prisma: { user: { findUnique: mockFindUser } } }));
 vi.mock("@/server/voice/prisma-voice-store", () => ({ prismaVoiceStore: {} }));

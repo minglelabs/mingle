@@ -15,7 +15,7 @@ const noop = () => undefined
 const labels: VoiceRoomStageProps['labels'] = {
   status: '보이스톡 3명', join: '보이스룸 참여하기', host: '방장', me: '나', emptySeat: '빈 자리', micMuted: '마이크 꺼짐',
   mic: '마이크', hand: '손들기', lowerHand: '손 내리기', interpret: '통역', listen: '듣기', leave: '나가기', audience: '듣는 사람 2',
-  quiet: '아직 아무도 없어요', toStage: '무대로 올리기', offStage: '무대에서 내리기', stepDown: '무대에서 내려가기', stepUp: '무대 올라가기', fold: '접기', open: '펼치기',
+  quiet: '아직 아무도 없어요', toStage: '무대로 초대하기', invited: '초대했어요', offStage: '무대에서 내리기', stepDown: '무대에서 내려가기', stepUp: '무대 올라가기', fold: '접기', open: '펼치기',
 }
 const seat = (id: string, more: Partial<VoiceRoomStageProps['seats'][number]> = {}) => ({
   key: id, userId: id, name: id, isLocal: false, isSpeaking: false, image: null, lang: 'ko', micOn: true, ...more,
@@ -64,6 +64,13 @@ describe('the voice room stage', () => {
     expect(outside).toContain(labels.quiet)
   })
 
+  it('shows the host who was invited and has not answered yet', () => {
+    const waiting = render({ isHost: true, viewerUserId: 'host', listeners: [{ userId: 'l1', name: 'Ken', image: null, handRaised: false, invited: true }] })
+    expect(waiting).toContain('data-invited="1"')
+    expect(waiting).toContain('aria-label="초대했어요: Ken"')
+    expect(render({ isHost: true, viewerUserId: 'host' })).toContain('aria-label="무대로 초대하기: Ken"')
+  })
+
   it('lets a listener raise a hand instead of the mic, and the host move people', () => {
     const listener = render({ myRole: 'listener' })
     expect(listener).toContain('data-qa="voice-room-raise-hand"')
@@ -73,8 +80,8 @@ describe('the voice room stage', () => {
     expect(host).toContain('data-qa="voice-room-invite"')
   })
 
-  // Owner, 2026-12-08: in the lounge, taking the mic is going up on the stage.
-  it('lets a listener in the lounge step up on their own, and step down again', () => {
+  // Owner, 2026-12-08: in the always-open room, taking the mic is going up on the stage.
+  it('lets a listener on an open stage step up on their own, and step down again', () => {
     const listener = render({ myRole: 'listener', stageOpen: true })
     expect(listener).toContain('data-qa="voice-room-step-up"')
     expect(listener).not.toContain('data-qa="voice-room-raise-hand"')

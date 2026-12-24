@@ -30,21 +30,21 @@ let lastRing: { conversationId: string; at: number } | null = null;
 let phoneCalls = { day: "", count: 0 };
 const visitorRangAt = new Map<string, number>();
 
-export function resetLoungeHostRingForTests() {
+export function resetRoyceRingForTests() {
   lastRing = null;
   phoneCalls = { day: "", count: 0 };
   visitorRangAt.clear();
 }
 
 /** What the room tells the people waiting: the host is being called, or did not come. Null when nobody rang lately. */
-export function loungeHostRing(conversationId: string, now: number = Date.now()): HostRingState | null {
+export function royceRing(conversationId: string, now: number = Date.now()): HostRingState | null {
   if (lastRing?.conversationId !== conversationId) return null;
   const since = now - lastRing.at;
   return since < CALLING_MS ? "calling" : since < MISSED_MS ? "missed" : null;
 }
 
 /** The host came in. */
-export function endLoungeHostRing() {
+export function endRoyceRing() {
   lastRing = null;
 }
 
@@ -61,7 +61,7 @@ function takePhoneCall(now: number): boolean {
   return true;
 }
 
-export async function ringLoungeHost(input: {
+export async function ringRoyce(input: {
   conversationId: string;
   callId: string;
   visitorUserId: string;
@@ -91,8 +91,8 @@ export async function ringLoungeHost(input: {
 
   const call = canCall && takePhoneCall(now)
     ? callWithSolapiVoice(solapi, host.phoneE164!, HOST_CALL_TEXT)
-      .then(() => console.log("[voice-lounge] host_called"))
-      .catch((error) => console.error("[voice-lounge] host_call_failed", error instanceof Error ? error.message : "unknown"))
+      .then(() => console.log("[royce-room] host_called"))
+      .catch((error) => console.error("[royce-room] host_call_failed", error instanceof Error ? error.message : "unknown"))
     : Promise.resolve();
 
   const wait = input.wait ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
@@ -108,7 +108,7 @@ export async function ringLoungeHost(input: {
       callId: input.callId,
       starterUserId: input.visitorUserId,
       memberUserIds: [input.hostUserId],
-    }).catch((error) => console.error("[voice-lounge] host_push_failed", error instanceof Error ? error.name : "unknown"));
+    }).catch((error) => console.error("[royce-room] host_push_failed", error instanceof Error ? error.name : "unknown"));
   }
   await call;
 }

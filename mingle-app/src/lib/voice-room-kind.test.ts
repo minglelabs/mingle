@@ -22,10 +22,8 @@ describe("voice rooms are a kind of their own", () => {
     expect(controller).toContain("voiceRoom: body.voiceRoom === true,");
   });
 
-  it("makes the lounge a voice room, new or old", () => {
-    const lounge = read("src/server/voice-lounge.ts");
-    expect(lounge).toContain("title: VOICE_LOUNGE_TITLE, voiceRoom: true })");
-    expect(lounge).toContain("where: { id: channelId, isVoiceRoom: false }, data: { isVoiceRoom: true }");
+  it("makes Royce's always-open room a voice room", () => {
+    expect(read("src/server/voice/royce-room.ts")).toContain("title: ROYCE_ROOM_TITLE, voiceRoom: true })");
   });
 
   it("shows voice rooms, and the button to make one, on the voice-room tab only", () => {

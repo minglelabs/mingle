@@ -158,7 +158,7 @@ type MingleHomeProps = {
   initialIsVoiceRoom?: boolean;
   /** The hidden room of a 1:1 voice talk (shows the call screen), from the room's summary. */
   initialIsDuoCall?: boolean;
-  /** The lounge: its voice talk is always on, so opening the room joins it. */
+  /** Royce's room: its voice talk is always on, so opening the room joins it. */
   alwaysInVoiceTalk?: boolean;
   onOpenOtherRoom?: (conversationId: string, joined?: ConversationChannelSummary) => void;
   initialUnreadMessageCount?: number;

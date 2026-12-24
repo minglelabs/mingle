@@ -25,6 +25,26 @@ const room = (id: string, patch: Partial<ReturnType<typeof parseOpenRooms>[numbe
   owner: null, members: [], voiceCallParticipantCount: 0, hashRushActive: false, updatedAt: '2026-11-19T00:00:00.000Z', ...patch,
 })
 
+// Owner, 2026-12-25: "그 사람의 국적 표시해줘 프사 좌측하단에. 들어가 있는 사람들 전부".
+describe('open rooms: the nationality on every photo', () => {
+  it('reads the country of everyone in the room', () => {
+    const [read] = parseOpenRooms({ rooms: [room('a', {
+      owner: { userId: 'h', name: 'Hana', image: null, country: 'KR' },
+      members: [{ userId: 'h', name: 'Hana', image: null, country: 'KR' }, { userId: 'm', name: 'Mei', image: null }],
+    })] })
+    expect(read.owner?.country).toBe('KR')
+    expect(read.members.map((member) => member.country)).toEqual(['KR', null])
+  })
+
+  it('stands on every photo of a voice room, and no language flags stand over its title', () => {
+    const row = roomsSource.slice(roomsSource.indexOf('function OpenRoomRow('), roomsSource.indexOf('// Both dialogs sit'))
+    expect(row).toContain('<FaceWithFlag person={room.owner}')
+    expect(row).toContain('faces.map((member) => <FaceWithFlag')
+    expect(row).not.toContain('LanguageFlag')
+    expect(roomsSource).toContain('{countryFlagEmoji(person.country)}')
+  })
+})
+
 // Owner, 2026-12-24: back on the voice tab, the room this phone is still in opens from the list too.
 describe('open rooms: the voice room this phone is in', () => {
   const current = { id: 'in', title: 'My room', count: 2, host: { userId: 'h', name: 'Hana', image: null }, listAnyway: true }

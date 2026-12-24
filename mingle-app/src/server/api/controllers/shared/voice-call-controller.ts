@@ -1,12 +1,13 @@
 import { COIN_INSUFFICIENT_ERROR } from "@/lib/coin-errors";
-import { resolveVoiceLoungeHost } from "@/server/voice-lounge";
-import { withLoungeResidents } from "@/server/voice/lounge-residents";
-import { endLoungeHostRing, loungeHostRing, ringLoungeHost, type HostRingState } from "@/server/voice/lounge-host-ring";
+import { resolveRoyceRoomHost, withRoyceInCall } from "@/server/voice/royce-room";
+import { leaveVoiceRoomNow } from "@/server/voice/voice-room-leave";
+import { isInvitedToStage } from "@/server/voice/voice-stage-invites";
+import { endRoyceRing, royceRing, ringRoyce, type HostRingState } from "@/server/voice/royce-room-ring";
 import { canSpendCoins } from "@/server/coins/wallet";
 import { after, NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth-options";
-import { getConversationSessionKeyForMember, listChannelMemberUserIdsBySessionKey } from "@/lib/app-conversations";
+import { getConversationSessionKeyForMember, listChannelMemberUserIdsBySessionKey, rejoinVoiceRoom } from "@/lib/app-conversations";
 import { notifyConversationMessage } from "@/server/conversation-realtime";
 import { sendPushNotificationForVoiceCallStarted } from "@/server/push-notifications";
 import { resolveOrCreateUserIdForRequest } from "@/lib/request-user-identity";
@@ -40,11 +41,10 @@ export function setVoiceStoreForTests(next: VoiceStore | null, lookup?: typeof l
 }
 
 // An open room's call has a stage (server/voice/voice-stage.ts): its host is
-// the one who made the room; the lounge's host is the team account that is
-// always in it (server/voice-lounge.ts). A chat room's call has none (null).
-// The lounge's stage is open: its voice talk is always on, and anyone steps up
-// to take the mic (owner, 2026-12-08).
-// `hostRing`: the lounge's host is being called, or did not come (server/voice/lounge-host-ring.ts).
+// the one who made the room. A chat room's call has none (null).
+// The stage of Royce's always-open room (server/voice/royce-room.ts) is open:
+// anyone steps up to take the mic (owner, 2026-12-08).
+// `hostRing`: Royce is being called, or did not come (server/voice/royce-room-ring.ts).
 type VoiceStageInfo = { hostUserId: string; open?: boolean; hostRing?: HostRingState };
 let findStage = async (conversationId: string): Promise<VoiceStageInfo | null> => {
   const channel = await prisma.appConversationChannel.findUnique({
@@ -52,8 +52,8 @@ let findStage = async (conversationId: string): Promise<VoiceStageInfo | null> =
     select: { isPublic: true, ownerUserId: true },
   });
   if (!channel?.isPublic) return null;
-  const loungeHost = await resolveVoiceLoungeHost(conversationId);
-  return loungeHost ? { hostUserId: loungeHost, open: true } : { hostUserId: channel.ownerUserId };
+  const royce = await resolveRoyceRoomHost(conversationId);
+  return royce ? { hostUserId: royce, open: true } : { hostUserId: channel.ownerUserId };
 };
 let updateCanPublish: typeof setRoomParticipantCanPublish = setRoomParticipantCanPublish;
 export function setVoiceStageForTests(next: { findStage?: typeof findStage; updateCanPublish?: typeof setRoomParticipantCanPublish } | null) {
@@ -63,27 +63,41 @@ export function setVoiceStageForTests(next: { findStage?: typeof findStage; upda
 
 /**
  * The call as the app reads it: with `stage` (who the host is) when the room's
- * call has one. `open` there is whether anyone may step up now: the lounge, or
- * a room whose host is not in the call (isVoiceStageOpen).
+ * call has one. `open` there is whether anyone may step up now: Royce's room,
+ * or a room whose host is not in the call (isVoiceStageOpen).
  */
-async function withStage<T extends VoiceCallView>(call: T, stage: VoiceStageInfo | null, conversationId: string): Promise<T & { stage: VoiceStageInfo | null }> {
-  // The lounge (open stage) shows the accounts that are always in it as listeners.
-  const shown = stage?.open ? await withLoungeResidents(call, conversationId).catch(() => call) : call;
+async function withStage<T extends VoiceCallView>(call: T, stage: VoiceStageInfo | null, conversationId: string, viewerUserId: string): Promise<T & { stage: VoiceStageInfo | null }> {
+  // Royce is always shown in Royce's room; who is really in the call decides the rest.
+  const shown = stage?.open ? await withRoyceInCall(call, viewerUserId).catch(() => call) : call;
+  const now = Date.now();
+  const participants = stage
+    ? shown.participants.map((participant) => (
+      participant.role === "listener" && isInvitedToStage(call.id, participant.userId, now) ? { ...participant, invited: true } : participant
+    ))
+    : shown.participants;
   const here = call.participants.map((participant) => participant.userId);
-  const hostRing = stage?.open && !here.includes(stage.hostUserId) ? loungeHostRing(conversationId) : null;
+  const hostRing = stage?.open && !here.includes(stage.hostUserId) ? royceRing(conversationId) : null;
   const view = stage ? { ...stage, open: isVoiceStageOpen(stage, here), ...(hostRing ? { hostRing } : {}) } : null;
-  return { ...shown, stage: view };
+  return { ...shown, participants, stage: view };
 }
 
 type MemberCheck = { userId: string; sessionKey: string } | { response: NextResponse };
 
-async function requireChannelMember(request: NextRequest, conversationId: string): Promise<MemberCheck> {
+/**
+ * `comeBack`: someone whose talk in a voice room broke off long enough to be
+ * out of the room (voice-room-leave.ts), and whose app joins again, is let in.
+ */
+async function requireChannelMember(request: NextRequest, conversationId: string, options: { comeBack?: boolean } = {}): Promise<MemberCheck> {
   const session = await getServerSession(getAuthOptions());
   const resolvedUser = await resolveOrCreateUserIdForRequest({ request, session });
   if (!resolvedUser.userId) {
     return { response: NextResponse.json({ error: "unauthorized" }, { status: 401 }) };
   }
-  const sessionKey = await getConversationSessionKeyForMember({ conversationId, userId: resolvedUser.userId });
+  const identity = { conversationId, userId: resolvedUser.userId };
+  let sessionKey = await getConversationSessionKeyForMember(identity);
+  if (!sessionKey && options.comeBack && await rejoinVoiceRoom(identity).catch(() => false)) {
+    sessionKey = await getConversationSessionKeyForMember(identity);
+  }
   if (!sessionKey) {
     return { response: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
   }
@@ -169,7 +183,7 @@ export async function getVoiceCallResponse(request: NextRequest, conversationId:
     call.startedBy = { ...call.startedBy, name: starter?.name ?? null };
   }
   const stage = call ? await findStage(conversationId).catch(() => null) : null;
-  return NextResponse.json({ call: call ? await withStage(call, stage, conversationId) : null });
+  return NextResponse.json({ call: call ? await withStage(call, stage, conversationId, member.userId) : null });
 }
 
 function readLang(value: unknown): string | null {
@@ -188,7 +202,7 @@ async function isDuoCallRoom(conversationId: string): Promise<boolean> {
 }
 
 export async function postVoiceCallTokenResponse(request: NextRequest, conversationId: string) {
-  const member = await requireChannelMember(request, conversationId);
+  const member = await requireChannelMember(request, conversationId, { comeBack: true });
   if ("response" in member) return member.response;
 
   let body: { lang?: unknown; interpret?: unknown };
@@ -229,7 +243,7 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
   refreshMemberLists(member.sessionKey);
   // A 1:1 voice talk from a post rang its author already (server/post-calls.ts):
   // its hidden room gets no "started a voice talk" message and no second push.
-  // The lounge's voice talk is always on: a call starting there is nobody's
+  // Royce's room is always open: a call starting there is nobody's
   // news, so no message and no push either.
   const duoCall = created ? await isDuoCallRoom(conversationId) : false;
   if (created && !duoCall && !stage?.open) {
@@ -255,10 +269,10 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
   if (stage?.open) {
     const { hostUserId } = stage;
     const hostIsIn = (view: VoiceCallView) => view.participants.some((participant) => participant.userId === hostUserId);
-    if (member.userId === hostUserId) endLoungeHostRing();
+    if (member.userId === hostUserId) endRoyceRing();
     else if (!hostIsIn(call)) {
       const visitorUserId = member.userId;
-      after(() => ringLoungeHost({
+      after(() => ringRoyce({
         conversationId,
         callId: call.id,
         visitorUserId,
@@ -267,7 +281,7 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
           const view = await getLiveCallView(store, conversationId);
           return !!view && view.participants.length > 0 && !hostIsIn(view);
         },
-      }).catch((error) => console.error("[voice-lounge] ring_failed", error instanceof Error ? error.name : "unknown")));
+      }).catch((error) => console.error("[royce-room] ring_failed", error instanceof Error ? error.name : "unknown")));
     }
   }
 
@@ -297,14 +311,15 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
     });
   }
 
-  return NextResponse.json({ url: config.url, token, room: call.room, identity: member.userId, call: await withStage(call, stage, conversationId) });
+  return NextResponse.json({ url: config.url, token, room: call.room, identity: member.userId, call: await withStage(call, stage, conversationId, member.userId) });
 }
 
 /**
  * POST { action, userId? }: the stage of an open room's call. A listener
- * raises or lowers a hand, a speaker steps down, and the host puts someone on
- * the stage (`invite`) or takes them off it (`remove`). Answers the call as it
- * is afterwards.
+ * raises or lowers a hand, a speaker steps down, and the host asks someone up
+ * on the stage (`invite`; they answer with `accept_invite` or `decline_invite`,
+ * and a raised hand is a yes already) or takes them off it (`remove`). Answers
+ * the call as it is afterwards.
  */
 export async function postVoiceCallStageResponse(request: NextRequest, conversationId: string) {
   const member = await requireChannelMember(request, conversationId);
@@ -333,7 +348,7 @@ export async function postVoiceCallStageResponse(request: NextRequest, conversat
     }
     refreshMemberLists(member.sessionKey);
   }
-  return NextResponse.json({ call: await withStage(result.call, stage, conversationId), changed: result.changed });
+  return NextResponse.json({ call: await withStage(result.call, stage, conversationId, member.userId), changed: result.changed, invited: result.invitedUserId ?? null });
 }
 
 /**
@@ -361,11 +376,27 @@ export async function postVoiceCallInviteResponse(request: NextRequest, conversa
   return NextResponse.json({ ok: true });
 }
 
+/**
+ * POST { leaveRoom? }: out of the call. In a voice room, `leaveRoom` (the
+ * person's own "leave") is out of the room at once as well; without it (the
+ * app closing the call, which it also does to join again) that follows a
+ * little later (voice-room-leave.ts).
+ */
 export async function postVoiceCallLeaveResponse(request: NextRequest, conversationId: string) {
-  const member = await requireChannelMember(request, conversationId);
-  if ("response" in member) return member.response;
-  const result = await leaveVoiceCall(store, { channelId: conversationId, userId: member.userId });
-  refreshMemberLists(member.sessionKey);
+  // Not only for members: the app says it after the room was left, and must
+  // not stay behind in its call.
+  const { userId } = await resolveOrCreateUserIdForRequest({ request, session: await getServerSession(getAuthOptions()) });
+  if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const sessionKey = await getConversationSessionKeyForMember({ conversationId, userId });
+  const body = await request.json().catch(() => null) as { leaveRoom?: unknown } | null;
+  const result = await leaveVoiceCall(store, { channelId: conversationId, userId });
+  if (body?.leaveRoom === true) {
+    // No seat on the stage is kept for someone who left by choice.
+    await changeVoiceStage(store, { channelId: conversationId, actorUserId: userId, hostUserId: userId, action: "step_down" })
+      .catch((error) => console.warn("[voice] seat_give_up_failed", error instanceof Error ? error.name : "unknown"));
+    await leaveVoiceRoomNow({ conversationId, userId });
+  }
+  if (sessionKey) refreshMemberLists(sessionKey);
   return NextResponse.json({ ok: true, ended: result.ended });
 }
 

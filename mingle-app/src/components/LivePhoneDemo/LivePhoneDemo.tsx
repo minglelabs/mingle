@@ -344,6 +344,7 @@ import { fetchConversationExport, shareConversationExport } from './conversation
 import VoiceTalkPanel, {
   type VoiceTalkCaptionLine,
   isVoiceTalkAvailable,
+  closeVoiceTalk,
   joinVoiceTalk,
   resolveVoiceTalkButtonPress,
   resolveVoiceTalkMic,
@@ -1700,7 +1701,7 @@ interface LivePhoneDemoProps {
   // the call card, a voice room came up as a chat room's voice talk panel).
   initialIsVoiceRoom?: boolean
   initialIsDuoCall?: boolean
-  // The lounge (owner, 2026-12-08): its voice talk is always on, so the room
+  // Royce's room (owner, 2026-12-08): its voice talk is always on, so the room
   // joins it however it was opened (the tab, the chat list, a link).
   alwaysInVoiceTalk?: boolean
   // Move to another room from the open-room menu (a room the viewer is in, or
@@ -6052,6 +6053,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         if (accepted === false) {
           throw new Error('conversation_remove_not_accepted')
         }
+        if (voiceTalkState.joined) closeVoiceTalk()
         manualTtsRequestSeqRef.current += 1
         setPendingManualTtsTarget(null)
         forceStopTtsPlayback('force_reset', { clearSpeakingItem: true })
@@ -6083,6 +6085,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       if (!response.ok && response.status !== 404) {
         throw new Error(`conversation_delete_failed:${response.status}`)
       }
+      // Out of the room is out of its voice talk too.
+      if (voiceTalkState.joined) closeVoiceTalk()
 
       manualTtsRequestSeqRef.current += 1
       setPendingManualTtsTarget(null)
@@ -6118,6 +6122,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     requestCloseMenuPanel,
     scheduleTtsResumeAfterStopClick,
     stopRecording,
+    voiceTalkState.joined,
   ])
 
   const handleRenameConversationConfirm = useCallback(async () => {
@@ -7129,7 +7134,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // "start a voice talk?" question or a join button.
   // Owner, 2026-12-09: by any way in (the voice tab, the chat list, a link),
   // and each time the room is opened, not once per screen: the room screen
-  // stays mounted behind the list, so the lounge opened a second time showed
+  // stays mounted behind the list, so a voice room opened a second time showed
   // "nobody here" with a join button and no sound. The others are heard at
   // once; speaking still takes a seat on the stage.
   const voiceRoomEntryJoinedRef = useRef<string | null>(null)
@@ -9627,6 +9632,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
             variant={isDuoCall ? 'duo' : isVoiceRoom ? 'room' : 'panel'}
             onHeightChange={setVoiceRoomStageHeightPx}
             onDuoCallClose={onBack}
+            onRoomLeft={onBack}
             onLocalSpeakingChange={setDuoSelfSpeaking}
             onAvailabilityChange={handleVoiceTalkAvailability}
                 onParticipantsChange={setVoiceTalkParticipants}

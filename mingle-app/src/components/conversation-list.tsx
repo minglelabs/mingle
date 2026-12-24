@@ -254,7 +254,7 @@ import { requestProfileBasics } from "@/lib/profile-basics";
 import { feedCopy } from "@/i18n/feed-copy";import { getSpeakerAvatar } from "@/components/LivePhoneDemo/speaker-avatar";
 import { exploreHref } from "@/lib/home-routes";
 import { buildNativeAwareTabHref, buildNativeAwareTabPath, clearTopLevelTabSwitch, markTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
-import { displayRoomTitle, VOICE_LOUNGE_TITLE } from "@/lib/voice-lounge-title";
+import { displayRoomTitle, ROYCE_ROOM_TITLE } from "@/lib/royce-room-title";
 import { localizeFixedMessagePreview } from "@/i18n/fixed-message-preview-copy";
 
 const MingleHome = lazy(() => import("@/components/mingle-home"));
@@ -6553,7 +6553,7 @@ export default function ConversationList({
                         initialIsPublicRoom={conversation.isPublic === true}
                         initialIsVoiceRoom={conversation.isPublic === true && conversation.isVoiceRoom === true}
                         initialIsDuoCall={conversation.isDuoCall === true}
-                        alwaysInVoiceTalk={conversation.title === VOICE_LOUNGE_TITLE}
+                        alwaysInVoiceTalk={conversation.title === ROYCE_ROOM_TITLE}
                         onOpenOtherRoom={openOtherRoom}
                         initialUnreadMessageCount={entryUnreadMessageCountByConversationId[conversation.id] ?? 0}
                         isMultiMember={conversation.isMultiMember}
