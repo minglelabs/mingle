@@ -31,7 +31,7 @@ import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
 export const NEW_USER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** "Recently active": seen within the last twelve hours (owner, 2026-12-02; it was a day). */
 export const RECENTLY_ACTIVE_WINDOW_MS = 12 * 60 * 60 * 1000;
-/** "Online": seen within the last five minutes (lastSeenAt moves with every tracked request). */
+/** "Online": seen within the last five minutes (lastSeenAt moves with every signed-in request, see server/user-presence). */
 export const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 /** A member who wrote a message this recently is likely to answer one. */
 export const ANSWERING_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;

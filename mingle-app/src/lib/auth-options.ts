@@ -16,6 +16,7 @@ import { NEW_REGISTERED_USER_TRANSLATION_MODEL } from "@/lib/translation-models"
 import { hashPhoneE164, isReviewPhoneNumber, verifyPhoneSignIn } from "@/server/phone-verification";
 import { identityMethodForProvider } from "@/server/identity/keys";
 import { isIdentityBlocked, noteDevice, readDeviceHeader, recordIdentityLink, recordSignIn, resolveMergedUser, touchDevice, type DeviceHeader } from "@/server/identity/links";
+import { noteUserSeen } from "@/server/user-presence";
 import { findPhoneOwnerId, signInDeviceAccountWithNewPhone } from "@/server/identity/phone-claim";
 import { CLIENT_PLATFORM_HEADER, DEVICE_ID_HEADER, DEVICE_KIND_HEADER } from "@/lib/native-device-identity";
 
@@ -679,6 +680,8 @@ const authOptionsBase: Omit<NextAuthOptions, "providers"> = {
         };
         if (typeof token.sub === "string" && token.sub.trim()) {
           sessionUser.id = token.sub.trim();
+          // Every signed-in request reads its session here: the member is in the app now.
+          noteUserSeen(sessionUser.id);
         }
         sessionUser.name = sessionUser.name ?? token.name ?? "HashChat User";
         sessionUser.email = sessionUser.email ?? token.email ?? "";
