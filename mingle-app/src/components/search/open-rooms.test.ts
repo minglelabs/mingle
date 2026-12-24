@@ -13,7 +13,7 @@ import {
   sortOpenRooms,
 } from '@/lib/open-room'
 import { isChatListConversation, isOpenChatConversation } from '@/components/conversation-list.logic'
-import { openRoomJoinErrorText } from './open-rooms'
+import { openRoomJoinErrorText, withCurrentVoiceRoom } from './open-rooms'
 
 const roomsSource = readFileSync(new URL('./open-rooms.tsx', import.meta.url), 'utf8')
 const searchSource = readFileSync(new URL('./unified-search.tsx', import.meta.url), 'utf8')
@@ -23,6 +23,22 @@ const liveDemoSource = readFileSync(new URL('../LivePhoneDemo/LivePhoneDemo.tsx'
 const room = (id: string, patch: Partial<ReturnType<typeof parseOpenRooms>[number]> = {}) => ({
   id, title: id, topic: null, languages: [], hasPassword: false, isMember: false, memberCount: 1,
   owner: null, members: [], voiceCallParticipantCount: 0, hashRushActive: false, updatedAt: '2026-11-19T00:00:00.000Z', ...patch,
+})
+
+// Owner, 2026-12-24: back on the voice tab, the room this phone is still in opens from the list too.
+describe('open rooms: the voice room this phone is in', () => {
+  const current = { id: 'in', title: 'My room', count: 2, host: { userId: 'h', name: 'Hana', image: null }, listAnyway: true }
+  const rooms = parseOpenRooms({ rooms: [room('a'), room('in', { hasPassword: true })] })
+
+  it('comes first and opens with no password asked', () => {
+    expect(withCurrentVoiceRoom(rooms, current).map((entry) => [entry.id, entry.isMember])).toEqual([['in', true], ['a', false]])
+  })
+
+  it('is there before the loaded list has it, when it was opened from this tab', () => {
+    expect(withCurrentVoiceRoom([], current)).toMatchObject([{ id: 'in', title: 'My room', isMember: true, hasPassword: false, voiceCallParticipantCount: 2 }])
+    expect(withCurrentVoiceRoom([], { ...current, listAnyway: false })).toEqual([])
+    expect(withCurrentVoiceRoom(rooms, null)).toBe(rooms)
+  })
 })
 
 describe('open rooms: the list', () => {

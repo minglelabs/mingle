@@ -6,7 +6,7 @@ const { listMock, profileMock, userMock, sessionMock } = vi.hoisted(() => ({
 vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next-auth", () => ({ getServerSession: sessionMock }));
 vi.mock("@/components/conversation-list", () => ({ default: () => null }));
-vi.mock("@/lib/app-conversations", () => ({ listConversationChannelsForUser: listMock }));
+vi.mock("@/lib/app-conversations", () => ({ listRecentConversationChannelsForUser: listMock }));
 vi.mock("@/server/user-profile", () => ({ getUserProfile: profileMock }));
 vi.mock("@/lib/auth-options", () => ({ getAuthOptions: () => ({}), isAppleOAuthConfigured: () => true, isGoogleOAuthConfigured: () => true }));
 vi.mock("@/lib/request-user-identity", () => ({
@@ -32,7 +32,7 @@ describe("the chat list page", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     sessionMock.mockResolvedValue({ user: { id: "me" } });
     userMock.mockResolvedValue("me");
-    listMock.mockReset().mockResolvedValue(ROOMS);
+    listMock.mockReset().mockResolvedValue({ conversations: ROOMS, partial: true });
     profileMock.mockResolvedValue({ nationality: "ko", primaryLanguages: ["ko"], defaultConversationLanguages: ["ko", "en"] });
   });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -48,7 +48,7 @@ describe("the chat list page", () => {
   });
 
   it("goes out without them when they are late: going back to it stood on a white screen for 13 s (2026-12-24)", async () => {
-    listMock.mockImplementation(() => new Promise((resolve) => { setTimeout(() => resolve(ROOMS), 13_000); }));
+    listMock.mockImplementation(() => new Promise((resolve) => { setTimeout(() => resolve({ conversations: ROOMS, partial: true }), 13_000); }));
     const props = propsOf({ ...NATIVE, conversation: "roomA" });
     await vi.advanceTimersByTimeAsync(PAGE_DATA_WAIT_MS);
     expect(await props).toMatchObject({

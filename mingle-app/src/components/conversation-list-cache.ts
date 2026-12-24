@@ -1,6 +1,7 @@
 "use client";
 
 import { getOrCreateTrackingUserId } from "@/components/LivePhoneDemo/realtime-storage";
+import { mergeConversationLists } from "@/components/conversation-list.logic";
 import type { ConversationChannelSummary } from "@/lib/app-conversations";
 
 const CONVERSATION_LIST_CACHE_KEY_PREFIX = "mingle:conversation-list-cache:v2";
@@ -37,12 +38,11 @@ export function resolveConversationListInitialState(args: {
   initialConversationsRequireRefresh: boolean;
   warmSnapshot: ConversationListCacheRecord | null;
 }): ConversationListInitialState {
-  const warmSnapshot = args.initialConversations.length === 0
-    ? args.warmSnapshot
-    : null;
-  const conversations = args.initialConversations.length > 0
-    ? args.initialConversations
-    : warmSnapshot?.conversations ?? args.initialConversations;
+  const { warmSnapshot } = args;
+  // The page brings the latest rooms only: the others stay from the snapshot.
+  const conversations = warmSnapshot
+    ? mergeConversationLists(warmSnapshot.conversations, args.initialConversations)
+    : args.initialConversations;
 
   return {
     conversations,
@@ -254,10 +254,31 @@ export function writeConversationListCache(
 export function rememberConversationListFromBadge(
   identity: ConversationListCacheIdentity,
   conversations: unknown,
+  /** The answer has the latest rooms only: the others stay as they were kept. */
+  partial = false,
 ): boolean {
   if (typeof window === "undefined") return false;
   if (!Array.isArray(conversations) || !conversations.every(isCachedConversationSummary)) return false;
   const previous = readConversationListCache(identity);
-  writeConversationListCache(identity, conversations, previous?.localStats ?? {});
+  writeConversationListCache(
+    identity,
+    partial && previous ? mergeConversationLists(previous.conversations, conversations) : conversations,
+    previous?.localStats ?? {},
+  );
+  if (!partial) markWholeConversationListLoaded(identity);
   return true;
+}
+
+/** How long the whole list is good for while the latest rooms are refreshed all the time. */
+export const WHOLE_CONVERSATION_LIST_REUSE_MS = 10 * 60_000;
+const wholeListLoadedAt = new Map<string, number>();
+
+export function markWholeConversationListLoaded(identity: ConversationListCacheIdentity): void {
+  wholeListLoadedAt.set(buildConversationListCacheKey(identity), Date.now());
+}
+
+/** Whether the rooms beyond the latest ones have to be asked for (again). */
+export function isWholeConversationListDue(identity: ConversationListCacheIdentity): boolean {
+  const loadedAt = wholeListLoadedAt.get(buildConversationListCacheKey(identity));
+  return loadedAt === undefined || Date.now() - loadedAt >= WHOLE_CONVERSATION_LIST_REUSE_MS;
 }

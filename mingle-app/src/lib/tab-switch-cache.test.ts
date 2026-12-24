@@ -7,9 +7,9 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 // own route, so each switch mounted the screen again from empty and asked the
 // server for everything at once.
 describe('tab switches start from the last answer', () => {
-  // 2026-12-15: Hash Seoul took the lounge's card; the lounge's id is still kept (to leave it out of the list).
-  it('keeps the lounge id and the open rooms across switches', () => {
-    expect(read('../components/voice-rooms/voice-rooms-page.tsx')).toContain('useState<string | null>(() => lastLoungeId)')
+  // 2026-12-24: the server leaves the lounge out of the list, so the tab asks for nothing to hide it.
+  it('keeps the open rooms across switches', () => {
+    expect(read('../components/voice-rooms/voice-rooms-page.tsx')).not.toContain('voice-lounge')
     expect(read('../components/search/open-rooms.tsx')).toContain('openRoomsCache.get(cacheKey)?.rooms ?? null')
   })
 

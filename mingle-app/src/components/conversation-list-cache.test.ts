@@ -122,6 +122,16 @@ describe("conversation list cache", () => {
     });
   });
 
+  it("puts the page's latest rooms over the kept list instead of showing only those", () => {
+    const old = { ...buildConversation(), title: "old name" };
+    const state = cache.resolveConversationListInitialState({
+      initialConversations: [{ ...old, title: "new name" }],
+      initialConversationsRequireRefresh: false,
+      warmSnapshot: { savedAt: Date.now(), conversations: [old, { ...old, id: "conv-older" }], localStats: {} },
+    });
+    expect(state.conversations.map((entry) => [entry.id, entry.title]).sort()).toEqual([["conv-1", "new name"], ["conv-older", "old name"]]);
+  });
+
   it("treats a cached empty list as a valid first-render snapshot", () => {
     expect(cache.resolveConversationListInitialState({
       initialConversations: [],
@@ -227,6 +237,15 @@ describe("conversation list cache", () => {
     expect(kept?.conversations).toEqual([fresh]);
     // The rooms' local stats are carried over.
     expect(kept?.localStats).toEqual({ "conv-1": { usageSec: 60, messageCount: 5 } });
+
+    // The latest rooms only: the others stay, and the whole list is still to be asked for.
+    const older = { ...fresh, id: "conv-older" };
+    cache.writeConversationListCache(identity, [fresh, older], {});
+    expect(cache.isWholeConversationListDue({ ...identity, authenticatedUserId: "someone-else" })).toBe(true);
+    expect(cache.rememberConversationListFromBadge(identity, [fresh], true)).toBe(true);
+    expect(cache.readConversationListMemoryCache(identity)?.conversations.map((entry) => entry.id).sort()).toEqual(["conv-1", "conv-older"]);
+    expect(cache.rememberConversationListFromBadge(identity, [fresh])).toBe(true);
+    expect(cache.isWholeConversationListDue(identity)).toBe(false);
 
     // An error body or a malformed row never replaces the snapshot.
     expect(cache.rememberConversationListFromBadge(identity, undefined)).toBe(false);

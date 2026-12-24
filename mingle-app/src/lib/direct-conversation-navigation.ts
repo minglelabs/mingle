@@ -1,3 +1,4 @@
+import type { ConversationChannelSummary } from "@/lib/app-conversations";
 import { buildConversationListEntryState } from "@/lib/conversation-history-state";
 import {
   NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY,
@@ -35,6 +36,19 @@ export function setChatListRoomOpener(opener: ChatListRoomOpener | null): void {
   if (roomWaitingForChatList && opener?.(roomWaitingForChatList.conversationId)) {
     dropRoomWaitingForChatList();
   }
+}
+
+const HANDED_OVER_ROOM_TTL_MS = 60_000;
+let handedOverRoom: { conversation: ConversationChannelSummary; at: number } | null = null;
+
+/**
+ * The room as the screen before had it, for the chat list that opens it: the
+ * list drew nothing until it had asked the server for the room again, seconds
+ * after the tap on "message" (owner, 2026-12-24).
+ */
+export function readHandedOverRoom(conversationId: string): ConversationChannelSummary | null {
+  if (!handedOverRoom || handedOverRoom.conversation.id !== conversationId) return null;
+  return Date.now() - handedOverRoom.at <= HANDED_OVER_ROOM_TTL_MS ? handedOverRoom.conversation : null;
 }
 
 const ROOM_OVER_VOICE_TAB_KEY = "mingle.room-over-voice-tab";
@@ -119,8 +133,11 @@ export function replaceWithConversationListThenPush(
   router: DirectConversationNavigationRouter,
   listHref: string,
   conversationId: string,
+  /** The room itself, when the caller has it: it is on screen at once. */
+  conversation?: ConversationChannelSummary,
 ): void {
   if (typeof window === "undefined") return;
+  handedOverRoom = conversation ? { conversation, at: Date.now() } : null;
   rememberRoomOverVoiceTab(null);
   // The later request wins.
   dropRoomWaitingForChatList();

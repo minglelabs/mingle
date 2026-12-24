@@ -2350,7 +2350,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         searchParams,
         { skipConversationRestore: true, tabRoot: true },
       );
-      await replaceWithConversationListThenPush(router, conversationListHref, conversation.id);
+      await replaceWithConversationListThenPush(router, conversationListHref, conversation.id, conversation);
     } finally {
       directConversationNavigationReleaseTimerRef.current = window.setTimeout(() => {
         pendingDirectConversationNavigationRef.current = false;

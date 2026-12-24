@@ -174,6 +174,8 @@ import {
 } from "@/components/native-app-update-card";
 import {
   readConversationListCache,
+  isWholeConversationListDue,
+  markWholeConversationListLoaded,
   readConversationListMemoryCache,
   resolveConversationListInitialState,
   writeConversationListCache,
@@ -226,6 +228,7 @@ import { hasNativeConversationShareHistoryEntry } from "@/lib/native-conversatio
 import { hasNativeProfileHistoryEntry } from "@/lib/native-profile-link-overlay";
 import {
   isRoomOverVoiceTab,
+  readHandedOverRoom,
   isVoiceTabPath,
   DIRECT_CONVERSATION_NAVIGATION_GUARD_MS,
   setChatListRoomOpener,
@@ -301,6 +304,20 @@ const INVITE_TICKET_BANNER_MAX_CONVERSATIONS = 3;
 // as the list is scrolled. The count is remembered across tab switches so the
 // restored scroll position still has its rows.
 const CONVERSATION_ROW_WINDOW_STEP = 40;
+/** The rest of the rooms are asked for this long after the latest ones came. */
+const WHOLE_CONVERSATION_LIST_DELAY_MS = 1_500;
+/** `whole`: every room, not only the latest ones. */
+type ConversationListRefreshOptions = { replaceCurrent?: boolean; whole?: boolean };
+
+function joinConversationListRefreshOptions(
+  queued: ConversationListRefreshOptions | null,
+  next: ConversationListRefreshOptions | undefined,
+): ConversationListRefreshOptions {
+  return {
+    replaceCurrent: queued?.replaceCurrent === true || next?.replaceCurrent === true,
+    whole: queued?.whole === true || next?.whole === true,
+  };
+}
 let rememberedConversationRowWindow = CONVERSATION_ROW_WINDOW_STEP;
 
 type LanguageOnboardingPhase = "resolving" | "selection" | "locale-switching" | "ready";
@@ -1139,15 +1156,20 @@ async function readConversationResponse(response: Response): Promise<Conversatio
   return body.conversation;
 }
 
-async function readConversationListResponse(response: Response): Promise<ConversationChannelSummary[]> {
+async function readConversationListResponse(response: Response): Promise<{
+  conversations: ConversationChannelSummary[];
+  /** The latest rooms only. */
+  partial: boolean;
+}> {
   const body = await response.json() as {
     conversations?: ConversationChannelSummary[];
+    partial?: boolean;
     error?: string;
   };
   if (!response.ok || !Array.isArray(body.conversations)) {
     throw new Error(body.error || "conversation_request_failed");
   }
-  return body.conversations;
+  return { conversations: body.conversations, partial: body.partial === true };
 }
 
 function buildConversationRequestHeaders(identity?: {
@@ -2052,17 +2074,11 @@ export default function ConversationList({
   const [initialWarmSnapshot] = useState(() => {
     if (
       !initialNativeUi
-      || initialConversations.length > 0
       || sessionStatus !== "authenticated"
     ) {
       return null;
     }
     return readConversationListMemoryCache(conversationCacheIdentity);
-  });
-  const initialListState = resolveConversationListInitialState({
-    initialConversations,
-    initialConversationsRequireRefresh,
-    warmSnapshot: initialWarmSnapshot,
   });
   // A client-side transition into this route (router.push/back from another
   // page) can serve a router-cached render of this server component whose
@@ -2074,6 +2090,17 @@ export default function ConversationList({
   // corrects it a frame later.
   const initialConversationIdToOpenResolved =
     readConversationIdFromWindow() || initialConversationIdToOpen;
+  // The room the screen before opened (a profile's "message"), as it had it.
+  const [handedOverRoom] = useState(() => (
+    initialConversationIdToOpenResolved ? readHandedOverRoom(initialConversationIdToOpenResolved) : null
+  ));
+  const initialListState = resolveConversationListInitialState({
+    initialConversations: handedOverRoom
+      ? mergeConversationLists([handedOverRoom], initialConversations)
+      : initialConversations,
+    initialConversationsRequireRefresh,
+    warmSnapshot: initialWarmSnapshot,
+  });
   const initialConversationToOpen = initialConversationIdToOpenResolved
     ? initialListState.conversations.find(
         (conversation) => conversation.id === initialConversationIdToOpenResolved,
@@ -2413,8 +2440,11 @@ export default function ConversationList({
   const pendingHistoryCloseAnimationRef = useRef<ConversationOverlayExitMode>("instant");
   const routeSyncConversationIdRef = useRef<string | null>(null);
   const routeConversationHydrationRef = useRef<string | null>(null);
+  /** The rooms beyond the latest ones are on this list (kept from before, or loaded). */
+  const hasWholeConversationListRef = useRef(initialWarmSnapshot !== null);
+  const wholeConversationListTimerRef = useRef<number | null>(null);
   const conversationListRefreshInFlightRef = useRef<Promise<ConversationChannelSummary[]> | null>(null);
-  const queuedConversationListRefreshOptionsRef = useRef<{ replaceCurrent?: boolean } | null>(null);
+  const queuedConversationListRefreshOptionsRef = useRef<ConversationListRefreshOptions | null>(null);
   const conversationListCacheWriteTimerRef = useRef<number | null>(null);
   const pullRefreshStartYRef = useRef<number | null>(null);
   const pullRefreshTrackingRef = useRef(false);
@@ -3016,18 +3046,18 @@ export default function ConversationList({
     }, 180);
   }, [setSearchOverlayVisible]);
 
-  const performConversationListRefresh = useCallback(async (options?: { replaceCurrent?: boolean }) => {
+  const performConversationListRefresh = useCallback(async (options?: ConversationListRefreshOptions) => {
     const refreshMutationRevision = conversationListMutationRevisionRef.current;
     const response = await fetch(
       initialNativeUi
-        ? buildConversationApiPath("?view=native-list")
+        ? buildConversationApiPath(options?.whole ? "?view=native-list" : "?view=native-list&recent=1")
         : buildConversationApiPath(),
       {
         cache: "no-store",
         headers: buildConversationRequestHeaders(initialTrackingIdentityRef.current),
       },
     );
-    const serverConversations = await readConversationListResponse(response);
+    const { conversations: serverConversations, partial } = await readConversationListResponse(response);
     if (!isConversationListRefreshCurrent({
       startedMutationRevision: refreshMutationRevision,
       currentMutationRevision: conversationListMutationRevisionRef.current,
@@ -3035,17 +3065,24 @@ export default function ConversationList({
       // The response started before a local room mutation was acknowledged.
       // Do not cache or render that stale snapshot after the queue has already
       // removed its optimistic overlay; ask the existing refresh loop to retry.
-      queuedConversationListRefreshOptionsRef.current = {
-        replaceCurrent:
-          queuedConversationListRefreshOptionsRef.current?.replaceCurrent === true
-          || options?.replaceCurrent === true,
-      };
+      queuedConversationListRefreshOptionsRef.current = joinConversationListRefreshOptions(
+        queuedConversationListRefreshOptionsRef.current,
+        options,
+      );
       return conversationsRef.current;
     }
     // A list GET may have started before a local edit reached the server.
     // Overlay pending mutations before caching or rendering so stale server
     // snapshots cannot make a just-edited room visibly jump backwards.
-    const nextConversations = applyPendingConversationState(serverConversations);
+    const loadedConversations = applyPendingConversationState(serverConversations);
+    // The latest rooms go over the ones already here; the rest stay as they are.
+    const nextConversations = partial
+      ? mergeConversationLists(conversationsRef.current, loadedConversations)
+      : loadedConversations;
+    if (!partial) {
+      hasWholeConversationListRef.current = true;
+      markWholeConversationListLoaded(conversationCacheIdentity);
+    }
     const nextLocalStats = buildConversationLocalStatsSnapshot(nextConversations);
     hasConversationListSnapshotRef.current = true;
     writeConversationListCache(
@@ -3059,26 +3096,25 @@ export default function ConversationList({
         : nextLocalStats
     ));
     setConversations((current) => (
-      options?.replaceCurrent
+      options?.replaceCurrent && !partial
         ? replaceConversationLists(current, nextConversations)
-        : mergeConversationLists(current, nextConversations)
+        : mergeConversationLists(current, loadedConversations)
     ));
     return nextConversations;
   }, [applyPendingConversationState, conversationCacheIdentity, initialNativeUi]);
 
-  const refreshConversationList = useCallback((options?: { replaceCurrent?: boolean }) => {
+  const refreshConversationList = useCallback((options?: ConversationListRefreshOptions): Promise<ConversationChannelSummary[]> => {
     const inFlight = conversationListRefreshInFlightRef.current;
     if (inFlight) {
-      queuedConversationListRefreshOptionsRef.current = {
-        replaceCurrent:
-          queuedConversationListRefreshOptionsRef.current?.replaceCurrent === true
-          || options?.replaceCurrent === true,
-      };
+      queuedConversationListRefreshOptionsRef.current = joinConversationListRefreshOptions(
+        queuedConversationListRefreshOptionsRef.current,
+        options,
+      );
       return inFlight;
     }
 
     const refreshPromise = (async () => {
-      let nextOptions: { replaceCurrent?: boolean } | null = options ?? {};
+      let nextOptions: ConversationListRefreshOptions | null = options ?? {};
       let latestResult: ConversationChannelSummary[] = conversationsRef.current;
       let latestError: unknown = null;
 
@@ -3102,6 +3138,28 @@ export default function ConversationList({
     conversationListRefreshInFlightRef.current = refreshPromise;
     return refreshPromise;
   }, [performConversationListRefresh]);
+
+  // The latest rooms are on screen: the rest of the list follows by itself, once,
+  // and then only every ten minutes (a member's older rooms hardly change).
+  const loadWholeConversationListSoon = useCallback((options?: { replaceCurrent?: boolean }) => {
+    if (!initialNativeUi || wholeConversationListTimerRef.current !== null) return;
+    if (
+      !options?.replaceCurrent
+      && hasWholeConversationListRef.current
+      && !isWholeConversationListDue(conversationCacheIdentity)
+    ) return;
+    wholeConversationListTimerRef.current = window.setTimeout(() => {
+      wholeConversationListTimerRef.current = null;
+      void refreshConversationList({ ...options, whole: true }).catch(() => {
+        // The latest rooms are there; the next refresh asks again.
+      });
+    }, WHOLE_CONVERSATION_LIST_DELAY_MS);
+  }, [conversationCacheIdentity, initialNativeUi, refreshConversationList]);
+  useEffect(() => () => {
+    if (wholeConversationListTimerRef.current === null) return;
+    window.clearTimeout(wholeConversationListTimerRef.current);
+    wholeConversationListTimerRef.current = null;
+  }, []);
 
   const hydrateConversationSummary = useCallback(async (conversationId: string) => {
     const normalizedConversationId = conversationId.trim();
@@ -3145,6 +3203,8 @@ export default function ConversationList({
     setIsRefreshingConversations(true);
     try {
       await refreshConversationList({ replaceCurrent: true });
+      // Rooms that are gone leave the list with the whole of it.
+      loadWholeConversationListSoon({ replaceCurrent: true });
     } catch {
       // Keep the current list when the refresh request fails.
     } finally {
@@ -3152,6 +3212,7 @@ export default function ConversationList({
       setPullRefreshDistance(0);
     }
   }, [
+    loadWholeConversationListSoon,
     activeConversation,
     isHydratingConversations,
     isRefreshingConversations,
@@ -4317,9 +4378,8 @@ export default function ConversationList({
 
     const runRefresh = () => {
       void refreshConversationList()
-        .then((nextConversations) => {
-          if (cancelled) return;
-          return nextConversations;
+        .then(() => {
+          if (!cancelled) loadWholeConversationListSoon();
         })
         .catch(() => {
           // Keep the server-rendered or in-memory state when hydration fails.
@@ -4349,6 +4409,7 @@ export default function ConversationList({
   }, [
     initialConversations.length,
     initialConversationsRequireRefresh,
+    loadWholeConversationListSoon,
     refreshConversationList,
     refreshConversationLocalStats,
     sessionStatus,
@@ -4443,6 +4504,7 @@ export default function ConversationList({
           // polls every interval (shouldRunRealtimeFallbackRefresh ignores this
           // timestamp then), and a failed refresh keeps retrying.
           lastRealtimeActivityAt = Date.now();
+          if (!cancelled) loadWholeConversationListSoon();
         })
         .catch(() => {
           // Keep the current local snapshot while realtime recovery is unavailable.
@@ -4458,7 +4520,7 @@ export default function ConversationList({
         socket.close();
       }
     };
-  }, [refreshConversationList, sessionStatus]);
+  }, [loadWholeConversationListSoon, refreshConversationList, sessionStatus]);
 
   useEffect(() => {
     if (
@@ -4866,6 +4928,7 @@ export default function ConversationList({
     void (async () => {
       try {
         const target = conversationsRef.current.find((conversation) => conversation.id === conversationId)
+          ?? readHandedOverRoom(conversationId)
           ?? await hydrateConversationSummary(conversationId);
         // A navigation still walking its own history entries back goes first.
         for (
