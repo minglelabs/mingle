@@ -19,7 +19,18 @@ export const HASH_SEOUL_ORIGIN = (() => {
 })();
 
 /** The card picture on the voice tab and behind the loading screen. */
-export const HASH_SEOUL_CARD_IMAGE = "/hash-seoul/card.jpg";
+export const HASH_SEOUL_CARD_IMAGE = "/hash-seoul/card-2.webp";
+/** The same picture 32 px wide, drawn blurred under it: the card is never an empty box while the picture comes. */
+export const HASH_SEOUL_CARD_PREVIEW = "data:image/webp;base64,UklGRvIAAABXRUJQVlA4IOYAAADQBQCdASogABEAPt1kpk2opaOiMBgIARAbiWwAnTKDIquwAd7e3ynNBvIvKPTGRmmKj1yXVBAAAP7avvOEfj7lJzWLhloBnsH8MBn4jajfvfzc5AGBF5RtCq/aeyTyTTFlqhN3cE1vW/kk1nXfo4Nk8z5fnWli4eM2ZpOdBM5ZWwnJYOk3dSsPKeDhudnqclIhshy2Jb+eTElb2QNub+NuhY345TMGkDO3LpmZhVZAj9/Re1Ia6xfV+/lTfoBC0UquoqvlMC/MspqsFojUYL+Gi8lzZVGiTgRBHPXQ2jgKZuTdyw4AAA==";
+
+let cardPicture: HTMLImageElement | null = null;
+
+/** Fetches the picture ahead of the first visit to the voice tab. */
+export function preloadHashSeoulCard(): void {
+  if (cardPicture || typeof Image === "undefined") return;
+  cardPicture = new Image();
+  cardPicture.src = HASH_SEOUL_CARD_IMAGE;
+}
 
 export function buildHashSeoulEmbedUrl(ticket: string, base = HASH_SEOUL_URL): string {
   return `${base}/?embed=1#ticket=${encodeURIComponent(ticket)}`;

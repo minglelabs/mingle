@@ -13,6 +13,7 @@ import { buildConversationRequestIdentityHeaders, countChatListUnreadMessages } 
 import { readMyPageProfileCache } from "@/components/my-page-profile-cache";
 import { getOrCreateTrackingUserId } from "@/components/LivePhoneDemo/realtime-storage";
 import { runAfterStartup } from "@/lib/after-startup";
+import { preloadHashSeoulCard } from "@/lib/hash-seoul";
 import { buildClientApiPath, clientApiNamespace } from "@/lib/api-contract";
 import { useIsPostingFeedSupported } from "@/components/feed/use-posting-feed-guard";
 import { feedHref as buildFeedHref } from "@/lib/feed-routes";
@@ -347,6 +348,9 @@ export default function BottomTabBar({
     postingFeedSupported,
     router,
   ]);
+
+  // The voice tab's picture is there before the tab is opened for the first time.
+  useEffect(() => runAfterStartup(preloadHashSeoulCard), []);
 
   useEffect(() => {
     if (isMypageActive || !sessionUserId) return;

@@ -146,6 +146,12 @@ const nextConfig = {
       ]),
     ];
   },
+  // Named by version (card-2.webp): a new picture gets a new name, so phones keep it.
+  async headers() {
+    return [
+      { source: '/hash-seoul/:file(.*-\\d+\\.webp)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+    ];
+  },
   turbopack: {
     root: appRoot,
   },

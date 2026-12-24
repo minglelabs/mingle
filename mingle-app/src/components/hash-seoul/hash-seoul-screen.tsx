@@ -3,11 +3,11 @@
 import { Loader2, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import HashSeoulPicture from "@/components/hash-seoul/hash-seoul-picture";
 import type { AppLocale } from "@/i18n";
 import { voiceRoomsCopy } from "@/i18n/voice-rooms-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
 import {
-  HASH_SEOUL_CARD_IMAGE,
   buildHashSeoulEmbedUrl,
   hashSeoulDeviceId,
   readHashSeoulMessage,
@@ -17,6 +17,23 @@ import { buildNativeAwareTabPath } from "@/lib/tab-navigation";
 
 /** The night sky of the card picture: the bands above and below the page, and the loading screen. */
 const NIGHT = "#0b1638";
+const LOADING_PICTURE_CLASS = "h-auto w-full max-w-[340px] rounded-[1.4rem] shadow-[0_18px_44px_rgba(0,0,0,0.45)]";
+
+/** What is on screen before the screen itself runs: the same picture in the same place, so nothing jumps. */
+export function HashSeoulFallback() {
+  return (
+    <main className="fixed inset-0 z-[60] flex flex-col" style={{ backgroundColor: NIGHT }}>
+      <div className="shrink-0" style={{ height: "env(safe-area-inset-top, 0px)" }} />
+      <div className="relative min-h-0 flex-1">
+        <div className="absolute inset-0 flex flex-col items-center justify-center px-8">
+          <HashSeoulPicture alt="" className={LOADING_PICTURE_CLASS} />
+          <Loader2 size={26} className="mt-8 animate-spin text-[#FBBF24]" aria-hidden="true" />
+        </div>
+      </div>
+      <div className="shrink-0" style={{ height: "env(safe-area-inset-bottom, 0px)" }} />
+    </main>
+  );
+}
 
 /**
  * Hash Seoul, full screen (owner, 2026-12-15: the voice tab's card opens it).
@@ -103,12 +120,7 @@ export default function HashSeoulScreen({ locale }: { locale: AppLocale }) {
         ) : null}
         {!loaded ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center px-8" style={{ backgroundColor: NIGHT }} data-qa="hash-seoul-loading">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={HASH_SEOUL_CARD_IMAGE}
-              alt=""
-              className="w-full max-w-[340px] rounded-[1.4rem] shadow-[0_18px_44px_rgba(0,0,0,0.45)]"
-            />
+            <HashSeoulPicture alt="" className={LOADING_PICTURE_CLASS} />
             {failed ? (
               <div className="mt-7 flex flex-col items-center gap-3 text-center">
                 <p className="text-[14.5px] font-semibold text-white/80" role="alert">{copy.loadError}</p>
