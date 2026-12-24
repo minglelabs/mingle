@@ -16,6 +16,10 @@ import { loungeResidentsBesides } from '@/server/voice/lounge-residents'
  * a mascot member would make a lounge with one person look like a 1:1 chat.
  * Its id is kept in `app_admin_settings`; a lounge that was deleted or made
  * private is replaced by a new one on the next read.
+ *
+ * Off the tab from 2026-12-15 (Hash Seoul took its place), back on top of it
+ * since 2026-12-24 as its host's room: whoever comes in rings that phone
+ * (server/voice/lounge-host-ring.ts).
  */
 export const VOICE_LOUNGE_SETTING_KEY = 'voice_lounge_conversation_id'
 
@@ -96,7 +100,10 @@ async function loungeCard(id: string, viewerUserId: string | null): Promise<Open
     ;[card] = await listOpenRooms(viewerUserId, { ids: [id] })
     if (!card) return null
   }
-  return { ...card, owner: null, ...(await peopleInLoungeNow(id)) }
+  const host = await prisma.user.findUnique({ where: { id: VOICE_LOUNGE_HOST_USER_ID }, select: { name: true, image: true } })
+  // The host's own room (owner, 2026-12-24): the tab's card carries the host's face.
+  const owner = host ? { userId: VOICE_LOUNGE_HOST_USER_ID, name: host.name ?? null, image: host.image ?? null } : null
+  return { ...card, owner, ...(await peopleInLoungeNow(id)) }
 }
 
 /**
@@ -124,6 +131,8 @@ async function peopleInLoungeNow(channelId: string): Promise<Pick<OpenRoomCard, 
     }),
     ...residents,
   ]
+  // The host first: the card says so when the host is in.
+  members.sort((left, right) => Number(right.userId === VOICE_LOUNGE_HOST_USER_ID) - Number(left.userId === VOICE_LOUNGE_HOST_USER_ID))
   return { members: members.slice(0, 5), memberCount: members.length }
 }
 

@@ -7,7 +7,7 @@ export type VoiceStageRole = 'speaker' | 'listener'
 
 type StageCall = {
   participants: ReadonlyArray<{ userId: string; name: string | null; image: string | null; role?: string; handRaised?: boolean }>
-  stage?: { hostUserId: string; open?: boolean } | null
+  stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null
 } | null
 
 export type VoiceStageListener = { userId: string; name: string | null; image: string | null; handRaised: boolean }
@@ -25,9 +25,11 @@ export type VoiceStageView = {
   /** The people who only listen, raised hands first. */
   listeners: VoiceStageListener[]
   listenerIds: ReadonlySet<string>
+  /** The always-open room's host is not in yet: being called, or did not come. */
+  hostRing: 'calling' | 'missed' | null
 }
 
-const NONE: VoiceStageView = { enabled: false, open: false, isHost: false, myRole: null, myHandRaised: false, listeners: [], listenerIds: new Set() }
+const NONE: VoiceStageView = { enabled: false, open: false, isHost: false, myRole: null, myHandRaised: false, listeners: [], listenerIds: new Set(), hostRing: null }
 
 export function resolveVoiceStage(call: StageCall, viewerUserId: string | null | undefined): VoiceStageView {
   if (!call?.stage) return NONE
@@ -44,6 +46,7 @@ export function resolveVoiceStage(call: StageCall, viewerUserId: string | null |
     myHandRaised: me?.role === 'listener' && me.handRaised === true,
     listeners,
     listenerIds: new Set(listeners.map((listener) => listener.userId)),
+    hostRing: call.stage.hostRing === 'calling' || call.stage.hostRing === 'missed' ? call.stage.hostRing : null,
   }
 }
 

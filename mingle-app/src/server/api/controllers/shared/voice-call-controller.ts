@@ -1,6 +1,7 @@
 import { COIN_INSUFFICIENT_ERROR } from "@/lib/coin-errors";
 import { resolveVoiceLoungeHost } from "@/server/voice-lounge";
 import { withLoungeResidents } from "@/server/voice/lounge-residents";
+import { endLoungeHostRing, loungeHostRing, ringLoungeHost, type HostRingState } from "@/server/voice/lounge-host-ring";
 import { canSpendCoins } from "@/server/coins/wallet";
 import { after, NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -43,7 +44,8 @@ export function setVoiceStoreForTests(next: VoiceStore | null, lookup?: typeof l
 // always in it (server/voice-lounge.ts). A chat room's call has none (null).
 // The lounge's stage is open: its voice talk is always on, and anyone steps up
 // to take the mic (owner, 2026-12-08).
-type VoiceStageInfo = { hostUserId: string; open?: boolean };
+// `hostRing`: the lounge's host is being called, or did not come (server/voice/lounge-host-ring.ts).
+type VoiceStageInfo = { hostUserId: string; open?: boolean; hostRing?: HostRingState };
 let findStage = async (conversationId: string): Promise<VoiceStageInfo | null> => {
   const channel = await prisma.appConversationChannel.findUnique({
     where: { id: conversationId },
@@ -67,7 +69,9 @@ export function setVoiceStageForTests(next: { findStage?: typeof findStage; upda
 async function withStage<T extends VoiceCallView>(call: T, stage: VoiceStageInfo | null, conversationId: string): Promise<T & { stage: VoiceStageInfo | null }> {
   // The lounge (open stage) shows the accounts that are always in it as listeners.
   const shown = stage?.open ? await withLoungeResidents(call, conversationId).catch(() => call) : call;
-  const view = stage ? { ...stage, open: isVoiceStageOpen(stage, call.participants.map((participant) => participant.userId)) } : null;
+  const here = call.participants.map((participant) => participant.userId);
+  const hostRing = stage?.open && !here.includes(stage.hostUserId) ? loungeHostRing(conversationId) : null;
+  const view = stage ? { ...stage, open: isVoiceStageOpen(stage, here), ...(hostRing ? { hostRing } : {}) } : null;
   return { ...shown, stage: view };
 }
 
@@ -244,6 +248,25 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
         console.error("[voice] start_push_failed", error instanceof Error ? error.name : "unknown");
       }
     });
+  }
+
+  if (stage?.open) {
+    const { hostUserId } = stage;
+    const hostIsIn = (view: VoiceCallView) => view.participants.some((participant) => participant.userId === hostUserId);
+    if (member.userId === hostUserId) endLoungeHostRing();
+    else if (!hostIsIn(call)) {
+      const visitorUserId = member.userId;
+      after(() => ringLoungeHost({
+        conversationId,
+        callId: call.id,
+        visitorUserId,
+        hostUserId,
+        stillWaiting: async () => {
+          const view = await getLiveCallView(store, conversationId);
+          return !!view && view.participants.length > 0 && !hostIsIn(view);
+        },
+      }).catch((error) => console.error("[voice-lounge] ring_failed", error instanceof Error ? error.name : "unknown")));
+    }
   }
 
   const self = call.participants.find((participant) => participant.userId === member.userId);

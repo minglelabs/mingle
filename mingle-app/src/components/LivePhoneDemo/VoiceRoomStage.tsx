@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowDown, ArrowUp, ChevronUp, Crown, Hand, Headphones, Languages, Loader2, Mic, MicOff, PhoneOff, Plus, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronUp, Crown, Hand, Headphones, Languages, Loader2, Mic, MicOff, PhoneCall, PhoneOff, Plus, Volume2, VolumeX } from 'lucide-react'
 import type { ReactNode } from 'react'
 import FlagEmoji from '@/components/flag-emoji'
 import { countryFlagEmoji } from '@/lib/nationality'
@@ -85,6 +85,8 @@ export type VoiceRoomStageProps = {
   folded: boolean
   error: string | null
   note: string | null
+  /** The always-open room's host is not in: what the people waiting are told. */
+  hostRing?: { calling: boolean; text: string } | null
   onJoin: () => void
   onLeave: () => void
   onToggleMic: () => void
@@ -284,6 +286,12 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
           </div>
 
           {seats.length === 0 && !props.connecting ? <p className="px-4 pb-1 pt-1 text-center text-[0.8rem] text-slate-500">{labels.quiet}</p> : null}
+          {props.hostRing ? (
+            <p data-qa="voice-room-host-ring" role="status" className="flex items-center justify-center gap-1.5 px-4 pb-1 pt-1.5 text-center text-[0.84rem] font-semibold text-amber-700">
+              {props.hostRing.calling ? <PhoneCall size={15} strokeWidth={2.4} className="shrink-0 animate-pulse" aria-hidden="true" /> : null}
+              {props.hostRing.text}
+            </p>
+          ) : null}
           {props.error ? <p role="alert" className="px-4 pb-1 pt-1 text-center text-[0.8rem] text-rose-600">{props.error}</p> : null}
           {props.note ? <p data-qa="voice-room-note" role="status" className="px-4 pb-1 pt-1 text-center text-[0.8rem] font-semibold text-emerald-700">{props.note}</p> : null}
 

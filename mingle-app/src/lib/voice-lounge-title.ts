@@ -3,7 +3,7 @@ import { voiceRoomsCopy } from '@/i18n/voice-rooms-copy'
 /**
  * The stored title of the always-open voice lounge (src/server/voice-lounge.ts).
  * It lives in the database once for everyone, so screens swap it for the
- * viewer's own word for "Lounge" when they show it.
+ * viewer's own name for it when they show it (its host's room since 2026-12-24).
  */
 export const VOICE_LOUNGE_TITLE = 'Lounge 라운지'
 

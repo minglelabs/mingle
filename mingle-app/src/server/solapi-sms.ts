@@ -29,6 +29,20 @@ export class SolapiSendError extends Error {
 }
 
 export async function sendSolapiSms(config: SolapiConfig, toE164: string, text: string): Promise<void> {
+  await sendSolapiMessage(config, toE164, { text })
+}
+
+/**
+ * A real phone call that reads `text` aloud (Solapi's voice message: 200 KRW
+ * and 4 KRW a second). The call comes from the registered sender number.
+ */
+export async function callWithSolapiVoice(config: SolapiConfig, toE164: string, text: string): Promise<void> {
+  await sendSolapiMessage(config, toE164, { text, type: 'VOICE', voiceOptions: { voiceType: 'FEMALE' } })
+}
+
+type SolapiMessage = { text: string; type?: 'VOICE'; voiceOptions?: { voiceType: 'FEMALE' | 'MALE' } }
+
+async function sendSolapiMessage(config: SolapiConfig, toE164: string, message: SolapiMessage): Promise<void> {
   const to = toKoreanDomesticNumber(toE164)
   if (!to) throw new SolapiSendError(400, 'not_korean_number')
   const date = new Date().toISOString()
@@ -39,7 +53,7 @@ export async function sendSolapiSms(config: SolapiConfig, toE164: string, text: 
       Authorization: buildSolapiAuthorization(config, date, salt),
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ message: { to, from: config.sender, text } }),
+    body: JSON.stringify({ message: { to, from: config.sender, ...message } }),
     signal: AbortSignal.timeout(10_000),
   })
   if (response.ok) return
