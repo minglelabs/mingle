@@ -1,11 +1,13 @@
 "use client";
 
 import { getOrCreateTrackingUserId } from "@/components/LivePhoneDemo/realtime-storage";
-import { mergeConversationLists } from "@/components/conversation-list.logic";
+import { compareConversationRecency, mergeConversationLists } from "@/components/conversation-list.logic";
 import type { ConversationChannelSummary } from "@/lib/app-conversations";
 
 const CONVERSATION_LIST_CACHE_KEY_PREFIX = "mingle:conversation-list-cache:v2";
 const CONVERSATION_LIST_CACHE_MAX_STALE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** Kept when the whole list does not fit in the phone's storage: the first ones, the latest. */
+const CONVERSATION_LIST_CACHE_FALLBACK_ROOMS = 100;
 
 export type CachedConversationLocalStats = {
   usageSec: number;
@@ -37,17 +39,23 @@ export function resolveConversationListInitialState(args: {
   initialConversations: ConversationChannelSummary[];
   initialConversationsRequireRefresh: boolean;
   warmSnapshot: ConversationListCacheRecord | null;
+  /** The room the screen before opened. It is on the list, but one room is not the list. */
+  handedOverRoom?: ConversationChannelSummary | null;
 }): ConversationListInitialState {
   const { warmSnapshot } = args;
   // The page brings the latest rooms only: the others stay from the snapshot.
-  const conversations = warmSnapshot
+  const listed = warmSnapshot
     ? mergeConversationLists(warmSnapshot.conversations, args.initialConversations)
     : args.initialConversations;
+  const { handedOverRoom } = args;
+  const conversations = handedOverRoom && !listed.some((conversation) => conversation.id === handedOverRoom.id)
+    ? mergeConversationLists(listed, [handedOverRoom])
+    : listed;
 
   return {
     conversations,
     localStats: warmSnapshot?.localStats ?? {},
-    hasSnapshot: conversations.length > 0
+    hasSnapshot: listed.length > 0
       || warmSnapshot !== null
       || !args.initialConversationsRequireRefresh,
     timeLabelsReady: warmSnapshot !== null,
@@ -149,15 +157,17 @@ function normalizeCacheRecord(value: unknown, now = Date.now()): ConversationLis
     || candidate.savedAt > now + 60_000
     || now - candidate.savedAt > CONVERSATION_LIST_CACHE_MAX_STALE_AGE_MS
     || !Array.isArray(candidate.conversations)
-    || !candidate.conversations.every(isCachedConversationSummary)
   ) {
     return null;
   }
 
+  // One room that cannot be read must not cost the others.
+  const conversations = candidate.conversations.filter(isCachedConversationSummary);
+  if (conversations.length === 0 && candidate.conversations.length > 0) return null;
   return {
     savedAt: candidate.savedAt,
-    conversations: candidate.conversations,
-    localStats: normalizeLocalStats(candidate.localStats, candidate.conversations),
+    conversations,
+    localStats: normalizeLocalStats(candidate.localStats, conversations),
   };
 }
 
@@ -213,6 +223,13 @@ export function readConversationListCache(
   return null;
 }
 
+function latestRoomsRecord(record: ConversationListCacheRecord): ConversationListCacheRecord {
+  const conversations = [...record.conversations]
+    .sort(compareConversationRecency)
+    .slice(0, CONVERSATION_LIST_CACHE_FALLBACK_ROOMS);
+  return { ...record, conversations, localStats: normalizeLocalStats(record.localStats, conversations) };
+}
+
 export function writeConversationListCache(
   identity: ConversationListCacheIdentity,
   conversations: ConversationChannelSummary[],
@@ -228,19 +245,22 @@ export function writeConversationListCache(
   };
   conversationListMemoryCache.set(storageKey, cached);
 
-  const serialized = JSON.stringify(cached);
-  try {
-    window.localStorage.setItem(storageKey, serialized);
-    return;
-  } catch {
-    // Fall back to session storage when durable WebView storage is restricted.
+  // Hundreds of rooms may not fit beside the messages kept on the phone. With
+  // nothing kept, the next opening of the list started from an empty screen.
+  const records = conversations.length > CONVERSATION_LIST_CACHE_FALLBACK_ROOMS
+    ? [cached, latestRoomsRecord(cached)]
+    : [cached];
+  for (const storageName of ["localStorage", "sessionStorage"] as const) {
+    for (const record of records) {
+      try {
+        window[storageName].setItem(storageKey, JSON.stringify(record));
+        return;
+      } catch {
+        // Too big, or this storage is restricted: a shorter list, then the other storage.
+      }
+    }
   }
-
-  try {
-    window.sessionStorage.setItem(storageKey, serialized);
-  } catch {
-    // The in-memory snapshot still keeps tab re-entry warm when browser storage is restricted.
-  }
+  // The in-memory snapshot still keeps tab re-entry warm when browser storage is restricted.
 }
 
 /**

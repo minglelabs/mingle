@@ -132,6 +132,49 @@ describe("conversation list cache", () => {
     expect(state.conversations.map((entry) => [entry.id, entry.title]).sort()).toEqual([["conv-1", "new name"], ["conv-older", "old name"]]);
   });
 
+  it("does not take the room the screen before opened for the list", () => {
+    const handedOverRoom = { ...buildConversation(), id: "conv-new" };
+    const alone = cache.resolveConversationListInitialState({
+      initialConversations: [], initialConversationsRequireRefresh: true, warmSnapshot: null, handedOverRoom,
+    });
+    // The room can open at once, while the list says it is still loading.
+    expect(alone.conversations).toEqual([handedOverRoom]);
+    expect(alone.hasSnapshot).toBe(false);
+    const kept = cache.resolveConversationListInitialState({
+      initialConversations: [], initialConversationsRequireRefresh: true, handedOverRoom,
+      warmSnapshot: { savedAt: Date.now(), conversations: [buildConversation()], localStats: {} },
+    });
+    expect(kept.conversations.map((entry) => entry.id).sort()).toEqual(["conv-1", "conv-new"]);
+    expect(kept.hasSnapshot).toBe(true);
+  });
+
+  it("keeps the latest rooms when the whole list does not fit on the phone", async () => {
+    const identity = { apiNamespace: "ios/v2.0.0", authenticatedUserId: "user-1" };
+    const store = localStorage.setItem;
+    localStorage.setItem = (key, value) => {
+      if (value.length > 100_000) throw new Error("QuotaExceededError");
+      store(key, value);
+    };
+    const rooms = Array.from({ length: 700 }, (_, index) => ({
+      ...buildConversation(), id: `conv-${index}`, latestMessageAt: new Date(Date.now() - index * 60_000).toISOString(),
+    }));
+    cache.writeConversationListCache(identity, rooms, {});
+    expect(cache.readConversationListMemoryCache(identity)?.conversations).toHaveLength(700);
+    vi.resetModules();
+    const restarted: ConversationListCacheModule = await import("@/components/conversation-list-cache");
+    const kept = restarted.readConversationListCache(identity)?.conversations ?? [];
+    expect(kept).toHaveLength(100);
+    expect(kept.some((room) => room.id === "conv-0")).toBe(true);
+    expect(kept.some((room) => room.id === "conv-699")).toBe(false);
+  });
+
+  it("drops one unreadable room, not the whole kept list", () => {
+    const identity = { apiNamespace: "ios/v2.0.0", authenticatedUserId: "user-1" };
+    const broken = { ...buildConversation(), id: "broken", selectedLanguages: null } as unknown as ConversationChannelSummary;
+    cache.writeConversationListCache(identity, [buildConversation(), broken], {});
+    expect(cache.readConversationListCache(identity)?.conversations.map((entry) => entry.id)).toEqual(["conv-1"]);
+  });
+
   it("treats a cached empty list as a valid first-render snapshot", () => {
     expect(cache.resolveConversationListInitialState({
       initialConversations: [],
