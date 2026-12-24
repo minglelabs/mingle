@@ -76,10 +76,10 @@ export function clearDiscoveryPromptDue(storage: FirstRunStorage | null = resolv
  * conversation list instead, where the "say something" card is, unless the
  * launch points at a specific post (a shared link or a push).
  *
- * `speakTrialDue`: a signed-out device that never signed in and has not done
- * the ten-second speak trial (`@/lib/speak-trial`). The trial lives on the
- * conversation list's sign-in screen, so such a device starts there too, even
- * when it picked its language on an earlier launch.
+ * `signInDue`: a signed-out device that never signed in. The sign-in screen
+ * lives on the conversation list, so such a device starts there too, even when
+ * it answered the questions on an earlier launch: every other tab only shows
+ * it a "sign in" button.
  */
 export function shouldOpenConversationsInsteadOfFeed(input: {
   isNativeApp: boolean
@@ -88,56 +88,46 @@ export function shouldOpenConversationsInsteadOfFeed(input: {
   onboardingConfirmed: boolean
   firstSpeakPending: boolean
   hasPostTarget: boolean
-  speakTrialDue?: boolean
+  signInDue?: boolean
 }): boolean {
   if (!input.isNativeApp || input.hasPostTarget || !input.launchedOnFeed) return false
   // `firstSpeakPending` moves the launch again (owner, 2026-12-01): until the
   // first translation a new account opens on Chats, with the "say something"
   // card, not among people (2026-11-25 to 12-01 it did not).
-  return !input.onboardingConfirmed || input.speakTrialDue === true || input.firstSpeakPending
+  return !input.onboardingConfirmed || input.signInDue === true || input.firstSpeakPending
 }
 
 /**
- * Whether the first-run decision has to wait for the session: only a device
- * that might owe the speak trial (never signed in here, trial not done) needs
- * to know if it is signed out. Everyone else is judged at once.
+ * A new account goes to Explore right after it signs in on the sign-in screen
+ * (which lives on the Chats tab). Signing in can reload the page, or bring it
+ * back to Chats after the first move, so "the questions were just answered" is
+ * a timestamp in localStorage that stays until Explore is on screen for the
+ * signed-in account (it clears it), or for a day at most.
  */
-export function speakTrialNeedsSessionCheck(input: { speakTrialDone: boolean; hasSignedInBefore: boolean }): boolean {
-  return !input.speakTrialDone && !input.hasSignedInBefore
-}
+export const LS_KEY_EXPLORE_AFTER_SIGN_UP_AT = 'mingle.firstRun.exploreAfterSignUpAt'
+export const EXPLORE_AFTER_SIGN_UP_TTL_MS = 24 * 60 * 60 * 1000
 
-/**
- * A new account goes to the Home tab right after it signs in on the sign-in
- * screen (which lives on the Chats tab). Signing in can reload the page, or
- * bring it back to Chats after the first move, so "signed out on this screen
- * a moment ago" is a timestamp in localStorage that stays until Home is
- * actually on screen (Home clears it), or for ten minutes at most.
- */
-export const LS_KEY_SIGNED_OUT_HERE_AT = 'mingle.firstRun.signedOutHereAt'
-export const SIGNED_OUT_HERE_TTL_MS = 10 * 60 * 1000
-
-export function markSignedOutHere(now: number = Date.now(), storage: FirstRunStorage | null = resolveBrowserStorage()): void {
+export function markExploreAfterSignUp(now: number = Date.now(), storage: FirstRunStorage | null = resolveBrowserStorage()): void {
   try {
-    storage?.setItem(LS_KEY_SIGNED_OUT_HERE_AT, String(now))
+    storage?.setItem(LS_KEY_EXPLORE_AFTER_SIGN_UP_AT, String(now))
   } catch {
     // Without the mark the account just stays on the Chats tab.
   }
 }
 
-export function clearSignedOutHere(storage: FirstRunStorage | null = resolveBrowserStorage()): void {
+export function clearExploreAfterSignUp(storage: FirstRunStorage | null = resolveBrowserStorage()): void {
   try {
-    storage?.removeItem(LS_KEY_SIGNED_OUT_HERE_AT)
+    storage?.removeItem(LS_KEY_EXPLORE_AFTER_SIGN_UP_AT)
   } catch {
     // Nothing to clear.
   }
 }
 
-/** Signed in just now, on a device still in its first run: show Home (people) first. */
-export function shouldGoHomeAfterSignIn(now: number = Date.now(), storage: FirstRunStorage | null = resolveBrowserStorage()): boolean {
+/** The questions were answered here a moment ago, and the new account has not seen Explore yet. */
+export function isExploreDueAfterSignUp(now: number = Date.now(), storage: FirstRunStorage | null = resolveBrowserStorage()): boolean {
   try {
-    const signedOutAt = Number(storage?.getItem(LS_KEY_SIGNED_OUT_HERE_AT))
-    if (!Number.isFinite(signedOutAt) || signedOutAt <= 0 || now - signedOutAt > SIGNED_OUT_HERE_TTL_MS) return false
-    return isFirstSpeakPending(storage)
+    const markedAt = Number(storage?.getItem(LS_KEY_EXPLORE_AFTER_SIGN_UP_AT))
+    return Number.isFinite(markedAt) && markedAt > 0 && now - markedAt <= EXPLORE_AFTER_SIGN_UP_TTL_MS
   } catch {
     return false
   }

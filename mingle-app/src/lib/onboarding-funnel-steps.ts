@@ -11,7 +11,7 @@ export const ONBOARDING_FUNNEL_STEPS = [
   "discovery-source",
   "profile-photo", "bio",
   "voice-intro",
-  "speak-trial", "sign-in", "signed-in",
+  "sign-in", "signed-in",
 ] as const;
 /** "I already have an account" was tapped: no new member, left out of the funnel. */
 export const ONBOARDING_HAVE_ACCOUNT = "have-account";

@@ -3,13 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { resolveFirstRunCopy } from '@/i18n/first-run-copy'
 import { BRAND_TAGLINE, resolveBrandTagline } from '@/i18n/loading-messages'
 import { PRIMARY_UI_LOCALES } from '@/i18n/mingle-locales'
-import { resolveSpeakTrialCopy } from '@/i18n/speak-trial-copy'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 // Brand and onboarding review on an iPhone 14, 2026-11-20: the store and the
 // Home tab said "make friends", but everything a new user saw before that
-// (splash, language, speak trial, sign-in) still spoke as a translator.
+// (splash, language, sign-in) still spoke as a translator.
 describe('first run speaks as the friends app', () => {
   it('has the brand line in every app language, Korean for Koreans and Korean friends for everyone else', () => {
     expect(Object.keys(BRAND_TAGLINE).sort()).toEqual([...PRIMARY_UI_LOCALES].sort())
@@ -33,13 +32,8 @@ describe('first run speaks as the friends app', () => {
 
   it('asks for first words to a friend, not for a try of the interpreter', () => {
     expect(resolveFirstRunCopy('ko').speakTitle).toBe('외국인 친구에게 건넬 첫 마디, 먼저 말해 볼까요?')
-    // Owner, 2026-11-25: no Start to press (the room listens by itself), few words.
-    expect(resolveSpeakTrialCopy('ko').hint).toBe('음성 인식 테스트')
-    expect(resolveSpeakTrialCopy('ko').followAlong).toBe('따라 해 보세요')
     for (const locale of PRIMARY_UI_LOCALES) {
       expect(resolveFirstRunCopy(locale).speakTitle.trim(), locale).not.toBe('')
-      expect(resolveSpeakTrialCopy(locale).hint, locale).not.toContain('Start')
-      expect(resolveSpeakTrialCopy(locale).followAlong.trim(), locale).not.toBe('')
     }
   })
 

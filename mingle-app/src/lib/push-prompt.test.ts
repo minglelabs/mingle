@@ -73,16 +73,28 @@ describe('notification prompt timing', () => {
     expect(read('../app/layout.tsx')).toContain('<PushPermissionPrompt />')
   })
 
-  it('sends a new account to the voice tab after onboarding (owner, 2026-12-16; Chats from 12-01, Explore before), with no say-something card anywhere', () => {
+  it('sends a new account to Explore once it has signed in (owner, 2026-12-24; the voice tab from 12-16, Chats from 12-01), with no say-something card anywhere', () => {
     const list = read('../components/conversation-list.tsx')
-    expect(list).toContain('const landOnVoiceTab = !options.existingAccount && !hasPendingInvite();')
-    expect(list).toContain('if (landOnVoiceTab) router.replace(buildPathWithCurrentSearchParams(`/${locale}/voice`));')
-    expect(list).not.toContain('exploreHref(locale)')
-    expect(list).not.toContain('shouldGoHomeAfterSignIn')
+    expect(list).toContain('const startsOnExplore = !options.existingAccount && !hasPendingInvite();')
+    // Signed out after the last question: the sign-in screen, never a tab that only asks to sign in.
+    expect(list).toContain('const goesToExploreNow = startsOnExplore && sessionStatus === "authenticated";')
+    expect(list).toContain('if (startsOnExplore && !goesToExploreNow) markExploreAfterSignUp();')
+    expect(list).toContain('if (goesToExploreNow) router.replace(buildPathWithCurrentSearchParams(exploreHref(locale)));')
+    // The answers are saved first: leaving the tab stops the save.
+    expect(list).toMatch(/syncPendingLanguagePreferences\(\)\.finally\(\(\) => \{\s*if \(!cancelled\) goToExploreAfterSignUp\(\);/)
+    expect(list).not.toContain('/voice`')
     expect(read('../app/[locale]/explore/page.tsx')).toContain('<HomeFeedLayer locale={locale} />')
-    // Owner, 2026-12-01: the "say something" card confused people; the onboarding speak trial is enough.
+    expect(read('../components/home/home-feed-layer.tsx')).toContain('if (sessionStatus === "authenticated") clearExploreAfterSignUp();')
+    // Owner, 2026-12-01: the "say something" card confused people.
     expect(list).not.toContain('firstRunCopy.speakButton')
     expect(read('../components/home/home-feed-layer.tsx')).not.toContain('home-first-speak')
+  })
+
+  // Owner, 2026-12-24: agreed on 12-11, the voice test before sign-in is gone.
+  it('goes from the last question straight to the sign-in screen', () => {
+    const list = read('../components/conversation-list.tsx')
+    expect(list).not.toMatch(/speak-?trial/i)
+    expect(list).toContain('reportOnboardingStep("sign-in");')
   })
 
   // Owner, 2026-12-02: the sheet came back every time a room was left.

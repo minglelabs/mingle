@@ -21,7 +21,7 @@ export default async function ExploreRoute({ params }: ExploreRouteProps) {
     notFound();
   }
 
-  // Home: a device that owes the first-run speak trial goes to it first.
+  // Home: a device that never signed in goes to the sign-in screen first.
   return (
     <FirstRunHomeGuard locale={locale} placeholderClassName="bg-white">
       <div className="relative h-full min-h-0 w-full">

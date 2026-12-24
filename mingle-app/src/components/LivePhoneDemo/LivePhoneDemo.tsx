@@ -15,7 +15,6 @@ import SpeechLengthCard from '@/components/LivePhoneDemo/SpeechLengthCard'
 import { resolveFirstRunCopy } from '@/i18n/first-run-copy'
 import { captureMingleClientEvent } from '@/lib/posthog-client'
 import SpeechLengthScale from '@/components/LivePhoneDemo/SpeechLengthScale'
-import { takePendingSpeechLength } from '@/lib/speak-trial'
 import {
   DEFAULT_SPEECH_LENGTH_LEVEL,
   RECOMMENDED_SPEECH_LENGTH_LEVEL,
@@ -6876,13 +6875,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     if (!isStorageHydrated || accountPreferencesHydratedGeneration === 0) return
     speechLengthDefaultAppliedRef.current = true
     setIntroSettingsApplied(true)
-    // A length picked in the speak trial (before this account existed) wins
-    // over the default, and the length card is not asked again.
-    const trialLevel = takePendingSpeechLength()
-    if (trialLevel !== null) speechLengthIntroDoneRef.current = true
     // Someone who already chose a speech split keeps it.
     if (sttSegmentationMode !== null) return
-    applySpeechLengthPreferences(trialLevel ?? DEFAULT_SPEECH_LENGTH_LEVEL)
+    applySpeechLengthPreferences(DEFAULT_SPEECH_LENGTH_LEVEL)
   }, [accountPreferencesHydratedGeneration, applySpeechLengthPreferences, isStorageHydrated, speechLengthIntro, sttSegmentationMode])
 
   // The first room starts listening on open, usually before the account's

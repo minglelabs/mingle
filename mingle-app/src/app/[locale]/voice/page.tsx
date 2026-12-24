@@ -11,7 +11,7 @@ type VoiceRouteProps = {
 /**
  * The voice tab, which is home (owner, 2026-11-24): the always-open lounge and
  * the rooms with a live voice talk or game. As home it also carries the first
- * run (a device that owes the speak trial goes to it first), the phone, invite
+ * run (a device that never signed in goes to sign-in first), the phone, invite
  * and ban gates, and a new account's "say something" card.
  */
 export default async function VoiceRoute({ params }: VoiceRouteProps) {

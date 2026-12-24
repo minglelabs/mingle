@@ -60,7 +60,6 @@ import { storeAppLocale } from "@/components/app-locale-preference-sync";
 import { DEFAULT_CONVERSATION_LANGUAGES_SYNC_EVENT } from "@/components/LivePhoneDemo/live-phone-demo.preferences";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { hasSocialLinks, sanitizeSocialLinks } from "@/lib/social-links";
-import { markSpeakTrialDone } from "@/lib/speak-trial";
 import { resolveSocialLinksCopy } from "@/i18n/social-links-copy";
 import { ProfileSocialLinks } from "@/components/profile-social-links";
 import SocialLinksEditSheet from "@/components/social-links-edit-sheet";
@@ -910,7 +909,6 @@ function ProfileSettingsPanel({
       await unregisterNativePushToken();
       resetMinglePostHogIdentity();
       clearMyPageProfileCache();
-      markSpeakTrialDone();
       await signOut({ callbackUrl: signOutCallbackUrl });
       if (typeof window !== "undefined") {
         window.location.replace(signOutCallbackUrl);
@@ -937,7 +935,6 @@ function ProfileSettingsPanel({
       await unregisterNativePushToken();
       resetMinglePostHogIdentity();
       clearMyPageProfileCache();
-      markSpeakTrialDone();
       await signOut({ callbackUrl: signOutCallbackUrl });
       if (typeof window !== "undefined") {
         window.location.replace(signOutCallbackUrl);
@@ -2676,11 +2673,6 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
     await unregisterNativePushToken().catch(() => undefined);
     resetMinglePostHogIdentity();
     clearMyPageProfileCache();
-    // This phone had an account: "Sign in" on the signed-out screens goes to
-    // sign-in, never to the new device's speak trial with its live microphone
-    // (an account that signed in before the sign-in method was kept has no
-    // other mark; QA 12-12).
-    markSpeakTrialDone();
     await signOut({ callbackUrl: signOutCallbackUrl });
     if (typeof window !== "undefined") {
       window.location.replace(signOutCallbackUrl);

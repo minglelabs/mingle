@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyNativeAccountHint, parseAccountHint, saveNativeAccountHint } from '@/lib/account-hint'
 import { readLastSignInMethod, saveLastSignInMethod } from '@/lib/last-sign-in-method'
 import { isHaveAccountSkipPending } from '@/lib/onboarding-draft'
-import { isSpeakTrialDone } from '@/lib/speak-trial'
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 const setHint = (value: unknown) => {
@@ -42,7 +41,6 @@ describe('the keychain account note', () => {
     expect(applyNativeAccountHint(done)).toBe(true)
     expect(done).toHaveBeenCalledTimes(1)
     expect(readLastSignInMethod()).toBe('google')
-    expect(isSpeakTrialDone()).toBe(true)
     expect(isHaveAccountSkipPending()).toBe(true)
     expect(applyNativeAccountHint(done)).toBe(false)
     expect(done).toHaveBeenCalledTimes(1)

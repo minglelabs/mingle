@@ -1,6 +1,5 @@
 import { readLastSignInMethod, saveLastSignInMethod, type SignInMethod } from "@/lib/last-sign-in-method";
 import { markHaveAccountSkip } from "@/lib/onboarding-draft";
-import { markSpeakTrialDone } from "@/lib/speak-trial";
 
 /**
  * "This phone already has an account" (owner, 2026-11-25), kept by the iOS
@@ -8,7 +7,7 @@ import { markSpeakTrialDone } from "@/lib/speak-trial";
  * Only the last sign-in method; never a token. The shell hands it to the page
  * before any code runs (NATIVE_ACCOUNT_HINT_WINDOW_KEY in rn/src/nativeNavigationBridge.ts).
  *
- * A reinstall with the note skips the questions and the speak trial and goes
+ * A reinstall with the note skips the questions and goes
  * to sign-in with the method marked "last used". If the account that signs in
  * turns out to be new, the questions open again (see markHaveAccountSkip).
  */
@@ -55,7 +54,6 @@ export function applyNativeAccountHint(markOnboardingDone: () => void): boolean 
   // An install that already signed in here keeps its own state.
   if (readLastSignInMethod() !== null) return false;
   saveLastSignInMethod(hint.method);
-  markSpeakTrialDone();
   markHaveAccountSkip();
   markOnboardingDone();
   return true;

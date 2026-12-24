@@ -7,8 +7,8 @@
  * way a phone that never had the app does.
  *
  * Only on the sign-in screen, so nobody signed in loses anything: what is
- * wiped is this install's own first-run state (language picked, speak trial
- * done, last sign-in method, drafts). The keychain note itself stays; the mark
+ * wiped is this install's own first-run state (language picked, last sign-in
+ * method, drafts). The keychain note itself stays; the mark
  * that it was already applied is kept, so the next load does not skip the
  * questions again.
  */

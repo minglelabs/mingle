@@ -6,10 +6,9 @@ import { useSession } from "next-auth/react";
 import { hasConfirmedLanguageOnboarding } from "@/components/LivePhoneDemo/language-onboarding.storage";
 import { conversationsHref } from "@/lib/posting-feed-guard";
 import { homeHref } from "@/lib/home-routes";
-import { isDocumentLoadedOnFeed, isFirstSpeakPending, shouldMoveFeedLaunchToHome, shouldOpenConversationsInsteadOfFeed, speakTrialNeedsSessionCheck } from "@/lib/first-run";
+import { isDocumentLoadedOnFeed, isFirstSpeakPending, shouldMoveFeedLaunchToHome, shouldOpenConversationsInsteadOfFeed } from "@/lib/first-run";
 import { readLastSignInMethod } from "@/lib/last-sign-in-method";
 import { NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
-import { isSpeakTrialDone } from "@/lib/speak-trial";
 
 export type FirstRunHomeStatus = "checking" | "feed" | "conversations";
 
@@ -47,9 +46,8 @@ function isNativeAppRuntime(): boolean {
 /**
  * The app shell opens the feed as its first screen. A device still in its
  * first run (see `@/lib/first-run`) starts on the conversation list instead,
- * where it is asked to say something: signed in, by the "say something" card;
- * signed out on a device that never signed in, by the ten-second speak trial
- * in front of the sign-in screen. Decided on the client after mount, like
+ * where the questions and, on a device that never signed in, the sign-in screen
+ * are. Decided on the client after mount, like
  * the posting guard, so the first paint matches the server render; the caller
  * shows blank chrome while "checking" and after "conversations".
  */
@@ -75,20 +73,17 @@ export function useFirstRunHome(locale: string, options: { launchHome?: boolean 
         firstSpeakPending: isFirstSpeakPending(),
         hasPostTarget: params.has("postId") || params.has("commentId"),
       };
-      // Only a device that may owe the speak trial waits for the session; the
-      // rest is judged at once, as before.
-      const mayOweSpeakTrial = base.isNativeApp
+      // Only a device that never signed in waits for the session; the rest is
+      // judged at once.
+      const mayOweSignIn = base.isNativeApp
         && !base.hasPostTarget
         && !shouldOpenConversationsInsteadOfFeed(base)
-        && speakTrialNeedsSessionCheck({
-          speakTrialDone: isSpeakTrialDone(),
-          hasSignedInBefore: readLastSignInMethod() !== null,
-        });
-      if (mayOweSpeakTrial && sessionStatus === "loading") return;
+        && readLastSignInMethod() === null;
+      if (mayOweSignIn && sessionStatus === "loading") return;
       launchJudged = true;
       const moveToConversations = shouldOpenConversationsInsteadOfFeed({
         ...base,
-        speakTrialDue: mayOweSpeakTrial && sessionStatus === "unauthenticated",
+        signInDue: mayOweSignIn && sessionStatus === "unauthenticated",
       });
       if (!moveToConversations) {
         // The app shell opens the feed on launch, and the launch moves on to

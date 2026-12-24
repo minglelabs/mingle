@@ -88,13 +88,13 @@ import {
   clearDiscoveryPromptDue,
   completeFirstSpeak,
   isDiscoveryPromptDue,
+  isExploreDueAfterSignUp,
   isFirstSpeakPending,
+  markExploreAfterSignUp,
   markFirstSpeakPending,
 } from "@/lib/first-run";
 import { readLastSignInMethod } from "@/lib/last-sign-in-method";
-import { resolveSpeakTrialCopy } from "@/i18n/speak-trial-copy";
 import { reportOnboardingStep } from "@/lib/onboarding-step-log";
-import { isSpeakTrialDone, markSpeakTrialDone } from "@/lib/speak-trial";
 import { clearHaveAccountSkip, isHaveAccountSkipPending, markHaveAccountSkip } from "@/lib/onboarding-draft";
 import { applyNativeAccountHint, saveNativeAccountHint } from "@/lib/account-hint";
 import { PENDING_PROFILE_SYNC_EVENT } from "@/components/pending-profile-sync";
@@ -252,12 +252,12 @@ import { useUnreadNotifications } from "@/components/notifications/use-unread-no
 import { feedHref } from "@/lib/feed-routes";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import { feedCopy } from "@/i18n/feed-copy";import { getSpeakerAvatar } from "@/components/LivePhoneDemo/speaker-avatar";
-import { buildNativeAwareTabHref, clearTopLevelTabSwitch, markTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
+import { exploreHref } from "@/lib/home-routes";
+import { buildNativeAwareTabHref, buildNativeAwareTabPath, clearTopLevelTabSwitch, markTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
 import { displayRoomTitle, VOICE_LOUNGE_TITLE } from "@/lib/voice-lounge-title";
 import { localizeFixedMessagePreview } from "@/i18n/fixed-message-preview-copy";
 
 const MingleHome = lazy(() => import("@/components/mingle-home"));
-const SpeakTrial = lazy(() => import("@/components/onboarding/speak-trial"));
 const InviteGate = lazy(() => import("@/components/onboarding/invite-gate"));
 const PhoneGate = lazy(() => import("@/components/onboarding/phone-gate"));
 const BannedGate = lazy(() => import("@/components/onboarding/banned-gate"));
@@ -2273,45 +2273,26 @@ export default function ConversationList({
   const inviteOnboarding = useHasPendingInvite();
   // First run on this device: until the first translation every room is
   // ready to show the speech length choice. The "say something" card that led
-  // the list is gone (owner, 2026-12-01: it confused people; the onboarding's
-  // ten-second speak trial is enough). Read from storage after mount.
+  // the list is gone (owner, 2026-12-01: it confused people). Read from
+  // storage after mount.
   const [firstSpeakPending, setFirstSpeakPending] = useState(false);
-  // Signed out on a device that never signed in: speak for ten seconds first,
-  // then the sign-in screen. Read after mount, so the server render matches.
-  const [speakTrialPending, setSpeakTrialPending] = useState(false);
-  const [speakTrialJustDone, setSpeakTrialJustDone] = useState(false);
-  // Counts up when the "I already have an account" check is settled, so the move to Explore runs again.
+  // Counts up when the "I already have an account" check is settled, so the account note is kept then.
   const [haveAccountChecked, setHaveAccountChecked] = useState(0);
-  useEffect(() => {
-    setSpeakTrialPending(!isSpeakTrialDone() && readLastSignInMethod() === null);
-  }, []);
   // Invite-only (server INVITE_GATE): a signed-in account without an invite
   // sees the invite gate. Asked again once a pending invite link is accepted.
   const { access: appAccess, setAccess: setAppAccess } = useAppAccess(sessionStatus === "authenticated" && !inviteOnboarding, locale);
-  // The sign-in screen's code is fetched during the trial, so the end of the
-  // trial opens it at once (it used to show a white spinner for a while).
+  // The sign-in screen's code is fetched while the questions are still on
+  // screen, so the last "Continue" opens it at once instead of a white screen
+  // with a spinner.
   useEffect(() => {
-    if (!speakTrialPending) return;
+    if (languageOnboardingPhase !== "selection") return;
     void import("@/components/mingle-home").catch(() => undefined);
-  }, [speakTrialPending]);
-
-  // The trial's code is fetched while the questions are still on screen, so
-  // the last "Continue" opens it at once instead of a white screen with a
-  // spinner (which stayed for good when that one request did not come back).
-  useEffect(() => {
-    if (!speakTrialPending || languageOnboardingPhase !== "selection") return;
-    void import("@/components/onboarding/speak-trial").catch(() => undefined);
-  }, [languageOnboardingPhase, speakTrialPending]);
-  // Counted for the onboarding funnel. Read from storage, not from
-  // `speakTrialPending`: that is false for a moment after a reload.
+  }, [languageOnboardingPhase]);
+  // Counted for the onboarding funnel.
   useEffect(() => {
     if (sessionStatus !== "unauthenticated" || languageOnboardingPhase !== "ready") return;
-    reportOnboardingStep(isSpeakTrialDone() || readLastSignInMethod() !== null ? "sign-in" : "speak-trial");
-  }, [languageOnboardingPhase, sessionStatus, speakTrialPending]);
-  const handleSpeakTrialDone = useCallback(() => {
-    setSpeakTrialPending(false);
-    setSpeakTrialJustDone(true);
-  }, []);
+    reportOnboardingStep("sign-in");
+  }, [languageOnboardingPhase, sessionStatus]);
   // Where the user heard of the app, asked once when they leave their first room.
   const [nativeSttStatus, setNativeSttStatus] = useState<string | null>(null);
   useEffect(() => {
@@ -2489,6 +2470,15 @@ export default function ConversationList({
     : 0;
   const conversationListScrollPaddingBottomPx = CONVERSATION_CREATE_BUTTON_HEIGHT_PX + 20;
 
+  // A new account that just signed in goes to Explore (owner, 2026-12-24),
+  // where it can write to someone at once. The mark is cleared by Explore once
+  // it is on screen: signing in can reload this page or come back to it.
+  const goToExploreAfterSignUp = useCallback(() => {
+    if (activeConversationRef.current !== null || !isExploreDueAfterSignUp()) return;
+    captureMingleClientEvent("mingle_first_run_step", { step: "explore_after_sign_up" });
+    router.replace(buildNativeAwareTabPath(exploreHref(locale), new URLSearchParams(window.location.search), { tabRoot: true }));
+  }, [locale, router]);
+
   useEffect(() => {
     if (languageOnboardingPhase !== "ready") return;
     if (sessionStatus !== "authenticated" || !authenticatedUserId) return;
@@ -2509,7 +2499,10 @@ export default function ConversationList({
       && !pendingDiscoverySource
       && !pendingUsagePurpose
       && pendingInterestLanguages.length === 0
-    ) return;
+    ) {
+      goToExploreAfterSignUp();
+      return;
+    }
 
     const onboardingPrimaryLanguages = pendingPrimaryLanguages.length > 0
       ? pendingPrimaryLanguages
@@ -2596,12 +2589,17 @@ export default function ConversationList({
       }
     };
 
-    void syncPendingLanguagePreferences();
+    // Only once the answers are saved: leaving this tab stops the save, and
+    // Explore picks people by the languages in the profile. A save that failed
+    // is tried again the next time this tab opens.
+    void syncPendingLanguagePreferences().finally(() => {
+      if (!cancelled) goToExploreAfterSignUp();
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [authenticatedUserId, languageOnboardingPhase, sessionStatus]);
+  }, [authenticatedUserId, goToExploreAfterSignUp, languageOnboardingPhase, sessionStatus]);
 
   const conversationItems = useMemo(
     () => sortConversationsForDisplay(conversations.filter(isChatListConversation), conversationSortMode).map((conversation) => (
@@ -5946,10 +5944,14 @@ export default function ConversationList({
       setHaveAccountChecked((count) => count + 1);
       if (sessionStatus === "authenticated") window.dispatchEvent(new Event(PENDING_PROFILE_SYNC_EVENT));
     }
-    // A new account starts on the voice tab, Hash Seoul's card on top with its
-    // "enter" (owner, 2026-12-16; the Chats tab before, Explore before 12-01).
+    // A new account starts on Explore (owner, 2026-12-24; the voice tab from
+    // 12-16, Chats from 12-01). Still signed out, it stays here for the
+    // sign-in screen and goes there once signed in (goToExploreAfterSignUp):
+    // moved on before, it met an empty tab asking it to sign in.
     // An invitee still goes into the inviter's room; a returning account stays here.
-    const landOnVoiceTab = !options.existingAccount && !hasPendingInvite();
+    const startsOnExplore = !options.existingAccount && !hasPendingInvite();
+    const goesToExploreNow = startsOnExplore && sessionStatus === "authenticated";
+    if (startsOnExplore && !goesToExploreNow) markExploreAfterSignUp();
     // A new account is asked for notifications right away, with a reason
     // (push-permission-prompt.tsx opens the sheet once it lands; owner, 2026-12-16).
     holdPushPrompt();
@@ -5972,13 +5974,13 @@ export default function ConversationList({
     storeAppLocale(nextUiLocale);
     if (nextUiLocale !== locale) {
       setLanguageOnboardingPhase("locale-switching");
-      window.location.assign(buildPathWithCurrentSearchParams(`/${nextUiLocale}/${landOnVoiceTab ? "voice" : "conversations"}`));
+      window.location.assign(buildPathWithCurrentSearchParams(goesToExploreNow ? exploreHref(nextUiLocale) : `/${nextUiLocale}/conversations`));
       return;
     }
 
     resolvedLanguageOnboardingPhase = "ready";
     setLanguageOnboardingPhase("ready");
-    if (landOnVoiceTab) router.replace(buildPathWithCurrentSearchParams(`/${locale}/voice`));
+    if (goesToExploreNow) router.replace(buildPathWithCurrentSearchParams(exploreHref(locale)));
   }, [locale, router, sessionStatus]);
 
   // An account that finished onboarding is signed in here: the iOS shell keeps
@@ -5986,19 +5988,13 @@ export default function ConversationList({
   useEffect(() => {
     if (sessionStatus !== "authenticated" || languageOnboardingPhase !== "ready" || isHaveAccountSkipPending()) return;
     saveNativeAccountHint(readLastSignInMethod());
-    // This phone has an account: if its session ends without a sign-out, "Sign in"
-    // goes to sign-in, never to the new device's speak trial with its live
-    // microphone (QA 12-12; the sign-out itself marks it in my-page).
-    markSpeakTrialDone();
   }, [haveAccountChecked, languageOnboardingPhase, sessionStatus]);
 
   // "I already have an account" on the first screen (owner, 2026-11-25): no
-  // questions and no speak trial, straight to sign-in. The account is looked
-  // at once it signs in (below).
+  // questions, straight to sign-in. The account is looked at once it signs in
+  // (below).
   const handleHaveAccount = useCallback((language: string) => {
     markHaveAccountSkip();
-    markSpeakTrialDone();
-    setSpeakTrialPending(false);
     captureMingleClientEvent("mingle_first_run_step", { step: "have_account" });
     reportOnboardingStep("have-account");
     void handleLanguageOnboardingConfirm(language, { existingAccount: true });
@@ -6182,7 +6178,7 @@ export default function ConversationList({
           <Suspense
             fallback={(
               // The app's own loading screen (wordmark and a saying), not a bare
-              // white spinner, while the trial or sign-in loads (owner, 2026-11-25).
+              // white spinner, while sign-in loads (owner, 2026-11-25).
               <div data-qa="auth-loading-splash" className="flex h-full min-h-0 w-full items-center justify-center bg-[#fcfbf8]">
                 <div className="flex flex-col items-center gap-5">
                   <MingleWordmark />
@@ -6192,24 +6188,13 @@ export default function ConversationList({
               </div>
             )}
           >
-            {speakTrialPending ? (
-              <SpeakTrial
-                dictionary={dictionary}
-                locale={locale}
-                appleOAuthEnabled={appleOAuthEnabled}
-                googleOAuthEnabled={googleOAuthEnabled}
-                onDone={handleSpeakTrialDone}
-              />
-            ) : (
-              <MingleHome
-                authOnly
-                dictionary={dictionary}
-                appleOAuthEnabled={appleOAuthEnabled}
-                googleOAuthEnabled={googleOAuthEnabled}
-                locale={locale}
-                authNotice={speakTrialJustDone ? resolveSpeakTrialCopy(locale).signInNotice : null}
-              />
-            )}
+            <MingleHome
+              authOnly
+              dictionary={dictionary}
+              appleOAuthEnabled={appleOAuthEnabled}
+              googleOAuthEnabled={googleOAuthEnabled}
+              locale={locale}
+            />
           </Suspense>
         </div>
       ) : null}
