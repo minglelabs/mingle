@@ -32,8 +32,16 @@ describe('the echo canceller during a voice talk', () => {
     const { watch, restoreSession, restartVoiceProcessing } = watchWith([good]);
     watch.start();
     await tick(18_000);
-    expect(watch.stop()).toEqual({ checks: 4, off: 0, repairs: 0, repaired: 0, output: 'Speaker' });
+    expect(watch.stop()).toEqual({ checks: 4, unasked: 0, off: 0, repairs: 0, repaired: 0, output: 'Speaker', mode: 'AVAudioSessionModeVideoChat' });
     expect(restoreSession).not.toHaveBeenCalled();
+    expect(restartVoiceProcessing).not.toHaveBeenCalled();
+  });
+
+  it('tells a canceller that was never asked for from one that is on', async () => {
+    const { watch, restartVoiceProcessing } = watchWith([{ ...good, requested: false, active: false }]);
+    watch.start();
+    await tick(8_000);
+    expect(watch.stop()).toMatchObject({ checks: 2, unasked: 2, off: 0 });
     expect(restartVoiceProcessing).not.toHaveBeenCalled();
   });
 

@@ -18,6 +18,8 @@ export type CallAudioState = {
 export type CallAudioSummary = {
   /** Looks at the sound while the microphone was open. */
   checks: number;
+  /** Looks where Apple's canceller was not even asked for (the call library cancels in software then). */
+  unasked: number;
   /** Looks that found the echo canceller off, or the session out of its call mode. */
   off: number;
   /** Tries to switch it on again, and how many of them helped. */
@@ -26,6 +28,7 @@ export type CallAudioSummary = {
   /** The last output and mode it was off with, e.g. "Speaker/AVAudioSessionModeDefault". */
   offWith?: string;
   output?: string;
+  mode?: string;
 };
 
 type CallAudioNative = {
@@ -60,7 +63,7 @@ export function callAudioProblem(state: CallAudioState): CallAudioProblem {
 }
 
 export function createCallAudioWatch(deps: CallAudioWatchDeps) {
-  const summary: CallAudioSummary = { checks: 0, off: 0, repairs: 0, repaired: 0 };
+  const summary: CallAudioSummary = { checks: 0, unasked: 0, off: 0, repairs: 0, repaired: 0 };
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
   let restarts = 0;
@@ -78,6 +81,8 @@ export function createCallAudioWatch(deps: CallAudioWatchDeps) {
     const problem = callAudioProblem(state);
     summary.checks += 1;
     summary.output = state.output;
+    summary.mode = state.mode;
+    if (state.requested !== true) summary.unasked += 1;
     if (repairing) {
       repairing = false;
       if (!problem) summary.repaired += 1;
