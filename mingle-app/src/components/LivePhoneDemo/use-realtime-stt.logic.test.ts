@@ -840,7 +840,7 @@ describe('use-realtime-stt pure logic', () => {
     })).toBe(false)
   })
 
-  it('returns denied iOS native mic recovery to idle instead of sticky error', () => {
+  it('returns a denied native mic to idle instead of an error, on both phones', () => {
     expect(shouldResetConnectionToIdleForNativeMicRecovery({
       platform: 'ios',
       code: 'mic_permission',
@@ -856,6 +856,11 @@ describe('use-realtime-stt pure logic', () => {
       platform: 'android',
       code: 'mic_permission',
       message: 'Microphone permission denied',
+    })).toBe(true)
+
+    expect(shouldResetConnectionToIdleForNativeMicRecovery({
+      platform: 'android',
+      message: 'audio_record_failed',
     })).toBe(false)
   })
 

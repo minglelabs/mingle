@@ -20,6 +20,7 @@ import { FIRST_RUN_COVER_SCRIPT } from "@/lib/first-run-cover";
 import FirstMessageGate from "@/components/first-message-gate";
 import DmOpenCoinsGate from "@/components/dm-open-coins-gate";
 import KeyboardInsetVar from "@/components/keyboard-inset-var";
+import MicrophoneRefusedNotice from "@/components/microphone-refused-notice";
 import IosEdgeSwipeGuard from "@/components/ios-edge-swipe-guard";
 import PushPermissionPrompt from "@/components/push-permission-prompt";
 import AppOpenLogger from "@/components/app-open-logger";
@@ -185,6 +186,7 @@ export default async function RootLayout({
                 <ContactSyncHost />
                 <ProfileBasicsGate />
                 <KeyboardInsetVar />
+                <MicrophoneRefusedNotice />
                 <IosEdgeSwipeGuard />
                 <AppOpenLogger />
                 <StoreReviewPrompt />

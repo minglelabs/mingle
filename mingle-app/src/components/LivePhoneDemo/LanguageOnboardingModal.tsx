@@ -11,7 +11,6 @@ import { isOnboardingLogStep } from "@/lib/onboarding-funnel-steps";
 import { reportOnboardingStep } from "@/lib/onboarding-step-log";
 import { resolveOnboardingExtraCopy } from "@/i18n/onboarding-extra-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
-import { canAskMicPermission, requestMicPermission, type MicPermissionResult } from "@/lib/mic-permission";
 import {
   BIO_MIN_LENGTH,
   bioLength,
@@ -31,7 +30,7 @@ import {
 // Client only (like My page): the face library has a Node build that must not reach the server.
 const SelfieVerifyScreen = dynamic(() => import("@/components/selfie-verify-screen"), { ssr: false });
 const SelfiePreloader = dynamic(() => import("@/components/selfie-preloader"), { ssr: false });
-import { Camera, Check, ChevronLeft, Loader2, Mic, Pencil, Search, ShieldCheck, X } from "lucide-react";
+import { Camera, Check, ChevronLeft, Loader2, Pencil, Search, ShieldCheck, X } from "lucide-react";
 import { resolveWomenSafetyCopy } from "@/i18n/women-safety-copy";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
@@ -135,7 +134,7 @@ interface LanguageOnboardingModalProps {
   onHaveAccount?: (language: string) => void;
 }
 
-export type OnboardingStep = "language" | "bio" | "nationality" | "interest-language" | "profile-photo" | "voice-intro" | "usage-purpose" | "discovery-source" | "gender" | "birth-date" | "height";
+export type OnboardingStep = "language" | "bio" | "nationality" | "interest-language" | "profile-photo" | "usage-purpose" | "discovery-source" | "gender" | "birth-date" | "height";
 
 // "interest-language": asked up front (owner, 2026-11-23), not later on the feed;
 // someone who is not Korean starts with Korean checked.
@@ -158,9 +157,11 @@ export type OnboardingStep = "language" | "bio" | "nationality" | "interest-lang
 // sign-in. Quick taps first (languages, nationality, gender, height, birth
 // date), then where they heard of the app (answered before the photo, where
 // most people would leave), then the photo with its selfie check and the
-// self-introduction, then the microphone. The profile questions asked on the
-// first step toward strangers (PROFILE_SETUP_STEPS) stay for accounts made
-// before this, and ask nothing of a profile set up here.
+// self-introduction. The profile questions asked on the first step toward
+// strangers (PROFILE_SETUP_STEPS) stay for accounts made before this, and ask
+// nothing of a profile set up here.
+// The microphone is not asked for here (owner, 2026-12-24): speaking a message,
+// a voice message and a voice call each ask the first time they are used.
 // The Korea trip question is gone (owner, 2026-12-08): 35 of 45 answers were
 // "not decided yet" and most dates were the calendar's first day tapped through.
 export const FIRST_RUN_ONBOARDING_STEPS: readonly OnboardingStep[] = [
@@ -169,7 +170,6 @@ export const FIRST_RUN_ONBOARDING_STEPS: readonly OnboardingStep[] = [
   "gender", "height", "birth-date",
   "discovery-source",
   "profile-photo", "bio",
-  "voice-intro",
 ];
 /** The profile questions, in the order they are asked (see @/lib/profile-basics). */
 export const PROFILE_SETUP_STEPS: readonly OnboardingStep[] = [
@@ -202,7 +202,7 @@ export default function LanguageOnboardingModal({
   const baseSteps = invite ? INVITE_ONBOARDING_STEPS : requestedSteps;
   // The whole first run keeps its answers on the device as they are given
   // (see @/lib/onboarding-draft): read once here, written on every change.
-  const keepsDraft = baseSteps.includes("voice-intro");
+  const keepsDraft = baseSteps.includes("language");
   const [draft] = useState(() => (keepsDraft ? readOnboardingDraft() : null));
   const [gender, setGender] = useState<ProfileGender | null>(() => (isProfileGender(draft?.gender) ? draft.gender : null));
   const [koreanAnswer, setKoreanAnswer] = useState<KoreanAnswer | null>(() => readKoreanAnswer());
@@ -233,8 +233,6 @@ export default function LanguageOnboardingModal({
   // soon as the selfie check is known to come (a man), not when it opens
   // (<SelfiePreloader /> below, browser only).
   const preloadSelfie = gender === "male" && !faceVerified;
-  const [micResult, setMicResult] = useState<MicPermissionResult | null>(null);
-  const [micAsking, setMicAsking] = useState(false);
   // A wheel like the birth date, starting at a typical height (no keyboard).
   const [heightCm, setHeightCm] = useState<number>(draft?.heightCm ?? DEFAULT_HEIGHT_CM);
   // The wheel starts on a grey suggestion, like the birth date: the height is
@@ -261,7 +259,8 @@ export default function LanguageOnboardingModal({
   const firstStep = steps[0] ?? "language";
   const [step, setStep] = useState<OnboardingStep>(() => {
     const kept = steps.find((entry) => entry === draft?.step);
-    return kept ?? firstStep;
+    // Left at the microphone screen, which came last until 2026-12-24.
+    return kept ?? (draft?.step === "voice-intro" ? steps[steps.length - 1] : undefined) ?? firstStep;
   });
   useEffect(() => {
     if (logSteps && isOnboardingLogStep(step)) reportOnboardingStep(step, { start: true });
@@ -545,7 +544,6 @@ export default function LanguageOnboardingModal({
       : target === "profile-photo" ? Boolean(photoDataUrl) && (faceVerified || !selfieAsked)
       // Men: at least BIO_MIN_LENGTH characters; others may leave it empty (owner, 2026-11-25).
       : target === "bio" ? gender !== "male" || bioLength(bio) >= BIO_MIN_LENGTH
-      : target === "voice-intro" ? true
       : target === "interest-language" ? Boolean(interestCode)
       : target === "usage-purpose" ? Boolean(usagePurpose)
       : target === "discovery-source" ? Boolean(discoverySource)
@@ -567,8 +565,8 @@ export default function LanguageOnboardingModal({
     // Kept on the device until the account exists (PendingProfileSync saves it).
     // The first run clears what an earlier run left; the profile questions asked
     // later (signed in) keep theirs the same way and the caller has it saved.
-    if (asked("voice-intro") || asked("height")) writePendingHeight(asked("height") ? heightCm : null);
-    if (asked("voice-intro") || asked("bio")) writePendingBio(asked("bio") ? bio : null);
+    if (keepsDraft || asked("height")) writePendingHeight(asked("height") ? heightCm : null);
+    if (keepsDraft || asked("bio")) writePendingBio(asked("bio") ? bio : null);
     setIsConfirming(true);
     try {
       await onConfirm({
@@ -625,24 +623,6 @@ export default function LanguageOnboardingModal({
     } finally {
       setPhotoBusy(false);
     }
-  };
-
-  // "HashChat is spoken": asks for the microphone here, then goes on whatever
-  // the answer (the speak trial asks again if it was refused).
-  const handleVoiceIntroNext = async () => {
-    if (isConfirming || micAsking) return;
-    if (canAskMicPermission() && micResult !== "granted") {
-      setMicAsking(true);
-      const result = await requestMicPermission();
-      setMicAsking(false);
-      setMicResult(result);
-      captureMingleClientEvent("mingle_onboarding_mic", { result });
-    }
-    if (isLastStep) {
-      void handleFinalConfirm();
-      return;
-    }
-    goToStep(steps[stepIndex + 1]);
   };
 
   // The photo screen has one button (owner, 2026-12-04): choose a photo, then
@@ -934,13 +914,6 @@ export default function LanguageOnboardingModal({
               </h2>
               <p className="text-[0.92rem] leading-snug text-slate-500">{selfieAsked ? extraCopy.photoDescription : extraCopy.photoDescriptionNoSelfie}</p>
             </div>
-          ) : step === "voice-intro" ? (
-            <div className="space-y-3 px-6 pb-4 pt-2 text-start">
-              {/* Title only (owner, 2026-11-25): no label, no paragraph. */}
-              <h2 id={titleId} className="whitespace-pre-line text-[1.75rem] font-extrabold leading-[1.25] tracking-[-0.03em] text-slate-950">
-                {extraCopy.voiceTitle}
-              </h2>
-            </div>
           ) : step === "gender" ? (
             <div className="space-y-2 px-6 pb-4 pt-0 text-center">
               <h2
@@ -1187,35 +1160,6 @@ export default function LanguageOnboardingModal({
                 />
               </>
             ) : null}
-          </div>
-        ) : step === "voice-intro" ? (
-          <div
-            className="flex flex-1 flex-col justify-between overflow-y-auto px-6 py-4"
-            style={{ paddingBottom: "max(16px, calc(env(safe-area-inset-bottom, 0px) + 12px))" }}
-          >
-            <div className="flex flex-1 items-center justify-center" aria-hidden>
-              <div className="relative flex h-40 w-40 items-center justify-center">
-                <span className="absolute inset-0 animate-ping rounded-full bg-amber-200/60 [animation-duration:2.4s]" />
-                <span className="absolute inset-4 rounded-full bg-amber-200/70" />
-                <span className="relative flex h-24 w-24 items-center justify-center rounded-full bg-amber-400 text-white shadow-[0_16px_32px_rgba(245,158,11,0.35)]">
-                  <Mic size={44} strokeWidth={2.2} />
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-4 rounded-[24px] bg-amber-50 px-4 py-4" data-qa="onboarding-mic-card">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-amber-400 text-white">
-                <Mic size={26} strokeWidth={2.4} aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[1.05rem] font-bold text-slate-950">{extraCopy.micTitle}</span>
-                <span className="mt-0.5 block text-[0.86rem] leading-snug text-slate-500">
-                  {micResult === "granted" ? extraCopy.micGranted : micResult === "denied" || micResult === "blocked" ? extraCopy.micDenied : extraCopy.micDescription}
-                </span>
-              </span>
-              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${micResult === "granted" ? "border-amber-500 bg-amber-500 text-white" : "border-slate-300 bg-white text-transparent"}`}>
-                <Check size={16} strokeWidth={3.2} aria-hidden />
-              </span>
-            </div>
           </div>
         ) : step === "gender" ? (
           <div
@@ -1471,24 +1415,21 @@ export default function LanguageOnboardingModal({
           <button
             type="button"
             onClick={
-              step === "voice-intro" ? () => void handleVoiceIntroNext()
-                : photoAction === "pick" ? () => void openPhotoPicker()
-                  : photoAction === "verify" ? () => setSelfieOpen(true)
-                    : handleStepNext
+              photoAction === "pick" ? () => void openPhotoPicker()
+                : photoAction === "verify" ? () => setSelfieOpen(true)
+                  : handleStepNext
             }
             data-qa={photoAction === "pick" ? "onboarding-photo-cta-pick" : photoAction === "verify" ? "onboarding-face-check" : "onboarding-next"}
-            disabled={isConfirming || micAsking || (photoAction ? photoBusy : !isStepAnswered(step))}
-            aria-busy={isConfirming || micAsking}
+            disabled={isConfirming || (photoAction ? photoBusy : !isStepAnswered(step))}
+            aria-busy={isConfirming}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-amber-500 text-[0.95rem] font-semibold text-white shadow-[0_16px_32px_rgba(245,158,11,0.28)] transition hover:-translate-y-[1px] hover:bg-amber-600 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:opacity-70 disabled:shadow-none"
           >
-            {isConfirming || micAsking ? <Loader2 size={16} className="animate-spin" aria-hidden /> : null}
+            {isConfirming ? <Loader2 size={16} className="animate-spin" aria-hidden /> : null}
             {photoAction === "pick"
               ? extraCopy.photoPick
               : photoAction === "verify"
                 ? extraCopy.faceCheck
-                : step === "voice-intro" && canAskMicPermission() && micResult !== "granted"
-              ? extraCopy.micAllow
-              : isLastStep && (step === "language" || step === "interest-language" || step === "voice-intro")
+              : isLastStep && (step === "language" || step === "interest-language")
                 ? copy.confirmButtonLabel
                 : signupCopy.continueAction}
           </button>

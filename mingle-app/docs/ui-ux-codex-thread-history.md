@@ -6646,3 +6646,8 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - **Opening the app again before signing in** leads to the sign-in screen on a phone that never signed in, not to a tab that asks to sign in.
   - **Dashboard.** "말하기 체험" is no longer a step. For two weeks, runs that ended there count as ended at "마이크 안내".
 - `2026-12-24-plus-panel-tap-outside` | Owner: "대화방에서 더하기 누른 상태에서도 바깥 영역 누르면 키보드 내려가듯이 해당 영역이 아래로 닫히게 해줘". With the "+" panel open, a tap anywhere outside the bottom bar slides it down with the bar, in both input modes; Android's back button closes it with the same slide. Scrolling the chat or a long press on a message leaves it open, and the tap still does what it was on.
+- `2026-12-24-microphone-asked-when-used` | Owner: "그 마이크 권한 알림도 마이크 쓸 때 물어보는 거로 할까? 온보딩에서 빼고?". Replaces the "HashChat is spoken" screen of 2026-11-24.
+  - **Onboarding ends with the self-introduction**, then sign-in. The microphone screen and its texts are gone; someone who had stopped on it comes back to the self-introduction with every answer kept.
+  - **Each use asks for itself, the first time:** speaking a message, opening the voice message bar, joining a voice call (a listener is not asked until going on stage).
+  - **A refusal is explained where it happened.** "마이크를 쓸 수 없어요. 설정에서 마이크 권한을 켜 주세요." also shows for spoken input and in a voice call. Before, spoken input went quiet on an iPhone and said "connection failed" on Android, and a call only showed the mic as off.
+  - **Dashboard.** "마이크 안내" is no longer a step. Runs that ended there count as ended at "자기소개".
