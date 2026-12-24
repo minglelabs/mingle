@@ -27,6 +27,7 @@ import { buildClientApiPath, clientApiNamespace, namespaceSupportsVoiceTalk } fr
 import { useRoomPresence } from '@/lib/room-presence'
 import { rememberLiveRoom } from '@/lib/live-room-bubble'
 import { voiceStageCopy } from '@/i18n/voice-stage-copy'
+import { voiceRoomsCopy } from '@/i18n/voice-rooms-copy'
 import { voiceRoomCopy } from '@/i18n/voice-room-copy'
 import VoiceRoomStage from './VoiceRoomStage'
 import DuoCallStage, { type DuoCallPhase } from './DuoCallStage'
@@ -49,7 +50,7 @@ const MAX_SEATS = VOICE_TALK_MAX_SEATS
 // `role` and `handRaised` come with an open room's call (it has a stage).
 type CallParticipant = { userId: string; name: string | null; image: string | null; country?: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean }
 // `startedBy` comes from servers that send it.
-type StatusCall = { id: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string; open?: boolean } | null } | null
+type StatusCall = { id: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null } | null
 // `lang` and `micOn` come from app builds that share them; older builds send neither.
 // `interpretOff` is false only for a member who turned interpretation on.
 type RoomMember = { identity: string; userId: string; name: string; isLocal: boolean; isSpeaking: boolean; lang?: string; micOn?: boolean; interpretOff?: boolean }
@@ -628,6 +629,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
 
   // An open room's call has a stage: speakers on it, listeners below.
   const stageCopy = voiceStageCopy(props.uiLocale)
+  const roomsCopy = voiceRoomsCopy(props.uiLocale)
   const stage = useMemo(() => resolveVoiceStage(call, viewerUserId), [call, viewerUserId])
   const stageSeats = useMemo(
     () => (stage.enabled ? seats.filter((seat) => !stage.listenerIds.has(seat.userId)) : seats),
@@ -1138,6 +1140,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             folded={folded}
             error={error}
             note={stageNote}
+            hostRing={joined && stage.hostRing ? { calling: stage.hostRing === 'calling', text: stage.hostRing === 'calling' ? roomsCopy.hostCalling : roomsCopy.hostMissed } : null}
             onJoin={join}
             onLeave={leave}
             onToggleMic={() => onListenOnlyChange?.(!listenOnly)}

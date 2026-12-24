@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildSolapiAuthorization, readSolapiConfig, sendSolapiSms } from './solapi-sms'
+import { buildSolapiAuthorization, callWithSolapiVoice, readSolapiConfig, sendSolapiSms } from './solapi-sms'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -27,6 +27,15 @@ describe('Solapi request', () => {
     expect(url).toBe('https://api.solapi.com/messages/v4/send')
     expect(JSON.parse(init.body)).toEqual({ message: { to: '01012345678', from: '0212345678', text: 'hi' } })
     expect(init.headers.Authorization).toMatch(/^HMAC-SHA256 apiKey=k, date=.+, salt=[0-9a-f]{32}, signature=[0-9a-f]{64}$/)
+  })
+
+  it('calls a phone and reads the text aloud', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await callWithSolapiVoice({ apiKey: 'k', apiSecret: 's', sender: '0212345678' }, '+821012345678', 'hi')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      message: { to: '01012345678', from: '0212345678', text: 'hi', type: 'VOICE', voiceOptions: { voiceType: 'FEMALE' } },
+    })
   })
 
   it('reports a refused send with its status', async () => {
