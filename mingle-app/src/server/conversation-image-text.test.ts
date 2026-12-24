@@ -9,6 +9,8 @@ const db = vi.hoisted(() => {
   type Row = Record<string, unknown>
   const images = new Map<string, Row>()
   const translations = new Map<string, Row>()
+  const postImages = new Map<string, Row>()
+  const postTranslations = new Map<string, Row>()
 
   function matches(row: Row, where: Record<string, unknown>): boolean {
     return Object.entries(where).every(([key, condition]) => {
@@ -40,8 +42,8 @@ const db = vi.hoisted(() => {
     for (const [key, value] of Object.entries(select)) {
       if (key === 'translations') {
         const relation = value as { where?: Record<string, unknown>; select?: Record<string, unknown> }
-        output.translations = [...translations.values()]
-          .filter(entry => entry.messageId === row.messageId && matches(entry, relation.where ?? {}))
+        output.translations = [...(row.imageKey ? postTranslations : translations).values()]
+          .filter(entry => (row.imageKey ? entry.imageKey === row.imageKey : entry.messageId === row.messageId) && matches(entry, relation.where ?? {}))
           .map(entry => project(entry, relation.select))
       } else if (value) {
         output[key] = row[key]
@@ -74,7 +76,7 @@ const db = vi.hoisted(() => {
         return { count }
       },
       findUnique: async ({ where, select }: { where: Record<string, unknown>; select?: Record<string, unknown> }) => {
-        const compound = where.messageId_language as Row | undefined
+        const compound = (where.messageId_language ?? where.imageKey_language) as Row | undefined
         const row = rows.get(compound ? keyOf(compound) : keyOf(where))
         return row ? project(row, select) : null
       },
@@ -83,15 +85,18 @@ const db = vi.hoisted(() => {
   const prisma = {
     appMessageImageText: table(images, row => String(row.messageId), { status: 'queued', attemptId: null, attemptCount: 0, blocks: null, errorCode: null }),
     appMessageImageTextTranslation: table(translations, row => `${row.messageId}|${row.language}`, { status: 'running', attemptCount: 0, texts: null, derivedFrom: null, errorCode: null }),
+    postImageText: table(postImages, row => String(row.imageKey), { status: 'queued', attemptId: null, attemptCount: 0, blocks: null, errorCode: null }),
+    postImageTextTranslation: table(postTranslations, row => `${row.imageKey}|${row.language}`, { status: 'running', attemptCount: 0, texts: null, derivedFrom: null, errorCode: null }),
   }
-  return { images, translations, prisma }
+  return { images, translations, postImages, postTranslations, prisma }
 })
 
-const m = vi.hoisted(() => ({ extract: vi.fn(), translate: vi.fn(), rooms: vi.fn(), getImage: vi.fn() }))
+const m = vi.hoisted(() => ({ extract: vi.fn(), translate: vi.fn(), rooms: vi.fn(), getImage: vi.fn(), getPostImage: vi.fn() }))
 
 vi.mock('@/lib/prisma', () => ({ prisma: db.prisma }))
 vi.mock('@/lib/app-conversations', () => ({ listConversationTranslationLanguagesBySessionKey: m.rooms }))
 vi.mock('@/server/conversation-image-storage', () => ({ getConversationImage: m.getImage }))
+vi.mock('@/server/posts/post-image-storage', () => ({ getPostImage: m.getPostImage }))
 vi.mock('@/server/conversation-image-text-provider', async importOriginal => ({
   ...await importOriginal<typeof import('@/server/conversation-image-text-provider')>(),
   extractConversationImageText: m.extract,
@@ -138,6 +143,8 @@ function deferred<T>() {
 beforeEach(async () => {
   db.images.clear()
   db.translations.clear()
+  db.postImages.clear()
+  db.postTranslations.clear()
   vi.resetAllMocks()
   vi.stubEnv('GEMINI_API_KEY', 'test-key')
   vi.stubEnv('CONVERSATION_IMAGE_TEXT_ENABLED', '')
@@ -474,5 +481,37 @@ describe('read mapping', () => {
 
   it('treats a ready row with unusable stored blocks as empty', () => {
     expect(service.mapConversationImageTextState(row({ blocks: [{ id: 'bad' }] }), ['ko'], now).response.status).toBe('empty')
+  })
+})
+
+describe('photos of posts', () => {
+  const imageKey = 'post-images/a/1.jpg'
+
+  it('reads the photo once and translates it into the language asked for, in the post tables', async () => {
+    m.getPostImage.mockResolvedValue(new Uint8Array([1]))
+    m.extract.mockResolvedValue(ocrResult(japaneseSign))
+    expect((await service.readPostImageTextState(imageKey, ['ko'])).runImageJob).toBe(true)
+    await service.runPostImageTextJob({ imageKey, postId: 'p1', languages: ['ko'] })
+
+    const state = await service.readPostImageTextState(imageKey, ['ko'])
+    expect(state.runImageJob).toBe(false)
+    expect(state.response.translations).toEqual([{ language: 'ko', status: 'ready', texts: expect.objectContaining({ b0: 'ko:営業時間' }) }])
+    expect(db.postImages.get(imageKey)).toMatchObject({ postId: 'p1', status: 'ready' })
+    expect(db.images.size + db.translations.size).toBe(0)
+    expect(m.rooms).not.toHaveBeenCalled()
+
+    // Someone else, another language: the photo is not read again.
+    expect((await service.readPostImageTextState(imageKey, ['en'])).translateLanguages).toEqual(['en'])
+    await service.runPostImageTextTranslations({ imageKey, languages: ['en'] })
+    expect((await service.readPostImageTextState(imageKey, ['en'])).response.translations[0]).toMatchObject({ language: 'en', status: 'ready' })
+    expect(m.extract).toHaveBeenCalledTimes(1)
+  })
+
+  it('a photo without text is remembered as empty', async () => {
+    m.getPostImage.mockResolvedValue(new Uint8Array([1]))
+    m.extract.mockResolvedValue(ocrResult([]))
+    await service.runPostImageTextJob({ imageKey, postId: 'p1', languages: ['ko'] })
+    expect(await service.readPostImageTextState(imageKey, ['ko'])).toMatchObject({ response: { status: 'empty' }, runImageJob: false })
+    expect(m.translate).not.toHaveBeenCalled()
   })
 })

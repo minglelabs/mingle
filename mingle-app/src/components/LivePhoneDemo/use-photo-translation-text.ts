@@ -13,12 +13,14 @@ import { photoTranslationMemoryKey, resolvePhotoTranslationKeyedSnapshot, type P
  * shown at once on reopen. Unmounting (closing the viewer) aborts the request
  * in flight and stops polling.
  */
-export function usePhotoTranslationText({ conversationId, messageId, languages, viewerUserId }: {
+export function usePhotoTranslationText({ conversationId, messageId, languages, viewerUserId, endpoint }: {
   conversationId: string
   messageId: string
   /** Requested languages in toggle order (all room languages). */
   languages: readonly string[]
   viewerUserId: string
+  /** Where to ask (API path without the namespace) for a photo that is not a chat message. */
+  endpoint?: string
 }): ConversationImageTextResponse | null {
   const cacheKey = photoTranslationMemoryKey({ apiNamespace: clientApiNamespace, viewerUserId, conversationId, messageId })
   const languagesKey = languages.join(',')
@@ -38,7 +40,7 @@ export function usePhotoTranslationText({ conversationId, messageId, languages, 
     // No room language means nothing could be shown: ask nothing.
     if (!requested.length) return
     const poller = startPhotoTranslationPoller({
-      endpoint: buildClientApiPath(buildConversationImageTextEndpoint(conversationId, messageId, requested) as `/${string}`),
+      endpoint: buildClientApiPath((endpoint ?? buildConversationImageTextEndpoint(conversationId, messageId, requested)) as `/${string}`),
       viewerUserId,
       languages: requested,
       cached: photoTranslationResponses.get(cacheKey),
@@ -55,7 +57,7 @@ export function usePhotoTranslationText({ conversationId, messageId, languages, 
       poller.stop()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [cacheKey, conversationId, languagesKey, messageId, viewerUserId])
+  }, [cacheKey, conversationId, endpoint, languagesKey, messageId, viewerUserId])
 
   return response
 }

@@ -49,46 +49,47 @@ describe('PhotoTranslationProvider', () => {
 describe('photo viewer wiring', () => {
   const bubble = read('./ConversationImageBubble.tsx')
   const viewer = read('./ConversationImageViewer.tsx')
+  const shared = read('./active-photo-translation.tsx')
   const zoomable = read('./ZoomableConversationImage.tsx')
 
   it('fetches only from the open viewer, for the photo on screen, and only when a room is provided', () => {
-    expect(viewer.match(/usePhotoTranslationText\(/g)).toHaveLength(1)
+    expect(shared.match(/usePhotoTranslationText\(/g)).toHaveLength(1)
+    expect(viewer.match(/useActivePhotoTranslation\(/g)).toHaveLength(1)
     expect(bubble).not.toContain('usePhotoTranslationText')
     expect(bubble).toContain('{expanded && <ConversationImageViewer')
     expect(viewer).toContain('const room = usePhotoTranslationRoom()')
     expect(viewer).toContain('room && active && room.conversationId === active.conversationId ? room : null')
-    const hook = between(viewer, 'function useActivePhotoTranslation', 'const CHROME_BUTTON_CLASS')
-    expect(hook).toContain('conversationId: image.conversationId, messageId: image.messageId')
+    expect(viewer).toContain('conversationId: active.conversationId, messageId: active.messageId')
     // No room: no languages, so nothing is requested, and no overlay is offered.
-    expect(hook).toContain('room ? buildPhotoTranslationOrder(room.roomLanguages, room.defaultLanguage) : NO_LANGUAGES')
-    expect(hook).toContain('renderOverlay: room ? renderOverlay : undefined')
+    expect(viewer).toContain('translationRoom ? buildPhotoTranslationOrder(translationRoom.roomLanguages, translationRoom.defaultLanguage) : NO_LANGUAGES')
+    expect(shared).toContain('renderOverlay: order.length ? renderOverlay : undefined')
   })
 
   it('keeps the pill beside the viewport and the overlay inside the stage', () => {
     expect(zoomable).not.toContain('PhotoTranslateControl')
     const slide = between(viewer, '<ZoomableConversationImage', 'failure={failed')
     expect(slide).toContain('renderOverlay={isActive ? translation.renderOverlay : undefined}')
-    expect(viewer.indexOf('<PhotoTranslateControl')).toBeGreaterThan(viewer.indexOf('</div>\n      </div>\n\n      <div className="pointer-events-none absolute inset-x-0 top-0'))
+    expect(viewer.indexOf('<PhotoTranslationBar')).toBeGreaterThan(viewer.indexOf('</div>\n      </div>\n\n      <div className="pointer-events-none absolute inset-x-0 top-0'))
     expect(viewer).toContain('className="pointer-events-none absolute inset-x-0 z-10 flex justify-center"')
     expect(read('./PhotoTranslateControl.tsx')).toContain('className="pointer-events-auto relative"')
     expect(viewer).toContain('disabled={dragProgress > 0}')
   })
 
   it('remembers the choice per photo and reads the translation to assistive tech outside role=img', () => {
-    expect(viewer).toContain('photoTranslationMemoryKey({ apiNamespace: clientApiNamespace, viewerUserId: room?.viewerUserId, conversationId: image.conversationId, messageId: image.messageId })')
-    expect(viewer).toContain('photoTranslationSelections.set(memoryKey, choice)')
-    expect(viewer).toContain('resolvePhotoTranslationKeyedSnapshot(')
+    expect(shared).toContain('photoTranslationMemoryKey({ apiNamespace: clientApiNamespace, viewerUserId, conversationId, messageId })')
+    expect(shared).toContain('photoTranslationSelections.set(memoryKey, choice)')
+    expect(shared).toContain('resolvePhotoTranslationKeyedSnapshot(')
     expect(read('./use-photo-translation-text.ts')).toContain('resolvePhotoTranslationKeyedSnapshot(')
-    expect(viewer).toContain('className="sr-only"')
-    expect(viewer).not.toContain('localStorage')
+    expect(shared).toContain('className="sr-only"')
+    expect(viewer + shared).not.toContain('localStorage')
   })
 
   it('says what it is waiting for: reading the photo text, then translating', () => {
-    expect(viewer).toContain('resolvePhotoTranslationProgress({ response, toggle })')
-    expect(viewer).toContain("scanning={progress === 'reading'}")
-    expect(viewer).toContain("progress === 'translating' && language ? blocks.filter(block => blockNeedsTranslation(block, language))")
-    expect(viewer).toContain("!toggle.visible && progress === 'reading'")
-    expect(viewer).toContain('<PhotoTranslationStatusChip label={copy.readingText} />')
+    expect(shared).toContain('resolvePhotoTranslationProgress({ response, toggle })')
+    expect(shared).toContain("scanning={progress === 'reading'}")
+    expect(shared).toContain("progress === 'translating' && language ? blocks.filter(block => blockNeedsTranslation(block, language))")
+    expect(shared).toContain("!toggle.visible && progress === 'reading'")
+    expect(shared).toContain('<PhotoTranslationStatusChip label={copy.readingText} />')
   })
 
   it('opens on the room photos when the chat list provides them, and on the one photo elsewhere', () => {

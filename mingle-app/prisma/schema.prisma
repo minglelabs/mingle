@@ -121,7 +121,7 @@ model User {
   waitlistedAt                 DateTime? @map("waitlisted_at")
   /// When an admin let this account in from the waitlist tab, without an invite.
   accessGrantedAt              DateTime? @map("access_granted_at")
-  isActive                    Boolean   @default(true) @map("is_active")
+  isActive                     Boolean   @default(true) @map("is_active")
   deactivatedAt                DateTime? @map("deactivated_at")
   withdrawnAt                  DateTime? @map("withdrawn_at")
   scheduledDeleteAt            DateTime? @map("scheduled_delete_at")
@@ -873,6 +873,7 @@ model Post {
 
   author        User               @relation(fields: [authorId], references: [id], onDelete: Cascade)
   extraImages   PostImage[]
+  imageTexts    PostImageText[]
   calls         PostCall[]
   translations  PostTranslation[]
   comments      PostComment[]
@@ -1183,21 +1184,21 @@ model RecentSearch {
 
 /// Staff-only record of an operator account (`User.isOperator` = true).
 model OperatorAccount {
-  userId             String    @id @map("user_id")
+  userId                String    @id @map("user_id")
   /// ISO 3166-1 alpha-2 country of the persona. Staff-only; never shown to users.
-  personaCountry     String?   @map("persona_country")
-  notes              String?   @db.Text
+  personaCountry        String?   @map("persona_country")
+  notes                 String?   @db.Text
   /// 'female' | 'male'. Staff-only; steers generated profile photos.
-  personaGender      String?   @map("persona_gender")
+  personaGender         String?   @map("persona_gender")
   /// The picked photo spec (see operator-avatars/taxonomy.ts) of the current AI photo.
-  avatarSpec         Json?     @map("avatar_spec")
-  avatarGeneratedAt  DateTime? @map("avatar_generated_at")
+  avatarSpec            Json?     @map("avatar_spec")
+  avatarGeneratedAt     DateTime? @map("avatar_generated_at")
   /// 'approved' | 'pending' (staff have not cleared the profile; the user stays inactive) | 'regenerating'.
-  reviewState        String    @default("approved") @map("review_state")
+  reviewState           String    @default("approved") @map("review_state")
   /// Staff feedback from the last "재제작" of the profile.
-  reviewFeedback     String?   @map("review_feedback") @db.Text
+  reviewFeedback        String?   @map("review_feedback") @db.Text
   /// Place staff gave the account in the review queue (lower first); null keeps the default order.
-  reviewRank         Int?      @map("review_rank")
+  reviewRank            Int?      @map("review_rank")
   /// A new profile photo of a live account waiting for staff review; the current one stays until staff take it.
   pendingImage          String?   @map("pending_image")
   pendingImageObjectKey String?   @map("pending_image_object_key")
@@ -1205,9 +1206,9 @@ model OperatorAccount {
   pendingAvatarSpec     Json?     @map("pending_avatar_spec")
   /// When a new profile photo for review started drawing; null when none is drawing.
   pendingDrawingAt      DateTime? @map("pending_drawing_at")
-  createdBySessionId String?   @map("created_by_session_id")
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
+  createdBySessionId    String?   @map("created_by_session_id")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1396,6 +1397,61 @@ model AppMessageImageTextTranslation {
 
   @@id([messageId, language])
   @@map("app_message_image_text_translations")
+}
+
+// Text read from one photo of a post, shared by everyone who opens it. Keyed by
+// the stored object, so a replaced photo is read anew. Same job states as
+// AppMessageImageText.
+model PostImageText {
+  imageKey         String   @id @map("image_object_key")
+  postId           String   @map("post_id")
+  // queued | running | ready | empty | failed
+  status           String   @default("queued")
+  attemptId        String?  @map("attempt_id")
+  attemptCount     Int      @default(0) @map("attempt_count")
+  deadlineAt       DateTime @map("deadline_at")
+  sourceLanguage   String?  @map("source_language")
+  // ConversationImageTextBlock[] (src/lib/conversation-image-text.ts)
+  blocks           Json?
+  provider         String?
+  model            String?
+  promptTokens     Int?     @map("prompt_tokens")
+  completionTokens Int?     @map("completion_tokens")
+  errorCode        String?  @map("error_code")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  post         Post                       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  translations PostImageTextTranslation[]
+
+  @@index([postId], map: "app_post_image_texts_post_idx")
+  @@map("app_post_image_texts")
+}
+
+// Translation of one post photo's text blocks into one language.
+model PostImageTextTranslation {
+  imageKey         String   @map("image_object_key")
+  language         String
+  // running | ready | failed
+  status           String   @default("running")
+  attemptId        String   @map("attempt_id")
+  attemptCount     Int      @default(0) @map("attempt_count")
+  deadlineAt       DateTime @map("deadline_at")
+  // { [blockId]: translated text }
+  texts            Json?
+  derivedFrom      String?  @map("derived_from")
+  provider         String?
+  model            String?
+  promptTokens     Int?     @map("prompt_tokens")
+  completionTokens Int?     @map("completion_tokens")
+  errorCode        String?  @map("error_code")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  imageText PostImageText @relation(fields: [imageKey], references: [imageKey], onDelete: Cascade)
+
+  @@id([imageKey, language])
+  @@map("app_post_image_text_translations")
 }
 
 // ---------------------------------------------------------------------------

@@ -1,30 +1,16 @@
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useReducedMotion } from 'framer-motion'
 import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react'
-import { clientApiNamespace } from '@/lib/api-contract'
 import { type ConversationMessageImage } from '@/lib/conversation-image'
-import { blockNeedsTranslation, overlayBlocksFor, type ConversationImageTextBlock } from '@/lib/conversation-image-text'
 import { resolveConversationImageCopy } from '@/i18n/conversation-image-copy'
 import MessageMediaDialog from './MessageMediaDialog'
-import PhotoTranslateControl from './PhotoTranslateControl'
-import PhotoTranslationOverlay from './PhotoTranslationOverlay'
-import PhotoTranslationStatusChip from './PhotoTranslationStatusChip'
-import { ZoomableConversationImage, type ConversationImagePagerHandlers, type ConversationImageStage } from './ZoomableConversationImage'
+import { ZoomableConversationImage, type ConversationImagePagerHandlers } from './ZoomableConversationImage'
 import { conversationImagePath, findConversationImageIndex, withConversationImageRetry } from './conversation-image-gallery.logic'
 import { conversationImageFileName, saveConversationImage } from './conversation-image-save'
-import { usePhotoTranslationRoom, type PhotoTranslationRoom } from './photo-translation-context'
-import {
-  PHOTO_TRANSLATION_OFF,
-  buildPhotoTranslationOrder,
-  photoTranslationMemoryKey,
-  photoTranslationSelections,
-  resolvePhotoTranslationKeyedSnapshot,
-  resolvePhotoTranslationProgress,
-  resolvePhotoTranslationToggle,
-  type PhotoTranslationChoice,
-  type PhotoTranslationKeyedSnapshot,
-} from './photo-translation-toggle.logic'
+import { PhotoTranslationBar, PhotoTranslationReadout, useActivePhotoTranslation } from './active-photo-translation'
+import { usePhotoTranslationRoom } from './photo-translation-context'
+import { buildPhotoTranslationOrder } from './photo-translation-toggle.logic'
 import {
   PAGER_ANIMATION_MS,
   hasNextPage,
@@ -36,9 +22,7 @@ import {
   stepPagerIndex,
 } from './photo-viewer-pager.logic'
 import { backdropOpacityForProgress } from './swipe-to-dismiss.logic'
-import { usePhotoTranslationText } from './use-photo-translation-text'
 
-const NO_BLOCKS: readonly ConversationImageTextBlock[] = []
 const NO_LANGUAGES: string[] = []
 /** The chrome (close, counter, arrows, pill) is gone by this much drag progress. */
 const CHROME_FADE_PER_PROGRESS = 1.6
@@ -46,45 +30,6 @@ const PAGE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
 function stopPropagation(event: SyntheticEvent) {
   event.stopPropagation()
-}
-
-/**
- * Photo text translation for the photo on screen (spec §4): the data hook runs only while the viewer
- * is open and only for the shown photo, and it follows the photo when the viewer pages. Without a room
- * (share, spectate and legacy screens) it asks for nothing and offers no overlay.
- */
-function useActivePhotoTranslation(room: PhotoTranslationRoom | null, image: ConversationMessageImage) {
-  const reducedMotion = useReducedMotion() ?? false
-  const order = useMemo(() => (room ? buildPhotoTranslationOrder(room.roomLanguages, room.defaultLanguage) : NO_LANGUAGES), [room])
-  const response = usePhotoTranslationText({ conversationId: image.conversationId, messageId: image.messageId, languages: order, viewerUserId: room?.viewerUserId ?? '' })
-  const memoryKey = photoTranslationMemoryKey({ apiNamespace: clientApiNamespace, viewerUserId: room?.viewerUserId, conversationId: image.conversationId, messageId: image.messageId })
-  const [selectionSnapshot, setSelectionSnapshot] = useState<PhotoTranslationKeyedSnapshot<PhotoTranslationChoice | null>>(
-    () => ({ key: memoryKey, value: photoTranslationSelections.get(memoryKey) ?? null }),
-  )
-  const selection = resolvePhotoTranslationKeyedSnapshot(
-    selectionSnapshot,
-    memoryKey,
-    key => photoTranslationSelections.get(key) ?? null,
-  )
-  const toggle = useMemo(() => resolvePhotoTranslationToggle({ order, response, selection }), [order, response, selection])
-  const language = toggle.choice === PHOTO_TRANSLATION_OFF ? null : toggle.choice
-  const painted = useMemo(() => overlayBlocksFor(response, language), [response, language])
-  const blocks = response?.blocks ?? NO_BLOCKS
-  const progress = resolvePhotoTranslationProgress({ response, toggle })
-  // Blocks whose translation is on its way show where it will appear.
-  const pendingBlocks = useMemo(
-    () => (progress === 'translating' && language ? blocks.filter(block => blockNeedsTranslation(block, language)) : NO_BLOCKS),
-    [blocks, language, progress],
-  )
-  const select = useCallback((choice: PhotoTranslationChoice) => {
-    photoTranslationSelections.set(memoryKey, choice)
-    setSelectionSnapshot({ key: memoryKey, value: choice })
-  }, [memoryKey])
-  const renderOverlay = useCallback((stage: ConversationImageStage) => <PhotoTranslationOverlay
-    width={stage.width} height={stage.height} blocks={blocks} painted={painted}
-    language={language} reducedMotion={reducedMotion} pendingBlocks={pendingBlocks} scanning={progress === 'reading'} />,
-  [blocks, language, painted, pendingBlocks, progress, reducedMotion])
-  return { toggle, progress, language, painted, select, renderOverlay: room ? renderOverlay : undefined }
 }
 
 const CHROME_BUTTON_CLASS = 'pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-[10px] transition-colors active:bg-white/25'
@@ -124,7 +69,14 @@ function ConversationImageViewerContent({ images, initialMessageId, locale, onCl
   const active = images[index]
 
   const translationRoom = room && active && room.conversationId === active.conversationId ? room : null
-  const translation = useActivePhotoTranslation(translationRoom, active)
+  // Without a room (share, spectate and legacy screens) there is no language to offer.
+  const translationOrder = useMemo(
+    () => (translationRoom ? buildPhotoTranslationOrder(translationRoom.roomLanguages, translationRoom.defaultLanguage) : NO_LANGUAGES),
+    [translationRoom],
+  )
+  const translation = useActivePhotoTranslation({
+    conversationId: active.conversationId, messageId: active.messageId, viewerUserId: translationRoom?.viewerUserId ?? null, order: translationOrder,
+  })
 
   // Drag-to-dismiss state of the photo on screen, for the backdrop and the controls.
   const [dragProgress, setDragProgress] = useState(0)
@@ -224,7 +176,6 @@ function ConversationImageViewerContent({ images, initialMessageId, locale, onCl
   const chromeOpacity = Math.max(0, 1 - dragProgress * CHROME_FADE_PER_PROGRESS)
   const chromeTransition = backdropSettling ? 'opacity 200ms ease-out' : undefined
   const position = { index, count }
-  const { toggle, progress, language, painted } = translation
 
   return <MessageMediaDialog title={copy.image} onClose={onClose} dark fullscreen
     backdropOpacity={0.95 * backdropOpacityForProgress(dragProgress)} backdropTransition={backdropSettling}>
@@ -299,26 +250,9 @@ function ConversationImageViewerContent({ images, initialMessageId, locale, onCl
 
       <div className="pointer-events-none absolute inset-x-0 z-10 flex justify-center"
         style={{ bottom: 'max(calc(env(safe-area-inset-bottom) + 12px), 20px)', opacity: chromeOpacity, transition: chromeTransition }}>
-        <AnimatePresence initial={false}>
-          {toggle.visible && translationRoom && <motion.div key="photo-translate"
-            initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
-            exit={reducedMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 0.96 }}
-            transition={{ duration: reducedMotion ? 0 : 0.18, ease: 'easeOut' }}>
-            <PhotoTranslateControl options={toggle.options} cycle={toggle.cycle} choice={toggle.choice} pending={toggle.pending}
-              uiLocale={translationRoom.uiLocale} copy={copy} disabled={dragProgress > 0} onSelect={translation.select} />
-          </motion.div>}
-          {!toggle.visible && progress === 'reading' && <motion.div key="photo-reading"
-            initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
-            exit={reducedMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 0.96 }}
-            transition={{ duration: reducedMotion ? 0 : 0.18, ease: 'easeOut' }}>
-            <PhotoTranslationStatusChip label={copy.readingText} />
-          </motion.div>}
-        </AnimatePresence>
+        {translationRoom && <PhotoTranslationBar translation={translation} uiLocale={translationRoom.uiLocale} copy={copy} disabled={dragProgress > 0} />}
       </div>
-      {/* The viewport is role="img", which hides the overlay from assistive tech; read the translation here. */}
-      {painted.length > 0 && <div className="sr-only" lang={language ?? undefined}>
-        {painted.map(({ block, text }) => <p key={block.id} dir="auto">{text}</p>)}
-      </div>}
+      <PhotoTranslationReadout translation={translation} />
     </div>
   </MessageMediaDialog>
 }

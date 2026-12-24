@@ -150,6 +150,7 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
   const { data: session } = useSession();
   const viewerId = session?.user?.id ?? null;
   const viewerLanguage = locale;
+  const photoReader = useMemo(() => (viewerId ? { userId: viewerId, locale } : null), [viewerId, locale]);
 
   // Identity follows the source's value, not its object reference.
   const sourceCacheKey = feedSourceCacheKey(sourceProp ?? HOME_SOURCE);
@@ -1191,6 +1192,7 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
         src={zoomSrc ?? ""}
         images={zoomImages}
         onImageShown={showPhotoInCarousel}
+        translateFor={photoReader}
         alt=""
         closeLabel={copy.closeImage}
         reducedMotion={reducedMotion}
