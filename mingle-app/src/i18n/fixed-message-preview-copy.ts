@@ -1,5 +1,7 @@
 import { resolveLegalDocumentLocale, resolveSupportedLocaleTag, type LegalDocumentLocale } from './config'
 import { VOICE_CALL_MESSAGE_TEXT } from '@/lib/voice-call-message'
+import { VOICE_MESSAGE_TEXT } from '@/lib/voice-message'
+import { resolveVoiceMessageCopy } from './voice-message-copy'
 
 // A photo and a voice talk are stored as room messages with a fixed English
 // text ("📷 Photo", "📞 Voice talk"), which the room list showed as it is in
@@ -28,6 +30,7 @@ const COPY: Record<LegalDocumentLocale, { photo: string; voiceTalk: string }> = 
 /** The preview line of a room whose latest message is a photo or a voice talk, in `locale`; any other text as it is. */
 export function localizeFixedMessagePreview(preview: string, locale: string): string {
   const text = preview.trim()
+  if (text === VOICE_MESSAGE_TEXT) return `🎤 ${resolveVoiceMessageCopy(locale).name}`
   if (text !== PHOTO_MESSAGE_TEXT && text !== VOICE_CALL_MESSAGE_TEXT) return preview
   const copy = COPY[resolveLegalDocumentLocale(resolveSupportedLocaleTag(locale) || 'en')]
   return text === PHOTO_MESSAGE_TEXT ? `📷 ${copy.photo}` : `📞 ${copy.voiceTalk}`

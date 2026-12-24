@@ -17,6 +17,7 @@ import { MESSAGE_REACTIONS_REFRESH_EVENT } from '@/lib/message-reactions'
 import { MESSAGE_READ_RECEIPTS_REFRESH_EVENT } from '@/lib/message-read-receipts'
 import { publishRoomPresence } from '@/lib/room-presence'
 import { normalizeVoiceCallMessage } from '@/lib/voice-call-message'
+import { normalizeVoiceMessage } from '@/lib/voice-message'
 import { normalizeHashRushMessage } from '@/lib/hash-rush-message'
 import { normalizeMessageReplyReference, type MessageReplyReference } from '@/lib/message-reply'
 import { MESSAGE_RECALLED_EVENT, normalizeRecalledMessageIds, type MessageRecalledEventDetail } from '@/lib/message-recall'
@@ -215,14 +216,14 @@ export type ConversationContextLinePayload = { speaker: 'self' | 'other', source
  * A long bubble keeps its end: that is what the next one answers.
  */
 export function buildConversationContextLines(input: {
-  utterances: ReadonlyArray<Pick<Utterance, 'id' | 'originalText' | 'originalLang' | 'speakerUserId' | 'image' | 'createdAtMs'>>
+  utterances: ReadonlyArray<Pick<Utterance, 'id' | 'originalText' | 'originalLang' | 'speakerUserId' | 'image' | 'voiceMessage' | 'createdAtMs'>>
   viewerUserId: string | null
   excludeUtteranceId?: string
   nowMs: number
 }): ConversationContextLinePayload[] {
   const lines: ConversationContextLinePayload[] = []
   for (const utterance of input.utterances) {
-    if (utterance.image || utterance.id === input.excludeUtteranceId) continue
+    if (utterance.image || utterance.voiceMessage || utterance.id === input.excludeUtteranceId) continue
     const text = (utterance.originalText || '').replace(/\s+/g, ' ').trim()
     if (!text) continue
     const createdAtMs = inferUtteranceCreatedAtMs(utterance)
@@ -1194,6 +1195,7 @@ export function normalizeConversationHydrationUtterances(
         ...(record.recalled === true ? { recalled: true } : {}),
         ...(record.sentByViewer === true ? { sentByViewer: true } : {}),
         ...(normalizeConversationMessageImage(record.image) ? { image: normalizeConversationMessageImage(record.image) } : {}),
+        ...(normalizeVoiceMessage(record.voiceMessage) ? { voiceMessage: normalizeVoiceMessage(record.voiceMessage) } : {}),
         ...(normalizeVoiceCallMessage(record.voiceCall) ? { voiceCall: normalizeVoiceCallMessage(record.voiceCall)! } : {}),
         ...(normalizeHashRushMessage(record.hashRush) ? { hashRush: normalizeHashRushMessage(record.hashRush)! } : {}),
         ...(record.voiceCaption === true ? { voiceCaption: true as const } : {}),
@@ -2481,6 +2483,8 @@ function areUtterancesEqual(left: Utterance, right: Utterance): boolean {
     && left.image?.messageId === right.image?.messageId
     && left.image?.width === right.image?.width
     && left.image?.height === right.image?.height
+    && left.voiceMessage?.messageId === right.voiceMessage?.messageId
+    && left.voiceMessage?.durationMs === right.voiceMessage?.durationMs
     && left.originalText === right.originalText
     && left.originalDisplayText === right.originalDisplayText
     && left.originalLang === right.originalLang
@@ -4837,7 +4841,7 @@ export default function useRealtimeSTT({
     const recentTurns: RecentTurnContextPayload[] = []
 
     for (const utterance of utterancesRef.current) {
-      if (utterance.image) continue
+      if (utterance.image || utterance.voiceMessage) continue
       if (excludeUtteranceId && utterance.id === excludeUtteranceId) continue
       // Only the viewer's own bubble can be the first half of their sentence.
       if (isOtherSpeakerUtterance(utterance, effectiveViewerUserId)) continue
@@ -4888,7 +4892,7 @@ export default function useRealtimeSTT({
     const now = Date.now()
     let previous: Utterance | null = null
     for (const utterance of utterancesRef.current) {
-      if (utterance.image || utterance.id === excludeUtteranceId || !utterance.originalText.trim()) continue
+      if (utterance.image || utterance.voiceMessage || utterance.id === excludeUtteranceId || !utterance.originalText.trim()) continue
       if (isOtherSpeakerUtterance(utterance, effectiveViewerUserId)) continue
       const endedAtMs = utterance.id === lastFinished?.utteranceId
         ? lastFinished.finishedAtMs

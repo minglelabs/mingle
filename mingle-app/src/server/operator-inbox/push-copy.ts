@@ -23,9 +23,9 @@ export type OperatorInboxPushSubject = {
   kind: OperatorInboxPushKind
 }
 
-export type OperatorInboxPushKind = 'text' | 'photo' | 'comment' | 'comment_photo'
+export type OperatorInboxPushKind = 'text' | 'photo' | 'voice' | 'comment' | 'comment_photo'
 
-const PUSH_KINDS: ReadonlySet<string> = new Set(['text', 'photo', 'comment', 'comment_photo'])
+const PUSH_KINDS: ReadonlySet<string> = new Set(['text', 'photo', 'voice', 'comment', 'comment_photo'])
 
 function normalizeKind(value: unknown): OperatorInboxPushKind {
   return typeof value === 'string' && PUSH_KINDS.has(value) ? value as OperatorInboxPushKind : 'text'
@@ -48,6 +48,7 @@ type Copy = {
   moreOperators: (count: number) => string
   unknownSender: string
   photo: string
+  voice: string
 }
 
 const KOREAN_COPY: Copy = {
@@ -58,6 +59,7 @@ const KOREAN_COPY: Copy = {
   moreOperators: (count) => ` 외 ${count}명`,
   unknownSender: '알 수 없는 사용자',
   photo: '사진을 보냈습니다',
+  voice: '음성 메시지를 보냈습니다',
 }
 
 const ENGLISH_COPY: Copy = {
@@ -68,6 +70,7 @@ const ENGLISH_COPY: Copy = {
   moreOperators: (count) => ` and ${count} more`,
   unknownSender: 'Someone',
   photo: 'Sent a photo',
+  voice: 'Sent a voice message',
 }
 
 function cleanLabel(value: unknown): string {
@@ -136,7 +139,7 @@ export function resolveOperatorInboxPushCopy(input: OperatorInboxPushCopyInput):
   const sender = (subject ? subject.senderLabel : cleanLabel(input.actorLabel)) || copy.unknownSender
   const isPhoto = subject?.kind === 'photo' || subject?.kind === 'comment_photo'
   const isComment = subject?.kind === 'comment' || subject?.kind === 'comment_photo'
-  const preview = isPhoto ? copy.photo : clipPreview(input.messagePreview) || '…'
+  const preview = isPhoto ? copy.photo : subject?.kind === 'voice' ? copy.voice : clipPreview(input.messagePreview) || '…'
   const operators = subject && subject.operatorNames.length > 0 ? formatOperatorNames(subject.operatorNames, copy) : ''
   const title = isComment
     ? (operators ? copy.commentTitle(operators) : copy.genericCommentTitle)

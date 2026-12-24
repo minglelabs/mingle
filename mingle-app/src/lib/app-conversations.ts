@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { normalizeMessageReplyReference, toRecalledMessageReplyReference, type MessageReplyReference } from "@/lib/message-reply";
 import { normalizeConversationMessageImage, type ConversationMessageImage } from '@/lib/conversation-image';
 import { normalizeVoiceCallMessage, type VoiceCallMessage } from '@/lib/voice-call-message';
+import { normalizeVoiceMessage, type VoiceMessage } from '@/lib/voice-message';
 import { normalizeHashRushMessage, type HashRushMessage } from '@/lib/hash-rush-message';
 import { readVoiceCaptionTag } from '@/lib/voice-caption';
 import { Prisma } from "@prisma/client/index";
@@ -131,6 +132,8 @@ export type ConversationHydrationUtterance = {
   // turns sent while the room was still solo, whoever is reading them now.
   sentByViewer?: true;
   image?: ConversationMessageImage;
+  // A recording to play (see voice-message.ts).
+  voiceMessage?: VoiceMessage;
   // This message announces a voice talk that started (see voice-call-message.ts).
   voiceCall?: VoiceCallMessage;
   // This message announces a Hash Rush game that started (see hash-rush-message.ts).
@@ -3581,6 +3584,8 @@ async function getConversationHydrationStateForRecord(args: {
     const targetLanguages = normalizedContent.targetLanguages;
     const storedImage = readJsonObject((metadata?.image as Prisma.JsonValue | undefined) ?? null);
     const image = hidden ? null : normalizeConversationMessageImage({ ...storedImage, conversationId: conversationRecord.id, messageId: message.id });
+    const storedVoice = readJsonObject((metadata?.voiceMessage as Prisma.JsonValue | undefined) ?? null);
+    const voiceMessage = hidden || !storedVoice ? null : normalizeVoiceMessage({ durationMs: storedVoice.durationMs, conversationId: conversationRecord.id, messageId: message.id });
     const voiceCall = hidden ? null : normalizeVoiceCallMessage(metadata?.voiceCall);
     const hashRush = hidden ? null : normalizeHashRushMessage(metadata?.hashRush);
     // Announcements name who started the call or the game, in any room.
@@ -3594,7 +3599,7 @@ async function getConversationHydrationStateForRecord(args: {
     // invitee actually materializes into a real member.
     const isMultiMemberAtMessage = countActiveRealMembersAt(realMembers, message.createdAt.getTime()) >= 2;
     // Same gate as speakerName below: the badge labels the sender's name.
-    const speakerBadge = (isMultiMemberAtMessage || image || announcement) && message.userId
+    const speakerBadge = (isMultiMemberAtMessage || image || voiceMessage || announcement) && message.userId
       ? badgeByUserId.get(message.userId) ?? null
       : null;
 
@@ -3603,6 +3608,7 @@ async function getConversationHydrationStateForRecord(args: {
       ...(recalled ? { recalled: true as const } : {}),
       ...(message.userId && message.userId === args.viewerUserId ? { sentByViewer: true as const } : {}),
       ...(image ? { image } : {}),
+      ...(voiceMessage ? { voiceMessage } : {}),
       ...(voiceCall ? { voiceCall } : {}),
       ...(hashRush ? { hashRush } : {}),
       ...(!recalled && readVoiceCaptionTag(metadata) ? { voiceCaption: true as const } : {}),
@@ -3626,7 +3632,7 @@ async function getConversationHydrationStateForRecord(args: {
         readStringValue(clientMetadata?.speakerAvatarSeed) ?? readStringValue(metadata?.speakerAvatarSeed),
       speakerAvatarIndex:
         readIntegerValue(clientMetadata?.speakerAvatarIndex) ?? readIntegerValue(metadata?.speakerAvatarIndex),
-      speakerName: (isMultiMemberAtMessage || image || announcement) && message.userId
+      speakerName: (isMultiMemberAtMessage || image || voiceMessage || announcement) && message.userId
         ? (nameByUserId.get(message.userId) ?? null)
         : null,
       // Gated the same way as speakerImage: a solo session's diarized
@@ -3635,17 +3641,17 @@ async function getConversationHydrationStateForRecord(args: {
       // every bubble compare equal to the viewer and force a right-aligned
       // "own message" layout onto what is actually a left/right speaker
       // distinction unrelated to account identity.
-      speakerUserId: (isMultiMemberAtMessage || image || announcement) ? message.userId : null,
+      speakerUserId: (isMultiMemberAtMessage || image || voiceMessage || announcement) ? message.userId : null,
       // Also nulled for the blocked counterpart's own messages (past and
       // future) — keeps speakerUserId intact so bubble left/right alignment
       // stays correct, but ChatBubble's existing "shared-room member with no
       // photo" fallback renders a neutral placeholder avatar instead of
       // their real one.
-      speakerImage: (isMultiMemberAtMessage || image || announcement) && message.userId && message.userId !== blockedCounterpartUserId
+      speakerImage: (isMultiMemberAtMessage || image || voiceMessage || announcement) && message.userId && message.userId !== blockedCounterpartUserId
         ? (imageByUserId.get(message.userId) ?? null)
         : null,
       ...(speakerBadge ? { speakerBadge } : {}),
-      ...((isMultiMemberAtMessage || image || announcement) && message.userId && message.userId !== blockedCounterpartUserId && countryByUserId.get(message.userId)
+      ...((isMultiMemberAtMessage || image || voiceMessage || announcement) && message.userId && message.userId !== blockedCounterpartUserId && countryByUserId.get(message.userId)
         ? { speakerCountry: countryByUserId.get(message.userId)! }
         : {}),
       ...(replyTo ? {

@@ -31,7 +31,8 @@ const TOOLTIP_ESTIMATED_MAX_HEIGHT_PX = 320
 interface CopyableBubbleSurfaceProps extends ComponentPropsWithoutRef<'div'> {
   text: string
   allText?: string
-  copyBubbleLabel: string
+  /** Left out where there is no text to copy (a voice message). */
+  copyBubbleLabel?: string
   copyAllBubblesLabel?: string
   playPronunciationLabel?: string
   onPlayPronunciation?: () => void
@@ -266,7 +267,7 @@ export default function CopyableBubbleSurface({
     >
       <div className="max-h-[calc(100dvh-16px)] w-[230px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl border border-[#e5e7eb] bg-white shadow-[0_8px_32px_rgba(15,23,42,0.13),0_2px_10px_rgba(15,23,42,0.07)]">
         <MessageReactionPicker onSelect={closeMenu} />
-        <button
+        {copyBubbleLabel ? <button
           type="button"
           data-copyable-bubble-menu-button
           aria-label={copyBubbleLabel}
@@ -279,7 +280,7 @@ export default function CopyableBubbleSurface({
         >
           <span>{copyBubbleLabel}</span>
           <Copy className="h-4 w-4 shrink-0 text-slate-400" />
-        </button>
+        </button> : null}
         {showSaveButton && (
           <>
             <div className="h-px bg-gray-100" />

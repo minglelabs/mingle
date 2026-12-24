@@ -126,7 +126,7 @@ import { memo, useState, useRef, useEffect, useLayoutEffect, useImperativeHandle
 import { motion, AnimatePresence } from 'framer-motion'
 import { useSession } from 'next-auth/react'
 import { EXPECTED_ACCOUNT_HEADER } from '@/lib/request-account-guard'
-import { Mic, Loader2, ChevronDown, Check, Menu, LogOut, Trash2, ChevronLeft, Share, ChevronRight, Keyboard, Users, Instagram, PictureInPicture2, Phone, Image as ImageIcon, RotateCw, Headphones, ScreenShare, Volume2, UserRound, UserPlus, Link2 } from 'lucide-react'
+import { AudioLines, Mic, Loader2, ChevronDown, Check, Menu, LogOut, Trash2, ChevronLeft, Share, ChevronRight, Keyboard, Users, Instagram, PictureInPicture2, Phone, Image as ImageIcon, RotateCw, Headphones, ScreenShare, Volume2, UserRound, UserPlus, Link2 } from 'lucide-react'
 import ConversationParticipantsPanel from '@/components/LivePhoneDemo/conversation-participants-panel'
 import InviteFriendsScreen from '@/components/invite-friends-screen'
 import SlideSurface, { isNativeEdgeSwipeSuppressed } from '@/components/slide-surface'
@@ -157,6 +157,9 @@ import LanguageSelector from './LanguageSelector'
 import { useLanguageSelectorNavigation } from './use-language-selector-navigation'
 import ConversationEmptyState from './ConversationEmptyState'
 import ConversationPeerProfileCard from './ConversationPeerProfileCard'
+import { flushSync } from 'react-dom'
+import { resolveVoiceMessageCopy } from '@/i18n/voice-message-copy'
+import VoiceMessageBar from './VoiceMessageBar'
 import ChatActionPanel, { ChatActionPlusButton, resolveChatActionPanelHeightPx, type ChatActionPanelItem } from './ChatActionPanel'
 import { resolveConversationImageCopy } from '@/i18n/conversation-image-copy'
 import { shouldShowConversationEmptyState } from './conversation-empty-state.logic'
@@ -2613,6 +2616,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // The message the next typed send replies to (set from a bubble's menu).
   const [replyTarget, setReplyTarget] = useState<MessageReplyReference | null>(null)
   const [isAttachmentMenuOpen, setIsAttachmentMenuOpen] = useState(false)
+  // The "hold to talk" bar stands in the bottom bar's place, for this room.
+  const [voiceMessageBarFor, setVoiceMessageBarFor] = useState<string | null>(null)
   const [composerHasDraft, setComposerHasDraft] = useState(false)
   const [composerTextareaHeightPx, setComposerTextareaHeightPx] = useState(COMPOSER_TEXTAREA_MIN_HEIGHT_PX)
   const [keyboardViewportInsetPx, setKeyboardViewportInsetPx] = useState(0)
@@ -4857,6 +4862,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       return true
     }
 
+    if (voiceMessageBarFor) {
+      setVoiceMessageBarFor(null)
+      return true
+    }
+
     if (isComposerOpen) {
       commitLocalAccountPreferences({
         ...latestAccountPreferencesRef.current,
@@ -4876,6 +4886,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   }, 10), [
     actionPanelOpenFor,
     isAttachmentMenuOpen,
+    voiceMessageBarFor,
     closeDeleteConversationDialog,
     closeDeleteAccountDialog,
     closeLanguageSelector,
@@ -6907,7 +6918,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   useEffect(() => {
     if (!speechLengthIntroSeenRef.current || speechLengthIntroDoneRef.current || !isVisible) return
     const bubbleIds = utterances
-      .filter((utterance) => !utterance.recalled && !utterance.image && Boolean(utterance.originalText?.trim()))
+      .filter((utterance) => !utterance.recalled && !utterance.image && !utterance.voiceMessage && Boolean(utterance.originalText?.trim()))
       .map((utterance) => utterance.id)
     if (speechLengthBaselineIdsRef.current === null) {
       if (isSttSessionRunning) speechLengthBaselineIdsRef.current = new Set(bubbleIds)
@@ -8720,6 +8731,15 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     if (composerShown) composerTextareaRef.current?.blur()
     setActionPanelOpen(true)
   }, [actionPanelOpen, composerShown, focusComposerTextarea, holdActionPanelRoomForKeyboard, setActionPanelOpen])
+  const voiceMessageAvailable = Boolean(conversationId && viewerUserId) && !isDuoCall && !hashRushGameChatShown
+  const voiceMessageBarShown = voiceMessageAvailable && voiceMessageBarFor === conversationId
+    && !isSttSessionRunning && !voiceTalkState.joined
+  const closeVoiceMessageBar = useCallback(() => {
+    // Drawn at once, so the keyboard still rises from this tap (iOS).
+    flushSync(() => setVoiceMessageBarFor(null))
+    if (composerShown) focusComposerTextarea()
+  }, [composerShown, focusComposerTextarea])
+  const handleVoiceMessageSent = useCallback(() => { void refreshConversationMessages('push') }, [refreshConversationMessages])
   const actionPanelItems = useMemo<ChatActionPanelItem[]>(() => {
     const items: ChatActionPanelItem[] = []
     const closeThen = (action: () => void) => () => { setActionPanelOpen(false); action() }
@@ -8733,6 +8753,17 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         // The panel took the keyboard; the chooser gives it back to the
         // composer when it is cancelled, the preview is closed or the photo sent.
         onSelect: closeThen(() => photoPickerRef.current?.(composerTextareaRef.current)),
+      })
+    }
+    // The recording itself (owner, 2026-12-24). Not while speech-to-text or a
+    // call has the microphone.
+    if (voiceMessageAvailable) {
+      items.push({
+        key: 'voice-message',
+        label: resolveVoiceMessageCopy(uiLocale).name,
+        icon: <AudioLines size={22} strokeWidth={2} />,
+        disabled: isSttSessionRunning || voiceTalkState.joined,
+        onSelect: closeThen(() => setVoiceMessageBarFor(conversationId ?? null)),
       })
     }
     // The call screen of a 1:1 voice talk (owner, 2026-11-26): its "+" is a
@@ -8798,10 +8829,14 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     earphoneModeMenuItem,
     handleToggleComposer,
     isDuoCall,
+    isSttSessionRunning,
     pipMenuItem,
     setActionPanelOpen,
+    uiLocale,
     viewerUserId,
+    voiceMessageAvailable,
     voiceTalkMenuItem,
+    voiceTalkState.joined,
   ])
 
   const syncNativePipPlaybackState = useCallback((playing: boolean, scopedConversationId?: string) => {
@@ -11941,6 +11976,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
               >
                 {blockedComposerMessageLabel}
               </div>
+            ) : voiceMessageBarShown && conversationId ? (
+              <VoiceMessageBar key={conversationId} conversationId={conversationId} locale={uiLocale} onSent={handleVoiceMessageSent} onClose={closeVoiceMessageBar} />
             ) : (
             <AnimatePresence initial={false} mode="popLayout">
               {composerShown ? (

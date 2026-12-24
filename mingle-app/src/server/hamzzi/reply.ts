@@ -5,6 +5,7 @@ import { zipInterestLanguages } from '@/lib/interest-languages'
 import { canonicalizeSttLanguageCode, sanitizeSttLanguageSelection } from '@/lib/stt-languages'
 import { generateJson, type GenerateJsonRequest } from '@/server/llm/generate-json'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
+import { isVoiceMessageMetadata } from '@/lib/voice-message'
 import { HAMZZI_SYSTEM_PROMPT } from './prompt'
 
 /**
@@ -91,7 +92,7 @@ export async function loadHamzziReplyContext(args: { sessionKey: string; userId:
   for (const message of messages.reverse()) {
     if (!message.userId) continue
     const source = message.contents.find((content) => content.language === message.sourceLanguage) ?? message.contents[0]
-    const text = isPhotoMessageMetadata(message.metadata) ? '[photo]' : clip(source?.text, MESSAGE_MAX_CHARS)
+    const text = isPhotoMessageMetadata(message.metadata) ? '[photo]' : isVoiceMessageMetadata(message.metadata) ? '[voice message, you have not heard it]' : clip(source?.text, MESSAGE_MAX_CHARS)
     if (!text) continue
     transcript.push({ from: message.userId === HAMZZI_USER_ID ? 'me' : 'them', at: message.createdAt.toISOString(), text })
   }

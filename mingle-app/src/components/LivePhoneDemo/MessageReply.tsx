@@ -2,6 +2,7 @@
 
 import { CornerUpLeft, X } from 'lucide-react'
 import { createContext, useContext, type ReactNode } from 'react'
+import { localizeFixedMessagePreview } from '@/i18n/fixed-message-preview-copy'
 import {
   resolveMessageReplyCopy,
   resolveMessageReplyPreviewText,
@@ -38,7 +39,7 @@ function resolveSpeakerLabel(reference: MessageReplyReference, room: RoomContext
 function resolveQuoteText(reference: MessageReplyReference, room: RoomContext): string {
   const copy = resolveMessageReplyCopy(room.locale)
   if (reference.recalled || room.recalledIds.has(reference.id)) return copy.deleted
-  return resolveMessageReplyPreviewText(reference, room.displayLanguages) || (reference.image ? copy.photo : '')
+  return localizeFixedMessagePreview(resolveMessageReplyPreviewText(reference, room.displayLanguages), room.locale) || (reference.image ? copy.photo : '')
 }
 
 export function MessageReplyMenuItem({ onDone }: { onDone: () => void }) {

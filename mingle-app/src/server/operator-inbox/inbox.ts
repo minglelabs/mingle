@@ -2,6 +2,7 @@ import { summarizeMessageReactions, type MessageReactionKind, type MessageReacti
 import type { MessageReadReceiptMember } from '@/lib/message-read-receipts'
 import { MESSAGE_RECALLED_AT_METADATA_KEY, readMessageRecalledAtMs } from '@/lib/message-recall'
 import { Prisma } from '@prisma/client'
+import { isVoiceMessageMetadata } from '@/lib/voice-message'
 import { prisma } from '@/lib/prisma'
 import { notifyConversationMessage } from '@/server/conversation-realtime'
 import {
@@ -79,8 +80,8 @@ export type InboxMessagePreview = {
   /** Sent by an operator account (a staff reply). */
   fromOperator: boolean
   createdAt: string
-  kind: 'text' | 'photo'
-  /** As the operator reads it: their display-language translation, else the original. Empty for a photo. */
+  kind: 'text' | 'photo' | 'voice'
+  /** As the operator reads it: their display-language translation, else the original. Empty for a photo or a voice message. */
   text: string
   /** Language of `text`. */
   language: string
@@ -487,7 +488,7 @@ function buildPreview(row: LatestMessageRow, viewerLanguage: string | null, oper
   }
   const sourceLanguage = canonicalLanguage(row.sourceLanguage) || row.sourceLanguage
   const sourceText = normalizePreviewText(source?.text)
-  const kind = isPhotoMessageMetadata(row.metadata) ? 'photo' as const : 'text' as const
+  const kind = isPhotoMessageMetadata(row.metadata) ? 'photo' as const : isVoiceMessageMetadata(row.metadata) ? 'voice' as const : 'text' as const
   const viewer = canonicalLanguage(viewerLanguage)
   const viewerTranslation = kind === 'text' && viewer && viewer !== sourceLanguage ? translations[viewer] : undefined
   return {
@@ -496,9 +497,9 @@ function buildPreview(row: LatestMessageRow, viewerLanguage: string | null, oper
     fromOperator: Boolean(row.userId && operatorUserIds.has(row.userId)),
     createdAt: row.createdAt.toISOString(),
     kind,
-    text: kind === 'photo' ? '' : (viewerTranslation || sourceText),
+    text: kind !== 'text' ? '' : (viewerTranslation || sourceText),
     language: viewerTranslation ? viewer : sourceLanguage,
-    koText: kind === 'photo'
+    koText: kind !== 'text'
       ? null
       : sourceLanguage === STAFF_TRANSLATION_LANGUAGE ? sourceText : (translations[STAFF_TRANSLATION_LANGUAGE] ?? null),
     sourceText,
@@ -1100,24 +1101,25 @@ const RECALLED_MESSAGE_WHERE = {
 } satisfies Prisma.AppMessageWhereInput
 
 const CONVERSATION_IMAGE_KEY_PATTERN = /^conversation-images\/[\w-]+\.jpg$/
+const CONVERSATION_VOICE_KEY_PATTERN = /^conversation-voice\/[\w-]+\.wav$/
 
 /**
- * Storage key of a chat photo the admin may view: a visible (or unsent) photo message in
+ * Storage key of a chat photo (or a voice message's recording) the admin may open: a visible (or unsent) photo message in
  * a non-deleted room that has an active operator member. Anything else is
  * null, so the admin image proxy can never serve a photo from a room outside
  * the inbox.
  */
-export async function resolveInboxPhotoObjectKey(rawMessageId: string): Promise<string | null> {
+export async function resolveInboxPhotoObjectKey(rawMessageId: string, kind: 'photo' | 'voice' = 'photo'): Promise<string | null> {
   const messageId = normalizeInboxId(rawMessageId)
   if (!messageId) return null
   const message = await prisma.appMessage.findFirst({
     where: { id: messageId, OR: [{ isDeleted: false }, { isDeleted: null }, RECALLED_MESSAGE_WHERE] },
     select: { sessionKey: true, metadata: true },
   })
-  if (!message?.sessionKey || !isPhotoMessageMetadata(message.metadata)) return null
-  const image = (message.metadata as Record<string, unknown>).image as Record<string, unknown>
-  const objectKey = typeof image.objectKey === 'string' ? image.objectKey : ''
-  if (!CONVERSATION_IMAGE_KEY_PATTERN.test(objectKey)) return null
+  const metadata = message?.metadata as Record<string, Record<string, unknown> | undefined> | null | undefined
+  const objectKey = metadata?.[kind === 'voice' ? 'voiceMessage' : 'image']?.objectKey
+  if (!message?.sessionKey || typeof objectKey !== 'string') return null
+  if (!(kind === 'voice' ? CONVERSATION_VOICE_KEY_PATTERN : CONVERSATION_IMAGE_KEY_PATTERN).test(objectKey)) return null
 
   const operatorMember = await prisma.appConversationChannelMember.findFirst({
     where: {

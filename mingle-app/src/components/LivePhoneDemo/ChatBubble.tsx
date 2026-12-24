@@ -29,6 +29,8 @@ import VoiceCallStartedBubble from './VoiceCallStartedBubble'
 import HashRushStartedBubble from './HashRushStartedBubble'
 import { normalizeHashRushMessage, type HashRushMessage } from '@/lib/hash-rush-message'
 import { normalizeVoiceCallMessage, type VoiceCallMessage } from '@/lib/voice-call-message'
+import { normalizeVoiceMessage, type VoiceMessage } from '@/lib/voice-message'
+import VoiceMessageBubble from './VoiceMessageBubble'
 import { normalizeConversationMessageImage, type ConversationMessageImage } from '@/lib/conversation-image'
 import { MessageReactionScope, MessageReactionBadges } from './MessageReactions'
 import { MessageRecallScope } from './MessageRecall'
@@ -182,6 +184,8 @@ export interface Utterance {
   // This message announces a voice talk that started: it renders as a card
   // with a Join button instead of text.
   voiceCall?: VoiceCallMessage
+  /** A recording to play (see voice-message.ts). */
+  voiceMessage?: VoiceMessage
   // A Hash Rush game that started: the same kind of card.
   hashRush?: HashRushMessage
   /** Said in a voice talk: only this viewer and the others with interpretation on see it. */
@@ -940,6 +944,7 @@ function ChatBubble({
 }: ChatBubbleProps) {
   const isRecalled = utterance.recalled === true
   const messageImage = isRecalled ? null : normalizeConversationMessageImage(utterance.image)
+  const voiceMessage = isRecalled ? undefined : normalizeVoiceMessage(utterance.voiceMessage)
   const voiceCallMessage = isRecalled ? null : normalizeVoiceCallMessage(utterance.voiceCall)
   const hashRushMessage = isRecalled ? null : normalizeHashRushMessage(utterance.hashRush)
   // A card (a call or a game that started), not text: no language row, no controls.
@@ -1136,7 +1141,7 @@ function ChatBubble({
 
   // A double tap on the bubble folds or unfolds it (reading aloud stays in
   // the long-press menu). One language row has nothing to fold.
-  const canToggleBubble = !messageImage && !announcementCard && !isRecalled && expandedBubbleEntries.length > 1
+  const canToggleBubble = !messageImage && !voiceMessage && !announcementCard && !isRecalled && expandedBubbleEntries.length > 1
   const toggleBubbleExpanded = () => {
     // One double tap can arrive twice (the touch pair, then the browser's
     // dblclick on whatever is under the finger after the bubble changed).
@@ -1434,7 +1439,14 @@ function ChatBubble({
       isOwnMessage={isOwnMessage || utterance.sentByViewer === true}
       locale={uiLocale}
     />
-  ) : messageImage ? <ConversationImageBubble image={messageImage} locale={uiLocale} /> : (
+  ) : messageImage ? <ConversationImageBubble image={messageImage} locale={uiLocale} /> : voiceMessage ? (
+    <VoiceMessageBubble
+      message={voiceMessage}
+      createdAtMs={utterance.serverCreatedAtMs ?? utterance.createdAtMs ?? 0}
+      isOwnMessage={isOwnMessage || utterance.sentByViewer === true}
+      locale={uiLocale}
+    />
+  ) : (
     <AnimatePresence initial={false} mode="popLayout">
       {isBubbleExpanded ? (
         <motion.div
@@ -1647,7 +1659,7 @@ function ChatBubble({
   // A solo-era turn carries no speakerUserId (see isOwnMessage), whoever sent it, so the server's own flag decides there.
   const canRecall = !isDraft && !isRecalled && (utterance.sentByViewer === true || isOwnMessage)
   // Photos carry no text of their own to translate again.
-  const canRetranslate = !isDraft && !isRecalled && !messageImage && !announcementCard
+  const canRetranslate = !isDraft && !isRecalled && !messageImage && !voiceMessage && !announcementCard
   const replyReference = isDraft || isRecalled ? null : buildMessageReplyReference(utterance)
   const reactiveContent = <MessageReactionScope id={isDraft || isRecalled ? undefined : utterance.id} locale={uiLocale}>
     <MessageRecallScope id={canRecall ? utterance.id : undefined} locale={uiLocale}>
