@@ -18,6 +18,7 @@ import { useFeedExposureTracker } from "@/components/feed/use-feed-exposure-trac
 import { cycleOfEntryKey } from "@/components/feed/feed-list";
 import { feedEvents, feedPostContext, feedSurfaceForSource, trackFeedEvent } from "@/lib/feed-analytics";
 import { markStartupContentReady } from "@/lib/after-startup";
+import { useViewerExit } from "@/components/feed/viewer-exit";
 import { useReducedMotion } from "@/components/feed/use-reduced-motion";
 import { useFeedSource } from "@/components/feed/use-feed-source";
 import type { LikeState } from "@/components/feed/use-feed-like";
@@ -592,6 +593,15 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
     },
     [scrollEl, cardPixelHeight, reducedMotion],
   );
+
+  // The viewer is left by swiping past its first or last post, or from the left edge.
+  useViewerExit({
+    feed: scrollEl,
+    enabled: isViewer && !anyOverlayOpen && phase === "ready",
+    moreBelow: freeLockIndex !== null || hasMore || loadingMore || Boolean(loadMoreError),
+    reducedMotion,
+    onExit: () => router.back(),
+  });
 
   // Signed-out viewers get FREE_VIEW_LIMIT distinct posts a day (remembered
   // across visits). Once they run out the feed ends before the next unseen

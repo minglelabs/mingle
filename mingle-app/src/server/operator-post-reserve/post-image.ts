@@ -414,6 +414,22 @@ export function studiesOwnLanguage(summary: string | null | undefined, country: 
   return Boolean(summary && words && STUDY_MATERIAL.test(summary) && words.test(summary))
 }
 
+/**
+ * A library photo of someone's writing or study page. Drawn, the letters break
+ * up and look fake, so the photo itself is the post's photo, not a drawing
+ * after it (owner, 2026-12-24: "글씨연습하는 사진들은 그냥 레퍼짤 그대로
+ * 올리자"). The page must be what the photo is of: a desk or a cafe table with
+ * a notebook on it is still drawn, and so is anything with a person in it.
+ */
+export function isWritingReference(photo: Pick<ReferencePhoto, 'kind' | 'summary' | 'attributes'>): boolean {
+  if (photo.kind !== 'thing' || !photo.summary) return false
+  if (photo.attributes?.style && photo.attributes.style !== 'photo') return false
+  const subject = photo.summary.split(/(?<=[.!?])\s/)[0]
+  if (/\b(desk|table) (set|in|with)\b/i.test(subject)) return false
+  return /\b(handwrit\w*|notebook|worksheet|flashcards?|textbook|workbook|practice sheet|calligraphy)\b/i.test(subject)
+    || (/\bpaper\b/i.test(subject) && /\bhandwrit\w*/i.test(photo.summary))
+}
+
 /** Which library photos may be used for this post brief of the account; null when none may. */
 async function libraryPostFilter(operatorUserId: string, description: string, options: { staff?: boolean } = {}) {
   const brief = decodePostPhoto(description)
@@ -493,6 +509,8 @@ async function libraryPostRequest(
   /** `none`: no unused library photo fits it (kind, gender, age, look, season), or it could not be read. */
   | { status: 'none' }
   | { status: 'ok'; request: { prompt: string; reference: AvatarReference }; referenceId: string; summary: string | null }
+  /** `as_is`: the library photo itself is the post's photo (isWritingReference). */
+  | { status: 'as_is'; bytes: Buffer; referenceId: string; summary: string | null }
 > {
   const filter = await libraryPostFilter(operatorUserId, description, options)
   if (!filter) return { status: 'not_applicable' }
@@ -502,6 +520,7 @@ async function libraryPostRequest(
   try {
     const kind = referenceKindOf(photo)
     const shot = await loadReferenceBytes(photo)
+    if (isWritingReference(photo)) return { status: 'as_is', bytes: shot.bytes, referenceId: photo.id, summary: photo.summary?.trim() || null }
     const poster = (kind === 'face' || kind === 'group') && base.reference ? base.reference : null
     // Hair stays as in the reference: only the face and visible body become the persona's.
     const look = describeAccountFace(persona, seededRandom(`${operatorUserId}:look`))
@@ -551,6 +570,17 @@ export async function drawReservePostImage(
     const fromLibrary = options.fromLibrary
       ? await libraryPostRequest(operatorUserId, description, base, { staff: true })
       : automatic ? await libraryPostRequest(operatorUserId, description, base) : null
+    if (fromLibrary?.status === 'as_is') {
+      const { referenceId, summary } = fromLibrary
+      try {
+        const stored = await storeReservePostImage(operatorUserId, fromLibrary.bytes)
+        await markReferenceImage(referenceId, stored.objectKey).catch(() => {})
+        return summary ? { ...stored, photoDescription: summary } : stored
+      } catch (error) {
+        await releaseReferencePhoto(referenceId).catch(() => {})
+        throw error
+      }
+    }
     if (options.fromLibrary && fromLibrary?.status !== 'ok') return null
     if (automatic && fromLibrary?.status !== 'ok') {
       console.warn('[operator-post-reserve] no_reference', { operatorUserId })
