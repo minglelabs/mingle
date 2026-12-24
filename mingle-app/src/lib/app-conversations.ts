@@ -4458,8 +4458,8 @@ export async function listOpenRooms(
   const membersByChannelId = await listChannelMembersByChannelId(records.map((record) => record.id));
   const lounge = await readLoungeResidents();
   const cards = records.flatMap((record): OpenRoomCard[] => {
-    // The lounge is not on the voice tab any more. The tab hid it by an id it
-    // asked for separately, so it stood there until that came (owner, 2026-12-24).
+    // The lounge is asked for by id: the voice list gets it as its first row, with
+    // the people in it now, from getOpenRoomsResponse.
     if (record.id === lounge.loungeId && !options.ids) return [];
     const call = activity.get(record.id);
     // The lounge always has its residents listening (server/voice/lounge-residents.ts).

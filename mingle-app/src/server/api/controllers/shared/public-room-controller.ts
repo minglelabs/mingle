@@ -83,7 +83,13 @@ export async function getOpenRoomsResponse(request: NextRequest) {
   const userId = await resolveUserId(request).catch(() => "");
   const query = (request.nextUrl.searchParams.get("q") ?? "").slice(0, 80);
   // `kind=voice`: the voice rooms of the voice-room tab; otherwise the open chat rooms of Explore.
-  const rooms = await listOpenRooms(userId || null, { query, voiceRooms: request.nextUrl.searchParams.get("kind") === "voice" });
+  const voiceRooms = request.nextUrl.searchParams.get("kind") === "voice";
+  const [listed, alwaysOpen] = await Promise.all([
+    listOpenRooms(userId || null, { query, voiceRooms }),
+    // @royce's always-open room is the first voice room, in the same list as the rest (owner, 2026-12-24).
+    voiceRooms && !query.trim() ? readVoiceLounge(userId) : null,
+  ]);
+  const rooms = alwaysOpen ? [alwaysOpen, ...listed.filter((room) => room.id !== alwaysOpen.id)] : listed;
   // A woman may make a women-only room: the sheet shows that choice to her only.
   const canMakeWomenOnly = userId ? await isWoman(userId) : false;
   return NextResponse.json({ rooms, canMakeWomenOnly }, { headers: { "cache-control": "no-store" } });
@@ -94,13 +100,16 @@ async function isWoman(userId: string): Promise<boolean> {
   return user?.gender === "female";
 }
 
-/** GET — the voice tab's always-open lounge, as an open-room card (null when it cannot be made). */
-export async function getVoiceLoungeResponse(request: NextRequest) {
-  const userId = await resolveUserId(request).catch(() => "");
-  const lounge = await getVoiceLounge(userId || null).catch((error) => {
+function readVoiceLounge(userId: string) {
+  return getVoiceLounge(userId || null).catch((error) => {
     console.error("[voice-rooms] lounge_failed", error instanceof Error ? error.message : "unknown");
     return null;
   });
+}
+
+/** GET — the always-open lounge alone, as an open-room card (null when it cannot be made). Read by pages opened before it was in the list. */
+export async function getVoiceLoungeResponse(request: NextRequest) {
+  const lounge = await readVoiceLounge(await resolveUserId(request).catch(() => ""));
   return NextResponse.json({ lounge }, { headers: { "cache-control": "no-store" } });
 }
 

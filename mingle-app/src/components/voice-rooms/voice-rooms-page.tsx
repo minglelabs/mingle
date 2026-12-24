@@ -9,7 +9,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import BottomTabBar from "@/components/bottom-tab-bar";
 import HashSeoulPicture from "@/components/hash-seoul/hash-seoul-picture";
 import OpenRooms from "@/components/search/open-rooms";
-import HostRoomCard from "@/components/voice-rooms/host-room-card";
 import type { AppDictionary, AppLocale } from "@/i18n";
 import { voiceRoomsCopy } from "@/i18n/voice-rooms-copy";
 import { setHashSeoulOpenedFromVoiceTab } from "@/lib/hash-seoul";
@@ -30,9 +29,9 @@ const openedVoiceRooms = new Set<string>();
  * The voice tab (owner, 2026-11-23): the screen's main thing is always open,
  * so the tab never looks empty. Since 2026-12-15 that is Hash Seoul (owner:
  * "라운지 기능을 hash seoul 으로 바꿔줘"), the walkable Gwanghwamun world: its card
- * opens it full screen. Above it since 2026-12-24: @royce's own room, always on,
- * which rings Royce's phone when someone comes in. Open rooms with a live voice talk
- * or game are listed under them, and only while there are some.
+ * opens it full screen. Open rooms with a live voice talk or game are listed
+ * under it. Since 2026-12-24 the first of them is @royce's own room, always on,
+ * a row like every other: the server puts it in the list.
  */
 export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPageProps) {
   const router = useRouter();
@@ -40,7 +39,6 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
   const { status: sessionStatus } = useSession();
   const copy = useMemo(() => voiceRoomsCopy(locale), [locale]);
   const liveRoom = useLiveRoomBubble();
-  const [hostRoomId, setHostRoomId] = useState<string | null>(null);
 
   // Back on the tab: a later Hash Seoul screen opened from a link closes to the tab, not "back".
   useEffect(() => {
@@ -59,11 +57,10 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
   // The voice room this phone is in stands on top of the list, also before the
   // server's list has it (owner, 2026-12-24): a tap goes back in, like the bubble.
   const currentRoom = useMemo(() => (
-    // The host's always-open room has its card on top already.
-    liveRoom?.kind === "voice" && liveRoom.isVoiceRoom && liveRoom.conversationId !== hostRoomId
+    liveRoom?.kind === "voice" && liveRoom.isVoiceRoom
       ? { id: liveRoom.conversationId, title: liveRoom.title, count: liveRoom.count, host: liveRoom.face, listAnyway: openedVoiceRooms.has(liveRoom.conversationId) }
       : null
-  ), [hostRoomId, liveRoom]);
+  ), [liveRoom]);
   const seoulHref = buildNativeAwareTabPath(`/${locale}/seoul`, searchParams);
   const bannerHeightPx = useTabNativeBanner(sessionStatus === "authenticated");
   const [createSignal, setCreateSignal] = useState(0);
@@ -89,7 +86,7 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
           ) : null}
         </div>
       </header>
-      {/* The ad banner (drawn by the app) is pinned here; the cards and the rooms scroll below it. */}
+      {/* The ad banner (drawn by the app) is pinned here; the Hash Seoul card and the rooms scroll below it. */}
       <div
         data-qa="tab-banner-slot"
         aria-hidden="true"
@@ -110,11 +107,6 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
           </div>
         ) : (
           <>
-            {sessionStatus === "authenticated" ? (
-              <section className="px-4 pt-4" aria-label={copy.loungeName}>
-                <HostRoomCard copy={copy} onOpenRoom={openRoom} onRoomId={setHostRoomId} />
-              </section>
-            ) : null}
             <section className="px-4 pb-5 pt-4" aria-label={copy.seoulName}>
               <HashSeoulCard href={seoulHref} copy={copy} />
             </section>

@@ -9,7 +9,7 @@ const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 describe('voice lounge card', () => {
   it('shows the people in its live voice talk, not its members', () => {
     const source = read('src/server/voice-lounge.ts')
-    expect(source).toContain("return { ...card, owner, ...(await peopleInLoungeNow(id)) }")
+    expect(source).toContain("return { ...card, owner, languages, ...(await peopleInLoungeNow(id, viewerUserId)) }")
     expect(source).toContain("where: { channelId, status: 'live' }")
     expect(source).toContain('participants: { where: { leftAt: null }')
   })

@@ -18,7 +18,7 @@ describe("voice rooms are a kind of their own", () => {
     expect(rooms).toContain("...(options.ids ? { id: { in: options.ids } } : { isVoiceRoom: options.voiceRooms === true }),");
     expect(rooms).toContain("isVoiceRoom: args.voiceRoom === true,");
     const controller = read("src/server/api/controllers/shared/public-room-controller.ts");
-    expect(controller).toContain('voiceRooms: request.nextUrl.searchParams.get("kind") === "voice"');
+    expect(controller).toContain('voiceRooms = request.nextUrl.searchParams.get("kind") === "voice"');
     expect(controller).toContain("voiceRoom: body.voiceRoom === true,");
   });
 

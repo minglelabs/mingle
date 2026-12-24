@@ -7,9 +7,9 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 // own route, so each switch mounted the screen again from empty and asked the
 // server for everything at once.
 describe('tab switches start from the last answer', () => {
-  // 2026-12-24: the server leaves the always-open room out of the list; it has a card of its own on top.
+  // 2026-12-24: the always-open room comes with the server's list, so the tab asks for it nowhere else.
   it('keeps the open rooms across switches', () => {
-    expect(read('../components/voice-rooms/host-room-card.tsx')).toContain('useState<OpenRoomCard | null>(() => lastRoom)')
+    expect(read('../components/voice-rooms/voice-rooms-page.tsx')).not.toContain('voice-lounge')
     expect(read('../components/search/open-rooms.tsx')).toContain('openRoomsCache.get(cacheKey)?.rooms ?? null')
   })
 
