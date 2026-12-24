@@ -1,7 +1,6 @@
 "use client";
 
 import ProfileBio from "./profile-bio";
-import { buildProfileImageTransform, normalizeProfileImageCrop, type ProfileImageCropInput } from "@/lib/profile-image-crop";
 import {
   appendVelocitySample,
   backdropOpacityForProgress,
@@ -29,7 +28,6 @@ type ProfileImagePreviewProps = {
   open: boolean;
   image: string | null;
   alt: string;
-  crop?: ProfileImageCropInput;
   /** 국적: shown first under the name (owner, 2026-11-25), before the language. */
   country?: string | null;
   language?: string | null;
@@ -67,16 +65,17 @@ function clampZoom(zoom: Zoom, box: Box): Zoom {
 type Swipe = { startX: number; startY: number; vertical: boolean; offsetY: number; samples: VelocitySample[]; lastTime: number };
 
 /**
- * A profile photo in full: the photo fills the upper 60% of the screen edge to
- * edge, the name, id, nationality, language and bio the lower 40% (owner,
- * 2026-12-24). A swipe down or up closes it.
+ * A profile photo in full: the whole photo in the upper 60% of the screen, the
+ * name, id, nationality, language and bio in the lower 40% (owner, 2026-12-24).
+ * Nothing of the photo is cut off, however the circle was placed on it: what
+ * the photo leaves free is filled with a blurred copy of it. A swipe down or
+ * up closes it.
  */
 
 export default function ProfileImagePreview({
   open,
   image,
   alt,
-  crop,
   country,
   language,
   flag,
@@ -290,11 +289,6 @@ export default function ProfileImagePreview({
   if (!open) return null;
 
   const hasInfo = Boolean(name?.trim() || handle?.trim() || bio?.trim() || countryCode || language || flag || languageName);
-  // A photo placed by hand (the circle) keeps its placing in a square over the
-  // area; any other shows as much of itself as the area holds.
-  const placed = normalizeProfileImageCrop(crop);
-  const isPlaced = placed.scale !== 1 || placed.x !== 0 || placed.y !== 0;
-  const square = Math.max(photoBox.width, photoBox.height);
   const progress = dragProgress(swipeY);
   const settle = settling ? `${SWIPE_SETTLE_MS}ms ease-out` : null;
 
@@ -330,8 +324,11 @@ export default function ProfileImagePreview({
           onTouchEnd={image ? handleZoomEnd : undefined}
         >
           {image ? (
+            <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={image} alt="" aria-hidden="true" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full scale-110 select-none object-cover opacity-50 blur-2xl" />
             <div
-              className="h-full w-full"
+              className="relative h-full w-full"
               style={{
                 transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`,
                 transition: zoom.scale === 1 && zoom.x === 0 && zoom.y === 0 ? "transform 160ms ease-out" : undefined,
@@ -342,16 +339,10 @@ export default function ProfileImagePreview({
                 src={image}
                 alt={alt}
                 draggable={false}
-                className={`select-none object-cover ${isPlaced ? "absolute max-w-none" : "h-full w-full"}`}
-                style={isPlaced ? {
-                  width: square,
-                  height: square,
-                  left: (photoBox.width - square) / 2,
-                  top: (photoBox.height - square) / 2,
-                  transform: buildProfileImageTransform(square, crop),
-                } : undefined}
+                className="h-full w-full select-none object-contain"
               />
             </div>
+            </>
           ) : (
             <div className="flex h-full w-full items-center justify-center">
               <UserRound size={Math.round(Math.min(photoBox.width, photoBox.height) * 0.42)} className="text-white/55" aria-hidden="true" />

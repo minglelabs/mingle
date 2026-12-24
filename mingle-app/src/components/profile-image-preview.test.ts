@@ -26,8 +26,17 @@ describe("ProfileImagePreview", () => {
     expect(html).toContain("Seamless conversations.");
     expect(html).toContain("Primary language");
     expect(html).toContain("Korean");
-    // The photo fills the top 60% edge to edge, never a circle.
+    // The photo has the top 60%, never a circle.
     expect(html).toContain("h-[60%]");
     expect(html).not.toContain("rounded-full border");
+  });
+
+  // Owner, 2026-12-24: a square photo lost its left and right in the tall area.
+  it("shows the whole photo, cutting nothing off", () => {
+    const html = renderToStaticMarkup(createElement(ProfileImagePreview, {
+      open: true, image: "https://example.com/p.jpg", alt: "Mina", name: "Mina", closeLabel: "Close", onClose: () => {},
+    }));
+    expect(html).toMatch(/<img[^>]*alt="Mina"[^>]*object-contain/);
+    expect(html).not.toMatch(/<img[^>]*alt="Mina"[^>]*object-cover/);
   });
 });
