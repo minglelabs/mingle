@@ -240,7 +240,7 @@ async function openPhone(browser, { listIsLate = false, ...options } = {}) {
     /** "… followed you" is tapped; the address stays the one of the screen under it. */
     async openFollower(under = 'list') {
       await push(FOLLOWER_PATH)
-      await until('Nina')
+      await until('Nina', 12_000)
       await sleep(700)
       await this.expect('Nina', under, 'notification of a new follower')
     },
@@ -381,6 +381,20 @@ const checks = {
     await phone.tapRow('Charlie')
     await phone.expect('Charlie', 'roomC', 'next room')
   },
+  'a new follower opens over the list on a slow network too': async (phone) => {
+    // The code of the profile comes six seconds late.
+    await phone.page.route('**/_next/static/**/*.js', async (route) => {
+      const response = await route.fetch()
+      const code = await response.text()
+      if (code.includes('profile_surface_close_failed')) await sleep(6000)
+      await route.fulfill({ response, body: code })
+    })
+    await phone.openList()
+    phone.asked.pages = 0
+    await phone.openFollower()
+    await phone.swipeBack()
+    await phone.expect('list', 'list', 'swipe back')
+  },
   'a new follower opens over a room, and a swipe leads back to the room': async (phone) => {
     await phone.openList()
     await phone.tapRow('Alpha')
@@ -456,6 +470,8 @@ const checks = {
       sheet.style.cssText = 'position:fixed;inset:0;z-index:140;background:#fff'
       document.body.append(sheet)
     })
+    // Asked in the same moment, WebKit still sees the screen without it.
+    await sleep(500)
     await phone.push(FOLLOWER_PATH)
     await phone.page.waitForURL((url) => url.pathname === FOLLOWER_PATH, { timeout: 15_000 })
     phone.asked.pages = 0
@@ -495,15 +511,20 @@ const browser = engine === 'chrome'
   ? await playwright.chromium.launch({ headless: true, channel: 'chrome', args: ['--mute-audio'] })
   : await playwright.webkit.launch({ headless: true })
 let failed = 0
-await Promise.all(Object.entries(checks).map(async ([name, check]) => {
-  const phone = await openPhone(browser, optionsOf[name])
-  try {
-    await check(phone)
-    if (phone.asked.pages > 0) throw new Error(`the page was asked for again ${phone.asked.pages} time(s)`)
-    console.log(`ok    ${name}`)
-  } catch (error) {
-    failed += 1
-    console.log(`FAIL  ${name}\n      ${String(error?.message ?? error).split('\n')[0]}`)
+const waiting = Object.entries(checks)
+// Eight phones at a time: with all of them at once a page loads as slowly as on no phone.
+await Promise.all(Array.from({ length: 8 }, async () => {
+  for (let next = waiting.shift(); next; next = waiting.shift()) {
+    const [name, check] = next
+    const phone = await openPhone(browser, optionsOf[name])
+    try {
+      await check(phone)
+      if (phone.asked.pages > 0) throw new Error(`the page was asked for again ${phone.asked.pages} time(s)`)
+      console.log(`ok    ${name}`)
+    } catch (error) {
+      failed += 1
+      console.log(`FAIL  ${name}\n      ${String(error?.message ?? error).split('\n')[0]}`)
+    }
   }
 }))
 await browser.close()
