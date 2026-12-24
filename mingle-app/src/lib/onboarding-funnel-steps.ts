@@ -10,7 +10,6 @@ export const ONBOARDING_FUNNEL_STEPS = [
   "gender", "height", "birth-date",
   "discovery-source",
   "profile-photo", "bio",
-  "voice-intro",
   "sign-in", "signed-in",
 ] as const;
 /** "I already have an account" was tapped: no new member, left out of the funnel. */

@@ -23,6 +23,7 @@ import { normalizeMessageReplyReference, type MessageReplyReference } from '@/li
 import { MESSAGE_RECALLED_EVENT, normalizeRecalledMessageIds, type MessageRecalledEventDetail } from '@/lib/message-recall'
 import { MESSAGE_RETRANSLATED_EVENT, applyRetranslationToUtterance, type MessageRetranslatedEventDetail } from '@/lib/message-retranslate'
 import { parseSttServerError } from '@/lib/stt-server-error'
+import { isMicrophoneRefusedSttEvent, showMicrophoneRefused } from '@/lib/microphone-refused'
 
 import { compareUtteranceOrder } from './utterance-order'
 import { reserveVoiceOrder, rememberLiveVoiceOrder, getVoiceOrderReceipt } from './voice-order-reservation'
@@ -700,7 +701,10 @@ export function shouldResetConnectionToIdleForNativeMicRecovery(input: {
   message?: string
   permission?: string
 }): boolean {
+  // A refusal is not a failed connection, on either phone: the notice says where
+  // to allow it (microphone-refused.ts). Android asks again at the next tap.
   return resolveNativeMicPermissionRecoveryAction(input) === 'open_ios_settings'
+    || isMicrophoneRefusedSttEvent({ ...input, type: 'error' })
 }
 
 export function resolveConnectionStatusFromNativeBridgeStatus(input: {
@@ -6899,12 +6903,18 @@ export default function useRealtimeSTT({
         nativeSttRequestedSessionIdRef.current = null
         nativeSttSessionAuthoritativeRef.current = false
       }
+      // The browser's microphone question was answered with "no".
+      if (!useNativeStt && error instanceof DOMException && error.name === 'NotAllowedError') {
+        void showMicrophoneRefused().catch(() => undefined)
+        resetToIdle()
+        return
+      }
       releaseCurrentNativeSttOwner()
       connectionStatusRef.current = 'error'
       setConnectionStatus('error')
       scheduleConnectionErrorReset()
     }
-  }, [bumpPendingTurnRenderVersion, claimCurrentNativeSttOwner, cleanup, clearAllPendingTurnTranslationRuntime, conversationId, enableAec, captureSource, earphoneMicrophone, ensureSessionKey, getCurrentTargetLanguages, handleSttServerMessage, handleSttTransportClose, handleSttTransportError, normalizedUsageLimitSec, releaseCurrentNativeSttOwner, scheduleConnectionErrorReset, sendNativeSttCommand, sonioxEndpointMaxDelayMs, sonioxEndpointTuningStep, sonioxManualFinalizeSilenceMs, sttSegmentationMode, usageSec])
+  }, [bumpPendingTurnRenderVersion, claimCurrentNativeSttOwner, cleanup, clearAllPendingTurnTranslationRuntime, conversationId, enableAec, captureSource, earphoneMicrophone, ensureSessionKey, getCurrentTargetLanguages, handleSttServerMessage, handleSttTransportClose, handleSttTransportError, normalizedUsageLimitSec, releaseCurrentNativeSttOwner, resetToIdle, scheduleConnectionErrorReset, sendNativeSttCommand, sonioxEndpointMaxDelayMs, sonioxEndpointTuningStep, sonioxManualFinalizeSilenceMs, sttSegmentationMode, usageSec])
   startRecordingRef.current = startRecording
 
   // Keep the native listener stable while a session is active. Usage tracking

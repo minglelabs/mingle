@@ -19,11 +19,12 @@ describe('Korean sign-up: asked, phone first, then the contact sync', () => {
     // profile (nationality first) is asked on the first step toward strangers.
     // Owner, 2026-12-02: where they heard of the app is asked here again, and must be answered.
     // Owner, 2026-12-03: one pass again, the whole profile before sign-in.
+    // Owner, 2026-12-24: the microphone is asked for when it is first used, not here.
     const profile = ['nationality', 'gender', 'height', 'birth-date']
     expect(FIRST_RUN_ONBOARDING_STEPS).toEqual([
-      'language', 'interest-language', ...profile, 'discovery-source', 'profile-photo', 'bio', 'voice-intro',
+      'language', 'interest-language', ...profile, 'discovery-source', 'profile-photo', 'bio',
     ])
-    expect(INVITE_ONBOARDING_STEPS).toEqual(['language', 'interest-language', ...profile, 'profile-photo', 'bio', 'voice-intro'])
+    expect(INVITE_ONBOARDING_STEPS).toEqual(['language', 'interest-language', ...profile, 'profile-photo', 'bio'])
     expect(PROFILE_SETUP_STEPS).toEqual([
       'nationality',
       'gender', 'height', 'birth-date', 'profile-photo', 'bio',
