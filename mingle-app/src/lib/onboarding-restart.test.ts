@@ -36,7 +36,7 @@ describe('onboarding restart (five taps on the sign-in screen icon)', () => {
   it("wipes this install's own state and keeps the keychain note from being applied again", () => {
     const storage = memoryStorage({
       'mingle:last-sign-in-method:v1': 'phone',
-      'mingle.speakTrial.done': '1',
+      'mingle.firstRun.exploreAfterSignUpAt': '1',
       'mingle_demo_language_onboarding_confirmed_v1': '1',
       'mingle.onboarding.haveAccount.v1': '1',
       'ph_phc_posthog': 'kept',

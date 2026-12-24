@@ -13,7 +13,6 @@ const STEP_LABELS: Record<OnboardingFunnelRow["step"], string> = {
   "profile-photo": "프로필 사진",
   bio: "자기소개",
   "voice-intro": "마이크 안내",
-  "speak-trial": "말하기 체험",
   "sign-in": "로그인 화면",
   "signed-in": "가입 완료",
 };

@@ -34,16 +34,6 @@ describe("signing out from My page (QA 12-12)", () => {
     expect(body).toContain("await unregisterNativePushToken().catch(() => undefined);");
     expect(body).toContain("await signOut({ callbackUrl: signOutCallbackUrl });");
   });
-
-  it("marks the speak trial done on every way out, so Sign in never opens the live microphone again", () => {
-    expect(page).toContain('import { markSpeakTrialDone } from "@/lib/speak-trial";');
-    const signOuts = page.split("await signOut({ callbackUrl: signOutCallbackUrl });");
-    // Sign out, deactivate, withdraw.
-    expect(signOuts).toHaveLength(4);
-    for (const before of signOuts.slice(0, 3)) {
-      expect(before.slice(-400)).toContain("markSpeakTrialDone();");
-    }
-  });
 });
 
 describe("the two check buttons on My page (QA 12-12: vi and ru were cut)", () => {

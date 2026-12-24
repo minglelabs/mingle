@@ -9,7 +9,6 @@ import {
   markFirstSpeakPending,
   isDocumentLoadedOnFeed,
   shouldOpenConversationsInsteadOfFeed,
-  speakTrialNeedsSessionCheck,
 } from '@/lib/first-run'
 
 function memoryStorage() {
@@ -77,14 +76,14 @@ describe('shouldOpenConversationsInsteadOfFeed', () => {
     expect(shouldOpenConversationsInsteadOfFeed({ ...base, isNativeApp: false })).toBe(false)
   })
 
-  it('sends a signed-out device that owes the speak trial to the conversation list, even after it picked a language', () => {
-    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, speakTrialDue: true })).toBe(true)
-    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, speakTrialDue: false })).toBe(false)
+  it('sends a signed-out device that never signed in to the sign-in screen, even after it answered the questions', () => {
+    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, signInDue: true })).toBe(true)
+    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, signInDue: false })).toBe(false)
   })
 
-  it('does not move a post launch or the web for the speak trial either', () => {
-    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, speakTrialDue: true, hasPostTarget: true })).toBe(false)
-    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, speakTrialDue: true, isNativeApp: false })).toBe(false)
+  it('does not move a post launch or the web for the sign-in either', () => {
+    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, signInDue: true, hasPostTarget: true })).toBe(false)
+    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, signInDue: true, isNativeApp: false })).toBe(false)
   })
 
   it('never moves the Home tab or a back step during the first run', () => {
@@ -105,15 +104,7 @@ describe('isDocumentLoadedOnFeed', () => {
   })
 })
 
-describe('speakTrialNeedsSessionCheck', () => {
-  it('asks for the session only on a device that never signed in and has not done the trial', () => {
-    expect(speakTrialNeedsSessionCheck({ speakTrialDone: false, hasSignedInBefore: false })).toBe(true)
-    expect(speakTrialNeedsSessionCheck({ speakTrialDone: true, hasSignedInBefore: false })).toBe(false)
-    expect(speakTrialNeedsSessionCheck({ speakTrialDone: false, hasSignedInBefore: true })).toBe(false)
-  })
-})
-
-describe('going Home after the first sign-in', () => {
+describe('going to Explore after signing up', () => {
   function memoryStorage() {
     const map = new Map<string, string>()
     return {
@@ -123,20 +114,18 @@ describe('going Home after the first sign-in', () => {
     }
   }
 
-  it('moves a first-run device that signed out on the sign-in screen within ten minutes, until Home clears the mark', async () => {
-    const { SIGNED_OUT_HERE_TTL_MS, clearSignedOutHere, markSignedOutHere, shouldGoHomeAfterSignIn } = await import('./first-run')
+  it('holds from the last question until Explore is on screen, for a day at most', async () => {
+    const { EXPLORE_AFTER_SIGN_UP_TTL_MS, clearExploreAfterSignUp, isExploreDueAfterSignUp, markExploreAfterSignUp } = await import('./first-run')
     const storage = memoryStorage()
-    expect(shouldGoHomeAfterSignIn(1_000, storage)).toBe(false)
-    markSignedOutHere(1_000, storage)
-    // Not a first-run device (an existing user signing in again): stays on Chats.
-    expect(shouldGoHomeAfterSignIn(2_000, storage)).toBe(false)
-    markFirstSpeakPending(storage)
-    expect(shouldGoHomeAfterSignIn(2_000, storage)).toBe(true)
+    // An existing account signing in again answered nothing: it stays on Chats.
+    expect(isExploreDueAfterSignUp(1_000, storage)).toBe(false)
+    markExploreAfterSignUp(1_000, storage)
+    expect(isExploreDueAfterSignUp(2_000, storage)).toBe(true)
     // Still true after a reload brings the page back to Chats.
-    expect(shouldGoHomeAfterSignIn(3_000, storage)).toBe(true)
-    expect(shouldGoHomeAfterSignIn(1_000 + SIGNED_OUT_HERE_TTL_MS + 1, storage)).toBe(false)
-    clearSignedOutHere(storage)
-    expect(shouldGoHomeAfterSignIn(3_000, storage)).toBe(false)
+    expect(isExploreDueAfterSignUp(3_000, storage)).toBe(true)
+    expect(isExploreDueAfterSignUp(1_000 + EXPLORE_AFTER_SIGN_UP_TTL_MS + 1, storage)).toBe(false)
+    clearExploreAfterSignUp(storage)
+    expect(isExploreDueAfterSignUp(3_000, storage)).toBe(false)
   })
 })
 

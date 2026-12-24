@@ -6639,3 +6639,9 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - The recording goes at once and its bubble says "글로 옮기는 중…". About three seconds later the server has written it down (Soniox `stt-async-v6`, about $0.10 per hour of audio; the file is deleted there right after) and translated it into the room's languages. No Hash.
   - One bubble: a play button on top, under it the words and translations as in a typed message (flags, unfold, copy, read aloud, translate again, reply). It keeps playing when the words arrive.
   - The words are the message's own text, so the chat list, the staff inbox and automatic replies read them too. Nothing understood, or a failure: it stays a recording only, as do those sent before today. The push still says "음성 메시지", since it goes out before the words are there.
+- `2026-12-24-no-voice-test-explore-after-sign-up` | Owner: "온보딩 과정에 … 음성 인식 그 방식은 없지? 그거 없애기로 했었으니까", then whether a new account should start on Explore or Home instead of the voice tab.
+  - **The voice test is gone.** The ten-second "음성 인식 테스트" before sign-in (agreed on 12-11, never taken out) is removed. Of the 113 runs that reached it from 12-19, 10 went no further. The microphone screen before it stays.
+  - **The last question leads to sign-in.** Since 12-16 the last "continue" opened the voice tab for someone still signed out: an empty tab with "Sign in to join the lounge." It now opens the sign-in screen.
+  - **A new account starts on Explore**, once it has signed in and its answers are saved. It was the voice tab from 12-16, Chats from 12-01. An invitee still goes into the inviter's room; "I already have an account" stays on Chats.
+  - **Opening the app again before signing in** leads to the sign-in screen on a phone that never signed in, not to a tab that asks to sign in.
+  - **Dashboard.** "말하기 체험" is no longer a step. For two weeks, runs that ended there count as ended at "마이크 안내".

@@ -111,7 +111,6 @@ function signedInPage({ listed, known, follower, post, call, session, noNavigati
   const day = new Date().toISOString().slice(0, 10)
   for (const [key, value] of Object.entries({
     'mingle_demo_language_onboarding_confirmed_v1': '1',
-    'mingle.speakTrial.done': '1',
     'mingle.appLocale': 'en',
     'mingle_demo_speech_languages': '["en"]',
     'mingle_demo_languages': '["en","ko"]',
