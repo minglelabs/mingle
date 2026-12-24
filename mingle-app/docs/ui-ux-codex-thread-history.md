@@ -6714,3 +6714,8 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - **In the room is in the talk.** A join that fails, or a talk that breaks off, is tried again by itself while the room is on screen (after 0.7 s, then more slowly, then every 20 s), and the stage reads "connecting", not a join button. Not when the room is full or the person may not come in.
   - Out of the talk is out of the room: at once with "나가기", 20 s after the app closed the call without it, 60 s after a lost signal or for someone who never got into the talk (was 5 minutes). A restart of the server finishes what it had not done yet.
   - **Translation starts on in a voice room**, also for the first one in; reading aloud stays off. It costs nothing while nobody talks. A chat room's voice talk still turns it on once somebody else is in.
+- `2026-12-25-call-echo-canceller` | Owner: "에코 작업 한번 해볼래?" (after "이거 AEC 안좋은거 같은데.. 헬로톡 등이 한 방식 살펴보눈게어때")
+  - **What others do.** HelloTalk uses ready-made call SDKs (Agora and others). In a voice room on the iPhone's speaker Agora uses the phone's own echo canceller, as we do.
+  - **What went wrong here.** Reading a translation aloud during a call switched the iPhone's audio session from the call mode to the default one, and so could the small window (PiP). LiveKit's guide says such a change can leave the canceller off for the rest of the call. Neither touches the session during a call any more.
+  - The app looks every 5 seconds whether the canceller is really on, puts the call mode back or restarts it when it is off, and sends the counts when the call is left (`[voice] call_audio` in the server's log). iPhone only.
+  - Comes with the next app build. Not measured on a phone yet.

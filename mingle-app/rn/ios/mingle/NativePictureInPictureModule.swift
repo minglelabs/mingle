@@ -664,10 +664,11 @@ final class NativePictureInPictureModule: RCTEventEmitter, AVPictureInPictureSam
             let session = AVAudioSession.sharedInstance()
             let owners = coordinator.snapshot()
 
-            // Do not replace the play-and-record session while STT/TTS owns it.
+            // Do not replace the play-and-record session while STT/TTS or a
+            // voice talk owns it (a call would lose its echo cancelling).
             // A standalone visual PiP still needs an active playback session so
             // AVKit can keep the sample-buffer source alive across app changes.
-            if owners.stt == 0 && owners.tts == 0 {
+            if owners.stt == 0 && owners.tts == 0 && !coordinator.isVoiceCallActive {
                 try session.setCategory(
                     .playback,
                     mode: .moviePlayback,

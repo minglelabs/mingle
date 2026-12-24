@@ -232,6 +232,14 @@ class NativeTTSModule: RCTEventEmitter, AVAudioPlayerDelegate {
         // A device-audio session owns a mixable playback session (no
         // microphone); the clip plays inside it as it is.
         let deviceAudioActive = MingleDeviceAudioState.shared.isActive
+        // During a voice talk the session is the call's. Switching it to
+        // .default here took the call out of its echo cancelling mode: from
+        // the first translation read aloud, the other person's voice went back
+        // into the microphone. The clip plays inside the call's session.
+        if MingleAudioSessionCoordinator.shared.isVoiceCallActive {
+            NSLog("[NativeTTSModule] voice call active: session left as it is playbackId=%@", playbackId)
+            return deviceAudioActive
+        }
         let needsReconfigure = !deviceAudioActive
             && (session.category != .playAndRecord
                 || (owners.stt == 0 && session.mode != .default))
