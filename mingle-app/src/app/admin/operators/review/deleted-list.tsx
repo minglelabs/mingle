@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { DeletedItem, DeletedKind } from '@/server/operator-review/deleted'
 import { ZoomableImage } from '../../feed/_components/zoomable-image'
-import { OperatorAvatar } from '../_components/operator-ui'
+import { ZoomableAvatar } from '../_components/zoomable-avatar'
 import { RestoreDeletedButton } from './restore-deleted-button'
 import { reviewImageUrl } from './review-image-url'
 
@@ -15,13 +15,13 @@ export function DeletedList({ items }: { items: DeletedItem[] }) {
       {items.map((item) => (
         <li key={`${item.kind}:${item.id}`} className="rounded-2xl border border-slate-200 bg-white p-4">
           <p className="mb-3 text-xs font-semibold text-slate-500">{KIND_LABEL[item.kind]} · {DATE_FORMAT.format(new Date(item.deletedAt))}</p>
-          <Link href={`/admin/operators/${encodeURIComponent(item.account.userId)}/profile`} className="flex min-w-0 items-center gap-2 active:opacity-70">
-            <OperatorAvatar image={item.account.image} name={item.account.name} size={item.kind === 'account' ? 72 : 36} />
-            <span className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
+            <ZoomableAvatar image={item.account.image} name={item.account.name} size={item.kind === 'account' ? 72 : 36} />
+            <Link href={`/admin/operators/${encodeURIComponent(item.account.userId)}/profile`} className="min-w-0 active:opacity-70">
               <span className="block truncate text-sm font-semibold text-slate-900">{item.account.name || '이름 없음'}</span>
               <span className="block truncate text-xs text-slate-500">@{item.account.handle}{item.kind !== 'account' && item.account.isDeleted ? ' · 삭제된 계정' : ''}</span>
-            </span>
-          </Link>
+            </Link>
+          </div>
           {item.photoKeys.length ? (
             <div className="mt-3 flex gap-2 overflow-x-auto">
               {item.photoKeys.map((key) => (
