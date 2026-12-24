@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildVoiceCaptionClientMessageId, voiceCaptionLineStartedAtMs } from '@/lib/voice-caption'
-import { normalizeVoiceCallMessage, resolveVoiceCallMessageState, voiceCallMessageOf } from '@/lib/voice-call-message'
+import { awaitedVoiceCallMessageId, buildVoiceCallInviteMessageClientId, normalizeVoiceCallMessage, resolveVoiceCallMessageState, voiceCallMessageOf } from '@/lib/voice-call-message'
 import { mergeVoiceTalkNotices, normalizeVoiceTalkNotices, visibleVoiceTalkNotices, type VoiceTalkNotice } from '@/lib/voice-talk-notice'
 import { compareUtteranceOrder } from '@/components/LivePhoneDemo/utterance-order'
 import { localizeFixedMessagePreview } from '@/i18n/fixed-message-preview-copy'
@@ -37,6 +37,34 @@ describe('the message of an ended voice talk', () => {
   })
   it('shows in the list in the viewer’s language', () => {
     expect(localizeFixedMessagePreview('📞 Voice talk ended', 'ko')).toBe('📞 종료된 보이스톡')
+  })
+})
+
+describe('the call message an open room waits for', () => {
+  const now = 1_000_000_000
+  it('is the start of a call that just began, also right after another one ended', () => {
+    expect(awaitedVoiceCallMessageId({ previousCallId: null, call: { id: 'b', startedAtMs: now - 500 }, now })).toBe('voice-call-b')
+    expect(awaitedVoiceCallMessageId({ previousCallId: 'a', call: { id: 'b', startedAtMs: now - 500 }, now })).toBe('voice-call-b')
+  })
+  it('is the end of the call that was live', () => {
+    expect(awaitedVoiceCallMessageId({ previousCallId: 'a', call: null, now })).toBe('voice-call-ended-a')
+    expect(awaitedVoiceCallMessageId({ previousCallId: null, call: null, now })).toBeNull()
+  })
+  it('is none for a call that was on before the room was opened, or that has not changed', () => {
+    expect(awaitedVoiceCallMessageId({ previousCallId: null, call: { id: 'b', startedAtMs: now - 600_000 }, now })).toBeNull()
+    expect(awaitedVoiceCallMessageId({ previousCallId: 'b', call: { id: 'b', startedAtMs: now }, now })).toBeNull()
+  })
+})
+
+describe('an invitation to the voice talk', () => {
+  it('has the Join button while the call is live, and one goes out for a double press', () => {
+    const message = normalizeVoiceCallMessage({ callId: 'c', invite: true })!
+    expect(message).toEqual({ callId: 'c', invite: true })
+    expect(resolveVoiceCallMessageState({ message, liveCallId: 'c', joined: false })).toBe('joinable')
+    expect(resolveVoiceCallMessageState({ message, liveCallId: null, joined: false })).toBe('ended')
+    expect(buildVoiceCallInviteMessageClientId('c', 'u', 100_000)).toBe(buildVoiceCallInviteMessageClientId('c', 'u', 100_400))
+    expect(buildVoiceCallInviteMessageClientId('c', 'u', 100_000)).not.toBe(buildVoiceCallInviteMessageClientId('c', 'u', 111_000))
+    expect(localizeFixedMessagePreview('📞 Join the voice talk!', 'ko')).toBe('📞 보이스톡에 들어오세요!')
   })
 })
 

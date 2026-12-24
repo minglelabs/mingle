@@ -19,7 +19,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
-import { ArrowDown, ArrowUp, ChevronUp, Hand, Headphones, Languages, Mic, MicOff, PhoneOff, Phone, Plus, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronUp, Hand, Headphones, Languages, Mic, MicOff, PhoneOff, Phone, Plus, UserPlus, Volume2, VolumeX } from 'lucide-react'
+import { toast } from 'sonner'
 import FlagEmoji from '@/components/flag-emoji'
 import { countryFlagEmoji } from '@/lib/nationality'
 import VoiceTalkParticipantStrip, { sameVoiceTalkParticipants, type VoiceTalkParticipantChip } from './VoiceTalkParticipantStrip'
@@ -50,7 +51,7 @@ const MAX_SEATS = VOICE_TALK_MAX_SEATS
 // `role` and `handRaised` come with an open room's call (it has a stage).
 type CallParticipant = { userId: string; name: string | null; image: string | null; country?: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean }
 // `startedBy` comes from servers that send it.
-type StatusCall = { id: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null } | null
+type StatusCall = { id: string; startedAt?: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null } | null
 // `lang` and `micOn` come from app builds that share them; older builds send neither.
 // `interpretOff` is false only for a member who turned interpretation on.
 type RoomMember = { identity: string; userId: string; name: string; isLocal: boolean; isSpeaking: boolean; lang?: string; micOn?: boolean; interpretOff?: boolean }
@@ -287,7 +288,7 @@ export type VoiceTalkPanelProps = {
   /** Pixels from the top of the room screen to the bottom of the top bar. */
   topOffset: string
   /** The room's call as this phone sees it; `connected` is a call this phone is in, `callId` the live call. */
-  onAvailabilityChange?: (state: { live: boolean; joined: boolean; connected: boolean; callId: string | null }) => void
+  onAvailabilityChange?: (state: { live: boolean; joined: boolean; connected: boolean; callId: string | null; callStartedAtMs: number | null }) => void
   /** Who is in the room's live call (empty when none), for the room's "started a voice talk" message. */
   onParticipantsChange?: (participants: VoiceTalkParticipantChip[]) => void
   /** Bumped by the room's voice talk button outside a call: asks whether to start (or join) one. */
@@ -523,13 +524,14 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   // Joining, or getting the call back after the signal was lost (no sound meanwhile).
   const connectingNow = phase === 'connecting' || (joined && room?.status === 'reconnecting')
   const liveCallId = live ? call?.id ?? null : null
+  const callStartedAtMs = live && call?.startedAt ? Date.parse(call.startedAt) || null : null
   // Remember the call this phone is in, for the restart case above.
   useEffect(() => {
     if (connected && liveCallId) writeJoinedCallMarker(conversationId, liveCallId)
   }, [connected, conversationId, liveCallId])
   useEffect(() => {
-    onAvailabilityChange?.({ live, joined, connected, callId: liveCallId })
-  }, [live, joined, connected, liveCallId, onAvailabilityChange])
+    onAvailabilityChange?.({ live, joined, connected, callId: liveCallId, callStartedAtMs })
+  }, [live, joined, connected, liveCallId, callStartedAtMs, onAvailabilityChange])
 
   const join = useCallback(() => {
     setStartPrompt(false)
@@ -659,6 +661,16 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     }
     setStageBusy(false)
   }, [conversationId, stageBusy, stageCopy.failed, stageCopy.stageFull])
+
+  // "Come into the voice talk", put in the chat again: the first card has long scrolled away.
+  const [inviteBusy, setInviteBusy] = useState(false)
+  const sendInvite = useCallback(async () => {
+    setInviteBusy(true)
+    const sent = await fetch(buildClientApiPath(`/conversations/${encodeURIComponent(conversationId)}/voice/invite`), { method: 'POST' })
+      .then((response) => response.ok, () => false)
+    toast(sent ? copy.inviteSent : copy.inviteFailed, { id: 'voice-talk-invite', duration: 2200 })
+    setInviteBusy(false)
+  }, [conversationId, copy.inviteFailed, copy.inviteSent])
 
   // Put on the stage: the media server lets this phone talk from then on, on
   // the connection it has, and the mic goes on. Apps before the 2026-12-11
@@ -1217,6 +1229,21 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
                 </span>
               ))}
             </div>
+          ) : null}
+          {connected ? (
+            <button
+              type="button"
+              data-qa="voice-talk-invite"
+              disabled={inviteBusy}
+              onClick={(event) => {
+                event.stopPropagation()
+                void sendInvite()
+              }}
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-3 text-[0.8rem] font-semibold text-emerald-700 active:bg-emerald-100 disabled:opacity-50"
+            >
+              <UserPlus size={15} strokeWidth={2.4} />
+              {copy.invite}
+            </button>
           ) : null}
           <button
             type="button"

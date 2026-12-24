@@ -8,6 +8,18 @@ export type VoiceCallMessage = {
   /** The message the call leaves when it is over (owner, 2026-12-24). */
   ended?: true
   durationSec?: number
+  /** Sent from the call by somebody in it: "come into the voice talk", with the same Join button. */
+  invite?: true
+}
+
+/** The invitation's source text. */
+export const VOICE_CALL_INVITE_MESSAGE_TEXT = '📞 Join the voice talk!'
+
+/** A second press within this long is the same invitation. */
+export const VOICE_CALL_INVITE_INTERVAL_MS = 10_000
+
+export function buildVoiceCallInviteMessageClientId(callId: string, userId: string, now: number): string {
+  return `voice-call-invite-${callId}-${userId}-${Math.floor(now / VOICE_CALL_INVITE_INTERVAL_MS)}`
 }
 
 /** The ended call's message, stored as its source text. */
@@ -29,12 +41,13 @@ export function buildVoiceCallMessageClientId(callId: string): string {
 
 export function normalizeVoiceCallMessage(value: unknown): VoiceCallMessage | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const { callId, ended, durationSec } = value as { callId?: unknown; ended?: unknown; durationSec?: unknown }
+  const { callId, ended, durationSec, invite } = value as { callId?: unknown; ended?: unknown; durationSec?: unknown; invite?: unknown }
   if (typeof callId !== 'string' || !callId.trim()) return null
   return {
     callId: callId.trim(),
     ...(ended === true ? { ended: true as const } : {}),
     ...(ended === true && typeof durationSec === 'number' && durationSec >= 0 ? { durationSec } : {}),
+    ...(invite === true && ended !== true ? { invite: true as const } : {}),
   }
 }
 
@@ -46,6 +59,28 @@ export function normalizeVoiceCallMessage(value: unknown): VoiceCallMessage | nu
 export function voiceCallMessageOf(message: { id: string; voiceCall?: unknown }): VoiceCallMessage | null {
   const voiceCall = normalizeVoiceCallMessage(message.voiceCall)
   return voiceCall && message.id.startsWith(VOICE_CALL_ENDED_MESSAGE_ID_PREFIX) ? { ...voiceCall, ended: true } : voiceCall
+}
+
+/** When an open room looks for a call message that has not arrived, after the call changed. */
+export const VOICE_CALL_MESSAGE_CHECKS_MS = [1_000, 3_000, 8_000]
+
+/** A call older than this began before the room was opened; its message came with the room's history. */
+const VOICE_CALL_MESSAGE_FRESH_MS = 120_000
+
+/**
+ * The message an open room should have by now: the start of the call that just
+ * began, or the end of the one that was live a moment ago. The push that
+ * brings it can be lost (the phone still on the old server during a deploy).
+ */
+export function awaitedVoiceCallMessageId(input: {
+  previousCallId: string | null
+  call: { id: string; startedAtMs: number | null } | null
+  now: number
+}): string | null {
+  const { call, previousCallId } = input
+  if (!call) return previousCallId ? buildVoiceCallEndedMessageClientId(previousCallId) : null
+  if (call.id === previousCallId || call.startedAtMs === null) return null
+  return Math.abs(input.now - call.startedAtMs) < VOICE_CALL_MESSAGE_FRESH_MS ? buildVoiceCallMessageClientId(call.id) : null
 }
 
 /** What the Join button of an announcement does, given the room's call right now. */

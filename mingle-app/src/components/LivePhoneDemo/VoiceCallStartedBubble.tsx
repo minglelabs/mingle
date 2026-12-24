@@ -4,6 +4,7 @@ import { Phone, PhoneOff } from 'lucide-react'
 import { resolveVoiceCallMessageState, type VoiceCallMessage } from '@/lib/voice-call-message'
 import { useVoiceTalkRoom } from './voice-talk-room-context'
 import { voiceTalkCopy } from '@/i18n/voice-talk-copy'
+import CopyableBubbleSurface from './CopyableBubbleSurface'
 import VoiceTalkParticipantStrip from './VoiceTalkParticipantStrip'
 
 /**
@@ -11,7 +12,8 @@ import VoiceTalkParticipantStrip from './VoiceTalkParticipantStrip'
  * button that works for as long as that call is live. Declining the call when
  * it rang does not remove this, so it is also the way back in. The message a
  * call leaves when it is over is the same card, always in its ended look,
- * with nothing under its title.
+ * with nothing under its title. An invitation sent from the call is the card
+ * with its own title. A press and hold opens the message menu (reply, reactions).
  */
 export default function VoiceCallStartedBubble(props: {
   message: VoiceCallMessage
@@ -26,14 +28,16 @@ export default function VoiceCallStartedBubble(props: {
     : 'ended'
   const name = props.speakerName.trim()
   const ended = props.message.ended === true
-  const title = ended ? copy.endedTitle : props.isOwnMessage ? copy.messageStartedByMe : name ? copy.startedBy(name) : copy.startedBySomeone
+  const title = ended ? copy.endedTitle : props.message.invite ? copy.inviteTitle : props.isOwnMessage ? copy.messageStartedByMe : name ? copy.startedBy(name) : copy.startedBySomeone
   const live = state !== 'ended'
 
   return (
-    <div
+    <CopyableBubbleSurface
+      text=""
       data-voice-call-message={props.message.callId}
       data-voice-call-state={state}
       data-voice-call-ended-message={ended ? '' : undefined}
+      data-voice-call-invite={props.message.invite ? '' : undefined}
       className={`w-[min(260px,100%)] rounded-2xl border px-3.5 py-3 shadow-sm ${
         live ? 'border-emerald-200 bg-emerald-50' : 'border-gray-200 bg-gray-50'
       }`}
@@ -71,6 +75,6 @@ export default function VoiceCallStartedBubble(props: {
           {state === 'joined' ? copy.joined : copy.ended}
         </p>
       )}
-    </div>
+    </CopyableBubbleSurface>
   )
 }

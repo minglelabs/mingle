@@ -14,7 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { listRoomIdentities, mintVoiceJoinToken, readLiveKitConfig, setRoomParticipantCanPublish, verifyLiveKitWebhook } from "@/server/voice/livekit-auth";
 import { changeVoiceStage, isVoiceStageAction, isVoiceStageOpen } from "@/server/voice/voice-stage";
 import { prismaVoiceStore } from "@/server/voice/prisma-voice-store";
-import { VOICE_CALL_MESSAGE_TEXT, buildVoiceCallMessageClientId } from "@/lib/voice-call-message";
+import { VOICE_CALL_INVITE_MESSAGE_TEXT, VOICE_CALL_MESSAGE_TEXT, buildVoiceCallInviteMessageClientId, buildVoiceCallMessageClientId } from "@/lib/voice-call-message";
 import {
   applyLiveKitWebhookEvent,
   getLiveCallView,
@@ -107,8 +107,10 @@ function refreshMemberLists(sessionKey: string) {
 // talk", with a Join button): members who were not looking see it when they
 // open the room, and can join from it as long as the call is live. One per
 // call: a retried start finds the message already there.
-let announceCallStarted = async (input: { sessionKey: string; callId: string; starterUserId: string }) => {
-  const clientMessageId = buildVoiceCallMessageClientId(input.callId);
+// Somebody in the call may put the card in the room again as an invitation
+// (`inviteId`), once the first one has scrolled away.
+let announceCallStarted = async (input: { sessionKey: string; callId: string; starterUserId: string; inviteId?: string }) => {
+  const clientMessageId = input.inviteId ?? buildVoiceCallMessageClientId(input.callId);
   await prisma.appMessage.upsert({
     where: { sessionKey_clientMessageId: { sessionKey: input.sessionKey, clientMessageId } },
     update: {},
@@ -117,8 +119,8 @@ let announceCallStarted = async (input: { sessionKey: string; callId: string; st
       sessionKey: input.sessionKey,
       clientMessageId,
       sourceLanguage: "en",
-      metadata: { voiceCall: { callId: input.callId } },
-      contents: { create: { contentType: "SOURCE", language: "en", text: VOICE_CALL_MESSAGE_TEXT } },
+      metadata: { voiceCall: { callId: input.callId, ...(input.inviteId ? { invite: true } : {}) } },
+      contents: { create: { contentType: "SOURCE", language: "en", text: input.inviteId ? VOICE_CALL_INVITE_MESSAGE_TEXT : VOICE_CALL_MESSAGE_TEXT } },
     },
   });
   // Open rooms load the new message; lists show it as the latest.
@@ -332,6 +334,31 @@ export async function postVoiceCallStageResponse(request: NextRequest, conversat
     refreshMemberLists(member.sessionKey);
   }
   return NextResponse.json({ call: await withStage(result.call, stage, conversationId), changed: result.changed });
+}
+
+/**
+ * POST: somebody in the call invites the room to it again: a card with the
+ * Join button at the bottom of the chat, and a push to those not in the call.
+ */
+export async function postVoiceCallInviteResponse(request: NextRequest, conversationId: string) {
+  const member = await requireChannelMember(request, conversationId);
+  if ("response" in member) return member.response;
+  const call = await getLiveCallView(store, conversationId);
+  const inCall = call?.participants.map((participant) => participant.userId) ?? [];
+  if (!call || !inCall.includes(member.userId)) return NextResponse.json({ error: "not_in_call" }, { status: 409 });
+  // A 1:1 voice talk from a post keeps its room without such messages.
+  if (await isDuoCallRoom(conversationId)) return NextResponse.json({ error: "duo_call" }, { status: 409 });
+  const inviteId = buildVoiceCallInviteMessageClientId(call.id, member.userId, Date.now());
+  await announceCallStarted({ sessionKey: member.sessionKey, callId: call.id, starterUserId: member.userId, inviteId });
+  after(async () => {
+    try {
+      const memberUserIds = (await listChannelMemberUserIdsBySessionKey(member.sessionKey)).filter((userId) => !inCall.includes(userId));
+      await sendPushNotificationForVoiceCallStarted({ channelId: conversationId, callId: call.id, starterUserId: member.userId, memberUserIds, inviteId });
+    } catch (error) {
+      console.error("[voice] invite_push_failed", error instanceof Error ? error.name : "unknown");
+    }
+  });
+  return NextResponse.json({ ok: true });
 }
 
 export async function postVoiceCallLeaveResponse(request: NextRequest, conversationId: string) {

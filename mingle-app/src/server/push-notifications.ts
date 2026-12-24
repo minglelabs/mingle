@@ -842,6 +842,8 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
   callId: string;
   starterUserId: string;
   memberUserIds: string[];
+  /** Set for an invitation sent again during the call: a notification of its own. */
+  inviteId?: string;
 }): Promise<void> {
   if (!readApnsConfig() && !readFcmConfig()) return;
   const recipientUserIds = args.memberUserIds.filter((userId) => userId.trim() && userId !== args.starterUserId);
@@ -855,7 +857,7 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
   await sendPushToUsers(recipientUserIds, (recipient) => {
     const roomLocale = resolveSupportedLocaleTag(recipient.language) ?? "en";
     return {
-      notificationId: args.callId,
+      notificationId: args.inviteId ?? args.callId,
       type: "voice_call_started",
       actorId: args.starterUserId,
       actorLabel: withAccountBadgeLabel(starterName || resolvePushFallbackCopy(recipient.language).someone, starterBadge, recipient.language),
