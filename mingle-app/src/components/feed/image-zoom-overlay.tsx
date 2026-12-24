@@ -1,8 +1,17 @@
 "use client";
 
 import { X } from "lucide-react";
+import { resolveConversationImageCopy } from "@/i18n/conversation-image-copy";
+import { normalizeImageTextLanguageList } from "@/lib/conversation-image-text";
+import { buildPostImageTextEndpoint, parsePostImageUrl } from "@/lib/post-image-text";
+import {
+  PhotoTranslationBar,
+  PhotoTranslationReadout,
+  useActivePhotoTranslation,
+  type ActivePhotoTranslation,
+} from "@/components/LivePhoneDemo/active-photo-translation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ZoomableConversationImage, type ConversationImagePagerHandlers } from "@/components/LivePhoneDemo/ZoomableConversationImage";
+import { ZoomableConversationImage, type ConversationImagePagerHandlers, type ConversationImageStage } from "@/components/LivePhoneDemo/ZoomableConversationImage";
 import {
   PAGER_ANIMATION_MS,
   pagerTrackTransform,
@@ -26,7 +35,27 @@ type ImageZoomOverlayProps = {
   images?: readonly string[];
   /** The photo turned to, so the post behind can move to it too. */
   onImageShown?: (src: string) => void;
+  /** The signed-in reader: text in a post's photo is translated into their language (never set in the operator tool). */
+  translateFor?: PhotoReader | null;
 };
+
+type PhotoReader = { userId: string; locale: string };
+
+const NO_LANGUAGES: string[] = [];
+
+/** The text in the post photo on screen, translated. Any other picture, or a signed-out reader, asks for nothing. */
+function usePostPhotoTranslation(src: string, reader: PhotoReader | null | undefined): ActivePhotoTranslation {
+  const locale = reader?.locale;
+  const photo = useMemo(() => parsePostImageUrl(src), [src]);
+  const order = useMemo(() => (photo && locale ? normalizeImageTextLanguageList([locale]) : NO_LANGUAGES), [photo, locale]);
+  return useActivePhotoTranslation({
+    conversationId: `post:${photo?.postId ?? ""}`,
+    messageId: src,
+    viewerUserId: reader?.userId ?? null,
+    order,
+    endpoint: photo ? buildPostImageTextEndpoint(photo.postId, photo.index, order) : undefined,
+  });
+}
 
 type NaturalSize = { src: string; width: number; height: number };
 
@@ -49,6 +78,7 @@ export default function ImageZoomOverlay({
   onStep,
   images,
   onImageShown,
+  translateFor,
 }: ImageZoomOverlayProps) {
   useEffect(() => {
     if (!open) return;
@@ -74,6 +104,7 @@ export default function ImageZoomOverlay({
         reducedMotion={reducedMotion}
         onClose={onClose}
         onImageShown={onImageShown}
+        translateFor={translateFor}
       />
     );
   }
@@ -87,6 +118,7 @@ export default function ImageZoomOverlay({
       reducedMotion={reducedMotion}
       onClose={onClose}
       onStep={onStep}
+      translateFor={translateFor}
     />
   );
 }
@@ -109,8 +141,11 @@ function ZoomOverlayFrame({
   reducedMotion,
   onClose,
   label,
+  translation,
+  translateFor,
   children,
-}: Pick<ImageZoomOverlayProps, "alt" | "closeLabel" | "reducedMotion" | "onClose"> & {
+}: Pick<ImageZoomOverlayProps, "alt" | "closeLabel" | "reducedMotion" | "onClose" | "translateFor"> & {
+  translation: ActivePhotoTranslation;
   /** Small text at the top, e.g. "2/3". */
   label?: string;
   children: (drag: { onDragProgress: (progress: number) => void; onSettleChange: (settling: boolean) => void }) => ReactNode;
@@ -163,17 +198,34 @@ function ZoomOverlayFrame({
       >
         <X size={22} strokeWidth={2.5} className="text-white" />
       </button>
+      {translateFor ? (
+        // Its taps are not taps on the dark area, which close the photo.
+        <div
+          className="pointer-events-none absolute inset-x-0 z-10 flex justify-center"
+          style={{ bottom: "max(calc(env(safe-area-inset-bottom) + 12px), 20px)", ...chrome }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <PhotoTranslationBar
+            translation={translation}
+            uiLocale={translateFor.locale}
+            copy={resolveConversationImageCopy(translateFor.locale)}
+            disabled={dragProgress > 0}
+          />
+        </div>
+      ) : null}
+      <PhotoTranslationReadout translation={translation} />
       <style>{`@keyframes feed-zoom-fade { from { opacity: 0 } to { opacity: 1 } }`}</style>
     </div>
   );
 }
 
 /** One photo that zooms. The zoom stage needs its natural size for the contain-fit rect, so it is read first. */
-function ZoomSlide({ src, alt, active = true, pager, onDismiss, onDragProgress, onSettleChange }: {
+function ZoomSlide({ src, alt, active = true, pager, renderOverlay, onDismiss, onDragProgress, onSettleChange }: {
   src: string;
   alt: string;
   active?: boolean;
   pager?: ConversationImagePagerHandlers;
+  renderOverlay?: (stage: ConversationImageStage) => ReactNode;
   onDismiss: () => void;
   onDragProgress: (progress: number) => void;
   onSettleChange: (settling: boolean) => void;
@@ -209,6 +261,7 @@ function ZoomSlide({ src, alt, active = true, pager, onDismiss, onDragProgress, 
       onDragProgress={onDragProgress}
       onSettleChange={onSettleChange}
       pager={pager}
+      renderOverlay={renderOverlay}
       failure={!size || failed ? <span aria-hidden="true" /> : undefined}
     />
   );
@@ -221,7 +274,9 @@ function ImageZoomOverlayContent({
   reducedMotion,
   onClose,
   onStep,
+  translateFor,
 }: Omit<ImageZoomOverlayProps, "open" | "images" | "onImageShown">) {
+  const translation = usePostPhotoTranslation(src, translateFor);
   // Phones have no ← / →: a sideways swipe at base zoom steps instead (staff, 2026-12-03).
   const [swipeX, setSwipeX] = useState(0);
   const pager = useMemo(() => (onStep ? {
@@ -235,13 +290,13 @@ function ImageZoomOverlayContent({
   } : undefined), [onStep]);
 
   return (
-    <ZoomOverlayFrame alt={alt} closeLabel={closeLabel} reducedMotion={reducedMotion} onClose={onClose}>
+    <ZoomOverlayFrame alt={alt} closeLabel={closeLabel} reducedMotion={reducedMotion} onClose={onClose} translation={translation} translateFor={translateFor}>
       {(drag) => (
         <div
           className="absolute inset-0"
           style={swipeX ? { transform: `translate3d(${swipeX}px, 0, 0)` } : { transition: "transform 160ms ease-out" }}
         >
-          <ZoomSlide src={src} alt={alt} pager={pager} onDismiss={onClose} {...drag} />
+          <ZoomSlide src={src} alt={alt} pager={pager} renderOverlay={translation.renderOverlay} onDismiss={onClose} {...drag} />
         </div>
       )}
     </ZoomOverlayFrame>
@@ -257,12 +312,14 @@ function ImageGalleryContent({
   reducedMotion,
   onClose,
   onImageShown,
-}: Pick<ImageZoomOverlayProps, "alt" | "closeLabel" | "reducedMotion" | "onClose" | "onImageShown"> & {
+  translateFor,
+}: Pick<ImageZoomOverlayProps, "alt" | "closeLabel" | "reducedMotion" | "onClose" | "onImageShown" | "translateFor"> & {
   images: readonly string[];
   startIndex: number;
 }) {
   const count = images.length;
   const [index, setIndex] = useState(startIndex);
+  const translation = usePostPhotoTranslation(images[index] ?? "", translateFor);
   const [offset, setOffset] = useState(0);
   const [animating, setAnimating] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -296,7 +353,9 @@ function ImageGalleryContent({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      if (e.defaultPrevented || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+      // The open translation menu owns the arrows.
+      if (document.querySelector('[role="menu"]')) return;
       e.preventDefault();
       settleOn(stepPagerIndex(index, e.key === "ArrowRight" ? 1 : -1, count));
     };
@@ -305,7 +364,7 @@ function ImageGalleryContent({
   }, [count, index, settleOn]);
 
   return (
-    <ZoomOverlayFrame alt={alt} closeLabel={closeLabel} reducedMotion={reducedMotion} onClose={onClose} label={`${index + 1}/${count}`}>
+    <ZoomOverlayFrame alt={alt} closeLabel={closeLabel} reducedMotion={reducedMotion} onClose={onClose} label={`${index + 1}/${count}`} translation={translation} translateFor={translateFor}>
       {(drag) => (
         <div className="absolute inset-0 overflow-x-clip" data-qa="post-photo-gallery" data-photo-index={index}>
           <div
@@ -317,7 +376,7 @@ function ImageGalleryContent({
           >
             {pagerWindowIndices(index, count).map((slide) => (
               <div key={images[slide]} className="absolute inset-y-0 w-full" style={{ left: `${slide * 100}%` }}>
-                <ZoomSlide src={images[slide]} alt={alt || `${slide + 1}/${count}`} active={slide === index} pager={pager} onDismiss={onClose} {...drag} />
+                <ZoomSlide src={images[slide]} alt={alt || `${slide + 1}/${count}`} active={slide === index} pager={pager} renderOverlay={slide === index ? translation.renderOverlay : undefined} onDismiss={onClose} {...drag} />
               </div>
             ))}
           </div>

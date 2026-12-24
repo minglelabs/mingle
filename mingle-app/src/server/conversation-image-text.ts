@@ -30,6 +30,7 @@ import {
 } from '@/lib/conversation-image-text'
 import { localizeChineseText } from '@/server/chinese-script-conversion'
 import { getConversationImage } from '@/server/conversation-image-storage'
+import { getPostImage } from '@/server/posts/post-image-storage'
 import {
   ConversationImageTextProviderError,
   conversationImageTextProviderForModel,
@@ -150,6 +151,118 @@ export function dominantSourceLanguage(blocks: readonly ConversationImageTextBlo
 }
 
 // ---------------------------------------------------------------------------
+// Where the state is kept
+// ---------------------------------------------------------------------------
+
+type JobRowWhere = { attemptId?: string; status?: string }
+
+/**
+ * The rows of one kind of photo. The id is the message id for a chat photo and
+ * the stored object key for a post photo; everything else about a job is the same.
+ */
+export type ImageTextStore = {
+  ensureImage: (id: string) => Promise<void>
+  claimImage: (id: string, claim: { attemptId: string; now: Date; deadlineAt: Date }) => Promise<boolean>
+  /** Writes only while the claim still holds; false when it was lost. */
+  updateImage: (id: string, where: JobRowWhere, data: Prisma.AppMessageImageTextUpdateManyMutationInput) => Promise<boolean>
+  findImage: (id: string) => Promise<{ status: string; blocks: Prisma.JsonValue | null } | null>
+  claimTranslation: (id: string, language: string, claim: { attemptId: string; now: Date; deadlineAt: Date }) => Promise<boolean>
+  updateTranslation: (id: string, language: string, where: JobRowWhere, data: Prisma.AppMessageImageTextTranslationUpdateManyMutationInput) => Promise<boolean>
+  findTranslation: (id: string, language: string) => Promise<{ status: string; texts: Prisma.JsonValue | null; derivedFrom: string | null } | null>
+  read: (id: string, languages: readonly string[]) => Promise<StoredConversationImageText | null>
+}
+
+const IMAGE_SELECT = { status: true, blocks: true } as const
+const TRANSLATION_SELECT = { status: true, texts: true, derivedFrom: true } as const
+
+/** A queued job, or a failed/stale one under the attempt limit. */
+function claimableImage(now: Date) {
+  return {
+    attemptCount: { lt: CONVERSATION_IMAGE_TEXT_MAX_OCR_ATTEMPTS },
+    OR: [
+      { status: 'queued' },
+      { status: { in: ['running', 'failed'] }, deadlineAt: { lt: now } },
+    ],
+  }
+}
+
+/** A failed/stale translation under the attempt limit. */
+function claimableTranslation(now: Date) {
+  return {
+    attemptCount: { lt: CONVERSATION_IMAGE_TEXT_MAX_TRANSLATION_ATTEMPTS },
+    status: { in: ['running', 'failed'] },
+    deadlineAt: { lt: now },
+  }
+}
+
+function claimData({ attemptId, deadlineAt }: { attemptId: string; deadlineAt: Date }) {
+  return { status: 'running', attemptId, attemptCount: { increment: 1 }, deadlineAt, errorCode: null }
+}
+
+function readSelect(languages: readonly string[]) {
+  return {
+    status: true,
+    attemptCount: true,
+    deadlineAt: true,
+    blocks: true,
+    translations: {
+      where: { language: { in: [...languages] } },
+      select: { language: true, status: true, attemptCount: true, deadlineAt: true, texts: true },
+    },
+  } satisfies Prisma.AppMessageImageTextSelect & Prisma.PostImageTextSelect
+}
+
+/** Chat photos. `imageSha256` is needed only by the job that may create the row. */
+function messageImageStore(imageSha256 = ''): ImageTextStore {
+  const image = prisma.appMessageImageText
+  const translation = prisma.appMessageImageTextTranslation
+  return {
+    ensureImage: async messageId => {
+      await image.createMany({ data: [{ messageId, imageSha256, status: 'queued', deadlineAt: new Date() }], skipDuplicates: true })
+    },
+    claimImage: async (messageId, claim) => (await image.updateMany({ where: { messageId, ...claimableImage(claim.now) }, data: claimData(claim) })).count > 0,
+    updateImage: async (messageId, where, data) => (await image.updateMany({ where: { messageId, ...where }, data })).count > 0,
+    findImage: messageId => image.findUnique({ where: { messageId }, select: IMAGE_SELECT }),
+    claimTranslation: async (messageId, language, claim) => {
+      const created = await translation.createMany({
+        data: [{ messageId, language, status: 'running', attemptId: claim.attemptId, attemptCount: 1, deadlineAt: claim.deadlineAt }],
+        skipDuplicates: true,
+      })
+      if (created.count) return true
+      return (await translation.updateMany({ where: { messageId, language, ...claimableTranslation(claim.now) }, data: claimData(claim) })).count > 0
+    },
+    updateTranslation: async (messageId, language, where, data) => (await translation.updateMany({ where: { messageId, language, ...where }, data })).count > 0,
+    findTranslation: (messageId, language) => translation.findUnique({ where: { messageId_language: { messageId, language } }, select: TRANSLATION_SELECT }),
+    read: (messageId, languages) => image.findUnique({ where: { messageId }, select: readSelect(languages) }),
+  }
+}
+
+/** Post photos. `postId` is needed only by the job that may create the row. */
+function postImageStore(postId = ''): ImageTextStore {
+  const image = prisma.postImageText
+  const translation = prisma.postImageTextTranslation
+  return {
+    ensureImage: async imageKey => {
+      await image.createMany({ data: [{ imageKey, postId, status: 'queued', deadlineAt: new Date() }], skipDuplicates: true })
+    },
+    claimImage: async (imageKey, claim) => (await image.updateMany({ where: { imageKey, ...claimableImage(claim.now) }, data: claimData(claim) })).count > 0,
+    updateImage: async (imageKey, where, data) => (await image.updateMany({ where: { imageKey, ...where }, data })).count > 0,
+    findImage: imageKey => image.findUnique({ where: { imageKey }, select: IMAGE_SELECT }),
+    claimTranslation: async (imageKey, language, claim) => {
+      const created = await translation.createMany({
+        data: [{ imageKey, language, status: 'running', attemptId: claim.attemptId, attemptCount: 1, deadlineAt: claim.deadlineAt }],
+        skipDuplicates: true,
+      })
+      if (created.count) return true
+      return (await translation.updateMany({ where: { imageKey, language, ...claimableTranslation(claim.now) }, data: claimData(claim) })).count > 0
+    },
+    updateTranslation: async (imageKey, language, where, data) => (await translation.updateMany({ where: { imageKey, language, ...where }, data })).count > 0,
+    findTranslation: (imageKey, language) => translation.findUnique({ where: { imageKey_language: { imageKey, language } }, select: TRANSLATION_SELECT }),
+    read: (imageKey, languages) => image.findUnique({ where: { imageKey }, select: readSelect(languages) }),
+  }
+}
+
+// ---------------------------------------------------------------------------
 // OCR job
 // ---------------------------------------------------------------------------
 
@@ -194,77 +307,71 @@ async function chargeImageTextUsage(input: {
   })
 }
 
-async function ensureImageTextRow(messageId: string, imageSha256: string) {
-  await prisma.appMessageImageText.createMany({
-    data: [{ messageId, imageSha256, status: 'queued' satisfies ImageTextDbStatus, deadlineAt: new Date() }],
-    skipDuplicates: true,
-  })
+function newClaim() {
+  const now = new Date()
+  return { attemptId: randomUUID(), now, deadlineAt: new Date(now.getTime() + CONVERSATION_IMAGE_TEXT_JOB_DEADLINE_MS) }
 }
 
-/** Claims the OCR attempt: a queued job, or a failed/stale one under the attempt limit. */
-async function claimImageText(messageId: string): Promise<string | null> {
-  const now = new Date()
-  const attemptId = randomUUID()
-  const claimed = await prisma.appMessageImageText.updateMany({
-    where: {
-      messageId,
-      attemptCount: { lt: CONVERSATION_IMAGE_TEXT_MAX_OCR_ATTEMPTS },
-      OR: [
-        { status: 'queued' },
-        { status: { in: ['running', 'failed'] }, deadlineAt: { lt: now } },
-      ],
-    },
-    data: {
-      status: 'running' satisfies ImageTextDbStatus,
-      attemptId,
-      attemptCount: { increment: 1 },
-      deadlineAt: new Date(now.getTime() + CONVERSATION_IMAGE_TEXT_JOB_DEADLINE_MS),
-      errorCode: null,
-    },
-  })
-  return claimed.count ? attemptId : null
+type OcrTask = {
+  /** Message id or stored object key: see ImageTextStore. */
+  id: string
+  store: ImageTextStore
+  loadImage: () => Promise<Uint8Array>
+  billing: ImageTextBilling
+}
+
+/** Creates the job row if needed, claims it and reads the photo. Null when another attempt has it or it failed. */
+async function runOcrTask(task: OcrTask): Promise<ConversationImageTextBlock[] | null> {
+  const key = imageJobKey(task.id)
+  if (inFlight.has(key)) return null
+  inFlight.add(key)
+  try {
+    return await runLimited(async () => {
+      await task.store.ensureImage(task.id)
+      const claim = newClaim()
+      return await task.store.claimImage(task.id, claim) ? performImageTextAttempt(task, claim.attemptId) : null
+    })
+  } catch (error) {
+    console.error('[conversation-image-text] ocr job failed', describeError(error))
+    return null
+  } finally {
+    inFlight.delete(key)
+  }
 }
 
 /** Runs one claimed OCR attempt. Returns the stored blocks when this attempt's result was written. */
-async function performImageTextAttempt(job: ConversationImageTextJobInput, attemptId: string): Promise<ConversationImageTextBlock[] | null> {
-  const where = { messageId: job.messageId, attemptId, status: 'running' satisfies ImageTextDbStatus }
+async function performImageTextAttempt({ id, store, loadImage, billing }: OcrTask, attemptId: string): Promise<ConversationImageTextBlock[] | null> {
+  const where = { attemptId, status: 'running' satisfies ImageTextDbStatus }
   try {
-    const jpeg = job.jpeg ?? await getConversationImage(job.objectKey)
-    const result = await extractConversationImageText(jpeg, { signal: AbortSignal.timeout(PROVIDER_BUDGET_MS) })
+    const result = await extractConversationImageText(await loadImage(), { signal: AbortSignal.timeout(PROVIDER_BUDGET_MS) })
     const blocks = finalizeConversationImageTextBlocks(result.blocks)
     const status: ImageTextDbStatus = blocks.length ? 'ready' : 'empty'
-    const written = await prisma.appMessageImageText.updateMany({
-      where,
-      data: {
-        status,
-        blocks: blocks as unknown as Prisma.InputJsonValue,
-        sourceLanguage: dominantSourceLanguage(blocks),
-        provider: conversationImageTextProviderForModel(result.model),
-        model: result.model,
-        promptTokens: result.usage.inputTokens,
-        completionTokens: billedOutputTokens(result.usage),
-        errorCode: null,
-      },
+    const written = await store.updateImage(id, where, {
+      status,
+      blocks: blocks as unknown as Prisma.InputJsonValue,
+      sourceLanguage: dominantSourceLanguage(blocks),
+      provider: conversationImageTextProviderForModel(result.model),
+      model: result.model,
+      promptTokens: result.usage.inputTokens,
+      completionTokens: billedOutputTokens(result.usage),
+      errorCode: null,
     })
-    if (written.count) {
-      await chargeImageTextUsage({
-        billedUserId: job.billedUserId,
-        messageId: job.messageId,
-        sessionKey: job.sessionKey,
-        step: 'ocr',
-        provider: conversationImageTextProviderForModel(result.model),
-        model: result.model,
-        usage: result.usage,
-        image: true,
-      })
-    }
-    return written.count ? blocks : null
+    if (!written) return null
+    await chargeImageTextUsage({
+      ...billing,
+      messageId: id,
+      step: 'ocr',
+      provider: conversationImageTextProviderForModel(result.model),
+      model: result.model,
+      usage: result.usage,
+      image: true,
+    })
+    return blocks
   } catch (error) {
     const code = describeError(error)
     console.warn('[conversation-image-text] ocr attempt failed', { code })
-    await prisma.appMessageImageText.updateMany({
-      where,
-      data: { status: 'failed' satisfies ImageTextDbStatus, errorCode: code, deadlineAt: new Date(Date.now() + CONVERSATION_IMAGE_TEXT_RETRY_DELAY_MS) },
+    await store.updateImage(id, where, {
+      status: 'failed' satisfies ImageTextDbStatus, errorCode: code, deadlineAt: new Date(Date.now() + CONVERSATION_IMAGE_TEXT_RETRY_DELAY_MS),
     }).catch(() => {})
     return null
   }
@@ -277,22 +384,12 @@ async function performImageTextAttempt(job: ConversationImageTextJobInput, attem
  */
 export async function runConversationImageTextJob(job: ConversationImageTextJobInput): Promise<void> {
   if (!isConversationImageTextEnabled()) return
-  const key = imageJobKey(job.messageId)
-  if (inFlight.has(key)) return
-  inFlight.add(key)
-  let blocks: ConversationImageTextBlock[] | null = null
-  try {
-    blocks = await runLimited(async () => {
-      await ensureImageTextRow(job.messageId, job.imageSha256)
-      const attemptId = await claimImageText(job.messageId)
-      return attemptId ? performImageTextAttempt(job, attemptId) : null
-    })
-  } catch (error) {
-    console.error('[conversation-image-text] ocr job failed', describeError(error))
-  } finally {
-    inFlight.delete(key)
-  }
-  const ready = blocks
+  const ready = await runOcrTask({
+    id: job.messageId,
+    store: messageImageStore(job.imageSha256),
+    loadImage: async () => job.jpeg ?? await getConversationImage(job.objectKey),
+    billing: { billedUserId: job.billedUserId, sessionKey: job.sessionKey },
+  })
   if (!ready?.length) return
   try {
     const room = await listConversationTranslationLanguagesBySessionKey(job.sessionKey)
@@ -314,29 +411,6 @@ export async function runConversationImageTextJob(job: ConversationImageTextJobI
 // Translations
 // ---------------------------------------------------------------------------
 
-/** Claims one language: a new row, or a failed/stale one under the attempt limit. */
-async function claimTranslation(messageId: string, language: string): Promise<string | null> {
-  const now = new Date()
-  const attemptId = randomUUID()
-  const deadlineAt = new Date(now.getTime() + CONVERSATION_IMAGE_TEXT_JOB_DEADLINE_MS)
-  const created = await prisma.appMessageImageTextTranslation.createMany({
-    data: [{ messageId, language, status: 'running' satisfies TranslationDbStatus, attemptId, attemptCount: 1, deadlineAt }],
-    skipDuplicates: true,
-  })
-  if (created.count) return attemptId
-  const claimed = await prisma.appMessageImageTextTranslation.updateMany({
-    where: {
-      messageId,
-      language,
-      attemptCount: { lt: CONVERSATION_IMAGE_TEXT_MAX_TRANSLATION_ATTEMPTS },
-      status: { in: ['running', 'failed'] },
-      deadlineAt: { lt: now },
-    },
-    data: { status: 'running' satisfies TranslationDbStatus, attemptId, attemptCount: { increment: 1 }, deadlineAt, errorCode: null },
-  })
-  return claimed.count ? attemptId : null
-}
-
 type TranslationOutcome = {
   texts: Record<string, string>
   derivedFrom: string | null
@@ -350,7 +424,7 @@ type TranslationOutcome = {
  * block written in the other variant is converted, and the rest is converted
  * from the other variant's finished translation when there is one.
  */
-async function translateBlocksInto(messageId: string, language: string, blocks: ConversationImageTextBlock[], signal: AbortSignal): Promise<TranslationOutcome> {
+async function translateBlocksInto(store: ImageTextStore, id: string, language: string, blocks: ConversationImageTextBlock[], signal: AbortSignal): Promise<TranslationOutcome> {
   const variant = toChineseVariant(language)
   if (!variant) {
     const result = await translateConversationImageTextBlocks(blocks, language, { signal })
@@ -364,10 +438,7 @@ async function translateBlocksInto(messageId: string, language: string, blocks: 
     else rest.push(block)
   }
   if (!rest.length) return { texts, derivedFrom: null, provider: 'opencc', model: null, usage: null }
-  const siblingRow = await prisma.appMessageImageTextTranslation.findUnique({
-    where: { messageId_language: { messageId, language: sibling } },
-    select: { status: true, texts: true, derivedFrom: true },
-  })
+  const siblingRow = await store.findTranslation(id, sibling)
   if (siblingRow?.status === 'ready' && !siblingRow.derivedFrom) {
     const siblingTexts = readStoredTexts(siblingRow.texts)
     for (const block of rest) {
@@ -381,32 +452,30 @@ async function translateBlocksInto(messageId: string, language: string, blocks: 
 }
 
 async function performTranslationAttempt(
-  messageId: string,
+  store: ImageTextStore,
+  id: string,
   language: string,
   blocks: ConversationImageTextBlock[],
   attemptId: string,
   billing: ImageTextBilling,
 ) {
-  const where = { messageId, language, attemptId, status: 'running' satisfies TranslationDbStatus }
+  const where = { attemptId, status: 'running' satisfies TranslationDbStatus }
   try {
-    const outcome = await translateBlocksInto(messageId, language, blocks, AbortSignal.timeout(PROVIDER_BUDGET_MS))
-    const written = await prisma.appMessageImageTextTranslation.updateMany({
-      where,
-      data: {
-        status: 'ready' satisfies TranslationDbStatus,
-        texts: outcome.texts,
-        derivedFrom: outcome.derivedFrom,
-        provider: outcome.provider,
-        model: outcome.model,
-        promptTokens: outcome.usage?.inputTokens ?? null,
-        completionTokens: outcome.usage ? billedOutputTokens(outcome.usage) : null,
-        errorCode: null,
-      },
+    const outcome = await translateBlocksInto(store, id, language, blocks, AbortSignal.timeout(PROVIDER_BUDGET_MS))
+    const written = await store.updateTranslation(id, language, where, {
+      status: 'ready' satisfies TranslationDbStatus,
+      texts: outcome.texts,
+      derivedFrom: outcome.derivedFrom,
+      provider: outcome.provider,
+      model: outcome.model,
+      promptTokens: outcome.usage?.inputTokens ?? null,
+      completionTokens: outcome.usage ? billedOutputTokens(outcome.usage) : null,
+      errorCode: null,
     })
-    if (written.count) {
+    if (written) {
       await chargeImageTextUsage({
         ...billing,
-        messageId,
+        messageId: id,
         step: `translation:${language}`,
         provider: outcome.provider,
         model: outcome.model,
@@ -416,23 +485,22 @@ async function performTranslationAttempt(
   } catch (error) {
     const code = describeError(error)
     console.warn('[conversation-image-text] translation attempt failed', { code, language })
-    await prisma.appMessageImageTextTranslation.updateMany({
-      where,
-      data: { status: 'failed' satisfies TranslationDbStatus, errorCode: code, deadlineAt: new Date(Date.now() + CONVERSATION_IMAGE_TEXT_RETRY_DELAY_MS) },
+    await store.updateTranslation(id, language, where, {
+      status: 'failed' satisfies TranslationDbStatus, errorCode: code, deadlineAt: new Date(Date.now() + CONVERSATION_IMAGE_TEXT_RETRY_DELAY_MS),
     }).catch(() => {})
   }
 }
 
 type ImageTextBilling = { billedUserId?: string | null; sessionKey?: string | null }
 
-async function runTranslationTask(messageId: string, language: string, billing: ImageTextBilling) {
-  const image = await prisma.appMessageImageText.findUnique({ where: { messageId }, select: { status: true, blocks: true } })
+async function runTranslationTask(store: ImageTextStore, id: string, language: string, billing: ImageTextBilling) {
+  const image = await store.findImage(id)
   if (image?.status !== 'ready') return
   // Only blocks not already in the target language are sent (same-language skip).
   const blocks = readStoredBlocks(image.blocks).filter(block => blockNeedsTranslation(block, language))
   if (!blocks.length) return
-  const attemptId = await claimTranslation(messageId, language)
-  if (attemptId) await performTranslationAttempt(messageId, language, blocks, attemptId, billing)
+  const claim = newClaim()
+  if (await store.claimTranslation(id, language, claim)) await performTranslationAttempt(store, id, language, blocks, claim.attemptId, billing)
 }
 
 /** Both Chinese variants share one lane, so the second waits for the first and is converted from it. */
@@ -459,24 +527,55 @@ function buildTranslationLanes(languages: readonly string[]): string[][] {
 export async function runConversationImageTextTranslations(
   input: { messageId: string; languages: readonly string[] } & ImageTextBilling,
 ): Promise<void> {
+  await runTranslations(messageImageStore(), input.messageId, input.languages, {
+    billedUserId: input.billedUserId,
+    sessionKey: input.sessionKey,
+  })
+}
+
+async function runTranslations(store: ImageTextStore, id: string, requested: readonly string[], billing: ImageTextBilling): Promise<void> {
   if (!isConversationImageTextEnabled()) return
-  const languages = normalizeImageTextLanguageList(input.languages)
-    .filter(language => !inFlight.has(translationJobKey(input.messageId, language)))
-  for (const language of languages) inFlight.add(translationJobKey(input.messageId, language))
+  const languages = normalizeImageTextLanguageList(requested)
+    .filter(language => !inFlight.has(translationJobKey(id, language)))
+  for (const language of languages) inFlight.add(translationJobKey(id, language))
   await Promise.all(buildTranslationLanes(languages).map(async lane => {
     for (const language of lane) {
       try {
-        await runLimited(() => runTranslationTask(input.messageId, language, {
-          billedUserId: input.billedUserId,
-          sessionKey: input.sessionKey,
-        }))
+        await runLimited(() => runTranslationTask(store, id, language, billing))
       } catch (error) {
         console.error('[conversation-image-text] translation job failed', describeError(error))
       } finally {
-        inFlight.delete(translationJobKey(input.messageId, language))
+        inFlight.delete(translationJobKey(id, language))
       }
     }
   }))
+}
+
+// ---------------------------------------------------------------------------
+// Photos of posts
+// ---------------------------------------------------------------------------
+
+/**
+ * Reads a post photo's text, then translates it into the languages the viewer
+ * asked for. The result is shared by everyone who opens the photo, and nobody
+ * pays for it (like "See translation" under a post). Never throws.
+ */
+export async function runPostImageTextJob(job: { imageKey: string; postId: string; languages: readonly string[] }): Promise<void> {
+  if (!isConversationImageTextEnabled()) return
+  const store = postImageStore(job.postId)
+  const ready = await runOcrTask({ id: job.imageKey, store, loadImage: () => getPostImage(job.imageKey), billing: {} })
+  if (!ready?.length) return
+  const languages = normalizeImageTextLanguageList(job.languages).filter(language => languageHasTextToTranslate(ready, language))
+  if (languages.length) await runTranslations(store, job.imageKey, languages, {})
+}
+
+export async function runPostImageTextTranslations(input: { imageKey: string; languages: readonly string[] }): Promise<void> {
+  await runTranslations(postImageStore(), input.imageKey, input.languages, {})
+}
+
+/** As readConversationImageTextState, for a post photo. */
+export async function readPostImageTextState(imageKey: string, languages: readonly string[]): Promise<ConversationImageTextReadResult> {
+  return mapConversationImageTextState(await postImageStore().read(imageKey, languages), languages)
 }
 
 // ---------------------------------------------------------------------------
@@ -559,18 +658,5 @@ export function mapConversationImageTextState(
 
 /** Reads the job and the requested languages' translations; `languages` must already be normalized. */
 export async function readConversationImageTextState(messageId: string, languages: readonly string[]): Promise<ConversationImageTextReadResult> {
-  const row = await prisma.appMessageImageText.findUnique({
-    where: { messageId },
-    select: {
-      status: true,
-      attemptCount: true,
-      deadlineAt: true,
-      blocks: true,
-      translations: {
-        where: { language: { in: [...languages] } },
-        select: { language: true, status: true, attemptCount: true, deadlineAt: true, texts: true },
-      },
-    },
-  })
-  return mapConversationImageTextState(row, languages)
+  return mapConversationImageTextState(await messageImageStore().read(messageId, languages), languages)
 }
