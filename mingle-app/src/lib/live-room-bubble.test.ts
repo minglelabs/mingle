@@ -208,7 +208,9 @@ describe('live room bubble: wiring', () => {
   it('gets the room on screen and the live speech recognition from the chat list', () => {
     expect(listSource).toContain('publishVisibleRoom(activeConversationIdForBubble, bubbleSource);')
     expect(listSource).toContain('publishLiveStt(liveConversationId ? {')
-    expect(listSource).toContain('image: liveConversationBlocked ? null : image')
+    expect(listSource).toContain('members: bubblePhotos(liveConversationMembers, liveConversationBlocked)')
+    expect(listSource).toContain('members: bubblePhotos(activeConversationMembers, activeConversationBlocked)')
+    expect(listSource).toContain('image: blocked ? null : image')
     expect(listSource).toContain('setLiveRoomHandlers(null);')
   })
 
