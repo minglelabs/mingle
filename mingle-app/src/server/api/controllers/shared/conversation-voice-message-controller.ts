@@ -8,6 +8,7 @@ import { deleteConversationImage as deleteObject, getConversationImage as getObj
 import { notifyConversationMessage } from '@/server/conversation-realtime'
 import { sendPushNotificationForConversationMessage } from '@/server/push-notifications'
 import { notifyOperatorInboxActivity } from '@/server/operator-inbox/notify'
+import { transcribeVoiceMessage } from '@/server/voice-message/transcribe-voice-message'
 import { authorizeConversationImageScope as authorize } from './conversation-image-access'
 
 export type StoredVoiceMessage = { objectKey: string; sha256: string; durationMs: number }
@@ -60,7 +61,8 @@ export async function postConversationVoiceMessage(request: NextRequest, convers
       }
       message = await prisma.appMessage.create({ data: {
         userId: scope.userId, sessionKey: scope.sessionKey, clientMessageId, sourceLanguage: 'en',
-        metadata: { voiceMessage: { objectKey, sha256, durationMs } },
+        // 'pending' until transcribeVoiceMessage is done with it.
+        metadata: { voiceMessage: { objectKey, sha256, durationMs, transcript: 'pending' } },
         contents: { create: { contentType: 'SOURCE', language: 'en', text: VOICE_MESSAGE_TEXT } },
       } })
       created = true
@@ -77,6 +79,10 @@ export async function postConversationVoiceMessage(request: NextRequest, convers
   if (created) {
     // Only the insert winner notifies, and a failed notification never fails a sent message.
     const messageId = message.id
+    after(async () => {
+      try { await transcribeVoiceMessage({ messageId, sessionKey: scope.sessionKey, clientMessageId, bytes }) }
+      catch (error) { console.error('[voice-message] transcript not saved', error instanceof Error ? error.name : 'unknown') }
+    })
     after(async () => {
       let memberUserIds: string[] = []
       try {

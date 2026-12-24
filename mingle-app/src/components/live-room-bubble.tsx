@@ -13,6 +13,7 @@ import { Mic, Phone, UserRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { RoomMemberFace, RoomMemberPhotoCluster } from "@/components/room-member-photos";
 import { liveRoomBubbleCopy } from "@/i18n/live-room-bubble-copy";
 import { voiceTalkCopy } from "@/i18n/voice-talk-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
@@ -42,6 +43,7 @@ import {
 // enough to hit. It was a wide, flat strip.
 const BOX = { width: 124, height: 150 };
 const LEAVE_HEIGHT_PX = 40;
+const PHOTO_PX = 72;
 const TOP_CLEAR_PX = 64;
 /** Tab bar plus the home indicator. */
 const BOTTOM_CLEAR_PX = 52 + 34;
@@ -242,20 +244,38 @@ export default function LiveRoomBubble({
           ) : (
             <>
               <div className="flex flex-col items-center px-2 pt-2.5" style={{ height: BOX.height - LEAVE_HEIGHT_PX }}>
-                <span
-                  className={`flex h-[72px] w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/15 text-white/80 ring-2 ${bubble.face?.speaking ? "ring-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.9)]" : "ring-white/25"}`}
-                  data-live-room-speaking={bubble.face?.speaking ? "1" : "0"}
-                >
-                  {bubble.face?.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={bubble.face.image} alt="" className="h-full w-full object-cover" draggable={false} />
-                  ) : bubble.kind === "stt" ? (
-                    <Mic size={30} strokeWidth={2.2} aria-hidden="true" />
-                  ) : bubble.face ? (
-                    <UserRound size={34} strokeWidth={2} aria-hidden="true" />
+                <span className="relative flex shrink-0">
+                  {bubble.members.length > 1 ? (
+                    <RoomMemberPhotoCluster members={bubble.members} size={PHOTO_PX} />
                   ) : (
-                    <Phone size={28} strokeWidth={2.2} aria-hidden="true" />
+                    <span
+                      className={`flex h-[72px] w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/15 text-white/80 ring-2 ${bubble.face?.speaking ? "ring-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.9)]" : "ring-white/25"}`}
+                      data-live-room-speaking={bubble.face?.speaking ? "1" : "0"}
+                    >
+                      {bubble.members.length === 1 ? (
+                        <RoomMemberFace member={bubble.members[0]} size={PHOTO_PX} iconSize={34} />
+                      ) : bubble.face?.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={bubble.face.image} alt="" className="h-full w-full object-cover" draggable={false} />
+                      ) : bubble.kind === "stt" ? (
+                        <Mic size={30} strokeWidth={2.2} aria-hidden="true" />
+                      ) : bubble.face ? (
+                        <UserRound size={34} strokeWidth={2} aria-hidden="true" />
+                      ) : (
+                        <Phone size={28} strokeWidth={2.2} aria-hidden="true" />
+                      )}
+                    </span>
                   )}
+                  {/* The photo says which room; the microphone says that it is listening. */}
+                  {bubble.kind === "stt" && bubble.members.length > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      data-qa="live-room-bubble-mic"
+                      className="absolute -bottom-0.5 -right-1 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-rose-600 text-white ring-2 ring-slate-950"
+                    >
+                      <Mic size={13} strokeWidth={2.6} />
+                    </span>
+                  ) : null}
                 </span>
                 {/* One line under the photo, one small size: how many people, then the room's name. */}
                 <span className="mt-2 flex w-full items-center justify-center gap-1 text-[11.5px] font-semibold leading-tight text-white/90" data-qa="live-room-bubble-line">

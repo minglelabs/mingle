@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { encodeVoiceWav } from '@/lib/voice-message'
-const m = vi.hoisted(() => ({ session: vi.fn(), member: vi.fn(), blocked: vi.fn(), materialize: vi.fn(), members: vi.fn(), notify: vi.fn(), push: vi.fn(), inboxNotify: vi.fn(), after: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), put: vi.fn(), get: vi.fn(), remove: vi.fn() }))
+const m = vi.hoisted(() => ({ session: vi.fn(), member: vi.fn(), blocked: vi.fn(), materialize: vi.fn(), members: vi.fn(), notify: vi.fn(), push: vi.fn(), inboxNotify: vi.fn(), after: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), put: vi.fn(), get: vi.fn(), remove: vi.fn(), transcribe: vi.fn() }))
 vi.mock('next/server', async importOriginal => ({ ...await importOriginal<typeof import('next/server')>(), after: m.after }))
 vi.mock('@/server/push-notifications', () => ({ sendPushNotificationForConversationMessage: m.push }))
 vi.mock('@/server/operator-inbox/notify', () => ({ notifyOperatorInboxActivity: m.inboxNotify }))
+vi.mock('@/server/voice-message/transcribe-voice-message', () => ({ transcribeVoiceMessage: m.transcribe }))
 vi.mock('next-auth', () => ({ getServerSession: m.session }))
 vi.mock('@/lib/auth-options', () => ({ getAuthOptions: () => ({}) }))
 vi.mock('@/lib/prisma', () => ({ prisma: { appMessage: { findUnique: m.findUnique, findFirst: m.findFirst, create: m.create } } }))
@@ -43,9 +44,11 @@ describe('voice messages', () => {
     expect(response.status).toBe(201)
     expect(await response.json()).toMatchObject({ messageId: 'db-voice', durationMs: 2000 })
     expect(m.put).toHaveBeenCalledWith(expect.stringMatching(/^conversation-voice\/[\w-]+\.wav$/), expect.any(Uint8Array), 'audio/wav')
-    expect(m.create.mock.calls[0][0].data).toMatchObject({ userId: 'alice', sessionKey: 'session', metadata: { voiceMessage: { durationMs: 2000 } }, contents: { create: { text: '🎤 Voice message' } } })
+    expect(m.create.mock.calls[0][0].data).toMatchObject({ userId: 'alice', sessionKey: 'session', metadata: { voiceMessage: { durationMs: 2000, transcript: 'pending' } }, contents: { create: { text: '🎤 Voice message' } } })
     expect(m.notify).toHaveBeenCalledWith('session', ['alice', 'bob'], undefined, { timeoutMs: 3000 })
-    await m.after.mock.calls[0][0]()
+    // The words are written down and the others told side by side: neither waits for the other.
+    await Promise.all(m.after.mock.calls.map(([run]) => run()))
+    expect(m.transcribe).toHaveBeenCalledWith({ messageId: 'db-voice', sessionKey: 'session', clientMessageId: 'voice-client-message', bytes: expect.any(Uint8Array) })
     expect(m.push).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'db-voice', memberUserIds: ['alice', 'bob'], translations: expect.objectContaining({ ko: '🎤 음성 메시지' }) }))
     expect(m.inboxNotify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'voice', preview: null }))
   })

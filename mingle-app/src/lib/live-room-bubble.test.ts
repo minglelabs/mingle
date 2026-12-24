@@ -70,7 +70,18 @@ describe('live room bubble: when it shows', () => {
 
   it('shows live speech recognition when no call is on, and a call wins over it', () => {
     publishLiveStt({ conversationId: 's1', title: 'Notes' })
-    expect(getLiveRoomBubbleForTests()).toMatchObject({ kind: 'stt', conversationId: 's1', title: 'Notes', face: null })
+    expect(getLiveRoomBubbleForTests()).toMatchObject({ kind: 'stt', conversationId: 's1', title: 'Notes', face: null, members: [] })
+  })
+
+  it('shows whose room is being listened to, and follows a changed photo', () => {
+    publishLiveStt({ conversationId: 's1', title: 'Minnya', members: [{ userId: 'm', image: 'a.jpg' }] })
+    const first = getLiveRoomBubbleForTests()
+    expect(first?.members).toEqual([{ userId: 'm', image: 'a.jpg' }])
+    // The list publishes on every change of its rooms: the same photos draw nothing again.
+    publishLiveStt({ conversationId: 's1', title: 'Minnya', members: [{ userId: 'm', image: 'a.jpg' }] })
+    expect(getLiveRoomBubbleForTests()).toBe(first)
+    publishLiveStt({ conversationId: 's1', title: 'Minnya', members: [{ userId: 'm', image: 'b.jpg' }, { userId: 'n', image: null }] })
+    expect(getLiveRoomBubbleForTests()?.members).toHaveLength(2)
   })
 
   it('shows the host of the room, in the call or not, and how many people are in it', () => {
@@ -170,7 +181,8 @@ describe('live room bubble: wiring', () => {
 
   it('gets the room on screen and the live speech recognition from the chat list', () => {
     expect(listSource).toContain('publishVisibleRoom(activeConversationIdForBubble);')
-    expect(listSource).toContain('publishLiveStt(liveConversationId ? { conversationId: liveConversationId, title: liveConversationTitle } : null);')
+    expect(listSource).toContain('publishLiveStt(liveConversationId ? {')
+    expect(listSource).toContain('image: liveConversationBlocked ? null : image')
     expect(listSource).toContain('setLiveRoomHandlers(null);')
   })
 
