@@ -19,14 +19,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
-import { ArrowDown, ArrowUp, ChevronUp, Hand, Headphones, Languages, Mic, MicOff, PhoneOff, Phone, Plus, UserPlus, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronUp, Clock, Hand, Headphones, Languages, Mic, MicOff, PhoneOff, Phone, Plus, UserPlus, Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
 import FlagEmoji from '@/components/flag-emoji'
 import { countryFlagEmoji } from '@/lib/nationality'
 import VoiceTalkParticipantStrip, { sameVoiceTalkParticipants, type VoiceTalkParticipantChip } from './VoiceTalkParticipantStrip'
 import { buildClientApiPath, clientApiNamespace, namespaceSupportsVoiceTalk } from '@/lib/api-contract'
 import { useRoomPresence } from '@/lib/room-presence'
-import { rememberLiveRoom } from '@/lib/live-room-bubble'
+import { applyNativeVoiceEvent, rememberLiveRoom } from '@/lib/live-room-bubble'
+import { keepVoiceRoom, leaveVoiceRoom } from '@/lib/leave-voice-room'
 import { voiceStageCopy } from '@/i18n/voice-stage-copy'
 import { voiceRoomsCopy } from '@/i18n/voice-rooms-copy'
 import { voiceRoomCopy } from '@/i18n/voice-room-copy'
@@ -48,8 +49,9 @@ const INTERPRET_WALLET_POLL_MS = 15_000
 export const NATIVE_VOICE_EVENT = 'mingle:native-voice'
 const MAX_SEATS = VOICE_TALK_MAX_SEATS
 
-// `role` and `handRaised` come with an open room's call (it has a stage).
-type CallParticipant = { userId: string; name: string | null; image: string | null; country?: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean }
+// `role`, `handRaised` and `invited` come with an open room's call (it has a
+// stage); `away` is Royce in Royce's own room, shown there while not connected.
+type CallParticipant = { userId: string; name: string | null; image: string | null; country?: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean; invited?: boolean; away?: boolean }
 // `startedBy` comes from servers that send it.
 type StatusCall = { id: string; startedAt?: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null } | null
 // `lang` and `micOn` come from app builds that share them; older builds send neither.
@@ -186,6 +188,8 @@ export function voiceStagePromotionRejoins(snapshot: { canPublish?: unknown } | 
   return typeof snapshot?.canPublish !== 'boolean'
 }
 const RESEAT_MIN_GAP_MS = 15_000
+/** The app reads the call every 3 seconds; an answered stage invitation is not shown again by a late read. */
+const STAGE_INVITE_ANSWERED_MS = 5_000
 
 export function isVoiceTalkAvailable(): boolean {
   // The app shell's bridge alone is not enough: apps before 2.5.0 have it but no voice host.
@@ -219,12 +223,19 @@ export function giveUpVoiceStageSeat(conversationId: string): void {
 
 /** Joins the room's call, starting it when none is live (one call per room, kept by the server). */
 export function joinVoiceTalk(input: { conversationId: string; title?: string; lang: string }) {
+  // Coming back into a room this phone was on its way out of.
+  keepVoiceRoom(input.conversationId)
   // The live room bubble names the room, and "undo" after leaving from it joins again in this language.
   rememberLiveRoom(input.conversationId, { title: input.title, lang: input.lang })
   post({
     type: 'native_voice_open',
     payload: { conversationId: input.conversationId, title: input.title, lang: input.lang, interpret: false },
   })
+}
+
+/** This phone is out of the call it is in, if any. */
+export function closeVoiceTalk() {
+  post({ type: 'native_voice_close' })
 }
 
 /** Switches the voice this phone sends into the call. */
@@ -340,6 +351,8 @@ export type VoiceTalkPanelProps = {
   variant?: 'panel' | 'room' | 'duo'
   /** 'room' and 'duo': the stage's height in px (0 when gone), so the chat starts below it. */
   onHeightChange?: (heightPx: number) => void
+  /** 'room' only: this viewer left the voice talk, and with it the room (owner, 2026-12-25): the screen closes. */
+  onRoomLeft?: () => void
   /** 'duo' only: the call is over (or was hung up here): the screen closes. */
   onDuoCallClose?: () => void
   /** 'duo' only: this viewer is speaking into the call (their face in the bottom bar ripples). */
@@ -592,10 +605,22 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   }
   if (confirmLeave && !joined) setConfirmLeave(false)
 
+  const stage = useMemo(() => resolveVoiceStage(call, viewerUserId), [call, viewerUserId])
+  // The host asks this listener up on the stage (owner, 2026-12-25: never put
+  // there without a yes). Once answered it stays closed for a moment: a status
+  // read before the answer still says "invited".
+  const [stageInviteAnswered, setStageInviteAnswered] = useState(false)
+  useEffect(() => {
+    if (!stageInviteAnswered) return
+    const timer = window.setTimeout(() => setStageInviteAnswered(false), STAGE_INVITE_ANSWERED_MS)
+    return () => window.clearTimeout(timer)
+  }, [stageInviteAnswered])
+  const stageInviteOpen = joined && stage.myInvited && !stageInviteAnswered
+
   // The native ad banner draws above the page: a dialog's dark veil cannot
   // cover it, and a card low on the screen would sit half under it. It is
-  // hidden while any of the three (start/join, leave, incoming call) is up.
-  const dialogOpen = startPrompt || confirmLeave || incomingOffered
+  // hidden while any of them (start/join, leave, incoming call, stage invitation) is up.
+  const dialogOpen = startPrompt || confirmLeave || incomingOffered || stageInviteOpen
   // The call screen of a 1:1 voice talk is the whole screen: no banner over it.
   useNativeBannerSuppression(dialogOpen || duoVariant)
 
@@ -604,6 +629,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     if (call) setDeclinedCallId(call.id)
   }, [call, setDeclinedCallId])
 
+  const roomVariant = props.variant === 'room'
+  const onRoomLeft = props.onRoomLeft
   const leave = useCallback(() => {
     setConfirmLeave(false)
     onListenOnlyChange?.(false)
@@ -619,15 +646,27 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
       const localId = viewerUserId ?? room?.members.find((member) => member.isLocal)?.userId ?? null
       if (localId) setCall({ ...call, participants: call.participants.filter((p) => p.userId !== localId) })
       // Leaving by choice gives up a seat on the stage too.
-      if (call.stage) giveUpVoiceStageSeat(conversationId)
+      if (call.stage && !roomVariant) giveUpVoiceStageSeat(conversationId)
     }
-    post({ type: 'native_voice_close' })
-  }, [call, conversationId, onListenOnlyChange, room, setDeclinedCallId, viewerUserId])
+    closeVoiceTalk()
+    if (!roomVariant) return
+    // A voice room is its voice talk: out of one is out of the other, and back
+    // to where the room was opened from. No bubble for a room just left.
+    applyNativeVoiceEvent({ type: 'state', phase: 'left', conversationId })
+    void leaveVoiceRoom(conversationId)
+    onRoomLeft?.()
+  }, [call, conversationId, onListenOnlyChange, onRoomLeft, room, roomVariant, setDeclinedCallId, viewerUserId])
 
   // Seats: who is in the call (live LiveKit view when joined, else the API's).
   const seats = useMemo(() => {
+    // Royce in Royce's own room, while not connected to its call: first on the stage, no microphone.
+    const away: VoiceTalkSeat[] = joined && room
+      ? (call?.participants ?? [])
+          .filter((p) => p.away && !room.members.some((m) => m.userId === p.userId))
+          .map((p) => ({ key: p.userId, userId: p.userId, name: p.name || '', isLocal: false, isSpeaking: false, image: p.image, country: p.country ?? null, lang: p.speechLanguage || '', micOn: false, away: true }))
+      : []
     const people: VoiceTalkSeat[] = joined && room
-      ? room.members.map((m) => ({
+      ? [...away, ...room.members.map((m) => ({
           key: m.identity,
           userId: m.userId,
           name: m.name,
@@ -638,7 +677,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
           lang: m.lang || (m.isLocal ? myLang : '') || call?.participants.find((p) => p.userId === m.userId)?.speechLanguage || '',
           // My own switch shows at once; the others' comes from the call.
           micOn: m.isLocal ? !listenOnly : m.micOn !== false,
-        }))
+        }))]
       : (call?.participants ?? []).map((p) => ({
           key: p.userId,
           userId: p.userId,
@@ -648,7 +687,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
           image: p.image,
           country: p.country ?? null,
           lang: p.speechLanguage || '',
-          micOn: true,
+          micOn: !p.away,
+          ...(p.away ? { away: true } : {}),
         }))
     return people.slice(0, MAX_SEATS)
   }, [call, joined, listenOnly, myLang, room])
@@ -656,7 +696,6 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   // An open room's call has a stage: speakers on it, listeners below.
   const stageCopy = voiceStageCopy(props.uiLocale)
   const roomsCopy = voiceRoomsCopy(props.uiLocale)
-  const stage = useMemo(() => resolveVoiceStage(call, viewerUserId), [call, viewerUserId])
   const stageSeats = useMemo(
     () => (stage.enabled ? seats.filter((seat) => !stage.listenerIds.has(seat.userId)) : seats),
     [seats, stage],
@@ -668,7 +707,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     return () => window.clearTimeout(timer)
   }, [stageNote])
   const [stageBusy, setStageBusy] = useState(false)
-  const stageAct = useCallback(async (action: 'raise' | 'lower' | 'invite' | 'remove' | 'step_down' | 'step_up', userId?: string) => {
+  const stageAct = useCallback(async (action: 'raise' | 'lower' | 'invite' | 'accept_invite' | 'decline_invite' | 'remove' | 'step_down' | 'step_up', userId?: string) => {
     if (stageBusy) return
     setStageBusy(true)
     try {
@@ -677,14 +716,20 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action, ...(userId ? { userId } : {}) }),
       })
-      const body = await response.json().catch(() => null) as { call?: StatusCall; error?: string } | null
-      if (response.ok && body?.call) setCall(body.call)
-      else setStageNote(body?.error === 'stage_full' ? stageCopy.stageFull : stageCopy.failed)
+      const body = await response.json().catch(() => null) as { call?: StatusCall; error?: string; invited?: string | null } | null
+      if (response.ok && body?.call) {
+        setCall(body.call)
+        if (body.invited) setStageNote(stageCopy.inviteSent)
+      } else setStageNote(body?.error === 'stage_full' ? stageCopy.stageFull : stageCopy.failed)
     } catch {
       setStageNote(stageCopy.failed)
     }
     setStageBusy(false)
-  }, [conversationId, stageBusy, stageCopy.failed, stageCopy.stageFull])
+  }, [conversationId, stageBusy, stageCopy.failed, stageCopy.inviteSent, stageCopy.stageFull])
+  const answerStageInvite = useCallback((yes: boolean) => {
+    setStageInviteAnswered(true)
+    void stageAct(yes ? 'accept_invite' : 'decline_invite')
+  }, [stageAct])
 
   // "Come into the voice talk", put in the chat again: the first card has long scrolled away.
   const [inviteBusy, setInviteBusy] = useState(false)
@@ -756,7 +801,6 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   // Room members who are not in the call, shown small under the seats.
   const presence = useRoomPresence(conversationId)
   const [roomMembers, setRoomMembers] = useState<RoomMemberSummary[]>([])
-  const roomVariant = props.variant === 'room'
   const panelShown = joined || !!error || roomVariant
 
   // A folded stage opens again when someone steps onto it (owner, 2026-12-12):
@@ -781,8 +825,9 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     return () => { cancelled = true }
   }, [conversationId, panelShown])
   const bystanders = useMemo(
-    () => resolveVoiceTalkBystanders({ members: roomMembers, seatUserIds: seats.map((seat) => seat.userId), presence, viewerUserId }),
-    [presence, roomMembers, seats, viewerUserId],
+    // Nobody is in a voice room without being in its talk.
+    () => (roomVariant ? [] : resolveVoiceTalkBystanders({ members: roomMembers, seatUserIds: seats.map((seat) => seat.userId), presence, viewerUserId })),
+    [presence, roomMembers, roomVariant, seats, viewerUserId],
   )
 
   // The voice room's stage tells the room how tall it is: the chat starts below it.
@@ -838,6 +883,47 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             className="h-11 rounded-xl bg-rose-500 text-[0.92rem] font-semibold text-white active:bg-rose-600"
           >
             {copy.leave}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null
+
+  // The host's invitation to the stage. It is answered with one of its two
+  // buttons: a tap beside it neither accepts nor refuses.
+  const stageHost = call?.participants.find((p) => p.userId === call.stage?.hostUserId) ?? null
+  const stageHostName = (stageHost?.name ?? '').trim()
+  const stageInviteTitle = stageHostName ? stageCopy.inviteTitle(stageHostName) : stageCopy.inviteTitleNoName
+  const stageInviteDialog = stageInviteOpen ? (
+    <div className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center bg-black/35 px-8" data-qa="voice-stage-invite-dialog">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={stageInviteTitle}
+        className="w-full max-w-[300px] rounded-2xl bg-white p-5 shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
+      >
+        <span className="mx-auto flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-amber-100 text-[1.3rem] font-bold text-amber-800 ring-2 ring-amber-300">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {stageHost?.image ? <img src={stageHost.image} alt="" className="h-full w-full object-cover" /> : <Mic size={26} strokeWidth={2.2} aria-hidden="true" />}
+        </span>
+        <p className="mt-3 text-center text-[1.02rem] font-semibold leading-snug text-gray-900 [overflow-wrap:anywhere]">{stageInviteTitle}</p>
+        <p className="mt-1 text-center text-[0.85rem] text-gray-500">{stageCopy.inviteHint}</p>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-qa="voice-stage-invite-decline"
+            onClick={() => answerStageInvite(false)}
+            className="min-h-11 rounded-xl bg-gray-100 px-2 text-[0.92rem] font-semibold text-gray-700 active:bg-gray-200"
+          >
+            {stageCopy.inviteDecline}
+          </button>
+          <button
+            type="button"
+            data-qa="voice-stage-invite-accept"
+            onClick={() => answerStageInvite(true)}
+            className="min-h-11 rounded-xl bg-amber-400 px-2 text-[0.92rem] font-semibold text-white active:bg-amber-500"
+          >
+            {stageCopy.inviteAccept}
           </button>
         </div>
       </div>
@@ -1018,7 +1104,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   // How a call starts (see takeVoiceTalkDefault): not read aloud, and
   // translated once somebody else is in it.
   const walletExhausted = isCoinBillingActive(coinWallet) && coinWallet?.exhausted === true
-  const translateByDefault = connected && voiceTalkTranslatesByDefault(seats)
+  const translateByDefault = connected && voiceTalkTranslatesByDefault(seats.filter((seat) => !seat.away))
   useEffect(() => {
     if (!connected) return
     if (takeVoiceTalkDefault('quiet', conversationId)) onListenDefaultOff?.()
@@ -1131,6 +1217,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
       <>
         {leaveDialog}
         {startDialog}
+        {stageInviteDialog}
         <div ref={roomStageRef} className="pointer-events-none absolute inset-x-0 z-30" style={{ top: props.topOffset }}>
           <VoiceRoomStage
             labels={{
@@ -1149,6 +1236,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
               audience: roomCopy.audience(stage.listeners.length + bystanders.length),
               quiet: roomCopy.quiet,
               toStage: stageCopy.toStage,
+              invited: stageCopy.invited,
               offStage: stageCopy.offStage,
               stepDown: stageCopy.stepDown,
               stepUp: stageCopy.stepUp,
@@ -1212,6 +1300,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     <>
     {leaveDialog}
     {startDialog}
+    {stageInviteDialog}
     {incomingCard}
     {/* Flat across the top (owner, 2026-11-25): a strip flush under the top bar, edge to edge, not a floating card. */}
     <div className="pointer-events-none absolute inset-x-0 z-30" style={{ top: props.topOffset }}>
@@ -1343,7 +1432,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
 
               {stage.enabled && stage.listeners.length > 0 ? (
                 // The people who only listen. A raised hand shows on the face; the
-                // host's tap puts that person on the stage.
+                // host's tap puts that person on the stage, or asks one who did not raise it.
                 <div data-qa="voice-stage-listeners" className="border-t border-gray-100 px-3 pb-2 pt-2">
                   <p className="pb-1.5 text-[0.72rem] font-semibold text-gray-500">{stageCopy.listeners} {stage.listeners.length}</p>
                   <div className="flex flex-wrap gap-x-2.5 gap-y-2">
@@ -1360,8 +1449,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
                             </span>
                           ) : null}
                           {stage.isHost ? (
-                            <span aria-hidden="true" className="absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
-                              <ArrowUp size={10} strokeWidth={2.8} />
+                            <span aria-hidden="true" className={`absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-white shadow ${listener.invited ? 'bg-slate-400' : 'bg-emerald-500'}`}>
+                              {listener.invited ? <Clock size={10} strokeWidth={2.8} /> : <ArrowUp size={10} strokeWidth={2.8} />}
                             </span>
                           ) : null}
                         </span>
@@ -1371,8 +1460,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
                           key={listener.userId}
                           type="button"
                           data-qa="voice-stage-invite"
-                          aria-label={`${stageCopy.toStage}: ${listener.name || ''}`}
-                          title={stageCopy.toStage}
+                          aria-label={`${listener.invited ? stageCopy.invited : stageCopy.toStage}: ${listener.name || ''}`}
+                          title={listener.invited ? stageCopy.invited : stageCopy.toStage}
                           disabled={stageBusy}
                           onClick={() => void stageAct('invite', listener.userId)}
                           className="disabled:opacity-50"
@@ -1592,6 +1681,8 @@ type VoiceTalkSeat = {
   lang: string
   /** False = listen only: a mute icon covers the avatar. */
   micOn: boolean
+  /** Shown on the stage, not connected to the call (Royce in Royce's own room). */
+  away?: boolean
 }
 
 /**

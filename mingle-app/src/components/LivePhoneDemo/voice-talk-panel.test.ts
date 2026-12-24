@@ -184,9 +184,21 @@ describe('leaving a call', () => {
   it('hides the panel and empties this phone\'s seat at once, before the app answers', () => {
     const leave = panelSource.slice(panelSource.indexOf('const leave = useCallback(() => {'), panelSource.indexOf('// Seats: who is in the call'))
     expect(leave.indexOf("setPhase('left')")).toBeGreaterThan(0)
-    expect(leave.indexOf("setPhase('left')")).toBeLessThan(leave.indexOf("post({ type: 'native_voice_close' })"))
+    expect(leave.indexOf("setPhase('left')")).toBeLessThan(leave.indexOf('closeVoiceTalk()'))
     expect(leave).toContain('setDeclinedCallId(call.id)')
     expect(leave).toContain('participants: call.participants.filter((p) => p.userId !== localId)')
+  })
+
+  // Owner, 2026-12-25: "보이스톡 밖으로 나가면 바로 대화방에서도 나가져야돼".
+  it('leaves a voice room with its talk and closes the screen; a chat room stays open', () => {
+    const leave = panelSource.slice(panelSource.indexOf('const leave = useCallback(() => {'), panelSource.indexOf('// Seats: who is in the call'))
+    const roomOnly = leave.slice(leave.indexOf('if (!roomVariant) return'))
+    expect(roomOnly).toContain('void leaveVoiceRoom(conversationId)')
+    expect(roomOnly).toContain('onRoomLeft?.()')
+    expect(leave.indexOf('closeVoiceTalk()')).toBeLessThan(leave.indexOf('if (!roomVariant) return'))
+    expect(liveDemoSource).toContain('onRoomLeft={onBack}')
+    // Leaving or deleting the room from its menu ends the talk too.
+    expect(liveDemoSource.split('if (voiceTalkState.joined) closeVoiceTalk()').length - 1).toBe(2)
   })
 })
 

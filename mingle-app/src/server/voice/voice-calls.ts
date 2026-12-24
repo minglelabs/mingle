@@ -125,6 +125,10 @@ export type VoiceCallView = {
     role: VoiceRole;
     /** A listener asking for the stage. */
     handRaised: boolean;
+    /** The host asked this listener up on the stage, and waits for an answer (voice-stage-invites.ts). */
+    invited?: boolean;
+    /** Shown in the call but not connected to it: Royce in Royce's room (royce-room.ts). */
+    away?: boolean;
   }>;
 };
 
@@ -206,7 +210,7 @@ export async function joinVoiceCall(
      * VOICE_STAGE_RECONNECT_MS of leaving it. Later than that they come in
      * listening. Left out: a chat room's call, where everyone speaks.
      *
-     * `open` (the lounge, owner 2026-12-08): the call is always on, and taking
+     * `open` (Royce's room, owner 2026-12-08): the call is always on, and taking
      * the mic is going up on the stage. Everyone comes in listening, the one
      * who happens to start the call too; a listener steps up on their own.
      */

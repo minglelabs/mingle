@@ -16,6 +16,7 @@ import { createPortal } from "react-dom";
 import { RoomMemberFace, RoomMemberPhotoCluster } from "@/components/room-member-photos";
 import { liveRoomBubbleCopy } from "@/i18n/live-room-bubble-copy";
 import { voiceTalkCopy } from "@/i18n/voice-talk-copy";
+import { keepVoiceRoom, leaveVoiceRoomAfter } from "@/lib/leave-voice-room";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
 import { isVoiceTabPath, pushRoomOverVoiceTab, replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
@@ -143,6 +144,8 @@ export default function LiveRoomBubble({
       // The bubble goes at once; the app's own "left" follows.
       applyNativeVoiceEvent({ type: "state", phase: "left", conversationId: view.conversationId });
       setLeft({ conversationId: view.conversationId });
+      // Out of a voice room's talk is out of the room, once "undo" is gone.
+      if (view.isVoiceRoom) leaveVoiceRoomAfter(view.conversationId, UNDO_MS);
     } else {
       getLiveRoomHandlers().stopStt?.(view.conversationId);
     }
@@ -150,6 +153,7 @@ export default function LiveRoomBubble({
 
   const undoLeave = useCallback(() => {
     if (!left) return;
+    keepVoiceRoom(left.conversationId);
     const room = getRememberedLiveRoom(left.conversationId);
     postToApp({
       type: "native_voice_open",

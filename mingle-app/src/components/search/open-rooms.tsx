@@ -8,6 +8,7 @@
 import LiveBars from "@/components/live-bars";
 import { ArrowRight, Gamepad2, Loader2, Lock, MessageCircle, Plus, UserRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import FlagEmoji from "@/components/flag-emoji";
 import LanguageFlag from "@/components/language-flag";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { liveRoomsCopy } from "@/i18n/live-rooms-copy";
@@ -24,7 +25,9 @@ import {
   type OpenRoomCard,
   type OpenRoomPerson,
 } from "@/lib/open-room";
-import { displayRoomTitle } from "@/lib/voice-lounge-title";
+import { VOICE_ROOM_LEFT_EVENT } from "@/lib/leave-voice-room";
+import { countryFlagEmoji } from "@/lib/nationality";
+import { displayRoomTitle } from "@/lib/royce-room-title";
 
 /** The voice room this phone is in now. */
 export type CurrentVoiceRoom = {
@@ -165,6 +168,18 @@ export default function OpenRooms({
       window.clearInterval(timer);
     };
   }, [load]);
+
+  // Just left a voice room (its screen, or the bubble): not "in it" any more.
+  useEffect(() => {
+    if (!isVoiceList) return;
+    const onLeft = (event: Event) => {
+      const id = (event as CustomEvent<{ conversationId?: string }>).detail?.conversationId;
+      setRooms((current) => current?.map((room) => (room.id === id ? { ...room, isMember: false } : room)) ?? null);
+      void load();
+    };
+    window.addEventListener(VOICE_ROOM_LEFT_EVENT, onLeft);
+    return () => window.removeEventListener(VOICE_ROOM_LEFT_EVENT, onLeft);
+  }, [isVoiceList, load]);
 
   const count = rooms?.length ?? null;
   useEffect(() => {
@@ -348,6 +363,20 @@ function Face({ person, size }: { person: OpenRoomPerson; size: number }) {
   );
 }
 
+/** A face with its nationality at the bottom left (owner, 2026-12-25), as on the stage inside. */
+function FaceWithFlag({ person, size }: { person: OpenRoomPerson; size: number }) {
+  return (
+    <span className="relative inline-flex shrink-0" data-qa="open-room-face" data-country={person.country ?? undefined}>
+      <Face person={person} size={size} />
+      {person.country ? (
+        <span aria-hidden="true" className="pointer-events-none absolute -bottom-1 -left-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-px shadow-[0_0_0_1px_rgba(15,23,42,0.08)]">
+          <FlagEmoji emoji={countryFlagEmoji(person.country)} className="text-[10px] leading-none" />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 function StatusChip({ room, copy }: { room: OpenRoomCard; copy: Copy }) {
   const status = openRoomStatus(room);
   if (status === "voice") {
@@ -491,14 +520,7 @@ function OpenRoomRow({ room, copy, busy, onEnter }: { room: OpenRoomCard; copy: 
       onClick={onEnter}
       className={`block w-full rounded-2xl border p-3.5 text-start transition disabled:opacity-70 ${shut ? "border-gray-200 bg-gray-50 opacity-70" : "border-gray-200 bg-white active:scale-[0.99] active:bg-gray-50"}`}
     >
-      <span className="flex items-center gap-1.5">
-        {room.languages.length > 0 ? (
-          <span className="flex shrink-0 gap-0.5 text-[13px] leading-none" aria-hidden="true">
-            {room.languages.map((language) => (
-              <LanguageFlag key={language} language={language} className="text-[13px] leading-none" />
-            ))}
-          </span>
-        ) : null}
+      {room.topic || room.womenOnly || room.hasPassword ? <span className="mb-1.5 flex items-center gap-1.5">
         {room.topic ? (
           <span className="min-w-0 truncate rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">#{room.topic}</span>
         ) : null}
@@ -510,19 +532,19 @@ function OpenRoomRow({ room, copy, busy, onEnter }: { room: OpenRoomCard; copy: 
         ) : null}
         <span className="flex-1" />
         {room.hasPassword ? <Lock size={14} strokeWidth={2.4} className="shrink-0 text-gray-400" aria-hidden="true" /> : null}
-      </span>
-      <span className="mt-1.5 line-clamp-2 block text-[15px] font-semibold leading-snug text-slate-900">{displayRoomTitle(room.title, copy.locale)}</span>
+      </span> : null}
+      <span className="line-clamp-2 block text-[15px] font-semibold leading-snug text-slate-900">{displayRoomTitle(room.title, copy.locale)}</span>
       <span className="mt-1.5 block"><StatusChip room={room} copy={copy} /></span>
       <span className="mt-2.5 flex items-center gap-2">
         {room.owner ? (
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
-            <Face person={room.owner} size={24} />
+            <FaceWithFlag person={room.owner} size={30} />
             <span className="min-w-0 truncate text-[12px] text-gray-600">{room.owner.name || copy.host}</span>
           </span>
         ) : <span className="flex-1" />}
         {faces.length > 0 ? (
-          <span className="flex shrink-0 -space-x-1.5">
-            {faces.map((member) => <Face key={member.userId} person={member} size={22} />)}
+          <span className="flex shrink-0 -space-x-0.5">
+            {faces.map((member) => <FaceWithFlag key={member.userId} person={member} size={28} />)}
           </span>
         ) : null}
         <span className="shrink-0 text-[12px] tabular-nums text-gray-500">{copy.members(room.memberCount)}</span>

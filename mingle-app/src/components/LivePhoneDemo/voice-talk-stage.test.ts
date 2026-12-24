@@ -63,6 +63,19 @@ describe('voice talk stage: the panel', () => {
     expect(panelSource).toContain('stage.enabled && stage.isHost && s && s.userId !== viewerUserId')
   })
 
+  it('asks an invited listener instead of putting them on the stage', () => {
+    const listeners = [{ userId: 'me', name: 'Me', image: null, role: 'listener', invited: true }, { userId: 'ken', name: 'Ken', image: null, role: 'listener' }]
+    const mine = resolveVoiceStage({ participants: listeners, stage: { hostUserId: 'host' } }, 'me')
+    expect(mine.myInvited).toBe(true)
+    expect(mine.listeners.map((listener) => listener.invited)).toEqual([true, false])
+    expect(resolveVoiceStage({ participants: listeners, stage: { hostUserId: 'host' } }, 'ken').myInvited).toBe(false)
+    expect(resolveVoiceStage({ participants: [{ userId: 'me', name: 'Me', image: null, role: 'speaker', invited: true }], stage: { hostUserId: 'host' } }, 'me').myInvited).toBe(false)
+    expect(panelSource).toContain('data-qa="voice-stage-invite-dialog"')
+    expect(panelSource).toContain("stageAct(yes ? 'accept_invite' : 'decline_invite')")
+    // In the voice room and in an open chat room's panel.
+    expect(panelSource.split('{stageInviteDialog}').length - 1).toBe(2)
+  })
+
   it('lets someone the host put on the stage step off it', () => {
     expect(panelSource).toContain("stage.enabled && joined && stage.myRole === 'speaker' && !stage.isHost")
     expect(panelSource).toContain("stageAct('step_down')")
@@ -92,8 +105,8 @@ describe('voice talk stage: the panel', () => {
 
   it('has a stage only for an open room, and takes the voice away on the media server', () => {
     expect(controllerSource).toContain('if (!channel?.isPublic) return null;')
-    // The lounge's host is the team account that is always in it; any other open room's is who made it.
-    expect(controllerSource).toContain('return loungeHost ? { hostUserId: loungeHost, open: true } : { hostUserId: channel.ownerUserId };')
+    // Anyone steps up in Royce's always-open room; any other open room's host is who made it.
+    expect(controllerSource).toContain('return royce ? { hostUserId: royce, open: true } : { hostUserId: channel.ownerUserId };')
     expect(controllerSource).toContain('canPublish: self?.role !== "listener",')
     expect(controllerSource).toContain('canPublish: result.changed.role === "speaker"')
   })
@@ -101,6 +114,7 @@ describe('voice talk stage: the panel', () => {
   it('has its words in all 15 languages', () => {
     for (const locale of LEGAL_DOCUMENT_LOCALES) {
       for (const value of Object.values(voiceStageCopy(locale))) expect(value).toBeTruthy()
+      expect(voiceStageCopy(locale).inviteTitle('Mina')).toContain('Mina')
     }
     expect(voiceStageCopy('ko').raiseHand).toBe('손들기')
   })

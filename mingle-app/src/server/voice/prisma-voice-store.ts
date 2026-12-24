@@ -7,6 +7,7 @@ import {
 } from "@/lib/voice-call-message";
 import { VOICE_CALL_JOINED_EVENT_TYPE, VOICE_CALL_LEFT_EVENT_TYPE } from "@/server/voice/voice-talk-presence";
 import type { VoiceCallRecord, VoiceStore, VoiceTx } from "@/server/voice/voice-calls";
+import { leaveVoiceRoomLater, stayInVoiceRoom } from "@/server/voice/voice-room-leave";
 
 // Event recorded on the room's timeline when a call ends. The chat UI can
 // render it as "Voice talk 12:34"; metadata carries the numbers.
@@ -24,12 +25,15 @@ const callSelect = {
 
 type PrismaTx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
-/** What open rooms have to load once the change is committed. */
-type RoomChange = { sessionKey: string | null; listsToo: boolean };
+/**
+ * What open rooms have to load once the change is committed, and who came into
+ * the talk or is out of it (in a voice room, out of the room too: voice-room-leave.ts).
+ */
+type RoomChange = { sessionKey: string | null; listsToo: boolean; inTalk: Map<string, boolean> };
 
 function bindTx(tx: PrismaTx, change: RoomChange): VoiceTx {
   // Only a call the room was told of ("<name> started a voice talk") says who
-  // comes and goes: not the lounge, whose talk is always on, nor the hidden
+  // comes and goes: not Royce's room, whose talk is always on, nor the hidden
   // room of a 1:1 voice talk from a post.
   const announced = async (channelId: string, callId: string) => {
     const channel = await tx.appConversationChannel.findUnique({
@@ -80,6 +84,7 @@ function bindTx(tx: PrismaTx, change: RoomChange): VoiceTx {
       }));
     },
     async upsertActiveParticipant(input) {
+      change.inTalk.set(input.userId, true);
       await tx.appVoiceCallParticipant.upsert({
         where: { callId_userId: { callId: input.callId, userId: input.userId } },
         create: {
@@ -138,10 +143,11 @@ function bindTx(tx: PrismaTx, change: RoomChange): VoiceTx {
       });
     },
     async markParticipantLeft(input) {
-      await tx.appVoiceCallParticipant.updateMany({
+      const { count } = await tx.appVoiceCallParticipant.updateMany({
         where: { callId: input.callId, userId: input.userId, leftAt: null },
         data: { leftAt: input.at },
       });
+      if (count > 0) change.inTalk.set(input.userId, false);
     },
     async countAllParticipants(callId) {
       return tx.appVoiceCallParticipant.count({ where: { callId } });
@@ -152,6 +158,8 @@ function bindTx(tx: PrismaTx, change: RoomChange): VoiceTx {
         data: { status: "ended", endedAt: input.at, durationSec: input.durationSec },
       });
       if (result.count === 1) {
+        const stillIn = await tx.appVoiceCallParticipant.findMany({ where: { callId: input.callId, leftAt: null }, select: { userId: true } });
+        for (const { userId } of stillIn) change.inTalk.set(userId, false);
         await tx.appVoiceCallParticipant.updateMany({
           where: { callId: input.callId, leftAt: null },
           data: { leftAt: input.at },
@@ -228,13 +236,17 @@ async function tellRoom(change: RoomChange): Promise<void> {
 
 export const prismaVoiceStore: VoiceStore = {
   async withChannelLock(channelId, fn) {
-    const change: RoomChange = { sessionKey: null, listsToo: false };
+    const change: RoomChange = { sessionKey: null, listsToo: false, inTalk: new Map() };
     const result = await prisma.$transaction(async (tx) => {
       // Serialize joins/leaves per channel so the 8-person cap and the
       // single-live-call rule hold under concurrent requests.
       await tx.$queryRaw`SELECT id FROM app.app_conversation_channels WHERE id = ${channelId} FOR UPDATE`;
       return fn(bindTx(tx, change));
     });
+    for (const [userId, inTalk] of change.inTalk) {
+      if (inTalk) stayInVoiceRoom(channelId, userId);
+      else leaveVoiceRoomLater(channelId, userId);
+    }
     void tellRoom(change);
     return result;
   },

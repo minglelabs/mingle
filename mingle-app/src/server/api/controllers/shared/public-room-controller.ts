@@ -23,7 +23,7 @@ import { parseRoomCode } from "@/lib/room-code";
 import { normalizeOpenRoomTitle, normalizeOpenRoomTopic, readOpenRoomPassword } from "@/lib/open-room";
 import { prisma } from "@/lib/prisma";
 import { createReport, normalizeReportMessage, normalizeReportReason } from "@/server/reports/report-service";
-import { getVoiceLounge } from "@/server/voice-lounge";
+import { getRoyceRoom } from "@/server/voice/royce-room";
 
 export const runtime = "nodejs";
 
@@ -87,7 +87,7 @@ export async function getOpenRoomsResponse(request: NextRequest) {
   const [listed, alwaysOpen] = await Promise.all([
     listOpenRooms(userId || null, { query, voiceRooms }),
     // @royce's always-open room is the first voice room, in the same list as the rest (owner, 2026-12-24).
-    voiceRooms && !query.trim() ? readVoiceLounge(userId) : null,
+    voiceRooms && !query.trim() ? readRoyceRoom(userId) : null,
   ]);
   const rooms = alwaysOpen ? [alwaysOpen, ...listed.filter((room) => room.id !== alwaysOpen.id)] : listed;
   // A woman may make a women-only room: the sheet shows that choice to her only.
@@ -100,17 +100,11 @@ async function isWoman(userId: string): Promise<boolean> {
   return user?.gender === "female";
 }
 
-function readVoiceLounge(userId: string) {
-  return getVoiceLounge(userId || null).catch((error) => {
-    console.error("[voice-rooms] lounge_failed", error instanceof Error ? error.message : "unknown");
+function readRoyceRoom(userId: string) {
+  return getRoyceRoom(userId || null).catch((error) => {
+    console.error("[royce-room] read_failed", error instanceof Error ? error.message : "unknown");
     return null;
   });
-}
-
-/** GET — the always-open lounge alone, as an open-room card (null when it cannot be made). Read by pages opened before it was in the list. */
-export async function getVoiceLoungeResponse(request: NextRequest) {
-  const lounge = await readVoiceLounge(await resolveUserId(request).catch(() => ""));
-  return NextResponse.json({ lounge }, { headers: { "cache-control": "no-store" } });
 }
 
 /** POST { title, topic?, password?, locale?, voiceRoom? } — make an open room from Explore, or a voice room from the voice-room tab. */

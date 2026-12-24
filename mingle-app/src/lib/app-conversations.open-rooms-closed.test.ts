@@ -43,7 +43,7 @@ beforeEach(() => {
   mocks.userFindUnique.mockResolvedValue(null);
 });
 
-vi.mock("@/server/voice/lounge-residents", () => ({ readLoungeResidents: async () => ({ loungeId: "lounge", residents: [{ userId: "resident", name: "R", image: null }] }) }));
+vi.mock("@/server/voice/royce-room-id", () => ({ readRoyceRoomIds: async () => ({ roomId: "royce-room", oldLoungeId: "old-lounge" }) }));
 
 describe("listOpenRooms: rooms nobody is in are closed", () => {
   it("lists a voice room only while someone is in its voice talk, counting only them", async () => {
@@ -61,29 +61,31 @@ describe("listOpenRooms: rooms nobody is in are closed", () => {
     expect(rooms.map((entry) => entry.id)).toEqual(["live-voice"]);
     expect(rooms[0]).toMatchObject({ memberCount: 2, voiceCallParticipantCount: 2, isMember: false });
     expect(rooms[0].members.map((person) => person.userId)).toEqual(["host", "a"]);
+    // Whose flag stands on each photo.
+    expect(rooms[0].members.map((person) => person.country)).toEqual(["KR", "KR"]);
   });
 
-  it("keeps the lounge (asked for by id) even when nobody is in it", async () => {
+  it("keeps Royce's room (asked for by id) even when nobody is in its talk", async () => {
     mocks.channelFindMany.mockImplementation(async (args: { where: { hashRushActiveAt?: unknown } }) => (
-      args.where.hashRushActiveAt ? [] : [room("lounge", true)]
+      args.where.hashRushActiveAt ? [] : [room("royce-room", true)]
     ));
-    mocks.memberFindMany.mockResolvedValue(["a", "b"].map((userId) => member("lounge", userId)));
+    mocks.memberFindMany.mockResolvedValue([member("royce-room", "host")]);
     mocks.callFindMany.mockResolvedValue([]);
 
-    const rooms = await listOpenRooms("viewer", { ids: ["lounge"], now: T0 });
+    const rooms = await listOpenRooms("viewer", { ids: ["royce-room"], now: T0 });
 
     expect(rooms).toHaveLength(1);
-    // Its people here now are filled in by server/voice-lounge.ts (the call and its residents).
-    expect(rooms[0].voiceCallParticipantCount).toBe(1);
+    // Who is shown in it is filled in by server/voice/royce-room.ts.
+    expect(rooms[0].voiceCallParticipantCount).toBe(0);
   });
 
   // Owner, 2026-12-24: a room stood on the voice tab for a moment and went away.
-  it("leaves the lounge out of the voice rooms, though its residents are in it", async () => {
+  it("leaves Royce's room (put first elsewhere) and the lounge it replaced out of the voice rooms", async () => {
     mocks.channelFindMany.mockImplementation(async (args: { where: { hashRushActiveAt?: unknown } }) => (
-      args.where.hashRushActiveAt ? [] : [room("lounge", true), room("live-voice", true)]
+      args.where.hashRushActiveAt ? [] : [room("royce-room", true), room("old-lounge", true), room("live-voice", true)]
     ));
-    mocks.memberFindMany.mockResolvedValue([member("lounge", "resident"), member("live-voice", "host")]);
-    mocks.callFindMany.mockResolvedValue([{ channelId: "live-voice", participants: [{ userId: "host" }] }]);
+    mocks.memberFindMany.mockResolvedValue([member("royce-room", "host"), member("old-lounge", "host"), member("live-voice", "host")]);
+    mocks.callFindMany.mockResolvedValue(["royce-room", "old-lounge", "live-voice"].map((channelId) => ({ channelId, participants: [{ userId: "host" }] })));
 
     const rooms = await listOpenRooms("viewer", { voiceRooms: true, now: T0 });
 

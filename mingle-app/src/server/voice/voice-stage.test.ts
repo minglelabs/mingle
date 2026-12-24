@@ -1,13 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createMemoryVoiceStore } from "@/server/voice/memory-voice-store";
 import { mintVoiceJoinToken, setRoomParticipantCanPublish, verifyHs256 } from "@/server/voice/livekit-auth";
 import { joinVoiceCall, leaveVoiceCall, reconcileLiveCall, VOICE_STAGE_RECONNECT_MS, VoiceRoomFullError } from "@/server/voice/voice-calls";
 import { changeVoiceStage, isVoiceStageAction, isVoiceStageOpen } from "@/server/voice/voice-stage";
+import { isInvitedToStage, resetStageInvitesForTests, STAGE_INVITE_MS } from "@/server/voice/voice-stage-invites";
 
 const CHANNEL = "room-1";
 const stage = { hostUserId: "host" };
 const join = (store: ReturnType<typeof createMemoryVoiceStore>, userId: string, withStage = true) =>
   joinVoiceCall(store, { channelId: CHANNEL, userId, lang: "ko", interpretOn: false, ...(withStage ? { stage } : {}) });
+/** The listener asks with a raised hand, and the host puts them up. */
+const putOnStage = async (store: ReturnType<typeof createMemoryVoiceStore>, userId: string) => {
+  await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: userId, hostUserId: "host", action: "raise" });
+  return changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: userId });
+};
+beforeEach(() => resetStageInvitesForTests());
 const roleOf = (call: { participants: Array<{ userId: string; role: string }> }, userId: string) =>
   call.participants.find((participant) => participant.userId === userId)?.role;
 
@@ -38,7 +45,7 @@ describe("open room call: who is on the stage when they join", () => {
     const store = createMemoryVoiceStore();
     await join(store, "host");
     await join(store, "guest");
-    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: "guest" });
+    await putOnStage(store, "guest");
     await leaveVoiceCall(store, { channelId: CHANNEL, userId: "guest" });
     expect(roleOf(await join(store, "guest"), "guest")).toBe("speaker");
   });
@@ -52,7 +59,7 @@ describe("open room call: who is on the stage when they join", () => {
     const joinAt = (userId: string, ms: number) => joinVoiceCall(store, { channelId: CHANNEL, userId, lang: "ko", interpretOn: false, stage, now: at(ms) });
     await joinAt("host", 0);
     await joinAt("guest", 0);
-    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: "guest" });
+    await putOnStage(store, "guest");
     await leaveVoiceCall(store, { channelId: CHANNEL, userId: "guest", now: at(60_000) });
     expect(roleOf(await joinAt("guest", 60_000 + VOICE_STAGE_RECONNECT_MS), "guest")).toBe("speaker");
     await leaveVoiceCall(store, { channelId: CHANNEL, userId: "guest", now: at(200_000) });
@@ -64,7 +71,7 @@ describe("open room call: who is on the stage when they join", () => {
     const t0 = new Date("2026-12-12T10:00:00Z");
     await joinVoiceCall(store, { channelId: CHANNEL, userId: "host", lang: "ko", interpretOn: false, stage, now: t0 });
     await joinVoiceCall(store, { channelId: CHANNEL, userId: "guest", lang: "ko", interpretOn: false, stage, now: t0 });
-    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: "guest" });
+    await putOnStage(store, "guest");
     const again = await joinVoiceCall(store, { channelId: CHANNEL, userId: "guest", lang: "ko", interpretOn: false, stage, now: new Date(t0.getTime() + 3_600_000) });
     expect(roleOf(again, "guest")).toBe("speaker");
   });
@@ -76,7 +83,7 @@ describe("open room call: who is on the stage when they join", () => {
     const t0 = new Date();
     await joinVoiceCall(store, { channelId: CHANNEL, userId: "host", lang: "ko", interpretOn: false, stage, now: t0 });
     await joinVoiceCall(store, { channelId: CHANNEL, userId: "guest", lang: "ko", interpretOn: false, stage, now: t0 });
-    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: "guest" });
+    await putOnStage(store, "guest");
     // The guest's app was closed. Found out when they open the room again, an hour later.
     const later = new Date(t0.getTime() + 3_600_000);
     const reconciled = await reconcileLiveCall(store, { channelId: CHANNEL, listIdentities: async () => ["host"], now: later });
@@ -116,10 +123,10 @@ describe("open room call: raising a hand and the host's stage", () => {
 
   it("lets the host take a speaker off the stage, and a speaker step down", async () => {
     const store = await setUp();
-    await act(store, "host", "invite", "guest");
+    await putOnStage(store, "guest");
     const removed = await act(store, "host", "remove", "guest");
     expect(removed.ok && removed.changed).toEqual({ userId: "guest", role: "listener" });
-    await act(store, "host", "invite", "guest");
+    await putOnStage(store, "guest");
     const stepped = await act(store, "guest", "step_down");
     expect(stepped.ok && stepped.changed).toEqual({ userId: "guest", role: "listener" });
   });
@@ -128,10 +135,49 @@ describe("open room call: raising a hand and the host's stage", () => {
     const store = createMemoryVoiceStore();
     await join(store, "host");
     for (let i = 0; i < 8; i += 1) await join(store, `guest-${i}`);
-    for (let i = 0; i < 7; i += 1) await act(store, "host", "invite", `guest-${i}`);
+    for (let i = 0; i < 7; i += 1) await putOnStage(store, `guest-${i}`);
     expect(await act(store, "host", "invite", "guest-7")).toEqual({ ok: false, error: "stage_full" });
     expect(await act(store, "host", "invite", "nobody")).toEqual({ ok: false, error: "invalid_target" });
     expect(await act(store, "host", "remove", "host")).toEqual({ ok: false, error: "invalid_target" });
+  });
+
+  // Owner, 2026-12-25: "방장이 위로 끌어올리는게 강제로 되네. 그러면 안되고 모달을 띄워야함".
+  it("asks a listener who did not raise a hand, and puts them up only on their yes", async () => {
+    const store = await setUp();
+    const asked = await act(store, "host", "invite", "guest");
+    expect(asked).toMatchObject({ ok: true, changed: null, invitedUserId: "guest" });
+    expect(asked.ok && roleOf(asked.call, "guest")).toBe("listener");
+    const yes = await act(store, "guest", "accept_invite");
+    expect(yes.ok && yes.changed).toEqual({ userId: "guest", role: "speaker" });
+    expect(yes.ok && roleOf(yes.call, "guest")).toBe("speaker");
+  });
+
+  it("leaves a listener who says no where they are, and an invitation is used once", async () => {
+    const store = await setUp();
+    expect(await act(store, "guest", "accept_invite")).toEqual({ ok: false, error: "not_invited" });
+    await act(store, "host", "invite", "guest");
+    const no = await act(store, "guest", "decline_invite");
+    expect(no.ok && roleOf(no.call, "guest")).toBe("listener");
+    expect(await act(store, "guest", "accept_invite")).toEqual({ ok: false, error: "not_invited" });
+  });
+
+  it("lets an invitation run out after a minute", async () => {
+    const store = await setUp();
+    const t0 = new Date("2026-12-25T10:00:00Z");
+    await changeVoiceStage(store, { channelId: CHANNEL, actorUserId: "host", hostUserId: "host", action: "invite", targetUserId: "guest", now: t0 });
+    const callId = store.calls[0].id;
+    expect(isInvitedToStage(callId, "guest", t0.getTime() + STAGE_INVITE_MS - 1)).toBe(true);
+    expect(isInvitedToStage(callId, "guest", t0.getTime() + STAGE_INVITE_MS)).toBe(false);
+    expect(isInvitedToStage(callId, "host", t0.getTime())).toBe(false);
+  });
+
+  it("answers stage_full when the last seat went before the yes", async () => {
+    const store = createMemoryVoiceStore();
+    await join(store, "host");
+    for (let i = 0; i < 8; i += 1) await join(store, `guest-${i}`);
+    await act(store, "host", "invite", "guest-7");
+    for (let i = 0; i < 7; i += 1) await putOnStage(store, `guest-${i}`);
+    expect(await act(store, "guest-7", "accept_invite")).toEqual({ ok: false, error: "stage_full" });
   });
 
   it("answers no_call and not_in_call", async () => {
@@ -144,9 +190,9 @@ describe("open room call: raising a hand and the host's stage", () => {
   });
 });
 
-// Owner, 2026-12-08: the lounge's voice talk is always on, and taking the mic is
+// Owner, 2026-12-08: the always-open room's voice talk is always on, and taking the mic is
 // going up on the stage, on one's own.
-describe("the lounge: an open stage", () => {
+describe("the always-open room: an open stage", () => {
   const openStage = { hostUserId: "host", open: true };
   const joinOpen = (store: ReturnType<typeof createMemoryVoiceStore>, userId: string) =>
     joinVoiceCall(store, { channelId: CHANNEL, userId, lang: "ko", interpretOn: false, stage: openStage });
@@ -169,7 +215,7 @@ describe("the lounge: an open stage", () => {
     expect(isVoiceStageAction("step_up")).toBe(true);
   });
 
-  // Found on the phone, 2026-12-08: alone in the lounge, stepping up reconnects
+  // Found on the phone, 2026-12-08: alone in the always-open room, stepping up reconnects
   // the app, which ends the call; the new call put them back in the audience.
   it("keeps the seat of someone alone who stepped up across the reconnect that restarts the call", async () => {
     const store = createMemoryVoiceStore();
@@ -228,10 +274,10 @@ describe("the lounge: an open stage", () => {
     await join(store, "guest");
     expect(await act(store, "guest", "step_up", false)).toEqual({ ok: false, error: "forbidden" });
 
-    const lounge = createMemoryVoiceStore();
-    for (let i = 0; i < 9; i += 1) await joinOpen(lounge, `guest-${i}`);
-    for (let i = 0; i < 8; i += 1) await act(lounge, `guest-${i}`, "step_up", true);
-    expect(await act(lounge, "guest-8", "step_up", true)).toEqual({ ok: false, error: "stage_full" });
+    const full = createMemoryVoiceStore();
+    for (let i = 0; i < 9; i += 1) await joinOpen(full, `guest-${i}`);
+    for (let i = 0; i < 8; i += 1) await act(full, `guest-${i}`, "step_up", true);
+    expect(await act(full, "guest-8", "step_up", true)).toEqual({ ok: false, error: "stage_full" });
   });
 });
 
@@ -241,7 +287,7 @@ describe("a room whose host is not in the call: an open stage", () => {
   const act = (store: ReturnType<typeof createMemoryVoiceStore>, actorUserId: string, action: Parameters<typeof changeVoiceStage>[1]["action"]) =>
     changeVoiceStage(store, { channelId: CHANNEL, actorUserId, hostUserId: "host", action });
 
-  it("is open in the lounge, and anywhere the host is not in the call", () => {
+  it("is open in the always-open room, and anywhere the host is not in the call", () => {
     expect(isVoiceStageOpen({ hostUserId: "host", open: true }, ["host", "guest"])).toBe(true);
     expect(isVoiceStageOpen({ hostUserId: "host" }, ["starter", "guest"])).toBe(true);
     expect(isVoiceStageOpen({ hostUserId: "host" }, [])).toBe(true);

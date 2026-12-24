@@ -25,6 +25,7 @@ describe('durable finalization removal wiring', () => {
   it.each([true, false])('only clears the view after queued removal acceptance (%s), preserving delivery until acknowledgement', async accepted => {
     const clearConversationHistory = vi.fn()
     const onConversationRemoveRequested = vi.fn(async () => accepted)
+    const closeVoiceTalk = vi.fn()
     const toast = { success: vi.fn(), error: vi.fn() }
     await deleteCallback({
       isDeletingConversation: false, conversationId: 'room', isSttSessionRunning: false,
@@ -35,14 +36,18 @@ describe('durable finalization removal wiring', () => {
       isMultiMember: false, toast,
       deleteConversationCopy: { successToastLabel: 'Deleted', errorToastLabel: 'Failed' },
       leaveConversationCopy: {},
+      voiceTalkState: { joined: true }, closeVoiceTalk,
     })()
     expect(onConversationRemoveRequested).toHaveBeenCalledOnce()
     if (accepted) {
       expect(clearConversationHistory).toHaveBeenCalledWith({ preservePendingDelivery: true })
       expect(toast.success).toHaveBeenCalledOnce()
+      // Out of the room is out of its voice talk.
+      expect(closeVoiceTalk).toHaveBeenCalledOnce()
     } else {
       expect(clearConversationHistory).not.toHaveBeenCalled()
       expect(toast.error).toHaveBeenCalledOnce()
+      expect(closeVoiceTalk).not.toHaveBeenCalled()
     }
   })
 })

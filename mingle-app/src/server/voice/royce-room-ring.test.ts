@@ -8,13 +8,13 @@ vi.mock("@/lib/prisma", () => ({ prisma: { user: { findUnique: mocks.findUser },
 vi.mock("@/server/push-notifications", () => ({ sendPushNotificationForVoiceCallStarted: mocks.push }));
 vi.mock("@/server/solapi-sms", () => ({ callWithSolapiVoice: mocks.call, readSolapiConfig: mocks.config }));
 
-import { endLoungeHostRing, HOST_CALL_TEXT, loungeHostRing, MAX_PHONE_CALLS_PER_DAY, resetLoungeHostRingForTests, ringLoungeHost } from "@/server/voice/lounge-host-ring";
+import { endRoyceRing, HOST_CALL_TEXT, royceRing, MAX_PHONE_CALLS_PER_DAY, resetRoyceRingForTests, ringRoyce } from "@/server/voice/royce-room-ring";
 
 const T0 = Date.parse("2026-12-24T14:00:00.000Z");
 const MINUTE = 60_000;
 let operators: string[] = [];
 
-const ring = (visitorUserId: string, stillWaiting: () => Promise<boolean> = async () => true) => ringLoungeHost({
+const ring = (visitorUserId: string, stillWaiting: () => Promise<boolean> = async () => true) => ringRoyce({
   conversationId: "room", callId: "call", visitorUserId, hostUserId: "host", stillWaiting, wait: async () => undefined,
 });
 
@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.setSystemTime(T0);
   vi.spyOn(console, "log").mockImplementation(() => undefined);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
-  resetLoungeHostRingForTests();
+  resetRoyceRingForTests();
   operators = [];
   mocks.findUser.mockImplementation(async ({ where }: { where: { id: string } }) => ({ isOperator: operators.includes(where.id), phoneE164: "+821000000000" }));
   mocks.countDevices.mockResolvedValue(1);
@@ -50,12 +50,12 @@ describe("ringing the host of the always-open room", () => {
 
   it("tells the people waiting, and stops once the host came in", async () => {
     await ring("guest");
-    expect(loungeHostRing("room", T0 + 10_000)).toBe("calling");
-    expect(loungeHostRing("room", T0 + 2 * MINUTE)).toBe("missed");
-    expect(loungeHostRing("room", T0 + 11 * MINUTE)).toBeNull();
-    expect(loungeHostRing("other", T0 + 10_000)).toBeNull();
-    endLoungeHostRing();
-    expect(loungeHostRing("room", T0 + 10_000)).toBeNull();
+    expect(royceRing("room", T0 + 10_000)).toBe("calling");
+    expect(royceRing("room", T0 + 2 * MINUTE)).toBe("missed");
+    expect(royceRing("room", T0 + 11 * MINUTE)).toBeNull();
+    expect(royceRing("other", T0 + 10_000)).toBeNull();
+    endRoyceRing();
+    expect(royceRing("room", T0 + 10_000)).toBeNull();
   });
 
   it("does not ring again for the next guest at once, nor for the same one going in and out", async () => {
@@ -81,7 +81,7 @@ describe("ringing the host of the always-open room", () => {
     await ring("guest");
     expect(mocks.call).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
-    expect(loungeHostRing("room", T0)).toBeNull();
+    expect(royceRing("room", T0)).toBeNull();
   });
 
   it("goes on with the push when the call fails or the day's calls are used up", async () => {
@@ -96,9 +96,9 @@ describe("ringing the host of the always-open room", () => {
     expect(mocks.push).toHaveBeenCalledTimes(3 * (MAX_PHONE_CALLS_PER_DAY + 1));
   });
 
-  it("is rung by joining the lounge's call only, and never by the host", () => {
+  it("is rung by joining the always-open room's call only, and never by the host", () => {
     const source = readFileSync("src/server/api/controllers/shared/voice-call-controller.ts", "utf8");
     expect(source).toContain("if (stage?.open) {\n    const { hostUserId } = stage;");
-    expect(source).toContain("if (member.userId === hostUserId) endLoungeHostRing();\n    else if (!hostIsIn(call)) {");
+    expect(source).toContain("if (member.userId === hostUserId) endRoyceRing();\n    else if (!hostIsIn(call)) {");
   });
 });

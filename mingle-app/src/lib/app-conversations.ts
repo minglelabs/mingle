@@ -17,7 +17,7 @@ import { resolveAccountBadge, type AccountBadgeKind } from "@/lib/account-badge"
 import { normalizeChineseContent } from "@/server/chinese-script-conversion";
 import { identityBadgeFlags } from "@/server/identity/user-identity-select";
 import { reconcileListedLiveCalls } from "@/server/voice/reconcile-listed-calls";
-import { readLoungeResidents } from "@/server/voice/lounge-residents";
+import { readRoyceRoomIds } from "@/server/voice/royce-room-id";
 import { sortOpenRooms, type OpenRoomCard, type OpenRoomPerson } from "@/lib/open-room";
 import {
   clearOpenRoomPasswordWrong,
@@ -1552,11 +1552,6 @@ async function listLiveVoiceCallParticipantCountsByChannelId(channelIds: string[
     });
     for (const call of calls) {
       if (call._count.participants > 0) counts.set(call.channelId, call._count.participants);
-    }
-    // The lounge always has its residents listening (server/voice/lounge-residents.ts).
-    const { loungeId, residents } = await readLoungeResidents();
-    if (loungeId && residents.length > 0 && channelIds.includes(loungeId)) {
-      counts.set(loungeId, (counts.get(loungeId) ?? 0) + residents.length);
     }
   } catch (error) {
     // The list must load even where the voice tables are missing.
@@ -3181,6 +3176,24 @@ export async function joinConversationChannelById(args: {
   return joinConversationChannel({ by: { id: args.conversationId }, userId: args.userId });
 }
 
+/**
+ * Back into a voice room this person was in: their talk broke off for longer
+ * than it is kept (server/voice/voice-room-leave.ts), and the phone joins
+ * again. False for any other room, and for someone who never came in.
+ */
+export async function rejoinVoiceRoom(args: { conversationId: string; userId: string }): Promise<boolean> {
+  const was = await prisma.appConversationChannelMember.findFirst({
+    where: {
+      channelId: args.conversationId,
+      userId: args.userId,
+      leftAt: { not: null },
+      channel: { isVoiceRoom: true, isPublic: true, ...buildVisibleConversationWhere() },
+    },
+    select: { userId: true },
+  });
+  return was ? (await joinConversationChannelById(args)) !== null : false;
+}
+
 async function joinConversationChannel(args: {
   by: { shareToken: string; shareEnabled: true } | { id: string };
   userId: string;
@@ -3803,7 +3816,9 @@ async function getConversationHydrationStateForRecord(args: {
         }
       : null,
     voiceTalkNotices,
-    leaveNotices: (members ?? [])
+    // A voice room's people leave it with every talk: who came and went is
+    // already in its lines about the talk.
+    leaveNotices: (conversationRecord.isVoiceRoom ? [] : members ?? [])
       .filter((member) => Boolean(member.leftAt))
       .map((member) => ({
         userId: member.userId,
@@ -3878,6 +3893,35 @@ export async function deleteConversationChannel(args: {
   }
 
   throw new Error("conversation_channel_delete_conflict");
+}
+
+/**
+ * Closes a room for everyone, whoever owns it (the old lounge; server only).
+ * A soft delete like deleteConversationChannel: its messages and members stay
+ * in the database.
+ */
+export async function retireConversationChannel(conversationId: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const channel = await tx.appConversationChannel.findFirst({
+      where: { id: conversationId, ...buildVisibleConversationWhere() },
+      select: { ownerUserId: true },
+    });
+    if (!channel) return;
+    const lowest = await tx.appConversationChannel.findFirst({
+      where: { ownerUserId: channel.ownerUserId },
+      orderBy: { sequenceNumber: "asc" },
+      select: { sequenceNumber: true },
+    });
+    await tx.appConversationChannel.update({
+      where: { id: conversationId },
+      data: {
+        isDeleted: true,
+        status: APP_CONVERSATION_STATUS_PAUSED,
+        pausedAt: new Date(),
+        sequenceNumber: Math.min(lowest?.sequenceNumber ?? 0, 0) - 1,
+      },
+    });
+  });
 }
 
 // The title frozen into a share snapshot: what the SHARER sees for this room
@@ -4402,7 +4446,7 @@ export async function joinPublicConversationChannel(args: {
 const OPEN_ROOMS_LIMIT = 60;
 
 function toOpenRoomPerson(member: ChannelMemberProfile): OpenRoomPerson {
-  return { userId: member.userId, name: member.name ?? null, image: member.image ?? null };
+  return { userId: member.userId, name: member.name ?? null, image: member.image ?? null, country: member.nationalityCountry };
 }
 
 /**
@@ -4415,7 +4459,7 @@ export async function listOpenRooms(
   options: {
     query?: string;
     now?: Date;
-    /** Only these rooms (the voice lounge card), whatever their kind. */
+    /** Only these rooms (Royce's always-open one), whatever their kind and whoever is in them. */
     ids?: string[];
     /**
      * Which kind (owner, 2026-11-25): false (default) the open chat rooms of
@@ -4456,25 +4500,20 @@ export async function listOpenRooms(
     ? (await prisma.user.findUnique({ where: { id: viewerUserId }, select: { gender: true } }))?.gender === "female"
     : false;
   const membersByChannelId = await listChannelMembersByChannelId(records.map((record) => record.id));
-  const lounge = await readLoungeResidents();
+  // Royce's always-open room is put first in the list by getOpenRoomsResponse;
+  // the lounge it replaced is closed as soon as the last talk in it is over.
+  const { roomId: royceRoomId, oldLoungeId } = await readRoyceRoomIds();
   const cards = records.flatMap((record): OpenRoomCard[] => {
-    // The lounge is asked for by id: the voice list gets it as its first row, with
-    // the people in it now, from getOpenRoomsResponse.
-    if (record.id === lounge.loungeId && !options.ids) return [];
+    if (!options.ids && (record.id === royceRoomId || record.id === oldLoungeId)) return [];
     const call = activity.get(record.id);
-    // The lounge always has its residents listening (server/voice/lounge-residents.ts).
-    const residentIds = record.id === lounge.loungeId ? lounge.residents.map((resident) => resident.userId) : [];
-    const inCallIds = [...new Set([...(call?.voiceCallParticipantIds ?? []), ...residentIds])];
-    const live = call || inCallIds.length > 0
-      ? { ...(call ?? { hashRushActive: false }), voiceCallParticipantIds: inCallIds, voiceCallParticipantCount: inCallIds.length }
-      : undefined;
+    const inCallIds = call?.voiceCallParticipantIds ?? [];
     // A voice room is the people in its voice talk now (owner, 2026-12-08: a
     // room everyone had left still showed "9 people", counting everyone who
     // ever opened it). Nobody in the talk: the room is closed and not listed,
-    // except the lounge, which is always open (asked for by id).
-    const inTalk = record.isVoiceRoom ? new Set(live?.voiceCallParticipantIds ?? []) : null;
+    // except Royce's, which is always open (asked for by id).
+    const inTalk = record.isVoiceRoom ? new Set(inCallIds) : null;
     if (inTalk && inTalk.size === 0 && !options.ids) return [];
-    // The lounge's card (asked for by id) gets its people from server/voice-lounge.ts.
+    // Royce's room (asked for by id) gets its people from server/voice/royce-room.ts.
     const members = filterActiveMembers(membersByChannelId.get(record.id) ?? [])
       .filter((member) => !inTalk || options.ids || inTalk.has(member.userId));
     // A chat room everyone left is closed too.
@@ -4491,8 +4530,8 @@ export async function listOpenRooms(
       memberCount: members.length,
       owner: owner ? toOpenRoomPerson(owner) : null,
       members: faces.map(toOpenRoomPerson),
-      voiceCallParticipantCount: live?.voiceCallParticipantCount ?? 0,
-      hashRushActive: live?.hashRushActive === true,
+      voiceCallParticipantCount: call?.voiceCallParticipantCount ?? 0,
+      hashRushActive: call?.hashRushActive === true,
       womenOnly: record.womenOnly,
       locked: record.womenOnly && !viewerIsWoman,
       updatedAt: record.updatedAt.toISOString(),
