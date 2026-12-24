@@ -264,6 +264,11 @@ export function setVoiceTalkListen(on: boolean): void {
   post({ type: 'native_voice_set', payload: { listen: on } })
 }
 
+/** Whether the app should be asking for the room's call: while the room is looked at, or this phone is in the call. */
+export function shouldAskVoiceTalkStatus(input: { hidden: boolean; joined: boolean }): boolean {
+  return !input.hidden || input.joined
+}
+
 /** The call's mic: on unless the viewer only listens. The room's speech-to-text does not move it. */
 export function resolveVoiceTalkMic(input: { listenOnly: boolean }): boolean {
   return !input.listenOnly
@@ -412,6 +417,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   const onReadingChangeRef = useRef(props.onReadingChange)
   useEffect(() => { onReadingChangeRef.current = props.onReadingChange }, [props.onReadingChange])
 
+  // The app asks the server about the room's call every few seconds, for this panel.
+  const askingStatusRef = useRef(false)
   useEffect(() => {
     if (!conversationId || !bridge()) return
     const onEvent = (event: Event) => {
@@ -500,6 +507,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
       }
     }
     window.addEventListener(NATIVE_VOICE_EVENT, onEvent)
+    askingStatusRef.current = true
     post({ type: 'native_voice_status_request', payload: { conversationId } })
     return () => {
       window.removeEventListener(NATIVE_VOICE_EVENT, onEvent)
@@ -511,6 +519,22 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
       post({ type: 'native_voice_status_stop' })
     }
   }, [conversationId, copy, viewerUserId])
+
+  // An iPhone keeps the app running after it is left, and it went on asking
+  // with nobody looking (owner, 2026-12-25). It stops while the screen is
+  // hidden, unless this phone is in the call, and asks at once on the way back.
+  useEffect(() => {
+    if (!conversationId || !bridge()) return
+    const follow = () => {
+      const ask = shouldAskVoiceTalkStatus({ hidden: document.hidden, joined })
+      if (ask === askingStatusRef.current) return
+      askingStatusRef.current = ask
+      post(ask ? { type: 'native_voice_status_request', payload: { conversationId } } : { type: 'native_voice_status_stop' })
+    }
+    follow()
+    document.addEventListener('visibilitychange', follow)
+    return () => document.removeEventListener('visibilitychange', follow)
+  }, [conversationId, joined])
 
   // An error line goes away by itself.
   useEffect(() => {
