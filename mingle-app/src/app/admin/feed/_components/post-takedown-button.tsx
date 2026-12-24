@@ -6,7 +6,7 @@ import { refreshInPlace } from '../../_components/refresh-in-place'
 
 /**
  * Takes an operator's published post down from the app back into review, or
- * puts it back up; 삭제 deletes it for good (no review copy).
+ * puts it back up; 삭제 leaves only its record (the review page's 삭제됨 tab).
  */
 export function PostTakedownButton({ postId, hidden }: { postId: string; hidden: boolean }) {
   const router = useRouter()
@@ -14,7 +14,7 @@ export function PostTakedownButton({ postId, hidden }: { postId: string; hidden:
   const [error, setError] = useState<string | null>(null)
 
   async function remove() {
-    if (!window.confirm('이 글을 아예 삭제할까요? 앱에서 사라지고 검토로도 돌아가지 않아요. 되돌릴 수 없어요.')) return
+    if (!window.confirm('이 글을 아예 삭제할까요? 앱에서 사라지고, 기록은 검토의 \'삭제됨\' 탭에 남아 되돌릴 수 있어요.')) return
     setBusy(true)
     setError(null)
     try {

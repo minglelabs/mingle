@@ -1072,7 +1072,7 @@ function PostCard({ post: initial, at, pinned, fromReference, reference: initial
   }
 
   async function handle(action: Action, feedback: string, image?: File | null) {
-    if (action === 'delete' && !window.confirm('이 글을 삭제할까요?')) return
+    if (action === 'delete' && !window.confirm('이 글을 삭제할까요? \'삭제됨\' 탭에 기록이 남고 되돌릴 수 있어요.')) return
     setBusy(action)
     setError(null)
     try {
@@ -1316,7 +1316,7 @@ function ProfileCard({ profile, at, pinned, image, onImage, onApproved, onDelete
   async function handle(action: Action, feedback: string, image?: File | null) {
     const confirmDelete = candidate
       ? '새 프사를 버리고 지금 프사를 그대로 둘까요?'
-      : `${profile.name ?? profile.handle} 계정과 검토 중인 글을 모두 삭제할까요?`
+      : `${profile.name ?? profile.handle} 계정과 검토 중인 글을 모두 삭제할까요? '삭제됨' 탭에 기록이 남고 되돌릴 수 있어요.`
     if (action === 'delete' && !window.confirm(confirmDelete)) return
     setBusy(action)
     setError(null)

@@ -198,7 +198,7 @@ export async function setOperatorPostHidden(
 }
 
 /**
- * Deletes an operator's published post for good (staff, 2026-11-24), the way
+ * Deletes an operator's published post (staff, 2026-11-24; its record stays in the review page's 삭제됨 tab), the way
  * its author deletes it from the app (`isDeleted` + `deletedAt`): gone from
  * every feed, profile and search. A copy of it still waiting in review (from
  * an earlier 내리고 검토로) is cancelled too, so it never comes back.

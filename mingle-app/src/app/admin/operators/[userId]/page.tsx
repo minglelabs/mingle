@@ -7,6 +7,7 @@ import { getOperatorAccountDetail } from '@/server/operators/operator-admin-quer
 import { safeBackPath } from '../../_lib/back-path'
 import { OperatorsMain } from '../_components/operator-ui'
 import { buildCountryOptions, buildLanguageOptions } from '../_lib/options'
+import { AccountTakedownButton } from '../account-takedown-button'
 import { OperatorEditor } from './operator-editor'
 import { OperatorPosts } from './operator-posts'
 
@@ -49,6 +50,9 @@ export default async function OperatorDetailPage({ params, searchParams }: Opera
       <Link href={`/admin/operators/${encodeURIComponent(account.id)}/profile`} className="mb-3 inline-block text-sm font-semibold text-sky-700">
         프로필로 보기 (올라간 글·검토 대기) ›
       </Link>
+      <div className="mb-4">
+        <AccountTakedownButton userId={account.id} live={account.reviewState === 'approved' && account.isActive} />
+      </div>
       <OperatorEditor
         initial={account}
         countries={buildCountryOptions()}

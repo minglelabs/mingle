@@ -213,6 +213,8 @@ export type OperatorAccountDetail = {
   city: string | null
   countryName: string | null
   notes: string | null
+  /** 'approved' once live; anything else waits in review. */
+  reviewState: string
   isActive: boolean
   createdAt: string
   profilePath: string | null
@@ -260,7 +262,7 @@ export async function getOperatorAccountDetail(userId: string): Promise<Operator
       locationCountry: true,
       isActive: true,
       createdAt: true,
-      operatorAccount: { select: { personaCountry: true, notes: true } },
+      operatorAccount: { select: { personaCountry: true, notes: true, reviewState: true } },
     },
   })
   if (!row) return null
@@ -281,6 +283,7 @@ export async function getOperatorAccountDetail(userId: string): Promise<Operator
     city: row.locationCity,
     countryName: row.locationCountry,
     notes: row.operatorAccount?.notes ?? null,
+    reviewState: row.operatorAccount?.reviewState ?? 'approved',
     isActive: row.isActive,
     createdAt: row.createdAt.toISOString(),
     profilePath: buildProfileLinkPath(row.id),
