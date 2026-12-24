@@ -58,6 +58,11 @@ export type VoiceTalkCopy = {
   noticeLeft: (name: string) => string
   /** The message a voice talk leaves when it is over. */
   endedTitle: string
+  /** The invitation a member in the call sends to the room again. */
+  inviteTitle: string
+  invite: string
+  inviteSent: string
+  inviteFailed: string
 }
 
 const N = VOICE_TALK_MAX_SEATS
@@ -104,6 +109,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: '보이스톡에서 나갔습니다.',
     noticeLeft: (name) => `${name}님이 보이스톡에서 나갔습니다.`,
     endedTitle: '보이스톡을 종료했습니다.',
+    inviteTitle: '보이스톡에 들어오세요!',
+    invite: '초대',
+    inviteSent: '보이스톡 초대장을 보냈어요',
+    inviteFailed: '초대장을 보내지 못했어요',
   },
   en: {
     start: 'Voice talk',
@@ -146,6 +155,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'You left the voice talk.',
     noticeLeft: (name) => `${name} left the voice talk.`,
     endedTitle: 'The voice talk has ended.',
+    inviteTitle: 'Join the voice talk!',
+    invite: 'Invite',
+    inviteSent: 'Voice talk invitation sent',
+    inviteFailed: "Couldn't send the invitation",
   },
   ja: {
     start: 'ボイストーク',
@@ -188,6 +201,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'ボイストークから退出しました。',
     noticeLeft: (name) => `${name}さんがボイストークから退出しました。`,
     endedTitle: 'ボイストークを終了しました。',
+    inviteTitle: 'ボイストークに参加しませんか？',
+    invite: '招待',
+    inviteSent: 'ボイストークの招待を送りました',
+    inviteFailed: '招待を送れませんでした',
   },
   'zh-CN': {
     start: '语音通话',
@@ -230,6 +247,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: '你退出了语音通话。',
     noticeLeft: (name) => `${name} 退出了语音通话。`,
     endedTitle: '语音通话已结束。',
+    inviteTitle: '快来加入语音通话！',
+    invite: '邀请',
+    inviteSent: '已发送语音通话邀请',
+    inviteFailed: '邀请发送失败',
   },
   'zh-TW': {
     start: '語音通話',
@@ -272,6 +293,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: '你離開了語音通話。',
     noticeLeft: (name) => `${name} 離開了語音通話。`,
     endedTitle: '語音通話已結束。',
+    inviteTitle: '快來加入語音通話！',
+    invite: '邀請',
+    inviteSent: '已傳送語音通話邀請',
+    inviteFailed: '邀請傳送失敗',
   },
   fr: {
     start: 'Appel vocal',
@@ -314,6 +339,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: "Vous avez quitté l'appel vocal.",
     noticeLeft: (name) => `${name} a quitté l'appel vocal.`,
     endedTitle: "L'appel vocal est terminé.",
+    inviteTitle: "Rejoignez l'appel vocal !",
+    invite: 'Inviter',
+    inviteSent: "Invitation à l'appel vocal envoyée",
+    inviteFailed: "Impossible d'envoyer l'invitation",
   },
   de: {
     start: 'Sprachanruf',
@@ -356,6 +385,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'Du hast den Sprachanruf verlassen.',
     noticeLeft: (name) => `${name} hat den Sprachanruf verlassen.`,
     endedTitle: 'Der Sprachanruf ist beendet.',
+    inviteTitle: 'Komm in den Sprachanruf!',
+    invite: 'Einladen',
+    inviteSent: 'Einladung zum Sprachanruf gesendet',
+    inviteFailed: 'Einladung konnte nicht gesendet werden',
   },
   es: {
     start: 'Llamada de voz',
@@ -398,6 +431,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'Saliste de la llamada de voz.',
     noticeLeft: (name) => `${name} salió de la llamada de voz.`,
     endedTitle: 'La llamada de voz ha terminado.',
+    inviteTitle: '¡Únete a la llamada de voz!',
+    invite: 'Invitar',
+    inviteSent: 'Invitación a la llamada enviada',
+    inviteFailed: 'No se pudo enviar la invitación',
   },
   pt: {
     start: 'Chamada de voz',
@@ -440,6 +477,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'Você saiu da chamada de voz.',
     noticeLeft: (name) => `${name} saiu da chamada de voz.`,
     endedTitle: 'A chamada de voz foi encerrada.',
+    inviteTitle: 'Entre na chamada de voz!',
+    invite: 'Convidar',
+    inviteSent: 'Convite para a chamada enviado',
+    inviteFailed: 'Não foi possível enviar o convite',
   },
   it: {
     start: 'Chiamata vocale',
@@ -482,6 +523,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'Hai lasciato la chiamata vocale.',
     noticeLeft: (name) => `${name} ha lasciato la chiamata vocale.`,
     endedTitle: 'La chiamata vocale è terminata.',
+    inviteTitle: 'Entra nella chiamata vocale!',
+    invite: 'Invita',
+    inviteSent: 'Invito alla chiamata inviato',
+    inviteFailed: "Impossibile inviare l'invito",
   },
   ru: {
     start: 'Голосовой звонок',
@@ -524,6 +569,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'Вы вышли из голосового звонка.',
     noticeLeft: (name) => `${name} больше не в голосовом звонке.`,
     endedTitle: 'Голосовой звонок завершён.',
+    inviteTitle: 'Присоединяйтесь к голосовому звонку!',
+    invite: 'Пригласить',
+    inviteSent: 'Приглашение в звонок отправлено',
+    inviteFailed: 'Не удалось отправить приглашение',
   },
   ar: {
     start: 'مكالمة صوتية',
@@ -566,6 +615,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'غادرت المكالمة الصوتية.',
     noticeLeft: (name) => `غادر ${name} المكالمة الصوتية.`,
     endedTitle: 'انتهت المكالمة الصوتية.',
+    inviteTitle: 'انضم إلى المكالمة الصوتية!',
+    invite: 'دعوة',
+    inviteSent: 'تم إرسال دعوة المكالمة الصوتية',
+    inviteFailed: 'تعذر إرسال الدعوة',
   },
   hi: {
     start: 'वॉइस कॉल',
@@ -608,6 +661,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'आपने वॉइस कॉल छोड़ दी।',
     noticeLeft: (name) => `${name} ने वॉइस कॉल छोड़ दी।`,
     endedTitle: 'वॉइस कॉल खत्म हो गई।',
+    inviteTitle: 'वॉइस कॉल में शामिल हों!',
+    invite: 'बुलाएँ',
+    inviteSent: 'वॉइस कॉल का न्योता भेजा गया',
+    inviteFailed: 'न्योता नहीं भेजा जा सका',
   },
   th: {
     start: 'โทรด้วยเสียง',
@@ -650,6 +707,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'คุณออกจากการโทรด้วยเสียงแล้ว',
     noticeLeft: (name) => `${name} ออกจากการโทรด้วยเสียงแล้ว`,
     endedTitle: 'การโทรด้วยเสียงสิ้นสุดแล้ว',
+    inviteTitle: 'มาร่วมการโทรด้วยเสียงกัน!',
+    invite: 'ชวน',
+    inviteSent: 'ส่งคำชวนโทรด้วยเสียงแล้ว',
+    inviteFailed: 'ส่งคำชวนไม่สำเร็จ',
   },
   vi: {
     start: 'Gọi thoại',
@@ -692,6 +753,10 @@ const copy: Record<LegalDocumentLocale, VoiceTalkCopy> = {
     noticeLeftMe: 'Bạn đã rời cuộc gọi thoại.',
     noticeLeft: (name) => `${name} đã rời cuộc gọi thoại.`,
     endedTitle: 'Cuộc gọi thoại đã kết thúc.',
+    inviteTitle: 'Vào cuộc gọi thoại nhé!',
+    invite: 'Mời',
+    inviteSent: 'Đã gửi lời mời gọi thoại',
+    inviteFailed: 'Không gửi được lời mời',
   },
 }
 

@@ -24,6 +24,7 @@ vi.mock("@/server/voice/prisma-voice-store", () => ({ prismaVoiceStore: {} }));
 import { GET } from "@/app/api/conversations/[conversationId]/voice/route";
 import { POST as TOKEN } from "@/app/api/conversations/[conversationId]/voice/token/route";
 import { POST as LEAVE } from "@/app/api/conversations/[conversationId]/voice/leave/route";
+import { POST as INVITE } from "@/app/api/conversations/[conversationId]/voice/invite/route";
 import { resetVoiceReadReconcileForTests, setVoiceCallAnnouncerForTests, setVoiceStoreForTests } from "@/server/api/controllers/shared/voice-call-controller";
 import { after } from "next/server";
 import { createMemoryVoiceStore } from "@/server/voice/memory-voice-store";
@@ -103,6 +104,24 @@ describe("/api/conversations/[conversationId]/voice routes", () => {
     await runScheduled();
     // The same call: one call per room, and no second announcement.
     expect(joinedBody.call.id).toBe(started.call.id);
+    expect(announce).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets only somebody in the call invite the room to it again", async () => {
+    const announce = vi.fn().mockResolvedValue(undefined);
+    setVoiceCallAnnouncerForTests(announce);
+    const invite = () => INVITE(new NextRequest("http://localhost/x", { method: "POST" }), params);
+    expect((await invite()).status).toBe(409);
+    const started = await (await TOKEN(tokenRequest({ lang: "ko" }), params)).json();
+    expect((await invite()).status).toBe(200);
+    expect(announce).toHaveBeenLastCalledWith({
+      sessionKey: "session-a", callId: started.call.id, starterUserId: "user-1",
+      inviteId: expect.stringMatching(/^voice-call-invite-call-1-user-1-\d+$/),
+    });
+    asUser("user-2");
+    expect((await invite()).status).toBe(409);
+    asUser("stranger");
+    expect((await invite()).status).toBe(403);
     expect(announce).toHaveBeenCalledTimes(1);
   });
 
