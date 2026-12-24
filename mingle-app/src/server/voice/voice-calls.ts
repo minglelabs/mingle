@@ -127,7 +127,7 @@ export type VoiceCallView = {
     handRaised: boolean;
     /** The host asked this listener up on the stage, and waits for an answer (voice-stage-invites.ts). */
     invited?: boolean;
-    /** Shown in the call but not connected to it: Royce in Royce's room (royce-room.ts). */
+    /** Shown in the call but not connected to it: Royce, and an operator account listening, in Royce's room (royce-room.ts). */
     away?: boolean;
   }>;
 };

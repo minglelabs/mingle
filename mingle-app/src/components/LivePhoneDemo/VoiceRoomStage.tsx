@@ -31,7 +31,7 @@ export type VoiceRoomSeat = {
   micOn: boolean
 }
 
-export type VoiceRoomListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; invited?: boolean }
+export type VoiceRoomListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; invited?: boolean; away?: boolean }
 export type VoiceRoomBystander = { id: string; name: string | null; image: string | null; viewing: boolean }
 
 export type VoiceRoomStageLabels = {
@@ -301,6 +301,7 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
           {audienceCount > 0 ? (
             <div data-qa="voice-room-audience" className="flex items-center gap-2 overflow-x-auto px-4 pb-1 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {listeners.map((listener) => {
+                const canInvite = props.isHost && !listener.away
                 const face = (
                   <span className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center">
                     <Face image={listener.image} name={listener.name} className="h-9 w-9 text-[0.75rem]" />
@@ -309,14 +310,14 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
                         <Hand size={10} strokeWidth={2.6} />
                       </span>
                     ) : null}
-                    {props.isHost ? (
+                    {canInvite ? (
                       <span aria-hidden="true" data-invited={listener.invited ? '1' : '0'} className={`absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-white ring-2 ring-white ${listener.invited ? 'bg-slate-400' : 'bg-emerald-500'}`}>
                         {listener.invited ? <Clock size={9} strokeWidth={3} /> : <ArrowUp size={9} strokeWidth={3} />}
                       </span>
                     ) : null}
                   </span>
                 )
-                return props.isHost ? (
+                return canInvite ? (
                   <button key={listener.userId} type="button" data-qa="voice-room-invite" aria-label={`${listener.invited ? labels.invited : labels.toStage}: ${listener.name || ''}`} title={listener.invited ? labels.invited : labels.toStage} disabled={props.busy} onClick={() => props.onInvite(listener.userId)} className="shrink-0 disabled:opacity-50">
                     {face}
                   </button>

@@ -11,6 +11,7 @@ import {
   readRoyceRoomIds,
   ROYCE_ROOM_SETTING_KEY,
 } from '@/server/voice/royce-room-id'
+import { readOperatorsInRoyceRoom } from '@/server/voice/royce-room-operator'
 import type { VoiceCallView } from '@/server/voice/voice-calls'
 
 /**
@@ -18,7 +19,8 @@ import type { VoiceCallView } from '@/server/voice/voice-calls'
  * ordinary voice room Royce made, first on the voice tab, that stays open with
  * Royce alone in it. Everybody else is in it only while in its voice talk, like
  * in every voice room (server/voice/voice-room-leave.ts); Royce is shown in it
- * always, and coming in rings that phone (server/voice/royce-room-ring.ts).
+ * always, and coming in rings that phone (server/voice/royce-room-ring.ts). Now
+ * and then operator accounts are shown listening (server/voice/royce-room-operator.ts).
  *
  * Its id is kept in `app_admin_settings`; a room that was deleted or closed is
  * replaced by a new one on the next read.
@@ -60,29 +62,33 @@ export function resetRoyceRoomForTests() {
 
 /**
  * The room's call as the people in it see it: Royce has the host's seat, also
- * while the phone is still ringing (`away`: in no call yet, so the seat shows no
- * open microphone). Royce's own phone is told who is really in the call.
+ * while the phone is still ringing, and operator accounts listen. None of them is
+ * in the call (`away`): no open microphone, and nothing to invite. Royce's own
+ * phone is not told that Royce is there.
  */
 export async function withRoyceInCall<T extends VoiceCallView>(call: T, viewerUserId: string): Promise<T> {
-  if (viewerUserId === ROYCE_USER_ID || call.participants.some((participant) => participant.userId === ROYCE_USER_ID)) return call
-  const royce = await readRoyce()
-  if (!royce) return call
+  const isIn = (userId: string) => call.participants.some((participant) => participant.userId === userId)
+  const royce = viewerUserId === ROYCE_USER_ID || isIn(ROYCE_USER_ID) ? null : await readRoyce()
+  const listeners = (await readOperatorsInRoyceRoom()).filter((operator) => !isIn(operator.userId))
+  if (!royce && listeners.length === 0) return call
+  const shown = (person: RoyceProfile, role: 'speaker' | 'listener') => ({
+    userId: person.userId,
+    name: person.name,
+    image: person.image,
+    country: person.country ?? null,
+    interpretOn: false,
+    speechLanguage: person.languages[0] ?? null,
+    joinedAt: call.startedAt,
+    role,
+    handRaised: false,
+    away: true,
+  })
   return {
     ...call,
     participants: [
-      {
-        userId: royce.userId,
-        name: royce.name,
-        image: royce.image,
-        country: royce.country ?? null,
-        interpretOn: false,
-        speechLanguage: royce.languages[0] ?? null,
-        joinedAt: call.startedAt,
-        role: 'speaker' as const,
-        handRaised: false,
-        away: true,
-      },
+      ...(royce ? [shown(royce, 'speaker')] : []),
       ...call.participants,
+      ...listeners.map((listener) => shown(listener, 'listener')),
     ],
   }
 }
@@ -102,7 +108,10 @@ async function roomCard(id: string, royce: RoyceProfile, viewerUserId: string | 
   if (!card.members.some((member) => member.userId === ROYCE_USER_ID)) await keepRoyceInRoom(id)
   const others = (await peopleInTalk(id)).filter((person) => person.userId !== ROYCE_USER_ID)
   const owner: OpenRoomPerson = { userId: royce.userId, name: royce.name, image: royce.image, country: royce.country }
-  const members = [owner, ...others]
+  const listening = (await readOperatorsInRoyceRoom())
+    .filter((operator) => !others.some((person) => person.userId === operator.userId))
+    .map(({ userId, name, image, country }): OpenRoomPerson => ({ userId, name, image, country }))
+  const members = [owner, ...others, ...listening]
   return {
     ...card,
     owner,
