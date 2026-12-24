@@ -752,11 +752,6 @@ export default function PublicUserProfileScreen({
               open={showProfileImagePreview}
               image={profile.image}
               alt={nameLabel}
-              crop={{
-                scale: profile.imageCropScale,
-                x: profile.imageCropX,
-                y: profile.imageCropY,
-              }}
               country={nationalityCountry}
               language={languageOption?.code}
               name={name}

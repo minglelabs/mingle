@@ -2788,11 +2788,6 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         open={showProfileImagePreview}
         image={profileImageUrl}
         alt={name}
-        crop={{
-          scale: profile.imageCropScale,
-          x: profile.imageCropX,
-          y: profile.imageCropY,
-        }}
         country={nationalityCountry}
         name={name}
         handle={profile.handle}
