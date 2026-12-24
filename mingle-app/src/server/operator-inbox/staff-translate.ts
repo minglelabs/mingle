@@ -2,7 +2,7 @@ import { MESSAGE_RECALLED_AT_METADATA_KEY, readMessageRecalledAtMs } from '@/lib
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { canonicalizeTranslationLanguageCode } from '@/lib/translation-languages'
-import { isVoiceMessageMetadata } from '@/lib/voice-message'
+import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
 import { translateTexts } from '@/server/translation/translate-texts'
 
 /**
@@ -194,7 +194,7 @@ export async function translateRoomMessagesForStaff(args: {
 
   const requests: StaffTranslationRequest[] = []
   for (const row of rows) {
-    if (isPhotoMessageMetadata(row.metadata) || isVoiceMessageMetadata(row.metadata)) continue
+    if (isPhotoMessageMetadata(row.metadata) || isWordlessVoiceMessageMetadata(row.metadata)) continue
     // Unsending soft-deletes the contents too; otherwise only live ones count.
     const contents = readMessageRecalledAtMs(row.metadata) !== null
       ? row.contents

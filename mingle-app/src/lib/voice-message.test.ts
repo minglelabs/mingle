@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { encodeVoiceWav, isVoiceMessageMetadata, normalizeVoiceMessage, readVoiceWavDurationMs, resampleToVoiceRate, VOICE_MESSAGE_MAX_BYTES, voiceMessageBubbleWidthPx, voiceMessageSeconds } from './voice-message'
+import { encodeVoiceWav, isWordlessVoiceMessage, isWordlessVoiceMessageMetadata, normalizeVoiceMessage, readVoiceWavDurationMs, resampleToVoiceRate, VOICE_MESSAGE_MAX_BYTES, voiceMessageBubbleWidthPx, voiceMessageSeconds } from './voice-message'
 import { nextUnheardVoice, type PlayableVoice } from './voice-message-player'
 
 describe('voice message recordings', () => {
@@ -28,8 +28,13 @@ describe('voice message recordings', () => {
   })
 
   it('reads metadata and sizes the bubble', () => {
-    expect(isVoiceMessageMetadata({ voiceMessage: { durationMs: 1 } })).toBe(true)
-    expect(isVoiceMessageMetadata({ image: {} })).toBe(false)
+    expect(isWordlessVoiceMessageMetadata({ voiceMessage: { durationMs: 1 } })).toBe(true)
+    expect(isWordlessVoiceMessageMetadata({ voiceMessage: { durationMs: 1, transcript: 'none' } })).toBe(true)
+    expect(isWordlessVoiceMessageMetadata({ voiceMessage: { durationMs: 1, transcript: 'ready' } })).toBe(false)
+    expect(isWordlessVoiceMessageMetadata({ image: {} })).toBe(false)
+    expect(isWordlessVoiceMessage({ voiceMessage: {}, originalText: '🎤 Voice message' })).toBe(true)
+    expect(isWordlessVoiceMessage({ voiceMessage: {}, originalText: '밥 먹을래요?' })).toBe(false)
+    expect(isWordlessVoiceMessage({ originalText: '🎤 Voice message' })).toBe(false)
     expect(normalizeVoiceMessage({ conversationId: 'c', messageId: 'm', durationMs: 1200, objectKey: 'secret' })).toEqual({ conversationId: 'c', messageId: 'm', durationMs: 1200 })
     expect(normalizeVoiceMessage({ conversationId: 'c', messageId: '../m', durationMs: 1200 })).toBeUndefined()
     expect(voiceMessageSeconds(1000)).toBe(1)

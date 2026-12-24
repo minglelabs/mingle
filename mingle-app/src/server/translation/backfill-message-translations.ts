@@ -8,7 +8,7 @@ import { readVoiceCaptionTag } from '@/lib/voice-caption'
 import { normalizeChineseContent } from '@/server/chinese-script-conversion'
 import { notifyConversationMessage } from '@/server/conversation-realtime'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
-import { isVoiceMessageMetadata } from '@/lib/voice-message'
+import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
 import { translateTexts } from '@/server/translation/translate-texts'
 
 /**
@@ -63,7 +63,7 @@ export async function backfillMessageTranslations(args: { messageId: string; ses
     },
   })
   if (!message || message.isDeleted || readMessageRecalledAtMs(message.metadata) !== null) return null
-  if (isPhotoMessageMetadata(message.metadata) || isVoiceMessageMetadata(message.metadata) || readVoiceCaptionTag(message.metadata as Prisma.JsonObject | null)) return null
+  if (isPhotoMessageMetadata(message.metadata) || isWordlessVoiceMessageMetadata(message.metadata) || readVoiceCaptionTag(message.metadata as Prisma.JsonObject | null)) return null
 
   const sources = message.contents.filter((row) => row.contentType === 'SOURCE' && isLive(row) && row.text.trim())
   const source = sources.find((row) => canonical(row.language)) ?? sources[0]

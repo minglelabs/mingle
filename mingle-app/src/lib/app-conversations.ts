@@ -3585,7 +3585,11 @@ async function getConversationHydrationStateForRecord(args: {
     const storedImage = readJsonObject((metadata?.image as Prisma.JsonValue | undefined) ?? null);
     const image = hidden ? null : normalizeConversationMessageImage({ ...storedImage, conversationId: conversationRecord.id, messageId: message.id });
     const storedVoice = readJsonObject((metadata?.voiceMessage as Prisma.JsonValue | undefined) ?? null);
-    const voiceMessage = hidden || !storedVoice ? null : normalizeVoiceMessage({ durationMs: storedVoice.durationMs, conversationId: conversationRecord.id, messageId: message.id });
+    const voiceMessage = hidden || !storedVoice ? null : normalizeVoiceMessage({
+      durationMs: storedVoice.durationMs, conversationId: conversationRecord.id, messageId: message.id,
+      // Past a minute the text is not coming any more (a restart in between).
+      transcribing: storedVoice.transcript === 'pending' && Date.now() - message.createdAt.getTime() < 60_000,
+    });
     const voiceCall = hidden ? null : normalizeVoiceCallMessage(metadata?.voiceCall);
     const hashRush = hidden ? null : normalizeHashRushMessage(metadata?.hashRush);
     // Announcements name who started the call or the game, in any room.

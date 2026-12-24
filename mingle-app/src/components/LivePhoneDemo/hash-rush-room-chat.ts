@@ -12,6 +12,7 @@ import {
 import { utteranceOrderTime } from './utterance-order'
 import type { HashRushChatEntry } from '@/features/hash-rush/room-chat'
 import { normalizeConversationMessageImage } from '@/lib/conversation-image'
+import { isWordlessVoiceMessage } from '@/lib/voice-message'
 
 // Only the room's latest messages can be new to the game; older ones are
 // history it never hears.
@@ -72,7 +73,7 @@ export function buildHashRushChatEntries(input: {
   const entries: HashRushChatEntry[] = []
   for (const utterance of input.utterances.slice(-HASH_RUSH_CHAT_SOURCE_WINDOW)) {
     // A deleted message or a photo has nothing to say over a hamster.
-    if (utterance.recalled === true || normalizeConversationMessageImage(utterance.image) || utterance.voiceCall || utterance.hashRush || utterance.voiceMessage) continue
+    if (utterance.recalled === true || normalizeConversationMessageImage(utterance.image) || utterance.voiceCall || utterance.hashRush || isWordlessVoiceMessage(utterance)) continue
     const userId = resolveHashRushChatSenderId(utterance, input.viewerUserId, input.isSharedRoom)
     if (!userId && !input.keepUnknownSenders) continue
     const pending = input.draftIds.has(utterance.id)
