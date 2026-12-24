@@ -41,6 +41,8 @@ export type VoiceTokenResponse = {
 
 export type VoiceLeaveResponse = { ok: boolean; ended: boolean };
 
+import type { CallAudioSummary } from './callAudioWatch';
+
 export type VoiceApiErrorKind = 'voice_room_full' | 'forbidden' | 'network' | 'http' | 'bad_response';
 
 export class VoiceApiError extends Error {
@@ -179,8 +181,12 @@ export function createVoiceApi(config: VoiceApiConfig) {
       return typed as VoiceTokenResponse;
     },
 
-    async leave(conversationId: string): Promise<VoiceLeaveResponse> {
-      const body = await request('/leave', conversationId, { method: 'POST' });
+    /** `audio`: how the phone's echo cancelling did in this call, for the server's log. */
+    async leave(conversationId: string, audio?: CallAudioSummary | null): Promise<VoiceLeaveResponse> {
+      const body = await request('/leave', conversationId, {
+        method: 'POST',
+        ...(audio ? { body: JSON.stringify({ audio }) } : {}),
+      });
       const typed = (body && typeof body === 'object') ? (body as Partial<VoiceLeaveResponse>) : {};
       return { ok: Boolean(typed.ok), ended: Boolean(typed.ended) };
     },
