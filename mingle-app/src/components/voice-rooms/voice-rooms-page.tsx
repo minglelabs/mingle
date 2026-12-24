@@ -5,31 +5,25 @@ import { ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import BottomTabBar from "@/components/bottom-tab-bar";
 import HashSeoulPicture from "@/components/hash-seoul/hash-seoul-picture";
 import OpenRooms from "@/components/search/open-rooms";
 import type { AppDictionary, AppLocale } from "@/i18n";
 import { voiceRoomsCopy } from "@/i18n/voice-rooms-copy";
-import { buildClientApiPath } from "@/lib/api-contract";
 import { setHashSeoulOpenedFromVoiceTab } from "@/lib/hash-seoul";
 import { pushRoomOverVoiceTab } from "@/lib/direct-conversation-navigation";
+import { useLiveRoomBubble } from "@/lib/live-room-bubble";
 import { markVoiceRoomEntry } from "@/lib/voice-room-entry";
 import { buildNativeAwareTabPath } from "@/lib/tab-navigation";
-
-/** The lounge room's id from its endpoint (the lounge is not on the tab any more: only kept out of the room list). */
-function parseLoungeId(body: unknown): string | null {
-  const lounge = (body as { lounge?: { id?: unknown } } | null)?.lounge;
-  return lounge && typeof lounge.id === "string" ? lounge.id : null;
-}
 
 type VoiceRoomsPageProps = {
   dictionary: AppDictionary;
   locale: AppLocale;
 };
 
-/** The lounge's id as last loaded, kept across tab switches. */
-let lastLoungeId: string | null = null;
+/** Voice rooms opened from this tab: a call in one of them has its row here. */
+const openedVoiceRooms = new Set<string>();
 
 /**
  * The voice tab (owner, 2026-11-23): the screen's main thing is always open,
@@ -43,40 +37,29 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
   const searchParams = useSearchParams();
   const { status: sessionStatus } = useSession();
   const copy = useMemo(() => voiceRoomsCopy(locale), [locale]);
-  const [loungeId, setLoungeId] = useState<string | null>(() => lastLoungeId);
-  const aliveRef = useRef(true);
+  const liveRoom = useLiveRoomBubble();
 
   // Back on the tab: a later Hash Seoul screen opened from a link closes to the tab, not "back".
   useEffect(() => {
     setHashSeoulOpenedFromVoiceTab(false);
   }, []);
 
-  // The lounge room is still there for the people in it; only its id is needed, to keep it out of the list below.
-  useEffect(() => {
-    aliveRef.current = true;
-    if (sessionStatus !== "authenticated" || lastLoungeId) return;
-    void fetch(buildClientApiPath("/conversations/voice-lounge"), { cache: "no-store" })
-      .then(async (response) => (response.ok ? parseLoungeId(await response.json()) : null))
-      .then((id) => {
-        if (!id) return;
-        lastLoungeId = id;
-        if (aliveRef.current) setLoungeId(id);
-      })
-      .catch(() => {});
-    return () => {
-      aliveRef.current = false;
-    };
-  }, [sessionStatus]);
-
   const openRoom = useCallback((conversationId: string) => {
     // A voice room is always in a voice talk: the room joins its call as it opens.
     markVoiceRoomEntry(conversationId);
+    openedVoiceRooms.add(conversationId);
     const listHref = buildNativeAwareTabPath(`/${locale}/conversations`, searchParams, { skipConversationRestore: true, tabRoot: true });
     // Back from the room is back to this tab, not to the chat list (owner, 2026-12-24).
     pushRoomOverVoiceTab(router, listHref, conversationId);
   }, [locale, router, searchParams]);
 
-  const excludeIds = useMemo(() => (loungeId ? [loungeId] : []), [loungeId]);
+  // The voice room this phone is in stands on top of the list, also before the
+  // server's list has it (owner, 2026-12-24): a tap goes back in, like the bubble.
+  const currentRoom = useMemo(() => (
+    liveRoom?.kind === "voice"
+      ? { id: liveRoom.conversationId, title: liveRoom.title, count: liveRoom.count, host: liveRoom.face, listAnyway: openedVoiceRooms.has(liveRoom.conversationId) }
+      : null
+  ), [liveRoom]);
   const seoulHref = buildNativeAwareTabPath(`/${locale}/seoul`, searchParams);
   const bannerHeightPx = useTabNativeBanner(sessionStatus === "authenticated");
   const [createSignal, setCreateSignal] = useState(0);
@@ -127,10 +110,10 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
               <HashSeoulCard href={seoulHref} copy={copy} />
             </section>
             {sessionStatus === "authenticated" ? (
-              // The voice rooms people made (the lounge room kept out), and the button to make one.
+              // The voice rooms people made, and the button to make one.
               <OpenRooms
                 locale={locale}
-                excludeIds={excludeIds}
+                currentRoom={currentRoom}
                 voiceRooms={{ createTitle: copy.createRoomTitle, heading: copy.roomsHeading, createSignal }}
                 onOpenRoom={openRoom}
               />

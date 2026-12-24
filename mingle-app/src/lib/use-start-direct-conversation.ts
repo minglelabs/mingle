@@ -1,5 +1,6 @@
 "use client";
 
+import type { ConversationChannelSummary } from "@/lib/app-conversations";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { buildClientApiPath } from "@/lib/api-contract";
@@ -66,13 +67,13 @@ export function useStartDirectConversation(locale: string) {
         }
       }
       if (!response.ok) return { kind: "failed" };
-      const data = await response.json() as { conversation?: { id?: string } };
+      const data = await response.json() as { conversation?: ConversationChannelSummary };
       const conversationId = data.conversation?.id;
       if (!conversationId) return { kind: "failed" };
       // Read at tap time (no useSearchParams: the home page needs no Suspense for it).
       const searchParams = new URLSearchParams(window.location.search);
       const listHref = buildNativeAwareTabPath(`/${locale}/conversations`, searchParams, { skipConversationRestore: true, tabRoot: true });
-      await replaceWithConversationListThenPush(router, listHref, conversationId);
+      await replaceWithConversationListThenPush(router, listHref, conversationId, data.conversation);
       return { kind: "opened" };
     } catch {
       return { kind: "failed" };

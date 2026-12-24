@@ -212,7 +212,7 @@ export default function BottomTabBar({
     let cancelled = false;
     const loadUnreadConversationMessageCount = async () => {
       try {
-        const response = await fetch(buildClientApiPath("/conversations?view=native-list"), {
+        const response = await fetch(buildClientApiPath("/conversations?view=native-list&recent=1"), {
           cache: "no-store",
           headers: buildConversationRequestIdentityHeaders({
             fallbackExternalUserId: getOrCreateTrackingUserId(),
@@ -222,15 +222,21 @@ export default function BottomTabBar({
         if (!response.ok) throw new Error("conversation_unread_count_load_failed");
         const payload = await response.json() as {
           conversations?: Array<{ unreadMessageCount?: unknown }>;
+          partial?: unknown;
+          unreadMessageCount?: unknown;
         };
         // The conversations tab opens on this same answer, not on an older one.
         if (badgeUserIdRef.current) {
           rememberConversationListFromBadge(
             { apiNamespace: clientApiNamespace, authenticatedUserId: badgeUserIdRef.current, externalUserId: "" },
             payload.conversations,
+            payload.partial === true,
           );
         }
-        const nextCount = countChatListUnreadMessages(payload.conversations);
+        // Counted over every room by the server; the rooms here are the latest ones.
+        const nextCount = typeof payload.unreadMessageCount === "number"
+          ? Math.max(0, Math.floor(payload.unreadMessageCount))
+          : countChatListUnreadMessages(payload.conversations);
         lastUnreadBadge.count = nextCount;
         lastUnreadBadge.loadedAt = Date.now();
         if (!cancelled) setLoadedUnreadConversationMessageCount(nextCount);

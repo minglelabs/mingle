@@ -143,6 +143,7 @@ import {
   listConversationChannelsForExternalUserId,
   listConversationMembersForUser,
   listConversationChannelsForUser,
+  listRecentConversationChannelsForUser,
   listConversationTranslationLanguagesBySessionKey,
   markConversationChannelRead,
   materializePendingConversationInvitees,
@@ -1518,6 +1519,27 @@ describe("app-conversations", () => {
     // Unread counts, message counts and latest messages: one query each.
     expect(mockQueryRaw).toHaveBeenCalledTimes(3);
     expect(latestMessageQueryCalls()).toHaveLength(1);
+  });
+
+  it("sends the rooms with the latest messages first, and says there are more", async () => {
+    const rooms = ["quiet", "new-room", "busy"].map((id, index) => ({
+      id, sequenceNumber: index + 1, title: id, status: "paused", sessionKey: `session-${id}`, selectedLanguages: ["en"], speechLanguages: ["en"],
+      translationLanguagesLinked: true, pendingInviteeUserIds: [], pausedAt: null,
+      createdAt: new Date(id === "new-room" ? "2026-04-13T09:00:00.000Z" : "2026-04-01T09:00:00.000Z"),
+      updatedAt: new Date("2026-04-12T12:00:00.000Z"),
+    }));
+    mockFindConversationMany.mockImplementation(async (args: { where: { id?: { in: string[] } } }) => (
+      rooms.filter((room) => !args.where.id || args.where.id.in.includes(room.id))
+    ));
+    mockQueryRaw.mockResolvedValueOnce([
+      { sessionKey: "session-quiet", createdAt: new Date("2026-04-02T09:00:00.000Z") },
+      { sessionKey: "session-busy", createdAt: new Date("2026-04-14T09:00:00.000Z") },
+    ]);
+    const recent = await listRecentConversationChannelsForUser("user-1", 2);
+    expect(recent.partial).toBe(true);
+    expect(recent.conversations.map((room) => room.id).sort()).toEqual(["busy", "new-room"]);
+
+    await expect(listRecentConversationChannelsForUser("user-1", 3)).resolves.toMatchObject({ partial: false });
   });
 
   // 2026-12-24: a member of 643 rooms waited 7 s for the list, and with it for

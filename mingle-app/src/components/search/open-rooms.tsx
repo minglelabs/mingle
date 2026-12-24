@@ -26,6 +26,32 @@ import {
 } from "@/lib/open-room";
 import { displayRoomTitle } from "@/lib/voice-lounge-title";
 
+/** The voice room this phone is in now. */
+export type CurrentVoiceRoom = {
+  id: string;
+  title: string;
+  count: number;
+  host: { userId: string; name: string; image: string | null } | null;
+  /** Listed also when the loaded list does not have it (yet). */
+  listAnyway: boolean;
+};
+
+/** The room this phone is in comes first and always opens: no join, no password. */
+export function withCurrentVoiceRoom(rooms: OpenRoomCard[], current: CurrentVoiceRoom | null | undefined): OpenRoomCard[] {
+  if (!current) return rooms;
+  const listed = rooms.find((room) => room.id === current.id);
+  if (!listed && !current.listAnyway) return rooms;
+  const host = current.host ? { userId: current.host.userId, name: current.host.name || null, image: current.host.image } : null;
+  const card: OpenRoomCard = listed
+    ? { ...listed, isMember: true }
+    : {
+      id: current.id, title: current.title, topic: null, languages: [], hasPassword: false, isMember: true,
+      memberCount: Math.max(1, current.count), owner: host, members: host ? [host] : [],
+      voiceCallParticipantCount: Math.max(1, current.count), hashRushActive: false, womenOnly: false, locked: false, updatedAt: "",
+    };
+  return [card, ...rooms.filter((room) => room.id !== current.id)];
+}
+
 const REFRESH_MS = 20_000;
 /** Last lists by kind and query, kept across tab switches (each tab is its own route). */
 const openRoomsCache = new Map<string, { rooms: OpenRoomCard[]; canMakeWomenOnly: boolean }>();
@@ -51,7 +77,7 @@ export default function OpenRooms({
   onOpenRoom,
   onCountChange,
   liveOnly = false,
-  excludeIds,
+  currentRoom,
   liveHeading,
   voiceRooms,
 }: {
@@ -61,8 +87,8 @@ export default function OpenRooms({
    * "make a room" button, and nothing at all while there are none.
    */
   liveOnly?: boolean;
-  /** Rooms shown elsewhere on the screen (the voice tab's lounge). */
-  excludeIds?: string[];
+  /** The voice tab: the room this phone is in. */
+  currentRoom?: CurrentVoiceRoom | null;
   /** Heading over the live rooms (voice tab). */
   liveHeading?: string;
   /**
@@ -193,8 +219,7 @@ export default function OpenRooms({
     }
   }, [busyId, copy, join, onOpenRoom]);
 
-  // The voice-room tab shows its lounge as a card of its own, above this list.
-  const listed = (rooms ?? []).filter((room) => !(excludeIds ?? []).includes(room.id));
+  const listed = withCurrentVoiceRoom(rooms ?? [], currentRoom);
   const joined = listed.filter((room) => room.isMember);
   const others = listed.filter((room) => !room.isMember);
 
@@ -210,7 +235,7 @@ export default function OpenRooms({
 
   // Search results: nothing to show until a room matches.
   if (searching && (rooms === null || rooms.length === 0)) return null;
-  const shownRooms = liveOnly ? (rooms ?? []).filter((room) => !(excludeIds ?? []).includes(room.id)) : rooms ?? [];
+  const shownRooms = rooms ?? [];
   // The voice tab lists live rooms only while there are some.
   if (liveOnly) {
     if (shownRooms.length === 0) return null;
@@ -255,23 +280,23 @@ export default function OpenRooms({
               </button>
             </div>
           )}
-          {rooms === null ? (
+          {rooms === null && listed.length === 0 ? (
             voiceRooms ? null : <div className="flex justify-center pt-10 text-gray-400"><Loader2 size={22} className="animate-spin" aria-hidden="true" /></div>
           ) : listed.length === 0 ? (
-            // The voice-room tab always has its lounge: no "nothing here" under it.
+            // The voice-room tab always has Hash Seoul: no "nothing here" under it.
             voiceRooms ? null : <p className="px-8 pt-10 text-center text-[14px] leading-relaxed text-gray-500" data-qa="open-rooms-empty">{copy.empty}</p>
           ) : (
             <>
               {joined.length > 0 ? (
                 <div data-qa="open-rooms-joined">
-                  <h2 className="px-4 pb-2 text-[13px] font-semibold uppercase tracking-wide text-gray-500">{copy.joinedHeading}</h2>
+                  <h2 className="px-4 pb-2 text-[13px] font-semibold uppercase tracking-wide text-gray-500">{voiceRooms?.heading ?? copy.joinedHeading}</h2>
                   {renderRows(joined)}
                 </div>
               ) : null}
               {others.length > 0 ? (
-                <div className={joined.length > 0 ? "pt-5" : ""}>
-                  {joined.length > 0 ? (
-                    <h2 className="px-4 pb-2 text-[13px] font-semibold uppercase tracking-wide text-gray-500">{voiceRooms?.heading ?? copy.allHeading}</h2>
+                <div className={joined.length > 0 ? (voiceRooms ? "pt-2.5" : "pt-5") : ""}>
+                  {joined.length > 0 && !voiceRooms ? (
+                    <h2 className="px-4 pb-2 text-[13px] font-semibold uppercase tracking-wide text-gray-500">{copy.allHeading}</h2>
                   ) : null}
                   {renderRows(others)}
                 </div>

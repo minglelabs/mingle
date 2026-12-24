@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { getServerSession } from "next-auth";
 import ConversationList from "@/components/conversation-list";
-import { listConversationChannelsForUser } from "@/lib/app-conversations";
+import { listRecentConversationChannelsForUser } from "@/lib/app-conversations";
 import { pageDataInTime } from "@/server/page-data-in-time";
 import { getUserProfile } from "@/server/user-profile";
 import { getDictionary } from "@/i18n";
@@ -42,8 +42,9 @@ function parseNativeInsetPx(rawValue: string): number {
 async function readInitialList(identity: SessionUserIdentity) {
   const userId = await findUserIdForIdentity(identity);
   if (!userId) return { conversations: [], profile: null };
-  const [conversations, profile] = await Promise.all([
-    listConversationChannelsForUser(userId, { includeMessageSummaries: true }),
+  // The rooms with the latest messages; the list asks for the rest itself.
+  const [{ conversations }, profile] = await Promise.all([
+    listRecentConversationChannelsForUser(userId),
     getUserProfile(userId),
   ]);
   return { conversations, profile };

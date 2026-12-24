@@ -7,6 +7,8 @@ import {
   findExistingConversationWithExactMembers,
   findOrCreateDirectConversation,
   listConversationChannelsForExternalUserId,
+  countUnreadChatListMessagesForUser,
+  listRecentConversationChannelsForUser,
   listConversationChannelsForUser,
   MAX_CONVERSATION_MEMBERS,
 } from "@/lib/app-conversations";
@@ -98,6 +100,19 @@ export async function getConversationsResponse(request: NextRequest) {
     const sessionIdentity = normalizeSessionUserIdentity(session);
     const externalUserId = resolveTrackingExternalUserId(request);
     const sessionKey = resolveTrackingSessionKey(request);
+    // `recent=1`: the rooms with the latest messages, and the unread number of all of them.
+    if (sessionIdentity.id && request.nextUrl.searchParams.get("recent") === "1") {
+      const [recent, unreadMessageCount] = await Promise.all([
+        listRecentConversationChannelsForUser(sessionIdentity.id),
+        countUnreadChatListMessagesForUser(sessionIdentity.id),
+      ]);
+      const response = NextResponse.json({ ...recent, unreadMessageCount });
+      applyTrackingCookies(request, response, {
+        externalUserId: externalUserId || undefined,
+        sessionKey: sessionKey || undefined,
+      });
+      return response;
+    }
     const conversations = sessionIdentity.id
       ? await listConversationChannelsForUser(sessionIdentity.id)
       : requestAllowsLegacyAnonymousUser(request) && externalUserId

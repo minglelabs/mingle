@@ -568,7 +568,7 @@ export default function PublicUserProfileScreen({
       searchParams,
       { skipConversationRestore: true, tabRoot: true },
     );
-    await replaceWithConversationListThenPush(router, conversationListHref, conversation.id);
+    await replaceWithConversationListThenPush(router, conversationListHref, conversation.id, conversation);
   }, [locale, onStartDirectConversation, router, searchParams]);
 
   const handleMessage = useCallback(async () => {

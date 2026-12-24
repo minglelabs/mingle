@@ -28,9 +28,7 @@ export type LiveRoomBubbleView = {
   conversationId: string
   title: string
   /**
-   * The face to show: the room's host (owner, 2026-11-25), in the call or
-   * not; in a room with no host (a chat room's call), whoever is speaking,
-   * else the last one who spoke, else someone else in the call.
+   * The face to show: the room's host (owner, 2026-11-25), in the call or not.
    */
   face: { userId: string; name: string; image: string | null; speaking: boolean } | null
   /** How many people are in the call (0 for speech recognition). */
@@ -40,7 +38,6 @@ export type LiveRoomBubbleView = {
 type Remembered = { title: string; lang: string }
 
 let state: LiveRoomState = { voice: null, stt: null, visibleRoomId: null }
-let lastSpeakerId: string | null = null
 const remembered = new Map<string, Remembered>()
 const images = new Map<string, string>()
 /** Room id → the host of its call (open rooms have one). */
@@ -51,43 +48,27 @@ let listening = false
 
 /**
  * What the bubble shows for a state, or null for no bubble. The room on screen
- * never gets one; a call wins over speech recognition.
+ * never gets one; a call wins over speech recognition. Only a voice room's call
+ * (the server names its host) has a bubble: a voice talk in a private chat never
+ * does, also after the chat is left (owner, 2026-12-24).
  */
 export function resolveLiveRoomBubble(input: {
   state: LiveRoomState
   titleOf: (conversationId: string) => string
   imageOf: (userId: string) => string | null
-  lastSpeakerId: string | null
-  /** The host of a room's call, when the server said who it is. */
-  hostOf?: (conversationId: string) => string | null
+  /** The host of a room's call, when the server said who it is; a private chat's call has none. */
+  hostOf: (conversationId: string) => string | null
 }): LiveRoomBubbleView | null {
   const { voice, stt, visibleRoomId } = input.state
-  if (voice && voice.conversationId !== visibleRoomId) {
-    const others = voice.members.filter((member) => !member.isLocal)
-    const speaking = voice.members.find((member) => member.isSpeaking && !member.isLocal)
-      ?? voice.members.find((member) => member.isSpeaking)
-    const hostId = input.hostOf?.(voice.conversationId) ?? null
-    if (hostId) {
-      // The host's photo, whether or not the host is in the call right now.
-      const host = voice.members.find((member) => member.userId === hostId) ?? null
-      return {
-        kind: 'voice',
-        conversationId: voice.conversationId,
-        title: input.titleOf(voice.conversationId),
-        face: { userId: hostId, name: host?.name ?? '', image: input.imageOf(hostId), speaking: host?.isSpeaking === true },
-        count: voice.members.length,
-      }
-    }
-    const pick = speaking
-      ?? others.find((member) => member.userId === input.lastSpeakerId)
-      ?? others[0]
-      ?? voice.members[0]
-      ?? null
+  const hostId = voice ? input.hostOf(voice.conversationId) : null
+  if (voice && hostId && voice.conversationId !== visibleRoomId) {
+    // The host's photo, whether or not the host is in the call right now.
+    const host = voice.members.find((member) => member.userId === hostId) ?? null
     return {
       kind: 'voice',
       conversationId: voice.conversationId,
       title: input.titleOf(voice.conversationId),
-      face: pick ? { userId: pick.userId, name: pick.name, image: input.imageOf(pick.userId), speaking: Boolean(speaking) } : null,
+      face: { userId: hostId, name: host?.name ?? '', image: input.imageOf(hostId), speaking: host?.isSpeaking === true },
       count: voice.members.length,
     }
   }
@@ -121,7 +102,6 @@ function refresh(): void {
     state: ownCallRoomId && state.voice?.conversationId === ownCallRoomId ? { ...state, voice: null } : state,
     titleOf: (conversationId) => remembered.get(conversationId)?.title ?? '',
     imageOf: (userId) => images.get(userId) ?? null,
-    lastSpeakerId,
     hostOf: (conversationId) => hosts.get(conversationId) ?? null,
   })
   if (sameView(view, next)) return
@@ -145,13 +125,10 @@ export function applyNativeVoiceEvent(detail: unknown): void {
   const conversationId = typeof event.conversationId === 'string' ? event.conversationId : ''
   if (event.type === 'room' && conversationId) {
     const members = readMembers(event.snapshot?.members)
-    const speaker = members.find((member) => member.isSpeaking && !member.isLocal)
-    if (speaker) lastSpeakerId = speaker.userId
     state = { ...state, voice: { conversationId, members } }
   } else if (event.type === 'state') {
     if (event.phase === 'connecting' || event.phase === 'connected') {
       if (conversationId && state.voice?.conversationId !== conversationId) {
-        lastSpeakerId = null
         state = { ...state, voice: { conversationId, members: [] } }
       }
     } else if (!conversationId || state.voice?.conversationId === conversationId) {
@@ -263,7 +240,6 @@ export function resetLiveRoomBubbleForTests(): void {
   hosts.clear()
   hostImageAsked.clear()
   state = { voice: null, stt: null, visibleRoomId: null }
-  lastSpeakerId = null
   remembered.clear()
   images.clear()
   listeners.clear()

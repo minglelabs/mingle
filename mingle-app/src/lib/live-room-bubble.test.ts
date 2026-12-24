@@ -31,12 +31,16 @@ const member = (userId: string, patch: Partial<{ name: string; isLocal: boolean;
 })
 const room = (conversationId: string, members: ReturnType<typeof member>[]) => ({ type: 'room', conversationId, snapshot: { members } })
 
+/** The server's word on a voice room's call: it has a host. A private chat's call has no stage. */
+const voiceRoom = (conversationId: string) => ({ type: 'status', conversationId, call: { participants: [], stage: { hostUserId: 'host' } } })
+
 beforeEach(() => resetLiveRoomBubbleForTests())
 
 describe('live room bubble: when it shows', () => {
   it('shows a call in a room that is not on screen, and hides it for the room on screen', () => {
     rememberLiveRoom('r1', { title: 'Seoul trip', lang: 'ko' })
     applyNativeVoiceEvent({ type: 'state', phase: 'connected', conversationId: 'r1' })
+    applyNativeVoiceEvent(voiceRoom('r1'))
     expect(getLiveRoomBubbleForTests()).toMatchObject({ kind: 'voice', conversationId: 'r1', title: 'Seoul trip' })
     publishVisibleRoom('r1')
     expect(getLiveRoomBubbleForTests()).toBeNull()
@@ -45,18 +49,23 @@ describe('live room bubble: when it shows', () => {
   })
 
   it('goes away when the phone leaves the call', () => {
+    applyNativeVoiceEvent(voiceRoom('r1'))
     applyNativeVoiceEvent(room('r1', [member('me', { isLocal: true })]))
     expect(getLiveRoomBubbleForTests()).not.toBeNull()
     applyNativeVoiceEvent({ type: 'state', phase: 'left', conversationId: 'r1' })
     expect(getLiveRoomBubbleForTests()).toBeNull()
   })
 
-  it('shows whoever is speaking, with their photo, then keeps the last speaker', () => {
-    applyNativeVoiceEvent({ type: 'status', conversationId: 'r1', call: { participants: [{ userId: 'b', image: 'b.jpg' }] } })
-    applyNativeVoiceEvent(room('r1', [member('me', { isLocal: true }), member('a'), member('b', { name: 'Bo', isSpeaking: true })]))
-    expect(getLiveRoomBubbleForTests()?.face).toEqual({ userId: 'b', name: 'Bo', image: 'b.jpg', speaking: true })
-    applyNativeVoiceEvent(room('r1', [member('me', { isLocal: true }), member('a'), member('b', { name: 'Bo' })]))
-    expect(getLiveRoomBubbleForTests()?.face).toMatchObject({ userId: 'b', speaking: false })
+  // Owner, 2026-12-24: starting a voice talk in a private chat drew the bubble,
+  // even before the chat was left. Only a voice room has one.
+  it('never shows for a voice talk in a private chat', () => {
+    publishVisibleRoom('chat')
+    applyNativeVoiceEvent({ type: 'state', phase: 'connecting', conversationId: 'chat' })
+    applyNativeVoiceEvent({ type: 'status', conversationId: 'chat', call: { participants: [{ userId: 'b', image: 'b.jpg' }], stage: null } })
+    applyNativeVoiceEvent(room('chat', [member('me', { isLocal: true }), member('b', { isSpeaking: true })]))
+    expect(getLiveRoomBubbleForTests()).toBeNull()
+    publishVisibleRoom(null)
+    expect(getLiveRoomBubbleForTests()).toBeNull()
   })
 
   it('shows live speech recognition when no call is on, and a call wins over it', () => {
@@ -94,6 +103,7 @@ describe('live room bubble: when it shows', () => {
     expect(leave).toBeGreaterThan(line)
     expect(source.indexOf('data-qa="live-room-bubble-count"')).toBeGreaterThan(line)
     expect(source.indexOf('data-qa="live-room-bubble-title"')).toBeGreaterThan(line)
+    applyNativeVoiceEvent(voiceRoom('r1'))
     applyNativeVoiceEvent(room('r1', [member('me', { isLocal: true })]))
     expect(getLiveRoomBubbleForTests()?.kind).toBe('voice')
     publishLiveStt(null)

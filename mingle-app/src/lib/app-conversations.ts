@@ -269,6 +269,8 @@ type ConversationChannelRecord = {
 
 type ListConversationChannelsForUserOptions = {
   includeMessageSummaries?: boolean;
+  /** Only these of the member's rooms. */
+  channelIds?: string[];
 };
 
 const conversationChannelSelect = {
@@ -1388,6 +1390,15 @@ async function serializeConversationChannelWithPreview(
   );
 }
 
+function buildListedChannelWhere(memberWhere: Prisma.AppConversationChannelWhereInput): Prisma.AppConversationChannelWhereInput {
+  return {
+    ...memberWhere,
+    ...buildVisibleConversationWhere(),
+    // The hidden room of a 1:1 voice talk from a post is in no list.
+    isDuoCall: false,
+  };
+}
+
 async function listConversationChannelsForMember(
   memberWhere: Prisma.AppConversationChannelWhereInput,
   options: ListConversationChannelsForUserOptions = {},
@@ -1395,10 +1406,8 @@ async function listConversationChannelsForMember(
 ): Promise<ConversationChannelSummary[]> {
   const records = await prisma.appConversationChannel.findMany({
     where: {
-      ...memberWhere,
-      ...buildVisibleConversationWhere(),
-      // The hidden room of a 1:1 voice talk from a post is in no list.
-      isDuoCall: false,
+      ...buildListedChannelWhere(memberWhere),
+      ...(options.channelIds ? { id: { in: options.channelIds } } : {}),
     },
     orderBy: [
       { updatedAt: "desc" },
@@ -1554,6 +1563,77 @@ export async function listConversationChannelsForUser(
   options: ListConversationChannelsForUserOptions = {},
 ): Promise<ConversationChannelSummary[]> {
   return listConversationChannelsForMember(buildVisibleMembershipWhere(userId), options, userId);
+}
+
+/** Rooms sent first: one screenful and a scroll more. */
+export const RECENT_CONVERSATIONS_LIMIT = 40;
+
+export type RecentConversationChannels = {
+  conversations: ConversationChannelSummary[];
+  /** The member has more rooms than these. */
+  partial: boolean;
+};
+
+/**
+ * The member's rooms with the latest messages. The whole list of a member in
+ * 682 rooms is 0.9 MB and took 1 to 9 s, and it was asked for again on every
+ * new message and by every tab's unread badge (owner, 2026-12-24).
+ */
+export async function listRecentConversationChannelsForUser(
+  userId: string,
+  limit: number = RECENT_CONVERSATIONS_LIMIT,
+): Promise<RecentConversationChannels> {
+  const rooms = await prisma.appConversationChannel.findMany({
+    where: buildListedChannelWhere(buildVisibleMembershipWhere(userId)),
+    select: { id: true, sessionKey: true, createdAt: true },
+  });
+  if (rooms.length <= limit) {
+    return { conversations: await listConversationChannelsForUser(userId), partial: false };
+  }
+
+  const latestRows = await prisma.$queryRaw<Array<{ sessionKey: string; createdAt: Date }>>(Prisma.sql`
+    SELECT k.session_key AS "sessionKey", latest.created_at AS "createdAt"
+    FROM unnest(${normalizeLatestMessageSessionKeys(rooms.map((room) => room.sessionKey))}::text[]) AS k(session_key)
+    CROSS JOIN LATERAL (
+      SELECT m.created_at
+      FROM app.app_messages AS m
+      WHERE m.session_key = k.session_key
+        AND (m.is_deleted = false OR m.is_deleted IS NULL)
+        AND (m.metadata -> 'voiceCaption') IS NULL
+      ORDER BY m.created_at DESC
+      LIMIT 1
+    ) AS latest
+  `);
+  const latestAt = new Map(latestRows.map((row) => [row.sessionKey, row.createdAt.getTime()]));
+  const at = (room: { sessionKey: string; createdAt: Date }) => latestAt.get(room.sessionKey) ?? room.createdAt.getTime();
+  const channelIds = [...rooms].sort((left, right) => at(right) - at(left)).slice(0, limit).map((room) => room.id);
+  return { conversations: await listConversationChannelsForUser(userId, { channelIds }), partial: true };
+}
+
+/** Unread messages in every room the chat list shows (isChatListConversation), for the tab's number. */
+export async function countUnreadChatListMessagesForUser(userId: string): Promise<number> {
+  const rows = await prisma.$queryRaw<Array<{ total: number | bigint | null }>>(Prisma.sql`
+    SELECT COALESCE(SUM(unread.total), 0)::int AS total
+    FROM app.app_conversation_channel_members AS member
+    JOIN app.app_conversation_channels AS channel
+      ON channel.id = member.channel_id
+      AND (channel.is_deleted = false OR channel.is_deleted IS NULL)
+      AND channel.is_duo_call = false
+      AND NOT (channel.is_public = true AND channel.is_voice_room = true)
+    CROSS JOIN LATERAL (
+      SELECT COUNT(*)::int AS total
+      FROM app.app_messages AS message
+      WHERE message.session_key = channel.session_key
+        AND message.created_at > COALESCE(member.last_read_at, '-infinity'::timestamp)
+        AND (message.is_deleted = false OR message.is_deleted IS NULL)
+        AND (message.metadata -> 'voiceCaption') IS NULL
+        AND message.user_id IS NOT NULL
+        AND message.user_id <> member.user_id
+    ) AS unread
+    WHERE member.user_id = ${userId}
+      AND member.left_at IS NULL
+  `);
+  return normalizeConversationMessageCount(Number(rows[0]?.total ?? 0));
 }
 
 export async function listConversationChannelsForExternalUserId(
@@ -4356,6 +4436,9 @@ export async function listOpenRooms(
   const membersByChannelId = await listChannelMembersByChannelId(records.map((record) => record.id));
   const lounge = await readLoungeResidents();
   const cards = records.flatMap((record): OpenRoomCard[] => {
+    // The lounge is not on the voice tab any more. The tab hid it by an id it
+    // asked for separately, so it stood there until that came (owner, 2026-12-24).
+    if (record.id === lounge.loungeId && !options.ids) return [];
     const call = activity.get(record.id);
     // The lounge always has its residents listening (server/voice/lounge-residents.ts).
     const residentIds = record.id === lounge.loungeId ? lounge.residents.map((resident) => resident.userId) : [];
