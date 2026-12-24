@@ -6687,3 +6687,6 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - **Cause.** "Message" on a profile hands the room over so that it opens at once (12-24). With no list kept on the phone, that one room passed for the whole list: no loading mark, until the server answered 2 s later. Reproduced on production.
   - **Now** the list shows its loading mark until it is there; the room itself still opens at once. The list kept on the phone is used more reliably: when the whole does not fit in the phone's storage the latest 100 rooms are kept, one unreadable room no longer drops all, a list that never loaded is not kept as the list, and the room just opened stays on top of the kept list.
   - The server stays the source of truth; the phone keeps a copy to show first.
+- `2026-12-25-room-long-press-selection` | Owner, with a screenshot of the "Stop" bar selected in blue in a room: "야 이거 씨발 복사하려는데 웹이라서 블록설정되면서 족같아지더라."
+  - **Cause.** Only the messages had text selection off. iOS then selects the nearest text that still can be, here the bar at the bottom.
+  - **Now** on touch screens nothing on the page can be selected while a room is open, except in text fields. The long press menu (copy, reactions, reply) is unchanged, and so is the mouse on a PC.

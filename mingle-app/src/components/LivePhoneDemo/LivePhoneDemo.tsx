@@ -142,6 +142,7 @@ import { useOwnInviteCode } from '@/lib/own-invite-code'
 import { RETRANSLATE_TIP_SHOWN_STORAGE_KEY, messageRetranslateCopy } from '@/lib/message-retranslate'
 import PhoneFrame from './PhoneFrame'
 import ChatBubble from './ChatBubble'
+import { useNoTextSelectionInRoom } from './room-text-selection'
 import type { Utterance } from './ChatBubble'
 import { PhotoTranslationProvider } from './photo-translation-context'
 import { ConversationImageGalleryProvider } from './conversation-image-gallery-context'
@@ -9269,6 +9270,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     ? `${voiceRoomStageHeightPx + 10}px`
     : baseChatPaddingTop
   const chatPaddingBottom = '0.625rem'
+  useNoTextSelectionInRoom()
   const chatViewportStyle = useMemo<CSSProperties>(() => ({
     WebkitOverflowScrolling: 'touch',
     overscrollBehaviorY: 'contain',
