@@ -86,6 +86,10 @@ export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     // Review photos drawn in the background by the previous process will never finish.
     void import('./server/operator-review/review').then(({ releaseOrphanedDrawings }) => releaseOrphanedDrawings()).catch(() => {})
+    // Once the calls that go on through a deploy are settled.
+    setTimeout(() => {
+      void import('./server/voice/voice-room-leave').then(({ clearLeftBehindVoiceRoomMembers }) => clearLeftBehindVoiceRoomMembers()).catch(() => {})
+    }, 90_000).unref?.()
     if (operatorPostWorkerEnabled()) {
       const { startOperatorPostWorker } = await import('./server/operator-posts/scheduler')
       startOperatorPostWorker()

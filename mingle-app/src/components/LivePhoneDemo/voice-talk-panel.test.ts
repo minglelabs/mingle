@@ -328,7 +328,7 @@ describe('a call the media server ended (no signal for long, or joined on anothe
 
   it('reads as connecting while the app is getting the call back', () => {
     expect(panelSource).toContain("const connectingNow = phase === 'connecting' || (joined && room?.status === 'reconnecting')")
-    expect(panelSource).toContain('connecting={connectingNow}')
+    expect(panelSource).toContain('connecting={connectingNow || rejoining}')
     expect(panelSource).not.toContain("phase === 'connecting' ? copy.connecting")
   })
 })
