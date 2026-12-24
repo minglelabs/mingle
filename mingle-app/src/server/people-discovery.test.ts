@@ -63,6 +63,17 @@ describe("people-discovery", () => {
     expect(sql.values).toEqual(expect.arrayContaining([1, lastSeenAt.toISOString(), "u9"]));
   });
 
+  // Owner, 2026-12-24: the one who was here last stands first among the recently active.
+  it("orders the recently active by time alone, members before operator accounts", () => {
+    const text = buildPeopleDiscoverySql({ viewerId: "v", viewerIsKorean: true, cursor: null, take: 21 }).sql.replace(/\s+/g, " ");
+    const recent = text.slice(text.indexOf("(CASE WHEN u.last_seen_at <"), text.indexOf(")::int"));
+    const own = recent.slice(0, recent.lastIndexOf("* 3 ELSE"));
+    expect(own).toContain("CASE WHEN u.is_operator THEN 12 ELSE 8 END");
+    expect(own).not.toContain("primary_languages");
+    expect(own).not.toContain("u.image");
+    expect(own).not.toContain("app_user_push_tokens");
+  });
+
   it("puts people who are online now (seen in the last 5 minutes) in the first tiers", () => {
     const now = new Date("2026-11-14T12:00:00.000Z");
     const sql = buildPeopleDiscoverySql({ viewerId: "v", viewerIsKorean: false, cursor: null, take: 5, now });
