@@ -1,3 +1,4 @@
+import { deleteOperatorAccount } from './deleted'
 import type { OperatorPostStats } from '@/lib/operator-post-stats'
 import { loadOperatorPostStats } from '@/server/operator-post-stats/load'
 import { listReferencePhotos, releaseReferenceForImage, releaseReferencePhoto, releaseReferencesOfUser } from '@/server/reference-library/library'
@@ -574,11 +575,10 @@ export async function reviewOperatorProfile(
   }
 
   if (action === 'delete') {
-    // Never public, so nothing else refers to it; its reserve rows go with it.
-    await prisma.user.delete({ where: { id: userId } })
+    // Kept as deleted, never erased (owner, 2026-12-24): the review page's 삭제됨 tab lists it and can put it back.
+    await deleteOperatorAccount(ctx, userId, feedback)
     // Its profile photo (and any post photo) from the library is free again.
     await releaseReferencesOfUser(userId).catch(() => {})
-    await writeAdminAudit(ctx, { action: 'operator.review', operatorUserId: userId, targetType: 'user', targetId: userId, metadata: { decision: 'delete', feedback } })
     return { ok: true, state: 'deleted' }
   }
 

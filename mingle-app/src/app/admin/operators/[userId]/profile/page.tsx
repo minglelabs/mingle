@@ -17,6 +17,7 @@ import { OperatorPostEditor } from '../../../feed/_components/operator-post-edit
 import { PostTakedownButton } from '../../../feed/_components/post-takedown-button'
 import { PublishedPostText } from './published-post-text'
 import { ProfileShareButton } from './profile-share-button'
+import { AccountTakedownButton } from '../../account-takedown-button'
 import { ApproveAccountButton } from './approve-account-button'
 import { ensureReferralCode } from '@/server/referral'
 import { resolveDefaultInviteMessageLocale } from '@/i18n/invite-ticket-copy'
@@ -96,7 +97,7 @@ export default async function OperatorProfilePage({ params, searchParams }: Prof
     where: { id: userId },
     select: {
       id: true, name: true, handle: true, image: true, bio: true, birthDate: true, locationCity: true, locationCountry: true, gender: true, isOperator: true,
-      primaryLanguages: true, interestLanguages: true, interestLanguageLevels: true, isDeleted: true, referralCode: true,
+      primaryLanguages: true, interestLanguages: true, interestLanguageLevels: true, isDeleted: true, isActive: true, referralCode: true,
       operatorAccount: { select: { personaGender: true, reviewState: true } },
       _count: { select: { followerRelations: true, followingRelations: true } },
     },
@@ -196,6 +197,7 @@ export default async function OperatorProfilePage({ params, searchParams }: Prof
               {operator && !user.isDeleted && reviewState === 'pending' ? <ApproveAccountButton userId={user.id} /> : null}
             </div>
           ) : null}
+          {operator && !user.isDeleted && reviewState === 'approved' ? <div className="mt-3"><AccountTakedownButton userId={user.id} live={user.isActive} /></div> : null}
           {user.bio ? <StaffBio userId={user.id} bio={user.bio} sourceLanguage={primaryLanguages[0] ?? null} className="mt-2" /> : null}
           <ProfileLanguageLevels primaryLanguages={primaryLanguages} interestLanguages={interestLanguages} locale="ko" className="mt-3" />
         </section>
