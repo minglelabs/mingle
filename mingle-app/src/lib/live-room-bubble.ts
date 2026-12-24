@@ -9,6 +9,7 @@
 // which owns it, so its bubble exists only on the Chats tab.
 
 import { useSyncExternalStore } from 'react'
+import { forgetVoiceTalkDefaults } from '@/lib/voice-talk-defaults'
 
 export const NATIVE_VOICE_EVENT_NAME = 'mingle:native-voice'
 
@@ -146,9 +147,15 @@ export function applyNativeVoiceEvent(detail: unknown): void {
   } else if (event.type === 'state') {
     if (event.phase === 'connecting' || event.phase === 'connected') {
       if (conversationId && state.voice?.conversationId !== conversationId) {
+        if (state.voice) forgetVoiceTalkDefaults(state.voice.conversationId)
         state = { ...state, voice: { conversationId, members: [] } }
       }
-    } else if (!conversationId || state.voice?.conversationId === conversationId) {
+    } else {
+      const over = conversationId || state.voice?.conversationId
+      if (over) forgetVoiceTalkDefaults(over)
+    }
+    const out = event.phase !== 'connecting' && event.phase !== 'connected'
+    if (out && (!conversationId || state.voice?.conversationId === conversationId)) {
       // left, error or idle: this phone is out of the call.
       state = { ...state, voice: null }
     }

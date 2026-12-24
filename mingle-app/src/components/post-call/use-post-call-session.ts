@@ -176,7 +176,7 @@ export function usePostCallSession(input: { initial: PostCallView; viewerId: str
   const hearLanguageRef = useRef(hearLanguage)
   useEffect(() => { hearLanguageRef.current = hearLanguage }, [hearLanguage])
 
-  const applyInterpret = useCallback((on: boolean, listen: boolean) => {
+  const applyInterpret = useCallback((on: boolean, listen: boolean, auto = false) => {
     pressedUntilRef.current = Date.now() + 3000
     setInterpretOn(on)
     setListenOn(on && listen)
@@ -186,14 +186,15 @@ export function usePostCallSession(input: { initial: PostCallView; viewerId: str
       if (accepted) return
       setInterpretOn(false)
       setListenOn(false)
-      notifyCoinsExhausted({ userInitiated: true })
+      if (!auto) notifyCoinsExhausted({ userInitiated: true })
     })
   }, [conversationId])
 
   const toggleInterpret = useCallback(() => {
     if (!interpretOn && !ensureCoinsForPaidFeature()) return
-    applyInterpret(!interpretOn, listenOn || !interpretOn)
-  }, [applyInterpret, interpretOn, listenOn])
+    // Translation only; reading aloud has its own button (owner, 2026-12-24).
+    applyInterpret(!interpretOn, false)
+  }, [applyInterpret, interpretOn])
 
   const toggleListen = useCallback(() => {
     // Reading aloud is part of interpreting: off, it turns both on.
@@ -209,8 +210,9 @@ export function usePostCallSession(input: { initial: PostCallView; viewerId: str
     })
   }, [applyInterpret, interpretOn])
 
-  // Translation and read-aloud start on by themselves only when the two speak
-  // different languages (owner, 2026-11-25), once per call, never with no Hash.
+  // Translation starts on by itself only when the two speak different
+  // languages (owner, 2026-11-25), once per call, never with no Hash. It is
+  // not read aloud until asked for (owner, 2026-12-24).
   const defaultsAppliedRef = useRef<string | null>(null)
   const peerLanguage = peerMember?.lang || peer.language || ''
   useEffect(() => {
@@ -218,7 +220,7 @@ export function usePostCallSession(input: { initial: PostCallView; viewerId: str
     const timer = window.setTimeout(() => {
       defaultsAppliedRef.current = call.id
       if (!postCallInterpretsByDefault(myLanguage, peerLanguage) || walletExhausted || interpretOn) return
-      applyInterpret(true, true)
+      applyInterpret(true, false, true)
     }, 0)
     return () => window.clearTimeout(timer)
   }, [applyInterpret, call.id, interpretOn, myLanguage, peerLanguage, talking, walletExhausted])
@@ -235,7 +237,7 @@ export function usePostCallSession(input: { initial: PostCallView; viewerId: str
       return
     }
     if (!talking || !postCallInterpretsByDefault(next, peerLanguage) || !ensureCoinsForPaidFeature()) return
-    applyInterpret(true, true)
+    applyInterpret(true, false)
   }, [applyInterpret, interpretOn, peerLanguage, talking])
 
   // ---- ending ----

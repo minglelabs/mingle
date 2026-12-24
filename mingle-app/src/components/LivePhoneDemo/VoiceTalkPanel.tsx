@@ -32,7 +32,8 @@ import VoiceRoomStage from './VoiceRoomStage'
 import DuoCallStage, { type DuoCallPhase } from './DuoCallStage'
 import { usePostCallRoom } from './use-post-call-room'
 import { resolvePostCallCopy } from '@/i18n/post-call-copy'
-import { isPostCallOver, postCallInterpretsByDefault } from '@/lib/post-call'
+import { isPostCallOver } from '@/lib/post-call'
+import { takeVoiceTalkDefault, voiceTalkTranslatesByDefault } from '@/lib/voice-talk-defaults'
 import { resolveVoiceStage, someoneSteppedUp, voiceStageTransition, type VoiceStageRole } from './voice-talk-stage'
 import { useNativeBannerSuppression } from '@/lib/use-native-banner-suppression'
 import { VOICE_TALK_MAX_SEATS, voiceTalkCopy } from '@/i18n/voice-talk-copy'
@@ -303,8 +304,11 @@ export type VoiceTalkPanelProps = {
   onListenOnlySync?: (listenOnly: boolean) => void
   /** Interpretation (captions and the interpreted voice of the others) is on for this viewer. Owned by the room. */
   interpretOn?: boolean
-  onInterpretChange?: (on: boolean) => void
-  /** Translations read aloud, on while interpretation is on unless turned off. Owned by the room. */
+  /** `auto`: switched by the call's defaults, not by a press. */
+  onInterpretChange?: (on: boolean, options?: { auto?: boolean }) => void
+  /** A call just joined starts with the translations not read aloud. */
+  onListenDefaultOff?: () => void
+  /** Translations read aloud; off until turned on. Owned by the room. */
   listenOn?: boolean
   onListenChange?: (on: boolean) => void
   /** The app reported interpretation and read-aloud (on returning to the room): show them, switch nothing. */
@@ -339,8 +343,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   const { conversationId, conversationTitle, myLang, openSignal, leaveSignal, onAvailabilityChange, onParticipantsChange, onListenOnlyChange, onOpenProfile } = props
   const listenOnly = props.listenOnly === true
   const interpretOn = props.interpretOn === true
-  const { onInterpretChange, onListenChange } = props
-  const listenOn = props.listenOn !== false
+  const { onInterpretChange, onListenChange, onListenDefaultOff } = props
+  const listenOn = props.listenOn === true
   const viewerUserId = props.viewerUserId ?? null
   const copy = voiceTalkCopy(props.uiLocale)
   const duoVariant = props.variant === 'duo'
@@ -973,25 +977,18 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
 
   const duoPeerSeat = duoPeerUserId ? seats.find((seat) => seat.userId === duoPeerUserId) ?? null : null
   const duoPeerInCall = joined && !!room && !!duoPeerSeat
-  // Interpretation starts on by itself only when the two speak different
-  // languages (owner, 2026-11-25), once per call: what the viewer switches
-  // afterwards stays, also when they come back to this screen.
-  const duoPeerLang = duoPeerSeat?.lang || duoCall?.peer.language || ''
+  // How a call starts (see takeVoiceTalkDefault): not read aloud, and
+  // translated once somebody in it speaks another language.
   const walletExhausted = isCoinBillingActive(coinWallet) && coinWallet?.exhausted === true
+  const translateByDefault = connected && voiceTalkTranslatesByDefault(myLang, seats)
   useEffect(() => {
-    if (!duoVariant || !connected || !duoCallId || !duoPeerInCall) return
-    const key = `mingle.post-call.defaults:${duoCallId}`
-    try {
-      if (window.sessionStorage.getItem(key)) return
-      window.sessionStorage.setItem(key, '1')
-    } catch {
-      return
-    }
-    if (!postCallInterpretsByDefault(myLangRef.current, duoPeerLang)) return
+    if (!connected) return
+    if (takeVoiceTalkDefault('quiet', conversationId)) onListenDefaultOff?.()
+    if (!translateByDefault || !takeVoiceTalkDefault('translate', conversationId)) return
     // Interpretation is paid: with no Hash it stays off, without the sheet.
     if (interpretOnRef.current || walletExhausted) return
-    onInterpretChange?.(true)
-  }, [connected, duoCallId, duoPeerInCall, duoPeerLang, duoVariant, onInterpretChange, walletExhausted])
+    onInterpretChange?.(true, { auto: true })
+  }, [connected, conversationId, onInterpretChange, onListenDefaultOff, translateByDefault, walletExhausted])
 
   const localSpeaking = duoVariant && joined && seats.some((seat) => seat.isLocal && seat.isSpeaking)
   const onLocalSpeakingChange = props.onLocalSpeakingChange
@@ -1479,7 +1476,7 @@ export function voiceTalkCostTip(input: {
   if (input.kind === 'listen') return listen || null
   if (stt <= 0) return null
   const interpret = input.copy.interpretTip.replace('{coins}', String(stt))
-  // Read-aloud is on by default, so its cost comes with the first tip.
+  // With read-aloud on, its cost comes with the first tip.
   return input.listenOn && listen ? `${interpret} ${listen}` : interpret
 }
 

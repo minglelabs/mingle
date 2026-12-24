@@ -38,7 +38,6 @@ describe("1:1 voice talk from a post", () => {
     // Unknown language on either side: nothing is switched on unasked.
     expect(postCallInterpretsByDefault("ko", null)).toBe(false);
     const panel = read("src/components/LivePhoneDemo/VoiceTalkPanel.tsx");
-    expect(panel).toContain("if (!postCallInterpretsByDefault(myLangRef.current, duoPeerLang)) return");
     // Paid: never switched on by itself with no Hash.
     expect(panel).toContain("if (interpretOnRef.current || walletExhausted) return");
   });
