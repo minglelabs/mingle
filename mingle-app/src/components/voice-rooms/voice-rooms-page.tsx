@@ -56,7 +56,7 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
   // The voice room this phone is in stands on top of the list, also before the
   // server's list has it (owner, 2026-12-24): a tap goes back in, like the bubble.
   const currentRoom = useMemo(() => (
-    liveRoom?.kind === "voice"
+    liveRoom?.kind === "voice" && liveRoom.isVoiceRoom
       ? { id: liveRoom.conversationId, title: liveRoom.title, count: liveRoom.count, host: liveRoom.face, listAnyway: openedVoiceRooms.has(liveRoom.conversationId) }
       : null
   ), [liveRoom]);

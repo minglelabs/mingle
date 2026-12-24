@@ -1,8 +1,6 @@
-import { postCallInterpretsByDefault } from '@/lib/post-call'
-
 // How a call starts (owner, 2026-12-24): translation (the lines in writing) on
-// by itself once somebody in it speaks another language, the translations
-// read aloud off. Once per join: kept for the browser session, so opening the
+// by itself once somebody else is in it, also when all speak one language
+// (whoever does not want it switches it off), the translations read aloud off. Once per join: kept for the browser session, so opening the
 // room again never undoes what the viewer switched.
 type VoiceTalkDefault = 'translate' | 'quiet'
 const voiceTalkDefaultKey = (kind: VoiceTalkDefault, conversationId: string) => `mingle.voice-talk.default-${kind}:${conversationId}`
@@ -29,7 +27,7 @@ export function forgetVoiceTalkDefaults(conversationId: string): void {
   }
 }
 
-/** Whether translation starts on by itself: somebody else in the call speaks another language. */
-export function voiceTalkTranslatesByDefault(myLanguage: string, seats: ReadonlyArray<{ isLocal: boolean; lang: string }>): boolean {
-  return seats.some((seat) => !seat.isLocal && postCallInterpretsByDefault(myLanguage, seat.lang))
+/** Whether translation starts on by itself: somebody else is in the call, whatever they speak. */
+export function voiceTalkTranslatesByDefault(seats: ReadonlyArray<{ isLocal: boolean }>): boolean {
+  return seats.some((seat) => !seat.isLocal)
 }

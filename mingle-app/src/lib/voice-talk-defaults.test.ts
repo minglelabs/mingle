@@ -17,11 +17,10 @@ describe('how a voice talk starts', () => {
     })
   })
 
-  it('translates by itself only when somebody else speaks another language', () => {
-    expect(voiceTalkTranslatesByDefault('ko', [{ isLocal: true, lang: 'ko' }])).toBe(false)
-    expect(voiceTalkTranslatesByDefault('ko', [{ isLocal: true, lang: 'en' }, { isLocal: false, lang: 'ko-KR' }])).toBe(false)
-    expect(voiceTalkTranslatesByDefault('ko', [{ isLocal: false, lang: '' }])).toBe(false)
-    expect(voiceTalkTranslatesByDefault('ko', [{ isLocal: false, lang: 'ko' }, { isLocal: false, lang: 'zh-CN' }])).toBe(true)
+  it('translates by itself once somebody else is in it, also in the same language', () => {
+    expect(voiceTalkTranslatesByDefault([])).toBe(false)
+    expect(voiceTalkTranslatesByDefault([{ isLocal: true }])).toBe(false)
+    expect(voiceTalkTranslatesByDefault([{ isLocal: true }, { isLocal: false }])).toBe(true)
   })
 
   it('applies once per call, and again after the call is left', () => {

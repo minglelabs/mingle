@@ -39,16 +39,19 @@ export type LiveRoomBubbleView = {
   conversationId: string
   title: string
   /**
-   * The face to show: the room's host (owner, 2026-11-25), in the call or not.
+   * The face to show: a voice room's host (owner, 2026-11-25), in the call or
+   * not; in a chat's voice talk whoever is speaking, else somebody else in it.
    */
   face: { userId: string; name: string; image: string | null; speaking: boolean } | null
   /** How many people are in the call (0 for speech recognition). */
   count: number
-  /** Speech recognition: the room's own photo, one face or a group's overlapping ones (owner, 2026-12-24). Empty for a call. */
+  /** The chat's own photo, one face or a group's overlapping ones (owner, 2026-12-24). Empty for a voice room. */
   members: readonly LiveRoomPhoto[]
+  /** A voice room's call (it has a host), not a voice talk in a chat. */
+  isVoiceRoom: boolean
 }
 
-type Remembered = { title: string; lang: string }
+type Remembered = { title: string; lang: string; members?: readonly LiveRoomPhoto[] }
 
 let state: LiveRoomState = { voice: null, stt: null, visibleRoomId: null }
 const remembered = new Map<string, Remembered>()
@@ -61,9 +64,9 @@ let listening = false
 
 /**
  * What the bubble shows for a state, or null for no bubble. The room on screen
- * never gets one; a call wins over speech recognition. Only a voice room's call
- * (the server names its host) has a bubble: a voice talk in a private chat never
- * does, also after the chat is left (owner, 2026-12-24).
+ * never gets one; a call wins over speech recognition. A voice talk in a chat
+ * has one too once the chat is left, like speech recognition (owner,
+ * 2026-12-24, replacing "never" of the same day).
  */
 export function resolveLiveRoomBubble(input: {
   state: LiveRoomState
@@ -71,6 +74,8 @@ export function resolveLiveRoomBubble(input: {
   imageOf: (userId: string) => string | null
   /** The host of a room's call, when the server said who it is; a private chat's call has none. */
   hostOf: (conversationId: string) => string | null
+  /** The chat's photo in the list. */
+  photosOf?: (conversationId: string) => readonly LiveRoomPhoto[]
 }): LiveRoomBubbleView | null {
   const { voice, stt, visibleRoomId } = input.state
   const hostId = voice ? input.hostOf(voice.conversationId) : null
@@ -84,10 +89,25 @@ export function resolveLiveRoomBubble(input: {
       face: { userId: hostId, name: host?.name ?? '', image: input.imageOf(hostId), speaking: host?.isSpeaking === true },
       count: voice.members.length,
       members: [],
+      isVoiceRoom: true,
+    }
+  }
+  if (voice && !hostId && voice.conversationId !== visibleRoomId) {
+    const others = voice.members.filter((member) => !member.isLocal)
+    const speaker = others.find((member) => member.isSpeaking) ?? null
+    const face = speaker ?? others[0] ?? null
+    return {
+      kind: 'voice',
+      conversationId: voice.conversationId,
+      title: input.titleOf(voice.conversationId) || others.map((member) => member.name).filter(Boolean).join(', '),
+      face: face ? { userId: face.userId, name: face.name, image: input.imageOf(face.userId), speaking: speaker !== null } : null,
+      count: voice.members.length,
+      members: input.photosOf?.(voice.conversationId) ?? [],
+      isVoiceRoom: false,
     }
   }
   if (stt && stt.conversationId !== visibleRoomId) {
-    return { kind: 'stt', conversationId: stt.conversationId, title: stt.title, face: null, count: 0, members: stt.members ?? [] }
+    return { kind: 'stt', conversationId: stt.conversationId, title: stt.title, face: null, count: 0, members: stt.members ?? [], isVoiceRoom: false }
   }
   return null
 }
@@ -98,7 +118,7 @@ function samePhotos(left: readonly LiveRoomPhoto[] = [], right: readonly LiveRoo
 
 function sameView(left: LiveRoomBubbleView | null, right: LiveRoomBubbleView | null): boolean {
   if (!left || !right) return left === right
-  return left.kind === right.kind && left.conversationId === right.conversationId && left.title === right.title
+  return left.kind === right.kind && left.isVoiceRoom === right.isVoiceRoom && left.conversationId === right.conversationId && left.title === right.title
     && left.face?.userId === right.face?.userId && left.face?.name === right.face?.name
     && left.face?.image === right.face?.image && left.face?.speaking === right.face?.speaking
     && left.count === right.count && samePhotos(left.members, right.members)
@@ -106,21 +126,23 @@ function sameView(left: LiveRoomBubbleView | null, right: LiveRoomBubbleView | n
 
 /**
  * A 1:1 voice talk from a post has its own bubble (src/components/post-call):
- * its call never gets this one (src/components/post-call/use-post-call-session.ts).
+ * its call never gets this one (src/components/post-call/use-post-call-session.ts),
+ * also while the app is still leaving it after that screen has closed.
  */
-let ownCallRoomId: string | null = null
-export function setLiveRoomOwnCall(conversationId: string | null): void {
-  if (ownCallRoomId === conversationId) return
-  ownCallRoomId = conversationId
+const ownCallRoomIds = new Set<string>()
+export function setLiveRoomOwnCall(conversationId: string): void {
+  if (ownCallRoomIds.has(conversationId)) return
+  ownCallRoomIds.add(conversationId)
   refresh()
 }
 
 function refresh(): void {
   const next = resolveLiveRoomBubble({
-    state: ownCallRoomId && state.voice?.conversationId === ownCallRoomId ? { ...state, voice: null } : state,
+    state: state.voice && ownCallRoomIds.has(state.voice.conversationId) ? { ...state, voice: null } : state,
     titleOf: (conversationId) => remembered.get(conversationId)?.title ?? '',
     imageOf: (userId) => images.get(userId) ?? null,
     hostOf: (conversationId) => hosts.get(conversationId) ?? null,
+    photosOf: (conversationId) => remembered.get(conversationId)?.members ?? [],
   })
   if (sameView(view, next)) return
   view = next
@@ -203,10 +225,19 @@ function startListening(): void {
   window.addEventListener(NATIVE_VOICE_EVENT_NAME, (event) => applyNativeVoiceEvent((event as CustomEvent).detail))
 }
 
-/** The room on screen (null: none). Its own bubble is hidden while it is. */
-export function publishVisibleRoom(conversationId: string | null): void {
-  if (state.visibleRoomId === conversationId) return
-  state = { ...state, visibleRoomId: conversationId }
+/**
+ * The room on screen (null: none). Its own bubble is hidden while it is. Each
+ * chat list speaks for itself (`source`): one that goes away late must not
+ * take back the room another one has on screen, or that room's bubble comes up
+ * over it.
+ */
+const visibleRooms = new Map<unknown, string>()
+export function publishVisibleRoom(conversationId: string | null, source: unknown = 'list'): void {
+  visibleRooms.delete(source)
+  if (conversationId) visibleRooms.set(source, conversationId)
+  const visibleRoomId = [...visibleRooms.values()].at(-1) ?? null
+  if (state.visibleRoomId === visibleRoomId) return
+  state = { ...state, visibleRoomId }
   refresh()
 }
 
@@ -217,11 +248,11 @@ export function publishLiveStt(room: LiveSttRoom | null): void {
   refresh()
 }
 
-/** A room's title, and the language its call was joined in (for "undo" after leaving from the bubble). */
-export function rememberLiveRoom(conversationId: string, room: { title?: string | null; lang?: string | null }): void {
+/** A room's title and photo, and the language its call was joined in (for "undo" after leaving from the bubble). */
+export function rememberLiveRoom(conversationId: string, room: { title?: string | null; lang?: string | null; members?: readonly LiveRoomPhoto[] }): void {
   if (!conversationId) return
   const current = remembered.get(conversationId)
-  remembered.set(conversationId, { title: room.title?.trim() || current?.title || '', lang: room.lang || current?.lang || '' })
+  remembered.set(conversationId, { title: room.title?.trim() || current?.title || '', lang: room.lang || current?.lang || '', ...(room.members ?? current?.members ? { members: room.members ?? current?.members } : {}) })
   refresh()
 }
 
@@ -262,6 +293,8 @@ export function useLiveRoomBubble(): LiveRoomBubbleView | null {
 
 export function resetLiveRoomBubbleForTests(): void {
   hosts.clear()
+  ownCallRoomIds.clear()
+  visibleRooms.clear()
   hostImageAsked.clear()
   state = { voice: null, stt: null, visibleRoomId: null }
   remembered.clear()
