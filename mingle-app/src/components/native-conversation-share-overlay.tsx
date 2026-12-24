@@ -29,6 +29,7 @@ import {
   parseNativeConversationShareOverlayRequest,
   type NativeConversationShareOverlayRequest,
 } from "@/lib/native-conversation-share-overlay";
+import { NATIVE_LINK_OVERLAY_Z_INDEX } from "@/lib/native-profile-link-overlay";
 
 type NativeConversationShareOverlayWindow = Window & {
   [NATIVE_CONVERSATION_SHARE_WINDOW_KEY]?: unknown;
@@ -267,7 +268,7 @@ export default function NativeConversationShareOverlay() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const handlePopState = () => {
+    const closeWithoutEntry = () => {
       if (!overlayRef.current) return;
       // handleJoin consumes this overlay's history entry itself and closes
       // the overlay once the room is in place — see its comment.
@@ -278,9 +279,14 @@ export default function NativeConversationShareOverlay() {
       }
     };
 
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+    window.addEventListener("popstate", closeWithoutEntry);
+    // The router went to another page over it (a tapped notification).
+    const timer = window.setTimeout(closeWithoutEntry, 0);
+    return () => {
+      window.removeEventListener("popstate", closeWithoutEntry);
+      window.clearTimeout(timer);
+    };
+  }, [pathname]);
 
   // The spectate payload already carries the sharer's public profile card
   // (resolved server-side, since the payload deliberately has no account id
@@ -311,6 +317,7 @@ export default function NativeConversationShareOverlay() {
       onClose={closeShare}
       ariaLabel={roomTitle || inviterName}
       nativeBackPriority={40}
+      zIndex={NATIVE_LINK_OVERLAY_Z_INDEX}
       transitionMode={surfaceTransitionMode}
       className="fixed inset-0 z-[110] flex min-h-0 w-full flex-col overflow-hidden bg-white text-slate-950"
     >

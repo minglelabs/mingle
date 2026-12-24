@@ -96,13 +96,20 @@ describe("resolveNativePushTapNavigation", () => {
     }
   });
 
-  it("opens a follower profile route with the native query preserved", () => {
+  it("opens a follower's profile over the current screen, and knows its page with the native query", () => {
     const navigation = resolve("/en/users/u_42", false);
-    expect(navigation?.kind).toBe("route");
-    if (navigation?.kind !== "route") return;
+    expect(navigation?.kind).toBe("profile");
+    if (navigation?.kind !== "profile") return;
+    expect(navigation.userId).toBe("u_42");
     const url = new URL(navigation.href, "https://x.invalid");
     expect(url.pathname).toBe("/en/users/u_42");
     expect(url.searchParams.get("apiNamespace")).toBe("ios/v2.2.0");
+  });
+
+  it("goes to the page for anything else under a profile, and for an id it does not know", () => {
+    expect(resolve("/en/users/u_42/posts")?.kind).toBe("route");
+    expect(resolve("/en/users/not%20an%20id")?.kind).toBe("route");
+    expect(resolve("/en/users")?.kind).toBe("route");
   });
 
   it("rejects paths without a supported locale", () => {
@@ -153,6 +160,7 @@ describe("createNativePushTapHandler", () => {
       pushRoute: vi.fn(),
       replaceRoute: vi.fn(),
       openConversation: vi.fn(),
+      openProfile: vi.fn(),
       loadDocument: vi.fn(),
     };
     return { deps, handle: createNativePushTapHandler(deps) };
@@ -185,6 +193,14 @@ describe("createNativePushTapHandler", () => {
       "chan_9",
     );
     expect(deps.pushRoute).not.toHaveBeenCalled();
+  });
+
+  it("opens a new follower's profile without going to another page", () => {
+    const { deps, handle } = setup();
+    handle({ path: "/ko/users/u_42", sequence: 1 });
+    expect(deps.openProfile).toHaveBeenCalledWith("u_42", "/ko/users/u_42");
+    expect(deps.pushRoute).not.toHaveBeenCalled();
+    expect(deps.replaceRoute).not.toHaveBeenCalled();
   });
 
   it("routes the same request once when it arrives via event and window slot", () => {

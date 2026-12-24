@@ -1,6 +1,7 @@
 // The config module, not the "@/i18n" barrel: the barrel also exports
 // getDictionary, which would put every locale's dictionary in the root layout.
 import { resolveSupportedLocaleTag } from "@/i18n/config";
+import { parseNativeProfileLinkOverlayRequest } from "@/lib/native-profile-link-overlay";
 import { conversationsHref } from "@/lib/posting-feed-guard";
 import { buildNativeAwareTabPath } from "@/lib/tab-navigation";
 
@@ -19,6 +20,8 @@ export type NativePushTapRequest = {
 
 export type NativePushTapNavigation =
   | { kind: "conversation"; conversationListHref: string; conversationId: string }
+  /** A member's profile, opened over the current screen; `href` is its page. */
+  | { kind: "profile"; userId: string; href: string }
   | { kind: "route"; href: string }
   /** A page outside the locale app (the admin console): open with a full-page load. */
   | { kind: "document"; href: string };
@@ -83,7 +86,9 @@ function isPostingRoute(segments: string[]): boolean {
  * - A posting route (feed/post/comment sheet, compose, notifications) → that
  *   route, but only when the client supports posting; an older client is sent
  *   to the conversation list instead of a screen whose API would 404.
- * - Any other same-origin route (e.g. `/{locale}/users/{id}`) → that route.
+ * - `/{locale}/users/{id}` (a new follower, a contact who joined) → that
+ *   person's profile over the current screen.
+ * - Any other same-origin route → that route.
  * - An admin console path (`/admin/...`, no locale; staff alert pushes) → a
  *   full-page load of exactly that path, without the native shell query: the
  *   admin console is a separate app with its own login.
@@ -144,7 +149,12 @@ export function resolveNativePushTapNavigation(
     href.searchParams.set(key, value);
   });
   href.hash = target.hash;
-  return { kind: "route", href: `${href.pathname}${href.search}${href.hash}` };
+  const routeHref = `${href.pathname}${href.search}${href.hash}`;
+  if (segments[1] === "users" && segments.length === 3) {
+    const profile = parseNativeProfileLinkOverlayRequest({ userId: segments[2] });
+    if (profile) return { kind: "profile", userId: profile.userId, href: routeHref };
+  }
+  return { kind: "route", href: routeHref };
 }
 
 function isTabRootHref(href: string): boolean {
@@ -161,6 +171,8 @@ export type NativePushTapHandlerDeps = {
   /** Replace the current entry — used for tab-root destinations (`nativeTabRoot=1`). */
   replaceRoute: (href: string) => void;
   openConversation: (conversationListHref: string, conversationId: string) => void;
+  /** Open a member's profile over the current screen; `href` is its page. */
+  openProfile: (userId: string, href: string) => void;
   /** Full-page load (`window.location.assign`), for admin console paths. */
   loadDocument: (href: string) => void;
 };
@@ -186,6 +198,10 @@ export function createNativePushTapHandler(deps: NativePushTapHandlerDeps): (raw
     if (!navigation) return;
     if (navigation.kind === "conversation") {
       deps.openConversation(navigation.conversationListHref, navigation.conversationId);
+      return;
+    }
+    if (navigation.kind === "profile") {
+      deps.openProfile(navigation.userId, navigation.href);
       return;
     }
     if (navigation.kind === "document") {

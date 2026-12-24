@@ -8,12 +8,15 @@ import { buildNativeAwareTabPath } from "@/lib/tab-navigation";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 import {
   hasNativeProfileHistoryEntry,
+  NATIVE_LINK_OVERLAY_Z_INDEX,
   NATIVE_PROFILE_HISTORY_STATE_KEY,
   NATIVE_PROFILE_LINK_EVENT,
   NATIVE_PROFILE_LINK_WINDOW_KEY,
   parseNativeProfileLinkOverlayRequest,
-  type NativeProfileLinkOverlayRequest,
+  readNativeProfileHistoryEntry,
+  type NativeProfileHistoryEntry,
 } from "@/lib/native-profile-link-overlay";
+import { hasNativeConversationShareHistoryEntry } from "@/lib/native-conversation-share-overlay";
 import { consumeCurrentHistoryEntry } from "@/lib/slide-surface-history";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,8 +25,12 @@ type NativeProfileOverlayWindow = Window & {
   [NATIVE_PROFILE_LINK_WINDOW_KEY]?: unknown;
 };
 
-type ProfileOverlayState = NativeProfileLinkOverlayRequest & {
-  requestId: number;
+type ProfileOverlayState = NativeProfileHistoryEntry & {
+  /** The page the profile lies over. */
+  pathname: string;
+  zIndex: number;
+  /** Shown again by its history entry: there at once, without sliding in. */
+  isReturn: boolean;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -35,6 +42,13 @@ function resolveLocale(pathname: string): AppLocale {
   return resolveSupportedLocaleTag(firstSegment) ?? DEFAULT_LOCALE;
 }
 
+/**
+ * A member's profile over whatever is on screen: opened by a profile link or
+ * by the notification of a new follower. It has a history entry of its own on
+ * the page under it, and that entry is what says whether it shows: going back
+ * takes the profile away, going on to a post from it hides it, and coming back
+ * from the post (or loading the page again) brings it back.
+ */
 export default function NativeProfileLinkOverlay() {
   const pathname = usePathname() || "";
   const router = useRouter();
@@ -42,16 +56,39 @@ export default function NativeProfileLinkOverlay() {
   const locale = resolveLocale(pathname);
   const dictionary = useMemo(() => getDictionary(locale), [locale]);
   const [profileOverlay, setProfileOverlay] = useState<ProfileOverlayState | null>(null);
-  useNativeBannerSuppression(profileOverlay !== null);
+  const isOnAnotherPage = profileOverlay !== null && profileOverlay.pathname !== pathname;
+  useNativeBannerSuppression(profileOverlay !== null && !isOnAnotherPage);
   const profileOverlayRef = useRef<ProfileOverlayState | null>(null);
   const requestIdRef = useRef(0);
   const pendingDirectConversationNavigationRef = useRef(false);
   const directConversationNavigationReleaseTimerRef = useRef<number | null>(null);
 
+  const showProfile = useCallback((next: ProfileOverlayState | null) => {
+    profileOverlayRef.current = next;
+    setProfileOverlay(next);
+  }, []);
+
+  /** Shows what the current history entry says: its profile, or none. */
+  const followHistoryEntry = useCallback(() => {
+    const entry = readNativeProfileHistoryEntry();
+    const shown = profileOverlayRef.current;
+    if (!entry || pendingDirectConversationNavigationRef.current) {
+      if (shown) showProfile(null);
+      return;
+    }
+    const entryPathname = window.location.pathname;
+    if (shown?.userId === entry.userId && shown.requestId === entry.requestId && shown.pathname === entryPathname) return;
+    requestIdRef.current = Math.max(requestIdRef.current, entry.requestId);
+    showProfile({ ...entry, pathname: entryPathname, zIndex: NATIVE_LINK_OVERLAY_Z_INDEX, isReturn: true });
+  }, [showProfile]);
+
   const openProfile = useCallback((rawRequest: unknown) => {
     if (pendingDirectConversationNavigationRef.current) return;
     const request = parseNativeProfileLinkOverlayRequest(rawRequest);
     if (!request || typeof window === "undefined") return;
+
+    // The screen under it stays: a keyboard open there would cover the profile.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
@@ -69,13 +106,17 @@ export default function NativeProfileLinkOverlay() {
       window.history.pushState(nextState, "", window.location.href);
     }
 
-    const nextOverlay = { ...request, requestId };
-    profileOverlayRef.current = nextOverlay;
-    setProfileOverlay(nextOverlay);
+    showProfile({
+      userId: request.userId,
+      requestId,
+      pathname: window.location.pathname,
+      zIndex: NATIVE_LINK_OVERLAY_Z_INDEX + (hasNativeConversationShareHistoryEntry() ? 1 : 0),
+      isReturn: false,
+    });
 
     const nativeWindow = window as NativeProfileOverlayWindow;
     delete nativeWindow[NATIVE_PROFILE_LINK_WINDOW_KEY];
-  }, []);
+  }, [showProfile]);
 
   const closeProfile = useCallback(() => {
     if (typeof window !== "undefined" && hasNativeProfileHistoryEntry()) {
@@ -83,9 +124,8 @@ export default function NativeProfileLinkOverlay() {
       return;
     }
 
-    profileOverlayRef.current = null;
-    setProfileOverlay(null);
-  }, []);
+    showProfile(null);
+  }, [showProfile]);
 
   const startDirectConversationFromNativeProfile = useCallback(async (
     conversation: ConversationChannelSummary,
@@ -140,19 +180,19 @@ export default function NativeProfileLinkOverlay() {
   }, [openProfile]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    window.addEventListener("popstate", followHistoryEntry);
+    return () => window.removeEventListener("popstate", followHistoryEntry);
+  }, [followHistoryEntry]);
 
-    const handlePopState = () => {
-      if (!profileOverlayRef.current) return;
-      if (pendingDirectConversationNavigationRef.current || !hasNativeProfileHistoryEntry()) {
-        profileOverlayRef.current = null;
-        setProfileOverlay(null);
-      }
-    };
+  // The router went to another address (a post from the profile, a tapped
+  // notification), or the page was loaded again with a profile open.
+  useEffect(() => {
+    const timer = window.setTimeout(followHistoryEntry, 0);
+    return () => window.clearTimeout(timer);
+  }, [followHistoryEntry, pathname, searchParams]);
 
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+  // At once, not with the slide of a closing screen: the other page is there.
+  if (isOnAnotherPage) return null;
 
   return (
     <PublicUserProfileScreen
@@ -160,6 +200,8 @@ export default function NativeProfileLinkOverlay() {
       locale={locale}
       userId={profileOverlay?.userId ?? ""}
       open={Boolean(profileOverlay)}
+      zIndex={profileOverlay?.zIndex ?? NATIVE_LINK_OVERLAY_Z_INDEX}
+      transitionMode={profileOverlay?.isReturn ? "instant" : "animate"}
       onStartDirectConversation={startDirectConversationFromNativeProfile}
       onClose={closeProfile}
     />

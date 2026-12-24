@@ -2,6 +2,18 @@ export const NATIVE_PROFILE_LINK_EVENT = "mingle:native-profile-link";
 export const NATIVE_PROFILE_LINK_WINDOW_KEY = "__MINGLE_PENDING_NATIVE_PROFILE_LINK";
 export const NATIVE_PROFILE_HISTORY_STATE_KEY = "__MINGLE_NATIVE_PROFILE_OVERLAY__";
 
+/**
+ * Where a profile or a shared chat that a link or a notification opens lies on
+ * <body>: over a chat room (101), the notification panel and a page's own
+ * profile (110), under the sheets and calls that may come up over it (120 and
+ * more). The shared chat comes after the profile on the page, so it is the one
+ * on top when both are open; a profile opened over it goes one higher.
+ */
+export const NATIVE_LINK_OVERLAY_Z_INDEX = 115;
+
+/** How long the overlay may take to come up (its code is loaded on demand). */
+export const NATIVE_PROFILE_OVERLAY_WAIT_MS = 2000;
+
 const PROFILE_LINK_USER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 export type NativeProfileLinkOverlayRequest = {
@@ -51,8 +63,59 @@ export function parseNativeProfileLinkOverlayRequest(
   };
 }
 
+export type NativeProfileHistoryEntry = { userId: string; requestId: number };
+
+/** The profile the current history entry shows, or null when it is another screen's. */
+export function readNativeProfileHistoryEntry(): NativeProfileHistoryEntry | null {
+  if (typeof window === "undefined" || !isRecord(window.history.state)) return null;
+  const entry = window.history.state[NATIVE_PROFILE_HISTORY_STATE_KEY];
+  if (!isRecord(entry)) return null;
+  const userId = normalizeUserId(entry.userId);
+  if (!userId) return null;
+  return { userId, requestId: typeof entry.requestId === "number" ? entry.requestId : 0 };
+}
+
 /** True while the current history entry is the one of a profile opened from a link. */
 export function hasNativeProfileHistoryEntry(): boolean {
   if (typeof window === "undefined" || !isRecord(window.history.state)) return false;
   return Boolean(window.history.state[NATIVE_PROFILE_HISTORY_STATE_KEY]);
+}
+
+type ProfileRequestWindow = Window & { [NATIVE_PROFILE_LINK_WINDOW_KEY]?: unknown };
+
+/** Whether a full-screen layer with this z-index on <body> would be what the person sees. */
+function wouldBeSeen(zIndex: number): boolean {
+  const probe = document.createElement("div");
+  probe.style.cssText = `position:fixed;inset:0;z-index:${zIndex}`;
+  document.body.appendChild(probe);
+  const onTop = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+  probe.remove();
+  return onTop === probe;
+}
+
+/**
+ * Opens a member's profile over whatever is on screen; going back only takes
+ * it away. As a page of its own the profile had nothing under it: going back
+ * loaded the page before it from the server again after every new version of
+ * the site, on a white screen until it came (owner's iPhone, 2026-12-24: 13 s).
+ *
+ * `openAsPage` is the old way, for when the profile would not be seen: an open
+ * sheet or photo lies higher, or the overlay does not come up.
+ */
+export function openProfileOverCurrentScreen(userId: string, openAsPage: () => void): void {
+  if (!wouldBeSeen(NATIVE_LINK_OVERLAY_Z_INDEX)) {
+    openAsPage();
+    return;
+  }
+  const profileWindow = window as ProfileRequestWindow;
+  const request: NativeProfileLinkOverlayRequest = { userId };
+  // The overlay takes the request out of the slot when it opens it.
+  profileWindow[NATIVE_PROFILE_LINK_WINDOW_KEY] = request;
+  window.dispatchEvent(new CustomEvent(NATIVE_PROFILE_LINK_EVENT, { detail: request }));
+  if (profileWindow[NATIVE_PROFILE_LINK_WINDOW_KEY] !== request) return;
+  window.setTimeout(() => {
+    if (profileWindow[NATIVE_PROFILE_LINK_WINDOW_KEY] !== request) return;
+    delete profileWindow[NATIVE_PROFILE_LINK_WINDOW_KEY];
+    openAsPage();
+  }, NATIVE_PROFILE_OVERLAY_WAIT_MS);
 }

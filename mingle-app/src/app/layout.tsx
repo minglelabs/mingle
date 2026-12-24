@@ -27,6 +27,7 @@ import StoreReviewPrompt from "@/components/store-review-prompt";
 import LastSignInMethodRecorder from "@/components/last-sign-in-method-recorder";
 import { AuthSessionProvider } from "@/components/auth-session-provider";
 import MobileCanvasShell from "@/components/mobile-canvas-shell";
+import OnBody from "@/components/on-body";
 import NativeBannerRouteGuard from "@/components/native-banner-route-guard";
 import UiDiagnosticsProbe from "@/components/ui-diagnostics-probe";
 import HydrationMark from "@/components/hydration-mark";
@@ -162,24 +163,28 @@ export default async function RootLayout({
                 <DeviceAudioCaptureSwitchProvider value={deviceAudioCaptureSwitch}>
                   {children}
                 </DeviceAudioCaptureSwitchProvider>
-                <DeferredNativeProfileLinkOverlay />
-                <DeferredNativeConversationShareOverlay />
+                {/* What can come up over any screen, an open chat room included. */}
+                <OnBody>
+                  <DeferredNativeProfileLinkOverlay />
+                  <DeferredNativeConversationShareOverlay />
+                  <PendingProfileSync />
+                  <DormantAccountGate />
+                  <PostCallHost />
+                  <FirstMessageGate />
+                  <DmOpenCoinsGate />
+                  <PushPermissionPrompt />
+                  <NativeShareInboxReceiver />
+                </OnBody>
+                {/* These three go to <body> by themselves. */}
                 <CoinHost />
                 <ContactSyncHost />
                 <ProfileBasicsGate />
-                <PendingProfileSync />
-                <DormantAccountGate />
-                <PostCallHost />
-                <FirstMessageGate />
-                <DmOpenCoinsGate />
                 <KeyboardInsetVar />
                 <IosEdgeSwipeGuard />
-                <PushPermissionPrompt />
                 <AppOpenLogger />
                 <StoreReviewPrompt />
                 <LastSignInMethodRecorder />
                 <NativePushTapReceiver />
-                <NativeShareInboxReceiver />
                 <NativeBannerRouteGuard />
                 <UiDiagnosticsProbe />
                 <WebViewStateRestore />
