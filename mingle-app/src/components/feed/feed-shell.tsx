@@ -131,6 +131,16 @@ function claimFreeView(postId: string): boolean {
   return true;
 }
 
+/** The post behind the full-screen photos moves to the photo being looked at, so closing returns to it. */
+function showPhotoInCarousel(src: string) {
+  for (const image of document.querySelectorAll<HTMLImageElement>("[data-feed-carousel] [data-feed-image]")) {
+    if (image.getAttribute("src") !== src) continue;
+    const slide = image.parentElement;
+    const scroller = image.closest<HTMLElement>("[data-feed-carousel]");
+    if (slide && scroller) scroller.scrollTo({ left: slide.offsetLeft, behavior: "instant" });
+  }
+}
+
 export default function FeedShell({ locale, source: sourceProp, startPostId = null, isViewer = false, dictionary, appleOAuthEnabled = false, googleOAuthEnabled = false, tabBar, menuLabel }: FeedShellProps) {
   const underTabBar = Boolean(tabBar);
   const copy = useMemo(() => feedCopy(locale), [locale]);
@@ -224,6 +234,7 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
   const [actionPostId, setActionPostId] = useState<string | null>(null);
   const [zoomSrc, setZoomSrc] = useState<string | null>(null);
+  const [zoomImages, setZoomImages] = useState<readonly string[] | undefined>(undefined);
   const [initialCommentId, setInitialCommentId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -1065,7 +1076,10 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
                 // The visit is recorded with this post as its source (staff-only post stats).
                 router.push(userProfileHref(locale, authorId, { fromPostId: post.id }));
               }}
-              onOpenImage={(src) => setZoomSrc(src)}
+              onOpenImage={(src, images) => {
+                setZoomImages(images);
+                setZoomSrc(src);
+              }}
               onLikeChange={handleLikeChange}
               onFollowed={handleFollowed}
               onToast={setToast}
@@ -1175,6 +1189,8 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
       <ImageZoomOverlay
         open={Boolean(zoomSrc)}
         src={zoomSrc ?? ""}
+        images={zoomImages}
+        onImageShown={showPhotoInCarousel}
         alt=""
         closeLabel={copy.closeImage}
         reducedMotion={reducedMotion}

@@ -6600,3 +6600,6 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - On the review page's cards (글, 계정, 삭제됨) a tap on the small profile photo opens it full screen at once. The name still opens the profile page.
 - `2026-12-24-chat-list-nationality-flag` | Owner: "대화목록탭에서도 상대 국적표시해줘 프사 좌측아래에"
   - A 1:1 chat in the chat list wears the other person's nationality flag on the bottom left of their photo, the same badge as on profiles. The nationality they chose, else the one their first language points to, as everywhere else. Group chats (small overlapping photos) and open chats (globe) show none, and a blocked person's stays hidden.
+- `2026-12-24-photo-viewers` | Owner: "앱에서 프사 눌러서 프사 확대됐을때 아래로 쓸어서 내릴 수 있게 … 위로 쓸어서도", "사진 동그랗게만 보여주지말고 사각형 영역 꽉채워 카톡프사처럼. 다만 하단에40%만 소개에 할당", and "포스팅에 사진 여러개 올리면 … 전체화면으로 보기 한상태에서는 안되네"
+  - **Profile photo.** It fills the upper 60% of the screen edge to edge instead of a circle floating on a dim layer. The lower 40% holds the name, id, nationality, language and bio; a long bio scrolls there. A swipe down or up closes it (a zoomed photo pans instead). Pinch and double tap still zoom.
+  - **Several photos in a post.** In full screen a sideways swipe turns between them, with "2/3" at the top, as in a chat's photo viewer. The post behind follows, so closing returns to the photo last looked at.
