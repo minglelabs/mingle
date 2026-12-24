@@ -6683,3 +6683,7 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - The ringing, and the line inside that Royce is being called, stay as they were.
   - The signed-out voice tab says "로그인하고 보이스룸에 들어가 보세요" (it still said "라운지").
 - `2026-12-25-voice-status-hidden` | Owner, on the app asking every 3 s in the background whether a room has a voice talk: "어 필요 없겠네". It stops while the screen is hidden (not during a call this phone is in) and asks at once on return. "접속중" stays as it is on purpose, also for an app left open in the background: "접속중 뜨는건 또 괜찮긴한데? 백그라운드에서도 안꺼졌다는 거잖아".
+- `2026-12-25-one-room-chat-list` | Owner, with a screenshot of a chat list of 1 room (the account has 682): "이렇게 뜰때가 있어 ;; 아직 서버에서 불러오기 안돼서 그런거 같긴한데".
+  - **Cause.** "Message" on a profile hands the room over so that it opens at once (12-24). With no list kept on the phone, that one room passed for the whole list: no loading mark, until the server answered 2 s later. Reproduced on production.
+  - **Now** the list shows its loading mark until it is there; the room itself still opens at once. The list kept on the phone is used more reliably: when the whole does not fit in the phone's storage the latest 100 rooms are kept, one unreadable room no longer drops all, a list that never loaded is not kept as the list, and the room just opened stays on top of the kept list.
+  - The server stays the source of truth; the phone keeps a copy to show first.

@@ -2027,9 +2027,8 @@ export default function ConversationList({
     initialConversationIdToOpenResolved ? readHandedOverRoom(initialConversationIdToOpenResolved) : null
   ));
   const initialListState = resolveConversationListInitialState({
-    initialConversations: handedOverRoom
-      ? mergeConversationLists([handedOverRoom], initialConversations)
-      : initialConversations,
+    initialConversations,
+    handedOverRoom,
     initialConversationsRequireRefresh,
     warmSnapshot: initialWarmSnapshot,
   });
@@ -4270,7 +4269,10 @@ export default function ConversationList({
     const cached = readConversationListCache(conversationCacheIdentity);
     if (!cached) return;
 
-    const cachedConversations = applyPendingConversationState(cached.conversations);
+    // Over the kept list: the room just opened may be newer than it.
+    const cachedConversations = applyPendingConversationState(
+      mergeConversationLists(cached.conversations, conversationsRef.current),
+    );
     conversationsRef.current = cachedConversations;
     hasConversationListSnapshotRef.current = true;
     setConversations(cachedConversations);
@@ -4456,6 +4458,8 @@ export default function ConversationList({
     if (
       !initialNativeUi
       || isHydratingConversations
+      // Without the list itself (it could not be loaded), what is here is not kept as the list.
+      || !hasConversationListSnapshotRef.current
       || sessionStatus !== "authenticated"
     ) {
       return;
