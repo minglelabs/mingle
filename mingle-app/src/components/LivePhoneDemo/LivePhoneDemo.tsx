@@ -159,6 +159,7 @@ import ConversationPeerProfileCard from './ConversationPeerProfileCard'
 import { flushSync } from 'react-dom'
 import { resolveVoiceMessageCopy } from '@/i18n/voice-message-copy'
 import VoiceMessageBar from './VoiceMessageBar'
+import { listenForTapOutside } from './tap-outside'
 import ChatActionPanel, { ChatActionPlusButton, resolveChatActionPanelHeightPx, type ChatActionPanelItem } from './ChatActionPanel'
 import { resolveConversationImageCopy } from '@/i18n/conversation-image-copy'
 import { shouldShowConversationEmptyState } from './conversation-empty-state.logic'
@@ -433,6 +434,7 @@ const MIC_DUPLICATE_CLICK_WINDOW_MS = 5_000
 const MIC_PRESS_PENDING_MAX_MS = 2_000
 /** About as long as the iOS keyboard takes to slide down. */
 const KEYBOARD_CLOSE_EASE_MS = 250
+const KEYBOARD_CLOSE_EASE = `${KEYBOARD_CLOSE_EASE_MS}ms cubic-bezier(0.25, 0.8, 0.3, 1)`
 const VOLUME_THRESHOLD = 0.05
 // How long a "loaded" older-history page may go without changing the list before its loading state is released.
 const OLDER_LOAD_RELEASE_FALLBACK_MS = 1_500
@@ -2634,6 +2636,18 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   useEffect(() => {
     actionPanelOpenForRef.current = actionPanelOpenFor
   }, [actionPanelOpenFor])
+  // Closed by a tap outside it or the back button, the panel slides down like
+  // the keyboard: it stays drawn until it is off the screen.
+  const [actionPanelSlidingDown, setActionPanelSlidingDown] = useState(false)
+  const slideActionPanelDown = useCallback(() => {
+    setActionPanelOpenFor(null)
+    setActionPanelSlidingDown(true)
+  }, [])
+  useEffect(() => {
+    if (!actionPanelSlidingDown) return
+    const timer = setTimeout(() => setActionPanelSlidingDown(false), KEYBOARD_CLOSE_EASE_MS + 30)
+    return () => clearTimeout(timer)
+  }, [actionPanelSlidingDown])
   const holdActionPanelRoomForKeyboard = useCallback(() => {
     actionPanelKeyboardReturnCleanupRef.current?.()
     setActionPanelKeyboardReturnPending(true)
@@ -4852,7 +4866,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     // The "+" panel and the attachment menu close on their own back press;
     // the room stays (QA 2026-11-29: one press closed the panel and left the room).
     if (actionPanelOpenFor) {
-      setActionPanelOpenFor(null)
+      slideActionPanelDown()
       return true
     }
 
@@ -4884,6 +4898,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     return false
   }, 10), [
     actionPanelOpenFor,
+    slideActionPanelDown,
     isAttachmentMenuOpen,
     voiceMessageBarFor,
     closeDeleteConversationDialog,
@@ -8714,6 +8729,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     // Inside the Cancel tap: iOS only raises the keyboard from a touch.
     if (composerShown) focusComposerTextarea()
   }, [composerShown, focusComposerTextarea])
+  useEffect(() => {
+    if (!actionPanelOpen) return
+    return listenForTapOutside(() => bottomBarRef.current, slideActionPanelDown)
+  }, [actionPanelOpen, slideActionPanelDown])
+  const actionPanelClosing = actionPanelSlidingDown && !actionPanelOpen
   const actionPanelHeightPx = resolveChatActionPanelHeightPx(lastKeyboardHeightPx)
   const conversationImageCopy = useMemo(() => resolveConversationImageCopy(uiLocale), [uiLocale])
   const handleActionPanelToggle = useCallback(() => {
@@ -9235,8 +9255,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // keyboard instead. Only the closing side animates: when the keyboard opens,
   // iOS already scrolls the focused field into view, and a delayed bar would
   // leave the field under the keyboard.
-  const bottomBarKeyboardTransition = isComposerOpen && keyboardViewportInsetPx === 0 && !bottomBarSnap
-    ? `padding-bottom ${KEYBOARD_CLOSE_EASE_MS}ms cubic-bezier(0.25, 0.8, 0.3, 1)`
+  const bottomBarKeyboardTransition = (isComposerOpen || actionPanelClosing) && keyboardViewportInsetPx === 0 && !bottomBarSnap
+    ? `padding-bottom ${KEYBOARD_CLOSE_EASE}`
     : undefined
   const composerCanSend = composerHasDraft
   // Hidden by default to avoid exposing account actions in demo/review builds.
@@ -12315,10 +12335,12 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
               <ConversationImageComposer conversationId={conversationId} locale={uiLocale} hideTrigger photoPickerRef={photoPickerRef}
                 onSent={() => void refreshConversationMessages('push')} onMenuOpenChange={setIsAttachmentMenuOpen} acceptSharedPhoto={isVisible} />
             ) : null}
-            {actionPanelOpen && !isBlockedCounterpart ? (
+            {(actionPanelOpen || actionPanelClosing) && !isBlockedCounterpart ? (
               <ChatActionPanel
                 items={actionPanelItems}
                 heightPx={actionPanelHeightPx}
+                closing={actionPanelClosing}
+                slideTransition={KEYBOARD_CLOSE_EASE}
                 bottomOffset={`max(calc(env(safe-area-inset-bottom, 0px) + ${bottomBarBottomMarginPx}px), ${bottomBarBottomMarginPx}px)`}
               />
             ) : null}
