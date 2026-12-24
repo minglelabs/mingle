@@ -118,13 +118,15 @@ export type PostAppeal = { photo: boolean; attractive: boolean }
 /**
  * Likes: `likesMin` plus up to `likesSpread` more (higher `skew`: big counts rarer). Comments: weights for 0, 1, 2…
  * Comments were cut (owner, 2026-12-02): several on every post, all about the
- * same word of it, read as staged. Most posts now get none or one.
+ * same word of it, read as staged. Most posts now get none or one. About a
+ * fifth fewer again (owner, 2026-12-24), as fewer operator accounts are live;
+ * real people's posts (REAL_POST_REACTIONS) likewise.
  */
 const APPEAL_REACTIONS: Record<'text' | 'photo' | 'attractiveText' | 'attractivePhoto', { likesMin: number; likesSpread: number; skew: number; comments: readonly number[] }> = {
-  text: { likesMin: 1, likesSpread: 11, skew: 1.8, comments: [62, 28, 8, 2] },
-  photo: { likesMin: 1, likesSpread: 24, skew: 1.7, comments: [45, 37, 14, 4] },
-  attractiveText: { likesMin: 3, likesSpread: 24, skew: 1.5, comments: [40, 35, 17, 6, 2] },
-  attractivePhoto: { likesMin: 8, likesSpread: 40, skew: 1.3, comments: [15, 27, 26, 17, 9, 4, 2] },
+  text: { likesMin: 1, likesSpread: 11, skew: 1.8, comments: [70, 22, 7, 1] },
+  photo: { likesMin: 1, likesSpread: 24, skew: 1.7, comments: [55, 31, 11, 3] },
+  attractiveText: { likesMin: 3, likesSpread: 24, skew: 1.5, comments: [50, 31, 14, 4, 1] },
+  attractivePhoto: { likesMin: 8, likesSpread: 40, skew: 1.3, comments: [22, 31, 25, 13, 6, 2, 1] },
 }
 
 /** How a post's reactions build up. */
@@ -208,8 +210,8 @@ export type RealPostEngagementPlan = {
 
 /** Real posts: likes `likesMin` plus up to `likesSpread` more (higher `skew`: big counts rarer); comments: weights for 0, 1, 2… */
 const REAL_POST_REACTIONS: Record<'text' | 'photo', { likesMin: number; likesSpread: number; skew: number; comments: readonly number[] }> = {
-  text: { likesMin: 1, likesSpread: 4, skew: 1.6, comments: [38, 54, 8] },
-  photo: { likesMin: 2, likesSpread: 9, skew: 1.4, comments: [18, 56, 22, 4] },
+  text: { likesMin: 1, likesSpread: 4, skew: 1.6, comments: [48, 46, 6] },
+  photo: { likesMin: 2, likesSpread: 9, skew: 1.4, comments: [28, 53, 17, 2] },
 }
 
 /**

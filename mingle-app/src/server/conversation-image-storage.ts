@@ -30,9 +30,9 @@ function storage() {
   const client = new S3Client({ region: 'auto', endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey } })
   return { client, bucket: config.bucketName }
 }
-export async function putConversationImage(key: string, body: Uint8Array) {
+export async function putConversationImage(key: string, body: Uint8Array, contentType = 'image/jpeg') {
   const { client, bucket } = storage()
-  try { await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: 'image/jpeg', CacheControl: 'private, no-store' }), { abortSignal: AbortSignal.timeout(20_000) }) }
+  try { await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType, CacheControl: 'private, no-store' }), { abortSignal: AbortSignal.timeout(20_000) }) }
   finally { client.destroy() }
 }
 export async function getConversationImage(key: string): Promise<Uint8Array> {

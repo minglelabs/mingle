@@ -57,6 +57,7 @@ function previewText(room: InboxRoomSummary, korean: boolean): string {
   const preview = room.latestMessage
   if (!preview) return '아직 메시지가 없습니다'
   if (preview.kind === 'photo') return '📷 사진'
+  if (preview.kind === 'voice') return '🎤 음성 메시지'
   return (korean && preview.koText) || preview.text || '(내용 없음)'
 }
 

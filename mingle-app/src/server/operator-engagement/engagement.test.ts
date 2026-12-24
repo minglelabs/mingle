@@ -28,8 +28,8 @@ describe('post engagement plan', () => {
     expect(likes[1000]).toBeGreaterThanOrEqual(4)
     expect(likes[1000]).toBeLessThanOrEqual(10)
     const withComments = plans.filter((plan) => plan.comments.length > 0).length / plans.length
-    expect(withComments).toBeGreaterThan(0.48)
-    expect(withComments).toBeLessThan(0.62)
+    expect(withComments).toBeGreaterThan(0.4)
+    expect(withComments).toBeLessThan(0.5)
     for (const plan of plans.slice(0, 50)) {
       expect([...plan.likes].sort((a, b) => a - b)).toEqual(plan.likes)
       expect(Math.min(...plan.likes)).toBeGreaterThanOrEqual(3 * 60_000)

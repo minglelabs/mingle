@@ -31,9 +31,9 @@ export type OperatorInboxActivity = {
   /** Room members at send time, sender included. */
   memberUserIds: string[]
   messageId: string
-  /** The message's source text; null for a photo. */
+  /** The message's source text; null for a photo or a voice message. */
   preview: string | null
-  kind: 'text' | 'photo'
+  kind: 'text' | 'photo' | 'voice'
 }
 
 /**

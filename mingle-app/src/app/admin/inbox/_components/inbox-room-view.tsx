@@ -57,6 +57,8 @@ import { useAdminInboxRealtime } from './use-admin-inbox-realtime'
 import { useStaffKoreanView } from './use-staff-korean-view'
 import { useVisualViewportBox } from './use-visual-viewport-box'
 import { useIsDesktop } from '../../_components/use-is-desktop'
+import { VoiceMessageSrcProvider } from '@/components/LivePhoneDemo/VoiceMessageBubble'
+import type { VoiceMessage } from '@/lib/voice-message'
 import { useEdgeSwipeBack } from '../../_components/use-edge-swipe-back'
 
 const KO_BADGE_COPY = accountBadgeCopy('ko')
@@ -68,6 +70,7 @@ const ADMIN_INBOX_UPDATED_EVENT = 'mingle:admin-inbox-updated'
 
 // The admin reads chat photos through its own proxy (it has no member session).
 const resolveInboxImageSrc: ConversationImageSrcResolver = (image) => `/admin/inbox/api/images/${encodeURIComponent(image.messageId)}`
+const resolveInboxVoiceSrc = (message: VoiceMessage) => `/admin/inbox/api/voice-messages/${encodeURIComponent(message.messageId)}`
 
 /** A bubble's photo opens that member's app profile in a new tab, keeping the room open. */
 function openMemberProfile(userId: string): void {
@@ -311,6 +314,7 @@ const RoomMessageList = memo(function RoomMessageList({
   }, [messageIdByBubbleId, onReact, reactions])
   return (
     <ConversationImageSrcProvider resolve={resolveInboxImageSrc}>
+    <VoiceMessageSrcProvider value={resolveInboxVoiceSrc}>
       <BubbleTextSelectableProvider value>
       <MessageReactionsHostProvider reactions={reactionsByBubbleId} messageIds={messageIdByBubbleId} onSelect={onReact ? reactFromMenu : null}>
       {timeline.map((item) => {
@@ -364,6 +368,7 @@ const RoomMessageList = memo(function RoomMessageList({
       })}
       </MessageReactionsHostProvider>
       </BubbleTextSelectableProvider>
+    </VoiceMessageSrcProvider>
     </ConversationImageSrcProvider>
   )
 })

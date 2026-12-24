@@ -36,7 +36,7 @@ export function upsertUtterance(list: RoomUtterance[], utterance: RoomUtterance)
 
 /** A message its sender unsent whose content staff can still read: shown in full, marked as deleted. */
 export function isRevealedUnsent(utterance: RoomUtterance): boolean {
-  return utterance.recalled === true && Boolean(utterance.originalText || utterance.image)
+  return utterance.recalled === true && Boolean(utterance.originalText || utterance.image || utterance.voiceMessage)
 }
 
 /** ChatBubble's optional-field shape (it uses undefined where hydration uses null). */
@@ -48,6 +48,7 @@ export function toBubbleUtterance(utterance: RoomUtterance, speakerCountry?: str
     ...(utterance.recalled && !isRevealedUnsent(utterance) ? { recalled: true } : {}),
     ...(utterance.replyTo ? { replyTo: utterance.replyTo } : {}),
     ...(utterance.image ? { image: utterance.image } : {}),
+    ...(utterance.voiceMessage ? { voiceMessage: utterance.voiceMessage } : {}),
     id: utterance.id,
     speaker: utterance.speaker ?? undefined,
     speakerAvatarSeed: utterance.speakerAvatarSeed ?? undefined,
@@ -78,7 +79,7 @@ function isKorean(language: string | null | undefined): boolean {
  * no server id.
  */
 export function staffKoreanCandidateId(utterance: RoomUtterance): string | null {
-  if (utterance.image || !utterance.serverMessageId) return null
+  if (utterance.image || utterance.voiceMessage || !utterance.serverMessageId) return null
   if (isKorean(utterance.originalLang)) return null
   if (Object.keys(utterance.translations).some(isKorean)) return null
   return utterance.serverMessageId
