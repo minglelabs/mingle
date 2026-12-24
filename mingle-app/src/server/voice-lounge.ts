@@ -17,8 +17,9 @@ import { loungeResidentsBesides } from '@/server/voice/lounge-residents'
  * Its id is kept in `app_admin_settings`; a lounge that was deleted or made
  * private is replaced by a new one on the next read.
  *
- * Off the tab from 2026-12-15 (Hash Seoul took its place), back on top of it
- * since 2026-12-24 as its host's room: whoever comes in rings that phone
+ * Off the tab from 2026-12-15 (Hash Seoul took its place), back on it since
+ * 2026-12-24 as its host's room, the first row of the voice rooms and drawn
+ * like all of them: whoever comes in rings that phone
  * (server/voice/lounge-host-ring.ts).
  */
 export const VOICE_LOUNGE_SETTING_KEY = 'voice_lounge_conversation_id'
@@ -100,10 +101,11 @@ async function loungeCard(id: string, viewerUserId: string | null): Promise<Open
     ;[card] = await listOpenRooms(viewerUserId, { ids: [id] })
     if (!card) return null
   }
-  const host = await prisma.user.findUnique({ where: { id: VOICE_LOUNGE_HOST_USER_ID }, select: { name: true, image: true } })
-  // The host's own room (owner, 2026-12-24): the tab's card carries the host's face.
+  const host = await prisma.user.findUnique({ where: { id: VOICE_LOUNGE_HOST_USER_ID }, select: { name: true, image: true, primaryLanguages: true } })
+  // The host's own room (owner, 2026-12-24): their face and languages, as in a room they made.
   const owner = host ? { userId: VOICE_LOUNGE_HOST_USER_ID, name: host.name ?? null, image: host.image ?? null } : null
-  return { ...card, owner, ...(await peopleInLoungeNow(id)) }
+  const languages = host?.primaryLanguages.length ? host.primaryLanguages.slice(0, 5) : card.languages
+  return { ...card, owner, languages, ...(await peopleInLoungeNow(id, viewerUserId)) }
 }
 
 /**
@@ -112,7 +114,7 @@ async function loungeCard(id: string, viewerUserId: string | null): Promise<Open
  * stops being one by leaving the screen, so the card said "2 people here" in
  * an empty lounge (owner, 2026-12-04).
  */
-async function peopleInLoungeNow(channelId: string): Promise<Pick<OpenRoomCard, 'members' | 'memberCount'>> {
+async function peopleInLoungeNow(channelId: string, viewerUserId: string | null): Promise<Pick<OpenRoomCard, 'members' | 'memberCount' | 'isMember' | 'voiceCallParticipantCount'>> {
   const call = await prisma.appVoiceCall.findFirst({
     where: { channelId, status: 'live' },
     orderBy: { startedAt: 'desc' },
@@ -121,7 +123,9 @@ async function peopleInLoungeNow(channelId: string): Promise<Pick<OpenRoomCard, 
   const ids = [...new Set((call?.participants ?? []).map((participant) => participant.userId))]
   // The accounts always in the lounge (server/voice/lounge-residents.ts) come after the people in the call.
   const residents = await loungeResidentsBesides(channelId, ids).catch(() => [])
-  if (ids.length === 0 && residents.length === 0) return { members: [], memberCount: 0 }
+  // As in every voice room, the viewer is "in it" only while in its talk, not for having been there once.
+  const isMember = !!viewerUserId && ids.includes(viewerUserId)
+  if (ids.length === 0 && residents.length === 0) return { members: [], memberCount: 0, isMember, voiceCallParticipantCount: 0 }
   const users = ids.length > 0 ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, image: true } }) : []
   const byId = new Map(users.map((user) => [user.id, user]))
   const members = [
@@ -131,9 +135,9 @@ async function peopleInLoungeNow(channelId: string): Promise<Pick<OpenRoomCard, 
     }),
     ...residents,
   ]
-  // The host first: the card says so when the host is in.
+  // The host first.
   members.sort((left, right) => Number(right.userId === VOICE_LOUNGE_HOST_USER_ID) - Number(left.userId === VOICE_LOUNGE_HOST_USER_ID))
-  return { members: members.slice(0, 5), memberCount: members.length }
+  return { members: members.slice(0, 5), memberCount: members.length, isMember, voiceCallParticipantCount: members.length }
 }
 
 
