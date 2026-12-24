@@ -15,6 +15,8 @@ const BARS = 27
 const SEND_ZONE_PX = 150
 const COUNTDOWN_FROM_S = 10
 const TOO_SHORT_NOTICE_MS = 900
+/** "Keep holding" stays this long into the recording: the words on the button are under the dimmed screen, and people let go at once. */
+const KEEP_HOLDING_S = 2
 const SENT_NOTICE_MS = 1_600
 const FAILED_NOTICE_MS = 4_000
 const BAR_COLORS = {
@@ -50,6 +52,9 @@ async function upload(conversationId: string, recording: VoiceRecording, clientM
  * wide "hold to talk" button. While held, the screen dims and shows a green
  * bubble moving with the voice; letting go sends it, sliding up to the × first
  * cancels it.
+ *
+ * The lit area under the finger first says to keep holding, then that letting
+ * go sends it (owner, 2026-12-25).
  *
  * Each state has its own color and words (owner, 2026-12-24: "지금 인식 되고
  * 있는지, 뗐을때 이제 안되는지가 약간 불명확"): gray while the microphone opens,
@@ -273,8 +278,8 @@ export default function VoiceMessageBar({ conversationId, locale, onSent, onClos
               </div>
               <div className="absolute inset-x-0 bottom-0 overflow-hidden" style={{ height: SEND_ZONE_PX }}>
                 <div className={`absolute left-1/2 top-0 h-[420px] w-[170%] -translate-x-1/2 rounded-[50%] ${cancelling ? 'bg-[#4b4b4b]' : phase === 'starting' ? 'bg-gray-300' : 'bg-[#95ec69]'}`} />
-                <div className={`relative flex h-full items-center justify-center pb-3 text-[16px] font-semibold ${cancelling ? 'text-white/50' : 'text-black/75'}`}>
-                  {cancelling || phase === 'starting' ? null : copy.releaseToSend}
+                <div data-qa="voice-message-zone" className={`relative flex h-full items-center justify-center px-6 pb-3 text-center text-[16px] font-semibold ${cancelling ? 'text-white/50' : 'text-black/75'}`}>
+                  {cancelling ? null : phase === 'starting' || seconds < KEEP_HOLDING_S ? copy.keepHolding : copy.releaseToSend}
                 </div>
               </div>
             </>
