@@ -6596,3 +6596,5 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - **삭제됨, a third tab of the review page.** Posts deleted in review, published posts deleted later, and deleted accounts, newest first, with text, photos, note and time. 되돌리기 sends a review post or an account back to the front of review, and puts a published post up again. Mass clean-ups that were not a person's 삭제 are not listed.
   - **Deleting an account in review no longer erases it.** It really removed the account and everything under it, also for one that had been public and was taken down. It is now marked deleted and its waiting posts are cancelled; putting it back returns those posts too. Accounts erased this way before today are gone.
   - Deleting never removed the photos from Cloudflare R2, and still does not; that is what makes 되돌리기 possible.
+- `2026-12-24-review-avatar-zoom` | Owner: "검수툴에서 프로필 사진 작은거 누르면 바로 크게 볼 수 있게 띄워줘"
+  - On the review page's cards (글, 계정, 삭제됨) a tap on the small profile photo opens it full screen at once. The name still opens the profile page.
