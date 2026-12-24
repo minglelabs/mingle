@@ -6672,3 +6672,8 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
 - `2026-12-24-voice-talk-ended-words` | Owner: "그 메시지조차 '보이스톡을 시작했습니다'라고 뜨네 … 그냥 '보이스톡을 종료했습니다.'라고 하지 … 종료된 보이스톡이라는 밑에 작은 글은 없어도 되고".
   - The message at the end reads "보이스톡을 종료했습니다." with nothing under it (no "종료된 보이스톡", no length).
   - **Why it said "started".** The message was right on the server; a page opened before the end message existed drew it as a start, and kept that copy on the phone. The message's id now also says it is an end, so such a copy reads right too.
+- `2026-12-24-host-room-as-ordinary-row` | Owner: "아니 저거 추가한 보이스톡 왜 저거만 디자인이 달라? 저러면 안되고 그냥 일반 보이스톡 방처럼 보이게 하라고". Replaces the look of `2026-12-24-host-room-on-voice-tab`.
+  - **Royce's room is an ordinary voice room row**: the amber card on top of the tab is gone. The room is the first row of the voice rooms under Hash Seoul, drawn by the same code as every other room (flag, title "Royce의 방", "보이스톡 N", the host's face and name, join button). Never make a card of its own for one room.
+  - The server puts it in the list (`kind=voice`), so it comes with the others. "In it" means in its talk now, as in the other rooms.
+  - The ringing, and the line inside that Royce is being called, stay as they were.
+  - The signed-out voice tab says "로그인하고 보이스룸에 들어가 보세요" (it still said "라운지").
