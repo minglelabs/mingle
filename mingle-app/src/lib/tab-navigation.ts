@@ -1,7 +1,7 @@
 export const NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY = "nativeSkipConversationRestore";
 export const NATIVE_TAB_ROOT_QUERY_KEY = "nativeTabRoot";
 
-const PRESERVED_NATIVE_QUERY_KEYS = [
+export const PRESERVED_NATIVE_QUERY_KEYS = [
   "apiNamespace",
   "apiNs",
   "debug",

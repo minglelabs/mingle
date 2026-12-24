@@ -46,6 +46,7 @@ import { TtsSettingsProvider } from "@/context/tts-settings";
 import { getAuthOptions } from "@/lib/auth-options";
 import { resolveDeviceAudioCaptureSwitch } from "@/lib/device-audio-capture-switch";
 import { MOBILE_CANVAS_BOOTSTRAP_SCRIPT } from "@/lib/mobile-canvas-bootstrap";
+import { NATIVE_QUERY_RECOVERY_SCRIPT } from "@/lib/native-query-recovery";
 import { SCRIPT_LOAD_RECOVERY_SCRIPT } from "@/lib/script-load-recovery";
 import { resolvePostHogBrowserConfig } from "@/lib/posthog-browser-config";
 import { DEFAULT_LOCALE } from "@/i18n";
@@ -135,6 +136,10 @@ export default async function RootLayout({
   return (
     <html lang={htmlLocale} dir={getLocaleDirection(htmlLocale)} suppressHydrationWarning>
       <body className="antialiased">
+        <script
+          id="mingle-native-query-recovery"
+          dangerouslySetInnerHTML={{ __html: NATIVE_QUERY_RECOVERY_SCRIPT }}
+        />
         <script
           id="mingle-mobile-canvas-bootstrap"
           dangerouslySetInnerHTML={{ __html: MOBILE_CANVAS_BOOTSTRAP_SCRIPT }}
