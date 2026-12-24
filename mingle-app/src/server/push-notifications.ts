@@ -721,11 +721,15 @@ export async function sendPushNotificationForRecalledConversationMessage(args: {
   if (!readApnsConfig() && !readFcmConfig()) return;
   const channel = await prisma.appConversationChannel.findUnique({
     where: { sessionKey: args.sessionKey },
-    select: { members: { select: { userId: true, lastReadAt: true } } },
+    select: { members: { select: { userId: true, lastReadAt: true, leftAt: true } } },
   });
-  const alreadyRead = new Set(
+  // Someone who had left before the message got no notification of it either.
+  const nothingToRewrite = new Set(
     (channel?.members ?? [])
-      .filter((member) => member.lastReadAt && member.lastReadAt.getTime() >= args.messageCreatedAt.getTime())
+      .filter((member) => (
+        (member.lastReadAt && member.lastReadAt.getTime() >= args.messageCreatedAt.getTime())
+        || (member.leftAt && member.leftAt.getTime() <= args.messageCreatedAt.getTime())
+      ))
       .map((member) => member.userId),
   );
   await deliverConversationMessagePush({
@@ -733,9 +737,21 @@ export async function sendPushNotificationForRecalledConversationMessage(args: {
     sessionKey: args.sessionKey,
     sourceText: "",
     senderUserId: args.senderUserId,
-    memberUserIds: args.memberUserIds.filter((userId) => !alreadyRead.has(userId)),
+    memberUserIds: args.memberUserIds.filter((userId) => !nothingToRewrite.has(userId)),
     recalled: true,
   });
+}
+
+/**
+ * The people who left the room: a room keeps their membership row (`leftAt`), so
+ * lists of a room's members still name them, and they went on getting its
+ * notifications (found 2026-12-25; leaving a voice talk leaves its room now, so
+ * a voice room gathers many of them).
+ */
+const DEPARTED_MEMBERS = { where: { leftAt: { not: null } }, select: { userId: true, leftAt: true } } as const;
+
+function departedUserIds(channel: { members?: Array<{ userId: string; leftAt?: Date | null }> } | null): Set<string> {
+  return new Set((channel?.members ?? []).filter((member) => member.leftAt).map((member) => member.userId));
 }
 
 async function deliverConversationMessagePush(args: {
@@ -753,10 +769,10 @@ async function deliverConversationMessagePush(args: {
   const fcmConfig = readFcmConfig();
   if (!apnsConfig && !fcmConfig) return;
 
-  const recipientUserIds = [...new Set(
+  const memberUserIds = [...new Set(
     args.memberUserIds.filter((userId) => userId.trim() && userId !== args.senderUserId),
   )];
-  if (recipientUserIds.length === 0) return;
+  if (memberUserIds.length === 0) return;
 
   // The web conversation room is `/{locale}/conversations?conversation={channelId}`.
   // Message pushes only know the session key, so resolve the channel id once here
@@ -764,10 +780,14 @@ async function deliverConversationMessagePush(args: {
   // the native tap handler has no room to open (a message push carries no url).
   const channel = await prisma.appConversationChannel.findUnique({
     where: { sessionKey: args.sessionKey },
-    select: { id: true, isDuoCall: true },
+    select: { id: true, isDuoCall: true, members: DEPARTED_MEMBERS },
   });
   // A 1:1 voice talk from a post: its lines are read on the call screen, which is open.
   if (channel?.isDuoCall) return;
+  // (A recalled message was sorted out by its own time above.)
+  const departed = args.recalled ? new Set<string>() : departedUserIds(channel);
+  const recipientUserIds = memberUserIds.filter((userId) => !departed.has(userId));
+  if (recipientUserIds.length === 0) return;
   const channelId = channel?.id ?? "";
 
   const users = await prisma.user.findMany({
@@ -846,7 +866,13 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
   inviteId?: string;
 }): Promise<void> {
   if (!readApnsConfig() && !readFcmConfig()) return;
-  const recipientUserIds = args.memberUserIds.filter((userId) => userId.trim() && userId !== args.starterUserId);
+  const memberUserIds = args.memberUserIds.filter((userId) => userId.trim() && userId !== args.starterUserId);
+  if (memberUserIds.length === 0) return;
+  const departed = departedUserIds(await prisma.appConversationChannel.findUnique({
+    where: { id: args.channelId },
+    select: { members: DEPARTED_MEMBERS },
+  }));
+  const recipientUserIds = memberUserIds.filter((userId) => !departed.has(userId));
   if (recipientUserIds.length === 0) return;
   const starter = await prisma.user.findUnique({
     where: { id: args.starterUserId },

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { LEGAL_DOCUMENT_LOCALES } from '@/i18n/config'
 
 const m = vi.hoisted(() => ({
-  userFindMany: vi.fn(),
+  userFindMany: vi.fn(), userFindUnique: vi.fn(),
   notificationFindUnique: vi.fn(),
   channelFindUnique: vi.fn(),
   tokenDeleteMany: vi.fn(),
@@ -12,7 +12,7 @@ const m = vi.hoisted(() => ({
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    user: { findMany: m.userFindMany },
+    user: { findMany: m.userFindMany, findUnique: m.userFindUnique },
     userNotification: { findUnique: m.notificationFindUnique },
     appConversationChannel: { findUnique: m.channelFindUnique },
     userPushToken: { deleteMany: m.tokenDeleteMany },
@@ -27,6 +27,7 @@ import {
   sendPushNotificationForConversationMessage,
   sendPushNotificationForRecalledConversationMessage,
   sendPushNotificationForUserNotification,
+  sendPushNotificationForVoiceCallStarted,
   sendPushToUsers,
   type PushMessage,
 } from './push-notifications'
@@ -240,6 +241,28 @@ describe('sendPushNotificationForConversationMessage', () => {
     expect(sentMessages()).toEqual([])
   })
 
+  // Owner, 2026-12-25: "다른 유저에는 알리면 안 되지". A left room keeps the
+  // membership row, and its messages went on reaching the people who left.
+  it('is not sent to someone who left the room', async () => {
+    roomWith({})
+    m.channelFindUnique.mockResolvedValue({ id: 'chan_1', members: [{ userId: 'en_user', leftAt: new Date('2026-12-25T00:00:00Z') }] })
+    await send()
+    expect(Object.keys(sentBodyByToken())).toEqual(['fcm-ko'])
+  })
+
+  it('tells of a voice talk only the people still in the room', async () => {
+    m.userFindUnique.mockResolvedValue({ name: 'Mina', handle: 'mina', isOfficial: false, isOperator: false })
+    roomWith({})
+    m.channelFindUnique.mockResolvedValue({ members: [{ userId: 'en_user', leftAt: new Date('2026-12-25T00:00:00Z') }] })
+    const ring = () => sendPushNotificationForVoiceCallStarted({ channelId: 'chan_1', callId: 'call_1', starterUserId: 'sender', memberUserIds: ['sender', 'ko_user', 'en_user'] })
+    await ring()
+    expect(m.userFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: ['ko_user'] } }) }))
+    m.userFindMany.mockClear()
+    m.channelFindUnique.mockResolvedValue({ members: ['ko_user', 'en_user'].map((userId) => ({ userId, leftAt: new Date('2026-12-25T00:00:00Z') })) })
+    await ring()
+    expect(m.userFindMany).not.toHaveBeenCalled()
+  })
+
   describe('after the sender unsends the message', () => {
     const sentAt = new Date('2026-11-10T00:00:00Z')
 
@@ -279,6 +302,16 @@ describe('sendPushNotificationForConversationMessage', () => {
       ] })
       await recall()
       expect(Object.keys(sentBodyByToken())).toEqual(['fcm-en'])
+    })
+
+    it('reaches someone who left after the message, not someone who had left before it', async () => {
+      roomWith({})
+      m.channelFindUnique.mockResolvedValue({ id: 'chan_1', members: [
+        { userId: 'ko_user', lastReadAt: null, leftAt: new Date(sentAt.getTime() + 1000) },
+        { userId: 'en_user', lastReadAt: null, leftAt: new Date(sentAt.getTime() - 1000) },
+      ] })
+      await recall()
+      expect(Object.keys(sentBodyByToken())).toEqual(['fcm-ko'])
     })
   })
 })
