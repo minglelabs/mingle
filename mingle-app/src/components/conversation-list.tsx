@@ -235,6 +235,7 @@ import {
 } from "@/lib/realtime-fallback-poll";
 import BottomTabBar, { BOTTOM_TAB_BAR_HEIGHT_PX } from "@/components/bottom-tab-bar";
 import LanguageFlag from "@/components/language-flag";
+import ProfileNationalityBadge from "@/components/profile-nationality-badge";
 import type { MingleHomeRef } from "@/components/mingle-home";
 import { resolveAccessibilityCopy } from "@/i18n/accessibility-copy";
 import type { LatestUtterancePayload } from "@/components/LivePhoneDemo/LivePhoneDemo";
@@ -1517,6 +1518,10 @@ function ConversationRow({
     <>
       <div aria-hidden={hideFromAccessibility || undefined} className="relative">
         <ConversationRoomAvatar item={item} />
+        {/* A 1:1 chat shows where the other person is from, as on their profile photo. */}
+        {!item.isOpenChat && item.otherMembers.length === 1 ? (
+          <ProfileNationalityBadge country={item.otherMembers[0].nationalityCountry} size={60} badgeSize={22} />
+        ) : null}
         {/* An open chat wears a globe on its picture; a private chat wears nothing. */}
         {item.isOpenChat ? (
           <span data-qa="conversation-open-chat-mark" className="absolute -bottom-0.5 -end-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 text-white ring-2 ring-white">

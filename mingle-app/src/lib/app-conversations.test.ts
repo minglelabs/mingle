@@ -3428,6 +3428,7 @@ describe("app-conversations", () => {
         user: {
           name: "Bob",
           handle: "bob",
+          nationalityCountry: "NG",
           image: "https://img/bob.jpg",
           imageCropScale: 1.2,
           imageCropX: 0.1,
@@ -3450,6 +3451,64 @@ describe("app-conversations", () => {
         imageCropY: null,
       }],
     }));
+  });
+
+
+  it("sends the other person's nationality for the flag in the conversation list", async () => {
+    mockFindConversationMany.mockResolvedValue([{
+      id: "conv-dm",
+      sequenceNumber: 1,
+      title: "Conversation (1)",
+      status: "paused",
+      sessionKey: "session-dm",
+      selectedLanguages: ["en"],
+      speechLanguages: ["en"],
+      translationLanguagesLinked: true,
+      pendingInviteeUserIds: [],
+      createdAt: new Date("2026-04-12T08:00:00.000Z"),
+      updatedAt: new Date("2026-04-12T08:00:00.000Z"),
+      pausedAt: null,
+    }]);
+    mockChannelMemberFindMany.mockResolvedValue([
+      {
+        channelId: "conv-dm",
+        userId: "user-1",
+        displayLanguage: null,
+        selectedLanguages: ["en"],
+        status: "paused",
+        pausedAt: null,
+        user: {
+          name: "Alice",
+          handle: "alice",
+          image: null,
+          imageCropScale: null,
+          imageCropX: null,
+          imageCropY: null,
+        },
+      },
+      {
+        channelId: "conv-dm",
+        userId: "user-2",
+        displayLanguage: null,
+        selectedLanguages: ["ko"],
+        status: "paused",
+        pausedAt: null,
+        user: {
+          name: "Bob",
+          handle: "bob",
+          nationalityCountry: "NG",
+          image: "https://img/bob.jpg",
+          imageCropScale: 1.2,
+          imageCropX: 0.1,
+          imageCropY: 0.2,
+        },
+      },
+    ]);
+    mockUserBlockFindMany.mockResolvedValue([]);
+
+    const conversations = await listConversationChannelsForUser("user-1");
+
+    expect(conversations[0].otherMembers).toEqual([expect.objectContaining({ userId: "user-2", nationalityCountry: "NG" })]);
   });
 
   describe("findOrCreateDirectConversation", () => {

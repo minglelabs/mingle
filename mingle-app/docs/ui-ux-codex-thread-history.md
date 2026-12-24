@@ -6598,3 +6598,5 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - Deleting never removed the photos from Cloudflare R2, and still does not; that is what makes 되돌리기 possible.
 - `2026-12-24-review-avatar-zoom` | Owner: "검수툴에서 프로필 사진 작은거 누르면 바로 크게 볼 수 있게 띄워줘"
   - On the review page's cards (글, 계정, 삭제됨) a tap on the small profile photo opens it full screen at once. The name still opens the profile page.
+- `2026-12-24-chat-list-nationality-flag` | Owner: "대화목록탭에서도 상대 국적표시해줘 프사 좌측아래에"
+  - A 1:1 chat in the chat list wears the other person's nationality flag on the bottom left of their photo, the same badge as on profiles. The nationality they chose, else the one their first language points to, as everywhere else. Group chats (small overlapping photos) and open chats (globe) show none, and a blocked person's stays hidden.

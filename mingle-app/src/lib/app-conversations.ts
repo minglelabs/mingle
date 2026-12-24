@@ -43,6 +43,8 @@ export type ConversationChannelOtherMember = {
   imageCropScale: number | null;
   imageCropX: number | null;
   imageCropY: number | null;
+  /** 국적 (ISO 3166-1 alpha-2) for the flag on the photo in the chat list; absent when unknown or blocked. */
+  nationalityCountry?: string;
   // Account badge flags (see identityBadgeFlags), each present only when
   // true. Clients pick the badge with resolveAccountBadge; a room with an
   // operator member is labeled next to its title (the title itself is a
@@ -886,6 +888,7 @@ function resolveOtherMemberAvatars(
         imageCropScale: isBlockedCounterpart ? null : member.imageCropScale,
         imageCropX: isBlockedCounterpart ? null : member.imageCropX,
         imageCropY: isBlockedCounterpart ? null : member.imageCropY,
+        ...(!isBlockedCounterpart && member.nationalityCountry ? { nationalityCountry: member.nationalityCountry } : {}),
         // Kept for a blocked counterpart too: the name stays visible, so its
         // label must as well.
         ...identityBadgeFlags(member),
