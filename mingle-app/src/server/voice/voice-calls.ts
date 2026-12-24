@@ -90,7 +90,11 @@ export interface VoiceTx {
     callId: string;
     durationSec: number;
     participantCount: number;
+    /** Who left last, where it is known. */
+    lastUserId?: string;
   }): Promise<void>;
+  /** Somebody came into the room's call, or left it while others stay in it. */
+  recordPresence(input: { channelId: string; callId: string; userId: string; kind: "joined" | "left"; at: Date }): Promise<void>;
 }
 
 export interface VoiceStore {
@@ -251,12 +255,14 @@ export async function joinVoiceCall(
       speechLanguage: input.lang,
       ...(role ? { role } : {}),
     });
+    // Starting it has a message of its own.
+    if (!created && !alreadyIn) await tx.recordPresence({ channelId: input.channelId, callId: call.id, userId: input.userId, kind: "joined", at: now });
     // `created`: this join started the call, so the room's other members are told.
     return { ...toCallView(call, await tx.listActiveParticipants(call.id)), created };
   });
 }
 
-async function endCallInTx(tx: VoiceTx, call: VoiceCallRecord, at: Date): Promise<boolean> {
+async function endCallInTx(tx: VoiceTx, call: VoiceCallRecord, at: Date, lastUserId?: string): Promise<boolean> {
   const durationSec = Math.max(0, Math.round((at.getTime() - call.startedAt.getTime()) / 1000));
   const ended = await tx.endCallIfLive({ callId: call.id, at, durationSec });
   if (!ended) return false;
@@ -265,6 +271,7 @@ async function endCallInTx(tx: VoiceTx, call: VoiceCallRecord, at: Date): Promis
     callId: call.id,
     durationSec,
     participantCount: await tx.countAllParticipants(call.id),
+    ...(lastUserId ? { lastUserId } : {}),
   });
   return true;
 }
@@ -277,10 +284,14 @@ export async function leaveVoiceCall(
   return store.withChannelLock(input.channelId, async (tx) => {
     const call = await tx.findLiveCall(input.channelId);
     if (!call) return { ended: false };
+    const wasIn = (await tx.findParticipant(call.id, input.userId))?.active === true;
     await tx.markParticipantLeft({ callId: call.id, userId: input.userId, at: now });
     const remaining = await tx.listActiveParticipants(call.id);
-    if (remaining.length > 0) return { ended: false };
-    return { ended: await endCallInTx(tx, call, now) };
+    if (remaining.length > 0) {
+      if (wasIn) await tx.recordPresence({ channelId: input.channelId, callId: call.id, userId: input.userId, kind: "left", at: now });
+      return { ended: false };
+    }
+    return { ended: await endCallInTx(tx, call, now, wasIn ? input.userId : undefined) };
   });
 }
 
@@ -318,8 +329,9 @@ export async function reconcileLiveCall(
       dropped.push(participant.userId);
     }
     if (dropped.length && (await tx.listActiveParticipants(call.id)).length === 0) {
-      return { dropped, ended: await endCallInTx(tx, call, now) };
+      return { dropped, ended: await endCallInTx(tx, call, now, dropped[dropped.length - 1]) };
     }
+    for (const userId of dropped) await tx.recordPresence({ channelId: input.channelId, callId: call.id, userId, kind: "left", at: now });
     return { dropped, ended: false };
   });
 }
@@ -353,6 +365,9 @@ export async function applyLiveKitWebhookEvent(
       case "participant_joined": {
         if (!current || !identity || isInterpreterIdentity(identity)) return { handled: true };
         const attributes = event.participant?.attributes ?? {};
+        // The join itself has said so already; this is somebody back after a drop.
+        const wasIn = (await tx.findParticipant(call.id, identity))?.active === true;
+        if (!wasIn) await tx.recordPresence({ channelId: call.channelId, callId: call.id, userId: identity, kind: "joined", at: now });
         await tx.upsertActiveParticipant({
           callId: call.id,
           userId: identity,
@@ -363,7 +378,11 @@ export async function applyLiveKitWebhookEvent(
       }
       case "participant_left": {
         if (!current || !identity || isInterpreterIdentity(identity)) return { handled: true };
+        const wasIn = (await tx.findParticipant(call.id, identity))?.active === true;
         await tx.markParticipantLeft({ callId: call.id, userId: identity, at: now });
+        if (wasIn && (await tx.listActiveParticipants(call.id)).length > 0) {
+          await tx.recordPresence({ channelId: call.channelId, callId: call.id, userId: identity, kind: "left", at: now });
+        }
         return { handled: true };
       }
       case "room_finished": {

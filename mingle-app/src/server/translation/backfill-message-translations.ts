@@ -9,6 +9,7 @@ import { normalizeChineseContent } from '@/server/chinese-script-conversion'
 import { notifyConversationMessage } from '@/server/conversation-realtime'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
 import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
+import type { FinalizeResult } from '@/server/translation/finalize-outcomes'
 import { translateTexts } from '@/server/translation/translate-texts'
 
 /**
@@ -17,14 +18,16 @@ import { translateTexts } from '@/server/translation/translate-texts'
  * request the sender's app cut off after 1.2 s was stored as `unknown`, with
  * no translation at all, and stayed that way for everyone).
  *
- * Runs a little after the message is stored, so the sender's own app gets the
- * first chance (its translation arrives as a `translationUpdate`). Only adds
+ * `translated` is the answer the server gave the sender's own request
+ * (finalize-outcomes.ts): it is stored as it is, without waiting for it to come
+ * back from the sender's phone (as a `translationUpdate`). Without it (the
+ * request was refused, failed or never came) the server translates. Only adds
  * what is still missing — never overwrites a translation the app stored —
  * and is not billed: the sender already paid for, or was refused, the
  * original request. When the source language was never detected, the same
  * call detects it and the message is relabeled.
  */
-export const BACKFILL_DELAY_MS = 8_000
+export const SENDER_UPDATE_GRACE_MS = 700
 
 const UNKNOWN = 'unknown'
 
@@ -54,7 +57,7 @@ export function needsTranslationBackfill(args: { targetLanguages: string[]; sour
 
 export type BackfillResult = { added: string[]; relabeled: string | null } | null
 
-export async function backfillMessageTranslations(args: { messageId: string; sessionKey: string; targetLanguages: string[] }): Promise<BackfillResult> {
+export async function backfillMessageTranslations(args: { messageId: string; sessionKey: string; targetLanguages: string[]; translated?: FinalizeResult | null }): Promise<BackfillResult> {
   const message = await prisma.appMessage.findUnique({
     where: { id: args.messageId },
     select: {
@@ -82,8 +85,15 @@ export async function backfillMessageTranslations(args: { messageId: string; ses
   const requested = missing.length > 0 ? missing : missingTranslationLanguages({ targetLanguages: args.targetLanguages, sourceLanguage: '', stored })
   if (requested.length === 0) return null
 
-  let result: Awaited<ReturnType<typeof translateTexts>>
-  try {
+  type Translated = Pick<Awaited<ReturnType<typeof translateTexts>>, 'translations' | 'detectedSourceLanguage' | 'provider' | 'model'>
+  const given = args.translated
+  const givenSource = canonical(given?.sourceLanguage)
+  const isGivenEnough = Boolean(given) && Boolean(knownSource || givenSource)
+    && missingTranslationLanguages({ targetLanguages: requested, sourceLanguage: knownSource || givenSource, stored: Object.keys(given!.translations) }).length === 0
+  let result: Translated
+  if (given && isGivenEnough) {
+    result = { translations: given.translations, detectedSourceLanguage: givenSource, provider: given.provider as Translated['provider'], model: given.model as Translated['model'] }
+  } else try {
     result = await translateTexts({
       text: sourceText,
       sourceLanguage: knownSource || 'auto',

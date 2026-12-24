@@ -37,7 +37,8 @@ import { verifyVoiceOrderReceipt } from '@/lib/voice-order-receipt'
 import { sendPushNotificationForConversationMessage } from '@/server/push-notifications'
 import { claimConversationMessagePush, MESSAGE_PUSH_TRANSLATION_WAIT_MS, readMessageFinalTranslations } from '@/server/conversation-message-push'
 import { notifyOperatorInboxActivity } from '@/server/operator-inbox/notify'
-import { BACKFILL_DELAY_MS, backfillMessageTranslations, needsTranslationBackfill } from '@/server/translation/backfill-message-translations'
+import { waitForFinalize } from '@/server/translation/finalize-outcomes'
+import { SENDER_UPDATE_GRACE_MS, backfillMessageTranslations, needsTranslationBackfill } from '@/server/translation/backfill-message-translations'
 import {
   isMessageSenderBlockedInConversation,
   listChannelMemberUserIdsBySessionKey,
@@ -597,15 +598,18 @@ export async function handleLogClientEventV1(request: NextRequest) {
           }
         }
         // A message stored without some translations (the app's translation request was
-        // cut off or failed) gets them from the server shortly after, unless the app's
-        // own translationUpdate lands first. A translationUpdate itself never schedules one.
+        // cut off, refused or failed, or its answer is slow to come back over the sender's
+        // connection) gets them from the server, unless the app's own translationUpdate
+        // lands first. A translationUpdate itself never schedules one.
         if (messageId && !voiceCaption && body.translationUpdate !== true
           && needsTranslationBackfill({ targetLanguages: committedTargetLanguages, sourceLanguage, translations })) {
           const backfill = { messageId, sessionKey: tracking.sessionKey, targetLanguages: committedTargetLanguages }
           after(async () => {
-            await new Promise((resolve) => setTimeout(resolve, BACKFILL_DELAY_MS))
             try {
-              await backfillMessageTranslations(backfill)
+              const translated = clientMessageId ? await waitForFinalize(tracking.sessionKey, clientMessageId, sourceText) : null
+              // The sender's app has the answer too and usually stores it within a moment.
+              if (translated) await new Promise((resolve) => setTimeout(resolve, SENDER_UPDATE_GRACE_MS))
+              await backfillMessageTranslations({ ...backfill, translated })
             } catch (error) {
               console.error('Message translation backfill failed:', error instanceof Error ? error.name : 'unknown')
             }

@@ -44,6 +44,17 @@ export function buildVoiceCaptionTag(input: { callId: string, speakerUserId: str
   return { callId: input.callId, viewers: [...new Set(input.viewers)] }
 }
 
+/**
+ * When the first words of the interpreter's line `lineId` were written down
+ * (its id carries it, mingle-voice-agent `newLineId`), or null for an id of
+ * an older interpreter. The same on every phone and in the saved message.
+ */
+export function voiceCaptionLineStartedAtMs(lineId: string): number | null {
+  const match = /-t([0-9a-z]{8,9})-[0-9a-f]{8}-[0-9a-f-]{27}$/.exec(lineId)
+  const at = match ? Number.parseInt(match[1], 36) : NaN
+  return Number.isSafeInteger(at) ? at : null
+}
+
 /** The room message of the interpreter's line `lineId`, and of its live bubble before it is saved. */
 export function buildVoiceCaptionClientMessageId(lineId: string): string {
   return `voice-caption-${lineId}`.slice(0, 190)

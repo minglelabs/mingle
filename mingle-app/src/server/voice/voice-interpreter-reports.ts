@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { buildVoiceCaptionClientMessageId, buildVoiceCaptionTag } from "@/lib/voice-caption";
+import { buildVoiceCaptionClientMessageId, buildVoiceCaptionTag, voiceCaptionLineStartedAtMs } from "@/lib/voice-caption";
 import { chargeCoinUsageSafely } from "@/server/coins/wallet";
 import { notifyConversationMessage } from "@/server/conversation-realtime";
 import { prismaVoiceStore } from "@/server/voice/prisma-voice-store";
@@ -131,7 +131,8 @@ export async function recordVoiceCaption(report: VoiceCaptionReport): Promise<"s
   // The same fields a spoken message has (log-client-event), so it is drawn
   // the same; only `voiceCaption` differs. Ordered by when the line started,
   // where its live bubble already stood (a time from the future is ignored).
-  const startedAt = report.startedAt > 0 && report.startedAt <= Date.now() + 5_000 ? report.startedAt : Date.now();
+  const firstWordsAt = voiceCaptionLineStartedAtMs(report.id) ?? report.startedAt;
+  const startedAt = firstWordsAt > Date.now() - 60 * 60_000 && firstWordsAt <= Date.now() + 5_000 ? firstWordsAt : Date.now();
   const metadata: Prisma.JsonObject = {
     clientMessageId,
     sourceLanguage: report.lang,

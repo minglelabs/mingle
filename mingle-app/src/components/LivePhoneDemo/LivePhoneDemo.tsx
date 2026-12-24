@@ -4,7 +4,9 @@ import ConversationImageComposer, { type ConversationImageComposerEarphoneMode, 
 import MessageMediaDialog from './MessageMediaDialog'
 import EarphoneModeNoticeContent from './EarphoneModeNotice'
 import EarphoneCaptureSourceNoticeContent, { type EarphoneListeningNoticeResult } from './EarphoneCaptureSourceNotice'
+import { voiceTalkCopy } from '@/i18n/voice-talk-copy'
 import { takeVoiceTalkDefault } from '@/lib/voice-talk-defaults'
+import { visibleVoiceTalkNotices, type VoiceTalkNotice } from '@/lib/voice-talk-notice'
 import { EarphoneMicrophoneSettingControl } from './EarphoneMicrophoneSetting'
 import LanguageRadioOption from './LanguageRadioOption'
 
@@ -369,7 +371,7 @@ import HashRushHowToPage from '@/features/hash-rush/HashRushHowToPage'
 import HashRushRankingPage from '@/features/hash-rush/HashRushRankingPage'
 import HashRushRoomsPage from '@/features/hash-rush/HashRushRoomsPage'
 import { HASH_RUSH_PAGE_URL, HASH_RUSH_SERVER } from '@/features/hash-rush/config'
-import { buildVoiceCaptionClientMessageId } from '@/lib/voice-caption'
+import { buildVoiceCaptionClientMessageId, voiceCaptionLineStartedAtMs } from '@/lib/voice-caption'
 import { readDeclinedInvite, writeDeclinedInvite } from '@/lib/declined-invites'
 import { liveRoomsCopy } from '@/i18n/live-rooms-copy'
 import { roomMenuVoiceSettingsLabel } from '@/i18n/room-menu-copy'
@@ -2000,6 +2002,23 @@ function LivePhoneDemoLeaveNoticeRow({
 
 const MemoizedLivePhoneDemoLeaveNoticeRow = memo(LivePhoneDemoLeaveNoticeRow)
 
+/** "<name> joined / left the voice talk", in the same small line as "<name> left". */
+function VoiceTalkNoticeRow({ notice, isMe, uiLocale }: { notice: VoiceTalkNotice; isMe: boolean; uiLocale: string }) {
+  const copy = voiceTalkCopy(uiLocale)
+  const name = notice.name?.trim() ?? ''
+  if (!isMe && !name) return null
+  const text = notice.kind === 'joined'
+    ? (isMe ? copy.noticeJoinedMe : copy.noticeJoined(name))
+    : (isMe ? copy.noticeLeftMe : copy.noticeLeft(name))
+  return (
+    <div data-voice-talk-notice={notice.kind} style={CHAT_MESSAGE_ROW_STYLE} className="flex justify-center py-1">
+      <span className="rounded-full bg-gray-100 px-3 py-1 text-[0.78rem] text-gray-500">{text}</span>
+    </div>
+  )
+}
+
+const MemoizedVoiceTalkNoticeRow = memo(VoiceTalkNoticeRow)
+
 // Renders "{inviter} invited {invitee}" in the message timeline — same
 // KakaoTalk-style plain centered text as LivePhoneDemoLeaveNoticeRow above,
 // shown the moment the invite happens (see ConversationInviteNotice /
@@ -2107,6 +2126,7 @@ type LivePhoneDemoTimelineItem =
   | { kind: 'message'; timestampMs: number; utterance: Utterance }
   | { kind: 'leave-notice'; timestampMs: number; notice: ConversationLeaveNotice }
   | { kind: 'invite-notice'; timestampMs: number; notice: ConversationInviteNotice }
+  | { kind: 'voice-talk-notice'; timestampMs: number; notice: VoiceTalkNotice }
   | { kind: 'date-divider'; timestampMs: number; dayStartMs: number }
 
 function postNativeQaCommand(
@@ -2314,6 +2334,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         // Finished: its saved message replaces it within a moment, or it was not saved.
         continue
       }
+      const startedAtMs = voiceCaptionLineStartedAtMs(line.id)
       const translations = Object.fromEntries(Object.entries(line.translations ?? {})
         .filter(([language, text]) => language !== line.lang && typeof text === 'string' && text.trim()))
       drafts.push({
@@ -2325,6 +2346,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         speakerUserId: line.speaker,
         speakerName: line.speakerName,
         createdAtMs: entry.firstAt,
+        // Its place among the messages, the same as the saved line's.
+        ...(startedAtMs !== null ? { serverCreatedAtMs: startedAtMs } : {}),
         voiceCaption: true,
       })
     }
@@ -5552,6 +5575,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     persistedUtteranceCount,
     leaveNotices,
     inviteNotices,
+    voiceTalkNotices,
     operatorDisclosure,
     isInitialServerHydrationPending,
     replaceConversationHistoryForQa,
@@ -7131,7 +7155,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     const announcements: Array<{ callId: string, createdAtMs: number | null }> = []
     for (const utterance of utterances) {
       const callId = utterance.recalled ? null : normalizeVoiceCallMessage(utterance.voiceCall)?.callId
-      if (callId) announcements.push({ callId, createdAtMs: utterance.createdAtMs ?? null })
+      if (callId && !normalizeVoiceCallMessage(utterance.voiceCall)?.ended) announcements.push({ callId, createdAtMs: utterance.createdAtMs ?? null })
     }
     return resolveJoiningVoiceCallId({
       joined: voiceTalkState.joined,
@@ -9021,6 +9045,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     for (const notice of inviteNotices) {
       items.push({ kind: 'invite-notice', timestampMs: notice.invitedAtMs, notice })
     }
+    for (const notice of visibleVoiceTalkNotices(voiceTalkNotices)) {
+      items.push({ kind: 'voice-talk-notice', timestampMs: notice.atMs, notice })
+    }
     items.sort((a, b) => a.kind === 'message' && b.kind === 'message'
       ? compareUtteranceOrder(a.utterance, b.utterance) : a.timestampMs - b.timestampMs)
 
@@ -9040,7 +9067,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       itemsWithDateDividers.push(item)
     }
     return itemsWithDateDividers
-  }, [displayUtterances, leaveNotices, inviteNotices])
+  }, [displayUtterances, leaveNotices, inviteNotices, voiceTalkNotices])
 
   useEffect(() => {
     previousDisplayUtteranceIdsRef.current = displayUtteranceIds
@@ -11534,6 +11561,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                       ? `leave:${item.notice.userId}:${item.notice.leftAtMs}`
                       : item.kind === 'invite-notice'
                         ? `invite:${item.notice.inviteeUserId}:${item.notice.invitedAtMs}`
+                        : item.kind === 'voice-talk-notice'
+                          ? `voice-talk:${item.notice.id}`
                         : item.kind === 'date-divider'
                           ? `date:${item.dayStartMs}`
                           : `${item.utterance.id}:${displayLanguageSelectionKey}`
@@ -11555,6 +11584,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                         uiLocale={uiLocale}
                         onOpenProfile={handleOpenProfileForBubble}
                       />
+                    ) : item.kind === 'voice-talk-notice' ? (
+                      <MemoizedVoiceTalkNoticeRow notice={item.notice} isMe={item.notice.userId === viewerUserId} uiLocale={uiLocale} />
                     ) : item.kind === 'date-divider' ? (
                       <MemoizedLivePhoneDemoDateDividerRow
                         dayStartMs={item.dayStartMs}
