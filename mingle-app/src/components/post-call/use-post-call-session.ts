@@ -11,6 +11,7 @@ import {
 import { usePostCallRoom } from '@/components/LivePhoneDemo/use-post-call-room'
 import { buildClientApiPath } from '@/lib/api-contract'
 import { ensureCoinsForPaidFeature, isCoinBillingActive, notifyCoinsExhausted, useCoinWallet } from '@/lib/coin-wallet-client'
+import { showCoinRateToast } from '@/lib/coin-rate-toast'
 import { setLiveRoomOwnCall } from '@/lib/live-room-bubble'
 import { isPostCallOver, postCallInterpretsByDefault, type PostCallView } from '@/lib/post-call'
 import { closePostCall } from '@/lib/post-call-session'
@@ -88,8 +89,8 @@ function pickOther(translations: Record<string, string> | undefined, peerLanguag
  * state on the server, the voice in the app (LiveKit, as the room voice talk),
  * its switches, what is said (captions) and written (lines).
  */
-export function usePostCallSession(input: { initial: PostCallView; viewerId: string | null; myLanguage: string; expanded: boolean }) {
-  const { initial, viewerId, myLanguage, expanded } = input
+export function usePostCallSession(input: { initial: PostCallView; viewerId: string | null; myLanguage: string; locale: string; expanded: boolean }) {
+  const { initial, viewerId, myLanguage, locale, expanded } = input
   const conversationId = initial.conversationId
   const room = usePostCallRoom(conversationId, true)
   const call = room.call ?? initial
@@ -102,7 +103,6 @@ export function usePostCallSession(input: { initial: PostCallView; viewerId: str
   // The generic room bubble stays away from this call: it has its own.
   useEffect(() => {
     setLiveRoomOwnCall(conversationId)
-    return () => setLiveRoomOwnCall(null)
   }, [conversationId])
 
   // ---- the voice, in the app ----
@@ -183,12 +183,15 @@ export function usePostCallSession(input: { initial: PostCallView; viewerId: str
     if (on) setVoiceTalkListenLang(hearLanguageRef.current)
     setVoiceTalkListen(on && listen)
     void setVoiceTalkInterpret(conversationId, on).then((accepted) => {
-      if (accepted) return
+      if (accepted) {
+        if (on) showCoinRateToast('voice_caption', true, locale)
+        return
+      }
       setInterpretOn(false)
       setListenOn(false)
       if (!auto) notifyCoinsExhausted({ userInitiated: true })
     })
-  }, [conversationId])
+  }, [conversationId, locale])
 
   const toggleInterpret = useCallback(() => {
     if (!interpretOn && !ensureCoinsForPaidFeature()) return
@@ -210,20 +213,20 @@ export function usePostCallSession(input: { initial: PostCallView; viewerId: str
     })
   }, [applyInterpret, interpretOn])
 
-  // Translation starts on by itself only when the two speak different
-  // languages (owner, 2026-11-25), once per call, never with no Hash. It is
-  // not read aloud until asked for (owner, 2026-12-24).
+  // Translation starts on by itself, also when the two speak one language
+  // (owner, 2026-12-24), once per call, never with no Hash. It is not read
+  // aloud until asked for.
   const defaultsAppliedRef = useRef<string | null>(null)
   const peerLanguage = peerMember?.lang || peer.language || ''
   useEffect(() => {
     if (!talking || defaultsAppliedRef.current === call.id) return
     const timer = window.setTimeout(() => {
       defaultsAppliedRef.current = call.id
-      if (!postCallInterpretsByDefault(myLanguage, peerLanguage) || walletExhausted || interpretOn) return
+      if (walletExhausted || interpretOn) return
       applyInterpret(true, false, true)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [applyInterpret, call.id, interpretOn, myLanguage, peerLanguage, talking, walletExhausted])
+  }, [applyInterpret, call.id, interpretOn, talking, walletExhausted])
 
   // A language picked on the call screen: the interpreter switches to it at
   // once; picking one the other person does not speak turns translation on.

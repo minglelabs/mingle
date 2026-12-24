@@ -978,9 +978,9 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   const duoPeerSeat = duoPeerUserId ? seats.find((seat) => seat.userId === duoPeerUserId) ?? null : null
   const duoPeerInCall = joined && !!room && !!duoPeerSeat
   // How a call starts (see takeVoiceTalkDefault): not read aloud, and
-  // translated once somebody in it speaks another language.
+  // translated once somebody else is in it.
   const walletExhausted = isCoinBillingActive(coinWallet) && coinWallet?.exhausted === true
-  const translateByDefault = connected && voiceTalkTranslatesByDefault(myLang, seats)
+  const translateByDefault = connected && voiceTalkTranslatesByDefault(seats)
   useEffect(() => {
     if (!connected) return
     if (takeVoiceTalkDefault('quiet', conversationId)) onListenDefaultOff?.()

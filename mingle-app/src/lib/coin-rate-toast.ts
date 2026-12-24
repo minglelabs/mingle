@@ -3,12 +3,14 @@
 import { toast } from "sonner";
 import { getCoinDetailCopy, type CoinUsageFeatureKey } from "@/i18n/coin-detail-copy";
 import { DEFAULT_LOCALE, resolveSupportedLocaleTag } from "@/i18n";
-import { getCoinWalletState, isCoinBillingActive, type CoinWallet } from "@/lib/coin-wallet-client";
+import { getCoinWalletState, isCoinBillingActive, refreshCoinWallet, type CoinWallet } from "@/lib/coin-wallet-client";
 
 // One short toast when a paid switch goes on or off: what it is and how fast
 // it uses Hash (or that it stopped). Shown only while Hash are charged, and
 // each one only once on this device (owner, 2026-12-10: every start and stop
 // was too often): once read, "speech uses 3 Hash a minute" has nothing new.
+// Translation in a voice talk says so every time it goes on (owner,
+// 2026-12-24): it goes on by itself, so whoever pays has to be told.
 
 /** The switches that use Hash while they are on. */
 export type CoinRateFeature = Extract<CoinUsageFeatureKey, "speech" | "read_aloud" | "voice_caption" | "voice_listen">;
@@ -76,13 +78,25 @@ export function resetCoinRateToastsSeenForTest(): void {
   seenInMemory.clear();
 }
 
+/** Told every time, not once per device. */
+function isToldEveryTime(feature: CoinRateFeature, on: boolean): boolean {
+  return on && feature === "voice_caption";
+}
+
 export function showCoinRateToast(feature: CoinRateFeature, on: boolean, locale: string | null | undefined): void {
   const wallet = getCoinWalletState().wallet;
+  if (!wallet && isToldEveryTime(feature, on)) {
+    // The rates are not here yet (a call joined right as the page opened).
+    void refreshCoinWallet({ force: true }).then(() => {
+      if (getCoinWalletState().wallet) showCoinRateToast(feature, on, locale);
+    });
+    return;
+  }
   if (!isCoinBillingActive(wallet)) return;
   // Cut off for having no Hash: the "out of Hash" sheet says so, and a toast would sit on its buttons.
   if (!on && wallet.exhausted) return;
   const message = buildCoinRateToast({ feature, on, rates: wallet.rates, locale });
-  if (!message || !claimCoinRateToast(feature, on)) return;
+  if (!message || (!isToldEveryTime(feature, on) && !claimCoinRateToast(feature, on))) return;
   // One toast per switch: a quick on-off replaces the first instead of stacking.
   toast(message, { id: `coin-rate:${feature}`, duration: 2600 });
 }

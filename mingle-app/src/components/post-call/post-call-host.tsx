@@ -74,7 +74,7 @@ function ActiveCall({ call, minimized, locale, viewerId, viewerImage, viewerName
 }) {
   const languages = useViewerLanguages(viewerId);
   const myLanguage = (languages.comfortable[0] || locale || "en").split("-")[0].toLowerCase();
-  const session = usePostCallSession({ initial: call, viewerId, myLanguage, expanded: !minimized });
+  const session = usePostCallSession({ initial: call, viewerId, myLanguage, locale, expanded: !minimized });
   // The app's ad banner draws above the page: none over the call screen.
   useNativeBannerSuppression(!minimized);
   return (
