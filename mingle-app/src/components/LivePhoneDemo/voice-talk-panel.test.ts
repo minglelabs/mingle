@@ -12,12 +12,21 @@ import {
   resolveVoiceTalkButtonPress,
   resolveVoiceTalkMic,
   isDeadVoiceTalkSnapshot,
+  shouldAskVoiceTalkStatus,
   voiceTalkErrorLine,
 } from './VoiceTalkPanel'
 const copySource = readFileSync(new URL('../../i18n/voice-talk-copy.ts', import.meta.url), 'utf8')
 
 const panelSource = readFileSync(new URL('./VoiceTalkPanel.tsx', import.meta.url), 'utf8')
 const liveDemoSource = readFileSync(new URL('./LivePhoneDemo.tsx', import.meta.url), 'utf8')
+
+describe('asking for the room\'s call', () => {
+  it('stops while nobody looks at the room, except during a call', () => {
+    expect(shouldAskVoiceTalkStatus({ hidden: false, joined: false })).toBe(true)
+    expect(shouldAskVoiceTalkStatus({ hidden: true, joined: false })).toBe(false)
+    expect(shouldAskVoiceTalkStatus({ hidden: true, joined: true })).toBe(true)
+  })
+})
 
 describe('voice talk mic', () => {
   it('follows only the listen-only switch', () => {

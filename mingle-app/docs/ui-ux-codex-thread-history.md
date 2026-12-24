@@ -6682,3 +6682,4 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - The server puts it in the list (`kind=voice`), so it comes with the others. "In it" means in its talk now, as in the other rooms.
   - The ringing, and the line inside that Royce is being called, stay as they were.
   - The signed-out voice tab says "로그인하고 보이스룸에 들어가 보세요" (it still said "라운지").
+- `2026-12-25-voice-status-hidden` | Owner, on the app asking every 3 s in the background whether a room has a voice talk: "어 필요 없겠네". It stops while the screen is hidden (not during a call this phone is in) and asks at once on return. "접속중" stays as it is on purpose, also for an app left open in the background: "접속중 뜨는건 또 괜찮긴한데? 백그라운드에서도 안꺼졌다는 거잖아".
