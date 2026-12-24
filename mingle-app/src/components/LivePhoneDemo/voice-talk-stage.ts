@@ -6,11 +6,11 @@
 export type VoiceStageRole = 'speaker' | 'listener'
 
 type StageCall = {
-  participants: ReadonlyArray<{ userId: string; name: string | null; image: string | null; role?: string; handRaised?: boolean; invited?: boolean }>
+  participants: ReadonlyArray<{ userId: string; name: string | null; image: string | null; role?: string; handRaised?: boolean; invited?: boolean; away?: boolean }>
   stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null
 } | null
 
-export type VoiceStageListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; /** Asked up by the host, no answer yet. */ invited: boolean }
+export type VoiceStageListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; /** Asked up by the host, no answer yet. */ invited: boolean; /** Shown listening but not connected (Royce's room): nobody to invite. */ away?: boolean }
 
 export type VoiceStageView = {
   /** The room's call has a stage. */
@@ -37,7 +37,7 @@ export function resolveVoiceStage(call: StageCall, viewerUserId: string | null |
   if (!call?.stage) return NONE
   const listeners = call.participants
     .filter((participant) => participant.role === 'listener')
-    .map((participant) => ({ userId: participant.userId, name: participant.name, image: participant.image, handRaised: participant.handRaised === true, invited: participant.invited === true }))
+    .map((participant) => ({ userId: participant.userId, name: participant.name, image: participant.image, handRaised: participant.handRaised === true, invited: participant.invited === true, ...(participant.away ? { away: true } : {}) }))
     .sort((left, right) => Number(right.handRaised) - Number(left.handRaised))
   const me = viewerUserId ? call.participants.find((participant) => participant.userId === viewerUserId) : undefined
   return {

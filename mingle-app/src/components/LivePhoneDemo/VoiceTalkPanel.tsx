@@ -50,7 +50,8 @@ export const NATIVE_VOICE_EVENT = 'mingle:native-voice'
 const MAX_SEATS = VOICE_TALK_MAX_SEATS
 
 // `role`, `handRaised` and `invited` come with an open room's call (it has a
-// stage); `away` is Royce in Royce's own room, shown there while not connected.
+// stage); `away` is Royce, or the operator account
+// listening, in Royce's own room: shown there while not connected.
 type CallParticipant = { userId: string; name: string | null; image: string | null; country?: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean; invited?: boolean; away?: boolean }
 // `startedBy` comes from servers that send it.
 type StatusCall = { id: string; startedAt?: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null } | null
@@ -1437,6 +1438,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
                   <p className="pb-1.5 text-[0.72rem] font-semibold text-gray-500">{stageCopy.listeners} {stage.listeners.length}</p>
                   <div className="flex flex-wrap gap-x-2.5 gap-y-2">
                     {stage.listeners.map((listener) => {
+                      const canInvite = stage.isHost && !listener.away
                       const face = (
                         <span className="relative inline-flex h-9 w-9 items-center justify-center overflow-visible">
                           <span className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-amber-100 text-[0.75rem] font-bold text-amber-800">
@@ -1448,14 +1450,14 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
                               <Hand size={11} strokeWidth={2.6} />
                             </span>
                           ) : null}
-                          {stage.isHost ? (
+                          {canInvite ? (
                             <span aria-hidden="true" className={`absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-white shadow ${listener.invited ? 'bg-slate-400' : 'bg-emerald-500'}`}>
                               {listener.invited ? <Clock size={10} strokeWidth={2.8} /> : <ArrowUp size={10} strokeWidth={2.8} />}
                             </span>
                           ) : null}
                         </span>
                       )
-                      return stage.isHost ? (
+                      return canInvite ? (
                         <button
                           key={listener.userId}
                           type="button"
