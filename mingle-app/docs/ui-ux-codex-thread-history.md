@@ -6651,3 +6651,7 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - **Each use asks for itself, the first time:** speaking a message, opening the voice message bar, joining a voice call (a listener is not asked until going on stage).
   - **A refusal is explained where it happened.** "마이크를 쓸 수 없어요. 설정에서 마이크 권한을 켜 주세요." also shows for spoken input and in a voice call. Before, spoken input went quiet on an iPhone and said "connection failed" on Android, and a call only showed the mic as off.
   - **Dashboard.** "마이크 안내" is no longer a step. Runs that ended there count as ended at "자기소개".
+- `2026-12-24-voice-talk-translation-on-reading-off` | Owner: "보톡할때 번역은 디폴트로 키도록 하고 통역은 디폴트로 키지말고 꺼줘". A room's voice talk used to start with both off, a 1:1 voice talk from a post with both on.
+  - **Translation (the lines in writing) starts on by itself** in every voice talk once somebody in it speaks another language than the viewer. Same language: it stays off, since it is paid (rule of 2026-11-25). No Hash: it stays off, without the "out of Hash" sheet.
+  - **Interpretation (the translations read aloud) starts off** everywhere, and turning translation on no longer turns it on. It has its own button.
+  - **What the viewer switched stays** until they leave the call, also when the room is closed and opened again (`src/lib/voice-talk-defaults.ts`). The next call starts with the defaults again.

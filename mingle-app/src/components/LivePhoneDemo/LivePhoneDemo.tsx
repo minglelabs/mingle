@@ -4,6 +4,7 @@ import ConversationImageComposer, { type ConversationImageComposerEarphoneMode, 
 import MessageMediaDialog from './MessageMediaDialog'
 import EarphoneModeNoticeContent from './EarphoneModeNotice'
 import EarphoneCaptureSourceNoticeContent, { type EarphoneListeningNoticeResult } from './EarphoneCaptureSourceNotice'
+import { takeVoiceTalkDefault } from '@/lib/voice-talk-defaults'
 import { EarphoneMicrophoneSettingControl } from './EarphoneMicrophoneSetting'
 import LanguageRadioOption from './LanguageRadioOption'
 
@@ -2254,8 +2255,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // Interpretation in the call: captions and the interpreted voice of what
   // the others say, for this viewer.
   const [voiceTalkInterpretOn, setVoiceTalkInterpretOn] = useState(false)
-  // Translations read aloud while interpreting; a person may want captions only.
-  const [voiceTalkListenOn, setVoiceTalkListenOn] = useState(true)
+  // Translations read aloud while interpreting: off until pressed (owner, 2026-12-24).
+  const [voiceTalkListenOn, setVoiceTalkListenOn] = useState(false)
   // The line the call is reading aloud to this phone, for the bubble's playing indicator.
   const [voiceTalkReading, setVoiceTalkReading] = useState<{ lineId: string, lang: string } | null>(null)
   // Turning read-aloud on in a call asks the language, as speaker / earphone mode does.
@@ -7176,7 +7177,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     if (voiceTalkState.joined) return
     setVoiceTalkListenOnly(false)
     setVoiceTalkInterpretOn(false)
-    setVoiceTalkListenOn(true)
+    setVoiceTalkListenOn(false)
   }, [voiceTalkState.joined])
 
   // A press shows at once, and the app's next reports are not allowed to flip
@@ -7203,17 +7204,26 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     showCoinRateToast('voice_listen', on, uiLocale)
   }, [uiLocale])
 
-  const handleVoiceTalkInterpretChange = useCallback((on: boolean) => {
+  // The app reads aloud unless told not to: a call just joined is told.
+  const handleVoiceTalkListenDefaultOff = useCallback(() => {
+    voiceTalkPressedRef.current.listenOn = { value: false, until: Date.now() + 3000 }
+    setVoiceTalkListenOn(false)
+    setVoiceTalkListen(false)
+  }, [])
+
+  const handleVoiceTalkInterpretChange = useCallback((on: boolean, options?: { auto?: boolean }) => {
     voiceTalkPressedRef.current.interpretOn = { value: on, until: Date.now() + 3000 }
     setVoiceTalkInterpretOn(on)
     showCoinRateToast('voice_caption', on, uiLocale)
     if (!conversationId) return
+    // Switched by hand before the default was due: the default never comes.
+    if (!options?.auto) takeVoiceTalkDefault('translate', conversationId)
     void setVoiceTalkInterpret(conversationId, on).then((accepted) => {
       if (accepted) return
       // The server refused: no Hash. Back off, and say why.
       voiceTalkPressedRef.current.interpretOn = { value: false, until: Date.now() + 3000 }
       setVoiceTalkInterpretOn(false)
-      notifyCoinsExhausted({ userInitiated: true })
+      if (!options?.auto) notifyCoinsExhausted({ userInitiated: true })
     })
   }, [conversationId, uiLocale])
 
@@ -9578,6 +9588,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
             onListenOnlySync={setVoiceTalkListenOnly}
             interpretOn={voiceTalkInterpretOn}
             onInterpretChange={handleVoiceTalkInterpretChange}
+            onListenDefaultOff={handleVoiceTalkListenDefaultOff}
             listenOn={voiceTalkListenOn}
             onListenChange={handleVoiceTalkListenChange}
             onInterpretSync={handleVoiceTalkInterpretSync}
