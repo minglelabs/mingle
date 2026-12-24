@@ -9,6 +9,10 @@
       ".dockerignore",
       "railway/**",
       "mingle-app/**",
+      "!mingle-app/docs/**",
+      "!mingle-app/rn/**",
+      "!mingle-app/qa/**",
+      "!mingle-app/scripts/qa-*",
       "mingle-stt/**",
       "mingle-messaging/**",
       "mingle-voice-agent/**"
