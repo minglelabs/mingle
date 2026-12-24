@@ -6645,3 +6645,4 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - **A new account starts on Explore**, once it has signed in and its answers are saved. It was the voice tab from 12-16, Chats from 12-01. An invitee still goes into the inviter's room; "I already have an account" stays on Chats.
   - **Opening the app again before signing in** leads to the sign-in screen on a phone that never signed in, not to a tab that asks to sign in.
   - **Dashboard.** "말하기 체험" is no longer a step. For two weeks, runs that ended there count as ended at "마이크 안내".
+- `2026-12-24-plus-panel-tap-outside` | Owner: "대화방에서 더하기 누른 상태에서도 바깥 영역 누르면 키보드 내려가듯이 해당 영역이 아래로 닫히게 해줘". With the "+" panel open, a tap anywhere outside the bottom bar slides it down with the bar, in both input modes; Android's back button closes it with the same slide. Scrolling the chat or a long press on a message leaves it open, and the tap still does what it was on.

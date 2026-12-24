@@ -79,18 +79,29 @@ export default function ChatActionPanel({
   items,
   heightPx,
   bottomOffset,
+  closing = false,
+  slideTransition,
 }: {
   items: ChatActionPanelItem[]
   heightPx: number
   // The bar's own bottom inset: the panel fills the room the bar keeps for
   // it (the keyboard's place), so it adds no height of its own.
   bottomOffset: string
+  /** Sliding down out of the screen, together with the bar above it. */
+  closing?: boolean
+  slideTransition?: string
 }) {
   return (
     <div
       data-qa="live-demo-action-panel"
-      className="no-scrollbar absolute inset-x-0 overflow-y-auto overscroll-contain bg-white px-3"
-      style={{ height: heightPx, bottom: bottomOffset }}
+      data-closing={closing || undefined}
+      className={`no-scrollbar absolute inset-x-0 overflow-y-auto overscroll-contain bg-white px-3 ${closing ? 'pointer-events-none' : ''}`}
+      style={{
+        height: heightPx,
+        bottom: bottomOffset,
+        transform: `translateY(${closing ? heightPx : 0}px)`,
+        transition: closing ? `transform ${slideTransition}` : undefined,
+      }}
     >
       <div className="grid grid-cols-4 gap-x-2 gap-y-4 px-1 pb-2 pt-3">
         {items.map((item) => (
