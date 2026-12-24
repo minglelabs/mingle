@@ -27,7 +27,11 @@ export function forgetVoiceTalkDefaults(conversationId: string): void {
   }
 }
 
-/** Whether translation starts on by itself: somebody else is in the call, whatever they speak. */
-export function voiceTalkTranslatesByDefault(seats: ReadonlyArray<{ isLocal: boolean }>): boolean {
-  return seats.some((seat) => !seat.isLocal)
+/**
+ * Whether translation starts on by itself: somebody else is in the call,
+ * whatever they speak. In a voice room from the start, also for the first one
+ * in (owner, 2026-12-25); it costs nothing while nobody talks.
+ */
+export function voiceTalkTranslatesByDefault(seats: ReadonlyArray<{ isLocal: boolean }>, voiceRoom = false): boolean {
+  return voiceRoom || seats.some((seat) => !seat.isLocal)
 }

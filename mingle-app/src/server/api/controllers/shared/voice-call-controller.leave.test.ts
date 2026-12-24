@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ sessionKey: vi.fn(), rejoin: vi.fn(), leaveRoom: vi.fn(), stage: { hostUserId: "host" } as { hostUserId: string; open?: boolean } }));
+const later = vi.hoisted(() => vi.fn());
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), after: () => undefined }));
 vi.mock("next-auth", () => ({ getServerSession: async () => null }));
 vi.mock("@/lib/auth-options", () => ({ getAuthOptions: () => ({}) }));
@@ -14,7 +15,7 @@ vi.mock("@/server/coins/wallet", () => ({ canSpendCoins: async () => true }));
 vi.mock("@/server/voice/prisma-voice-store", () => ({ prismaVoiceStore: {} }));
 vi.mock("@/server/voice/royce-room", () => ({ resolveRoyceRoomHost: async () => null, withRoyceInCall: async (call: object) => call }));
 vi.mock("@/server/voice/royce-room-ring", () => ({ endRoyceRing: vi.fn(), royceRing: () => null, ringRoyce: vi.fn() }));
-vi.mock("@/server/voice/voice-room-leave", () => ({ leaveVoiceRoomNow: mocks.leaveRoom }));
+vi.mock("@/server/voice/voice-room-leave", () => ({ leaveVoiceRoomNow: mocks.leaveRoom, leaveVoiceRoomLater: later, VOICE_ROOM_CLOSED_CALL_MS: 20_000 }));
 
 import {
   postVoiceCallLeaveResponse, postVoiceCallStageResponse, postVoiceCallTokenResponse, setVoiceStageForTests, setVoiceStoreForTests,
@@ -52,6 +53,8 @@ describe("leaving the talk of a voice room", () => {
     await postVoiceCallLeaveResponse(request("guest"), "room");
     expect(inCall()).toEqual(["host"]);
     expect(mocks.leaveRoom).not.toHaveBeenCalled();
+    // Out of the room too, unless they are back a moment later.
+    expect(later).toHaveBeenCalledWith("room", "guest", 20_000);
   });
 
   it("leaves nobody behind in the call who is out of the room already", async () => {
