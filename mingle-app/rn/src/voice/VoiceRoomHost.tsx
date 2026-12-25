@@ -5,6 +5,7 @@ import { createVoiceController, type VoiceController } from '../nativeVoice';
 import { defaultCallVolume } from './voiceProtocol';
 import { setNativeSttVoiceCallActive } from '../nativeStt';
 import { createVoiceApi, type VoiceApi, type VoiceCall } from './voiceApi';
+import { createIosCallAudioWatch } from './callAudioWatch';
 import { createLiveKitRoom } from './createLiveKitRoom';
 import { createVoiceStatusPoll, type VoiceStatusPoll } from './voiceStatusPoll';
 import type { VoiceRuntimeConfig } from './voiceConfig';
@@ -130,14 +131,18 @@ export const VoiceRoomHost = React.forwardRef<VoiceRoomHostHandle, VoiceRoomHost
         }
         if (controllerRef.current) close();
         const make = props.createController ?? createVoiceController;
+        const audioWatch = createIosCallAudioWatch();
         const controller: VoiceController = make({
-          api,
+          // Leaving ends the watch and takes its result along.
+          api: { ...api, leave: (conversationId: string) => api.leave(conversationId, audioWatch?.stop()) },
           createRoom: createLiveKitRoom,
           myLang: props.config.myLang,
           localUserId: props.localUserId,
           // The media server ended the call for this phone. Before this, the
           // phone stayed "in the call" with no sound and could not join again.
           onDropped: ({ takenOver }) => {
+            // Taken over by the account's other phone, no leave is sent.
+            audioWatch?.stop();
             if (controllerRef.current !== controller) return;
             const convId = conversationRef.current;
             detach();
@@ -169,6 +174,7 @@ export const VoiceRoomHost = React.forwardRef<VoiceRoomHostHandle, VoiceRoomHost
             // Again once connected: the microphone may only have been allowed
             // during the connect (Android starts the background service then).
             setNativeSttVoiceCallActive(true);
+            audioWatch?.start();
             emitPhase('connected', args.conversationId);
             sendRoom();
             // The server now lists this phone as in the call.

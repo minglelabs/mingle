@@ -5,7 +5,7 @@ import { ROYCE_USER_ID } from "@/lib/signup-welcome-onboarding";
 // open with nobody but Royce in it.
 const mocks = vi.hoisted(() => ({
   settings: new Map<string, unknown>(),
-  talk: vi.fn(), talking: vi.fn(), upsertMember: vi.fn(),
+  operator: vi.fn(), talk: vi.fn(), talking: vi.fn(), upsertMember: vi.fn(),
   list: vi.fn(), create: vi.fn(), remove: vi.fn(), retire: vi.fn(),
 }));
 vi.mock("@/lib/signup-welcome-onboarding", () => ({ ROYCE_USER_ID: "royce" }));
@@ -27,6 +27,7 @@ vi.mock("@/lib/prisma", () => {
     },
   };
 });
+vi.mock("@/server/voice/royce-room-operator", () => ({ readOperatorsInRoyceRoom: mocks.operator }));
 vi.mock("@/lib/app-conversations", () => ({
   listOpenRooms: mocks.list, createOpenRoom: mocks.create, deleteConversationChannel: mocks.remove, retireConversationChannel: mocks.retire,
 }));
@@ -43,6 +44,7 @@ beforeEach(() => {
   mocks.settings.clear();
   rooms.clear();
   vi.spyOn(console, "log").mockImplementation(() => undefined);
+  mocks.operator.mockResolvedValue([]);
   mocks.talk.mockResolvedValue(null);
   mocks.talking.mockResolvedValue(0);
   mocks.create.mockImplementation(async () => { rooms.add("new-room"); return { id: "new-room" }; });
@@ -69,6 +71,21 @@ describe("Royce's always-open room", () => {
     const card = await getRoyceRoom("viewer");
     expect(card?.members.map((member) => [member.userId, member.country])).toEqual([[ROYCE_USER_ID, "KR"], ["viewer", "IN"]]);
     expect(card).toMatchObject({ memberCount: 2, voiceCallParticipantCount: 2, isMember: true });
+  });
+
+  // Owner, 2026-12-25: "운영 계정도 로테이션 돌면서 넣어줘. 마이크는 꺼져 있어야 돼".
+  it("shows the operator account whose turn it is, last and without a microphone, and nobody twice", async () => {
+    mocks.operator.mockResolvedValue([{ userId: "op", name: "Ava", image: "ava.jpg", country: "US", languages: ["en"] }]);
+    await getRoyceRoom(null);
+    const card = await getRoyceRoom("viewer");
+    expect(card?.members).toEqual([expect.objectContaining({ userId: ROYCE_USER_ID }), { userId: "op", name: "Ava", image: "ava.jpg", country: "US" }]);
+    expect(card).toMatchObject({ memberCount: 2, voiceCallParticipantCount: 2, isMember: false });
+    const call = { id: "c", startedAt: "2026-12-25T00:00:00.000Z", participants: [{ userId: "guest", role: "speaker" }] } as unknown as VoiceCallView;
+    const ids = async (viewer: string) => (await withRoyceInCall(call, viewer)).participants.map((participant) => [participant.userId, participant.role, participant.away]);
+    expect(await ids("guest")).toEqual([[ROYCE_USER_ID, "speaker", true], ["guest", "speaker", undefined], ["op", "listener", true]]);
+    expect(await ids(ROYCE_USER_ID)).toEqual([["guest", "speaker", undefined], ["op", "listener", true]]);
+    mocks.talk.mockResolvedValue({ participants: [person("op", "US")] });
+    expect((await getRoyceRoom("viewer"))?.memberCount).toBe(2);
   });
 
   it("closes the old lounge, but not while people are talking in it", async () => {

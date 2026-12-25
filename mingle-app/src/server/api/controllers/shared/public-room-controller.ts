@@ -24,6 +24,7 @@ import { normalizeOpenRoomTitle, normalizeOpenRoomTopic, readOpenRoomPassword } 
 import { prisma } from "@/lib/prisma";
 import { createReport, normalizeReportMessage, normalizeReportReason } from "@/server/reports/report-service";
 import { getRoyceRoom } from "@/server/voice/royce-room";
+import { leaveVoiceRoomLater } from "@/server/voice/voice-room-leave";
 
 export const runtime = "nodejs";
 
@@ -203,6 +204,8 @@ export async function postPublicRoomJoinResponse(request: NextRequest, conversat
   if (!conversation) return NextResponse.json({ error: "not_public" }, { status: 404 });
   const memberUserIds = await listChannelMemberUserIdsBySessionKey(conversation.sessionKey).catch(() => []);
   await notifyConversationMessage(conversation.sessionKey, memberUserIds);
+  // In a voice room is in its talk: out again if the app never gets into it.
+  if (conversation.isVoiceRoom) leaveVoiceRoomLater(conversationId, userId);
   return NextResponse.json({ conversation });
 }
 

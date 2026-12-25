@@ -21,6 +21,8 @@ describe('how a voice talk starts', () => {
     expect(voiceTalkTranslatesByDefault([])).toBe(false)
     expect(voiceTalkTranslatesByDefault([{ isLocal: true }])).toBe(false)
     expect(voiceTalkTranslatesByDefault([{ isLocal: true }, { isLocal: false }])).toBe(true)
+    // A voice room: from the start, also alone (owner, 2026-12-25).
+    expect(voiceTalkTranslatesByDefault([{ isLocal: true }], true)).toBe(true)
   })
 
   it('applies once per call, and again after the call is left', () => {

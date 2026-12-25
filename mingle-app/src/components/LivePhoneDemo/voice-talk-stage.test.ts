@@ -47,6 +47,13 @@ describe('voice talk stage: what the panel reads from the call', () => {
 })
 
 describe('voice talk stage: the panel', () => {
+  // Royce's room, 2026-12-25: the operator account listening is not connected, so there is nobody to invite.
+  it('does not let the host invite someone who is only shown', () => {
+    const view = resolveVoiceStage({ participants: [{ userId: 'op', name: 'Op', image: null, role: 'listener', away: true }], stage: { hostUserId: 'host' } }, 'host')
+    expect(view.listeners[0].away).toBe(true)
+    expect(panelSource).toContain('const canInvite = stage.isHost && !listener.away')
+  })
+
   it('draws only the speakers on the seats, and the listeners in their own row', () => {
     expect(panelSource).toContain('visibleVoiceTalkSeats(stageSeats, MAX_SEATS)')
     expect(panelSource).toContain('data-qa="voice-stage-listeners"')

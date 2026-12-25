@@ -36,6 +36,7 @@ import DuoCallStage, { type DuoCallPhase } from './DuoCallStage'
 import { usePostCallRoom } from './use-post-call-room'
 import { resolvePostCallCopy } from '@/i18n/post-call-copy'
 import { isPostCallOver } from '@/lib/post-call'
+import { voiceRoomRejoinDelayMs, voiceRoomRejoins } from '@/lib/voice-room-rejoin'
 import { takeVoiceTalkDefault, voiceTalkTranslatesByDefault } from '@/lib/voice-talk-defaults'
 import { resolveVoiceStage, someoneSteppedUp, voiceStageTransition, type VoiceStageRole } from './voice-talk-stage'
 import { useNativeBannerSuppression } from '@/lib/use-native-banner-suppression'
@@ -50,7 +51,8 @@ export const NATIVE_VOICE_EVENT = 'mingle:native-voice'
 const MAX_SEATS = VOICE_TALK_MAX_SEATS
 
 // `role`, `handRaised` and `invited` come with an open room's call (it has a
-// stage); `away` is Royce in Royce's own room, shown there while not connected.
+// stage); `away` is Royce, or the operator account
+// listening, in Royce's own room: shown there while not connected.
 type CallParticipant = { userId: string; name: string | null; image: string | null; country?: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean; invited?: boolean; away?: boolean }
 // `startedBy` comes from servers that send it.
 type StatusCall = { id: string; startedAt?: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null } | null
@@ -389,6 +391,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   const [call, setCall] = useState<StatusCall>(null)
   const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
+  // The call could not be joined, or broke off: a voice room joins it again by itself (below).
+  const [callLost, setCallLost] = useState(false)
   const [room, setRoom] = useState<RoomSnapshot | null>(null)
   const [folded, setFolded] = useState(false)
   // The stage starts unfolded each time the room is opened (owner, 2026-12-12):
@@ -484,6 +488,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             roomRef.current = null
             onReadingChangeRef.current?.(null)
             setError(copy.dropped)
+            setCallLost(true)
             post({ type: 'native_voice_close' })
           }
           return
@@ -510,8 +515,12 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
         }
         if (detail.phase === 'left') writeJoinedCallMarker(conversationId, null)
         setPhase(detail.phase)
-        if (detail.phase === 'error') setError(voiceTalkErrorLine(detail.errorKind, copy))
+        if (detail.phase === 'error') {
+          setError(voiceTalkErrorLine(detail.errorKind, copy))
+          setCallLost(voiceRoomRejoins(detail.errorKind))
+        }
         if (detail.phase === 'connecting') setError(null)
+        if (detail.phase === 'connecting' || detail.phase === 'connected') setCallLost(false)
         if (detail.phase === 'left' || detail.phase === 'error') {
           setRoom(null)
           roomRef.current = null
@@ -630,9 +639,40 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   }, [call, setDeclinedCallId])
 
   const roomVariant = props.variant === 'room'
+  const rejoining = roomVariant && callLost && !joined
+  const rejoinTriesRef = useRef(0)
+  useEffect(() => {
+    if (connected) rejoinTriesRef.current = 0
+  }, [connected])
+  const screenVisible = props.screenVisible !== false
+  useEffect(() => {
+    if (!rejoining || !screenVisible) return
+    let timer: number | null = null
+    const schedule = () => {
+      if (timer !== null) window.clearTimeout(timer)
+      timer = null
+      // Out of sight nothing is joined; back in sight it is, at once.
+      if (document.hidden) return
+      timer = window.setTimeout(() => {
+        rejoinTriesRef.current += 1
+        join()
+      }, voiceRoomRejoinDelayMs(rejoinTriesRef.current))
+    }
+    const onVisibility = () => {
+      rejoinTriesRef.current = 0
+      schedule()
+    }
+    schedule()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      if (timer !== null) window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [join, rejoining, screenVisible])
   const onRoomLeft = props.onRoomLeft
   const leave = useCallback(() => {
     setConfirmLeave(false)
+    setCallLost(false)
     onListenOnlyChange?.(false)
     // The panel goes away now, not when the app and the server have caught
     // up: this phone is out of the call, and out of its seat, at once.
@@ -1104,7 +1144,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   // How a call starts (see takeVoiceTalkDefault): not read aloud, and
   // translated once somebody else is in it.
   const walletExhausted = isCoinBillingActive(coinWallet) && coinWallet?.exhausted === true
-  const translateByDefault = connected && voiceTalkTranslatesByDefault(seats.filter((seat) => !seat.away))
+  const translateByDefault = connected && voiceTalkTranslatesByDefault(seats.filter((seat) => !seat.away), roomVariant)
   useEffect(() => {
     if (!connected) return
     if (takeVoiceTalkDefault('quiet', conversationId)) onListenDefaultOff?.()
@@ -1221,7 +1261,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
         <div ref={roomStageRef} className="pointer-events-none absolute inset-x-0 z-30" style={{ top: props.topOffset }}>
           <VoiceRoomStage
             labels={{
-              status: connectingNow ? copy.connecting : (live || joined ? copy.live(onStage) : copy.idle),
+              status: connectingNow || rejoining ? copy.connecting : (live || joined ? copy.live(onStage) : copy.idle),
               join: roomCopy.join,
               host: roomCopy.host,
               me: copy.me,
@@ -1249,8 +1289,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             viewerUserId={viewerUserId}
             listeners={stage.listeners}
             bystanders={bystanders}
-            joined={joined}
-            connecting={connectingNow}
+            joined={joined || rejoining}
+            connecting={connectingNow || rejoining}
             stageEnabled={stage.enabled}
             stageOpen={stage.open}
             isHost={stage.isHost}
@@ -1262,7 +1302,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             earphonesConnected={props.earphonesConnected === true}
             busy={stageBusy}
             folded={folded}
-            error={error}
+            error={rejoining ? null : error}
             note={stageNote}
             hostRing={joined && stage.hostRing ? { calling: stage.hostRing === 'calling', text: stage.hostRing === 'calling' ? roomsCopy.hostCalling : roomsCopy.hostMissed } : null}
             onJoin={join}
@@ -1437,6 +1477,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
                   <p className="pb-1.5 text-[0.72rem] font-semibold text-gray-500">{stageCopy.listeners} {stage.listeners.length}</p>
                   <div className="flex flex-wrap gap-x-2.5 gap-y-2">
                     {stage.listeners.map((listener) => {
+                      const canInvite = stage.isHost && !listener.away
                       const face = (
                         <span className="relative inline-flex h-9 w-9 items-center justify-center overflow-visible">
                           <span className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-amber-100 text-[0.75rem] font-bold text-amber-800">
@@ -1448,14 +1489,14 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
                               <Hand size={11} strokeWidth={2.6} />
                             </span>
                           ) : null}
-                          {stage.isHost ? (
+                          {canInvite ? (
                             <span aria-hidden="true" className={`absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-white shadow ${listener.invited ? 'bg-slate-400' : 'bg-emerald-500'}`}>
                               {listener.invited ? <Clock size={10} strokeWidth={2.8} /> : <ArrowUp size={10} strokeWidth={2.8} />}
                             </span>
                           ) : null}
                         </span>
                       )
-                      return stage.isHost ? (
+                      return canInvite ? (
                         <button
                           key={listener.userId}
                           type="button"

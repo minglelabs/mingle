@@ -67,6 +67,20 @@ function localClock(at: Date, timeZone: string): LocalClock {
   }
 }
 
+/** "Friday, 25 December 2026, 12:25 (midday)": the date too, so that a holiday is not taken for over or yet to come. */
+export function describeLocalTime(at: Date, timeZone: string | null | undefined): string | null {
+  if (!timeZone) return null
+  try {
+    const day = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(at)
+    const { minute, label } = localClock(at, timeZone)
+    const hour = minute / 60
+    const part = hour < 5 ? 'night' : hour < 11 ? 'morning' : hour < 14 ? 'midday' : hour < 18 ? 'afternoon' : hour < 22 ? 'evening' : 'night'
+    return `${day}, ${label.split(' ')[1]} (${part})`
+  } catch {
+    return null
+  }
+}
+
 function previousDateKey(dateKey: string): string {
   const [year, month, day] = dateKey.split('-').map(Number)
   return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10)

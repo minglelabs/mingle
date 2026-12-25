@@ -28,7 +28,21 @@ vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: mocks.audit }))
 vi.mock('@/server/operator-inbox/send', () => ({ sendOperatorMessage: mocks.send }))
 vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_OPUS_UNTIL: new Date('2027-01-10T00:00:00+09:00'), operatorTextModel: (now: Date = new Date()) => (now.getTime() < new Date('2027-01-10T00:00:00+09:00').getTime() ? 'claude-opus-5-6' : 'claude-haiku-5-5'), OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-6', OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: mocks.generateJson }))
 
-import { ageOn, buildAutoReplyInstructions, loadAutoReplyContext, resolveAutoReplyModel, shapeAutoReply, validateAutoReply } from './generate'
+import {
+  ageOn,
+  buildAutoReplyInstructions,
+  loadAutoReplyContext,
+  resolveAutoReplyModel,
+  shapeAutoReply,
+  validateAutoReply,
+  generateAutoReply,
+  pickReplyShape,
+  replyHabits,
+  replyWidth,
+  AUTO_REPLY_MAX_WIDTH,
+  type AutoReplyContext,
+} from './generate'
+import { describeLocalTime } from './sleep'
 import { normalizeAutoReplySettings, parseAutoReplyDelayMinutes, updateAutoReplySettings } from './settings'
 import {
   __resetAutoReplyAttemptsForTests,
@@ -156,6 +170,50 @@ describe('auto-reply prompt', () => {
     expect(validateAutoReply({ reply: '' })).toBe('')
     expect(() => validateAutoReply({ reply: 'x'.repeat(601) })).toThrow()
     expect(() => validateAutoReply({})).toThrow()
+  })
+
+  it('tells the date, so a holiday at noon is not over yet (owner, 2026-12-25)', () => {
+    const noon = new Date('2026-12-25T03:25:00.000Z')
+    expect(describeLocalTime(noon, 'Asia/Seoul')).toBe('Friday, 25 December 2026, 12:25 (midday)')
+    expect(describeLocalTime(noon, 'America/Asuncion')).toMatch(/^Friday, 25 December 2026, 00:25 \(night\)$/)
+    expect(describeLocalTime(noon, null)).toBeNull()
+    expect(describeLocalTime(noon, 'Not/AZone')).toBeNull()
+  })
+
+  it('gives one habit to a quarter of the replies, none to a man, always the register', () => {
+    const habits = ['polite', 'laughs', 'tilde', 'hungry']
+    const lists = Array.from({ length: 400 }, (_, i) => replyHabits(habits, `m${i}`, 'female'))
+    expect(lists.every((list) => list[0] === 'polite' && list.length <= 2)).toBe(true)
+    const withHabit = lists.filter((list) => list.length === 2).length
+    expect(withHabit).toBeGreaterThan(60)
+    expect(withHabit).toBeLessThan(140)
+    expect(replyHabits(habits, 'm1', 'male')).toEqual(['polite'])
+    expect(replyHabits([], 'm1', 'female')).toEqual([])
+  })
+
+  it('does not build every reply the same way', () => {
+    const shapes = Array.from({ length: 400 }, (_, i) => pickReplyShape(`m${i}`))
+    for (const shape of ['plain', 'question', 'answer_question']) expect(shapes.filter((item) => item === shape).length).toBeGreaterThan(80)
+    expect(pickReplyShape('m1')).toBe(pickReplyShape('m1'))
+  })
+
+  it('writes a long reply once more, shorter', async () => {
+    const context = {
+      profile: { language: 'ko', languageName: 'Korean', gender: 'male' }, shape: 'plain', sleepPhase: 'awake', baseTone: 0,
+      transcript: [{ from: 'me', at: 'x', text: '안녕하세요' }, { from: 'them', at: 'y', text: '카페 왔어요' }],
+    } as unknown as AutoReplyContext
+    const long = '오 카페 좋죠ㅋㅋ 저도 커피 진짜 좋아하는데 요즘은 바빠서 못 갔어요ㅠ 뭐 마셔요~?'
+    const generate = vi.fn().mockResolvedValueOnce('ordinary').mockResolvedValueOnce(long).mockResolvedValueOnce('뭐 마셔요')
+    expect(await generateAutoReply(context, { generate, model: 'm' })).toBe('뭐 마셔요')
+    expect(generate).toHaveBeenCalledTimes(3)
+    expect(generate.mock.calls[1][0].instructions).toContain('No question.')
+    expect(generate.mock.calls[1][0].instructions).toContain('Tone: flat')
+    expect(generate.mock.calls[1][0].input).not.toHaveProperty('shape')
+    expect(generate.mock.calls[1][0].input).not.toHaveProperty('baseTone')
+    const short = vi.fn().mockResolvedValueOnce('ordinary').mockResolvedValue('ㅇㅇ')
+    expect(await generateAutoReply(context, { generate: short, model: 'm' })).toBe('ㅇㅇ')
+    expect(short).toHaveBeenCalledTimes(2)
+    expect(replyWidth(long)).toBeGreaterThan(AUTO_REPLY_MAX_WIDTH)
   })
 
   it('keeps only a one-line hello as the first reply in a room', () => {

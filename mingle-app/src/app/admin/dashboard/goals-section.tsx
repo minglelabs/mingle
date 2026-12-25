@@ -20,7 +20,9 @@ function percent(value: number | null): string {
   return value === null ? "-" : formatSharePercent(value);
 }
 
-const RETENTION_LABEL = "위클리 리텐션 (목표 40%)";
+const RETENTION_LABEL = "신규 위클리 리텐션, 접속 포함 (목표 40%)";
+/** Owner, 2026-12-25: messages, comments, likes and the like, not just opening the app. */
+const INTERACTION_LABEL = "신규 위클리 리텐션, 상호작용";
 const CONVERSATION_LABEL = "신규가 보낸 대화 중 답장 (방 기준)";
 /** The 80 % goal is read per person (owner, 2026-12-16). */
 const CONVERSATION_MEMBER_LABEL = "신규 대화 성공률 (목표 80%)";
@@ -43,17 +45,22 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
   const retention = latestCompleteRetention(dashboard.retention);
   const latestConversation = dashboard.conversations[0] ?? null;
   const push = dashboard.push[0] ?? null;
-  const retentionShare = retention ? share(retention.kept, retention.active) : null;
+  const retentionShare = retention ? share(retention.week2.back, retention.week2.eligible) : null;
   const roomShare = latestConversation ? share(latestConversation.answered, latestConversation.rooms) : null;
   const memberShare = latestConversation ? share(latestConversation.membersAnswered, latestConversation.members) : null;
   const mark = (value: number | null, goal: number) => (value === null ? "" : value >= goal ? " ✓" : "");
   return (
     <div className="space-y-3">
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <StatTile
           label={RETENTION_LABEL}
           value={`${percent(retentionShare)}${mark(retentionShare, GOAL_WEEKLY_RETENTION)}`}
-          note={retention ? `${formatShortDay(retention.weekStart)} 주 활동 ${retention.kept}/${retention.active}명이 다음 주에도 활동` : "끝난 주가 없습니다"}
+          note={retention ? `${formatShortDay(retention.weekStart)} 주 가입 ${retention.signups}명 중 ${retention.week2.back}명이 가입 7~14일째에 다시 옴` : "14일이 지난 가입 주가 없습니다"}
+        />
+        <StatTile
+          label={INTERACTION_LABEL}
+          value={percent(retention ? share(retention.week2.interacted, retention.week2.eligible) : null)}
+          note={retention ? `${formatShortDay(retention.weekStart)} 주 가입 ${retention.signups}명 중 ${retention.week2.interacted}명이 가입 7~14일째에 메시지·통화·댓글·좋아요·글·팔로우를 함 (운영 계정 상대 포함)` : ""}
         />
         <StatTile
           label={CONVERSATION_MEMBER_LABEL}
@@ -73,23 +80,28 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
       </dl>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full min-w-[320px] text-sm">
+          <table className="w-full min-w-[420px] text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500">
               <tr>
-                <th className="px-3 py-2 text-left font-medium">활동 주 (월요일 시작)</th>
-                <th className="px-3 py-2 text-right font-medium">활동</th>
-                <th className="px-3 py-2 text-right font-medium">다음 주에도</th>
+                <th className="px-3 py-2 text-left font-medium">가입 주 (월요일 시작)</th>
+                <th className="px-3 py-2 text-right font-medium">가입</th>
+                <th className="px-3 py-2 text-right font-medium">1~7일 접속</th>
+                <th className="px-3 py-2 text-right font-medium">1~7일 상호작용</th>
+                <th className="px-3 py-2 text-right font-medium">7~14일 접속</th>
+                <th className="px-3 py-2 text-right font-medium">7~14일 상호작용</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
               {dashboard.retention.map((row) => (
                 <tr key={row.weekStart}>
-                  <td className="px-3 py-2 text-slate-700">{`${formatShortDay(row.weekStart)} 주${row.complete ? "" : " (진행 중)"}`}</td>
-                  <td className="px-3 py-2 text-right text-slate-900">{row.active}</td>
-                  <td className="px-3 py-2 text-right text-slate-900">
-                    {percent(share(row.kept, row.active))}
-                    <span className="ml-1 text-xs text-slate-400">{`${row.kept}/${row.active}`}</span>
-                  </td>
+                  <td className="px-3 py-2 text-slate-700">{`${formatShortDay(row.weekStart)} 주`}</td>
+                  <td className="px-3 py-2 text-right text-slate-900">{row.signups}</td>
+                  {([[row.week1.back, row.week1], [row.week1.interacted, row.week1], [row.week2.back, row.week2], [row.week2.interacted, row.week2]] as const).map(([count, { eligible }], index) => (
+                    <td key={index} className="px-3 py-2 text-right text-slate-900">
+                      {percent(share(count, eligible))}
+                      {eligible > 0 ? <span className="ml-1 text-xs text-slate-400">{`${count}/${eligible}`}</span> : null}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -138,8 +150,9 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
 
 export function GoalsSectionFallback() {
   return (
-    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
       <StatTilePlaceholder label={RETENTION_LABEL} note="" />
+      <StatTilePlaceholder label={INTERACTION_LABEL} note="" />
       <StatTilePlaceholder label={CONVERSATION_MEMBER_LABEL} note="" />
       <StatTilePlaceholder label={CONVERSATION_LABEL} note="" />
       <StatTilePlaceholder label={PUSH_LABEL} note="" />

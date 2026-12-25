@@ -1,6 +1,7 @@
 import { COIN_INSUFFICIENT_ERROR } from "@/lib/coin-errors";
 import { resolveRoyceRoomHost, withRoyceInCall } from "@/server/voice/royce-room";
-import { leaveVoiceRoomNow } from "@/server/voice/voice-room-leave";
+import { readCallAudioReport } from "@/server/voice/call-audio-report";
+import { leaveVoiceRoomLater, leaveVoiceRoomNow, VOICE_ROOM_CLOSED_CALL_MS } from "@/server/voice/voice-room-leave";
 import { isInvitedToStage } from "@/server/voice/voice-stage-invites";
 import { endRoyceRing, royceRing, ringRoyce, type HostRingState } from "@/server/voice/royce-room-ring";
 import { canSpendCoins } from "@/server/coins/wallet";
@@ -388,13 +389,17 @@ export async function postVoiceCallLeaveResponse(request: NextRequest, conversat
   const { userId } = await resolveOrCreateUserIdForRequest({ request, session: await getServerSession(getAuthOptions()) });
   if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const sessionKey = await getConversationSessionKeyForMember({ conversationId, userId });
-  const body = await request.json().catch(() => null) as { leaveRoom?: unknown } | null;
+  const body = await request.json().catch(() => null) as { leaveRoom?: unknown; audio?: unknown } | null;
+  const audio = readCallAudioReport(body?.audio);
+  if (audio) console.log("[voice] call_audio", JSON.stringify({ userId, ...audio }));
   const result = await leaveVoiceCall(store, { channelId: conversationId, userId });
   if (body?.leaveRoom === true) {
     // No seat on the stage is kept for someone who left by choice.
     await changeVoiceStage(store, { channelId: conversationId, actorUserId: userId, hostUserId: userId, action: "step_down" })
       .catch((error) => console.warn("[voice] seat_give_up_failed", error instanceof Error ? error.name : "unknown"));
     await leaveVoiceRoomNow({ conversationId, userId });
+  } else {
+    leaveVoiceRoomLater(conversationId, userId, VOICE_ROOM_CLOSED_CALL_MS);
   }
   if (sessionKey) refreshMemberLists(sessionKey);
   return NextResponse.json({ ok: true, ended: result.ended });
