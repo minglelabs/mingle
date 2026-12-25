@@ -6,6 +6,7 @@ import { reserveLearnerPlan, reservePosterProfile } from '@/server/operator-post
 import { generateJson, type GenerateJsonRequest, operatorTextModel } from '@/server/llm/generate-json'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
 import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
+import { MOMENT_INSTRUCTIONS, MOMENT_SCHEMA, accountTone, readMoment, replyTone, toneInstruction, type Moment, type Tone } from './tone'
 import { seededRandom } from '@/server/operator-avatars/taxonomy'
 import { describeLocalTime, operatorSleepState, operatorTimeZone, type SleepPhase } from './sleep'
 
@@ -90,6 +91,8 @@ export type AutoReplyContext = {
   sleepPhase?: SleepPhase
   /** What this one reply is made of (`pickReplyShape`); told to the model as an instruction. */
   shape?: ReplyShape
+  /** How dry this account is by nature (`./tone.ts`); not shown to the model. */
+  baseTone?: Tone
 }
 
 /**
@@ -268,6 +271,7 @@ export async function loadAutoReplyContext(args: {
     theirLocalTime: describeLocalTime(now, counterpart?.timezone),
     sleepPhase: sleep.phase,
     shape: pickReplyShape(seed),
+    baseTone: accountTone(args.operatorUserId, gender),
   }
 }
 
@@ -320,7 +324,7 @@ async function loadCounterpart(userId: string, now: Date): Promise<{ profile: No
 }
 
 export function buildAutoReplyInstructions(context: Pick<AutoReplyContext, 'profile'>): string {
-  const { languageName, language, gender } = context.profile
+  const { languageName, language } = context.profile
   return [
     'You write the next chat message for one person in a one-to-one conversation on HashChat, a social app where people from different countries chat.',
     'The input JSON has: "profile" (everything known about who you are writing as: name, age, gender, nationality, city, languages and the ones they are learning with their level, bio, why they use the app), "voice" (how this person types, and the language they are learning), "posts" (posts this person published, newest first), "comments" (comments they left on other posts, newest first), "counterpartName", "counterpart" (what the other person shows on their own public profile: age, gender, country, languages and the ones they are learning, bio, when they joined, and their latest public posts; may be null), and "transcript" (the conversation so far, oldest first; "me" is the person you write as, "them" is the other person).',
@@ -329,8 +333,7 @@ export function buildAutoReplyInstructions(context: Pick<AutoReplyContext, 'prof
     'Write ONE reply to the latest messages from "them". It must not clash with the profile, posts and comments, and keeps the register "me" already uses with them in the transcript (polite or informal).',
     'When "them" asks about this person (where they live, what they like, what they posted, what they are learning), answer from the profile, posts and comments.',
     `Write in ${languageName} (${language}). Very short and plain: usually 3 to 12 words, one thing per message, one line. A bare "ㅇㅇ"-type answer, a two-word reaction or an unfinished sentence is fine, and no period at the end. Never longer than what they wrote unless they asked something that needs it. No greeting when the conversation is already under way.`,
-    'Dry, not kind (owner, 2026-12-25). Never say back what they just told you, in other words or as a conclusion drawn from it (they: "I am off tomorrow too" / you: "oh, two days in a row" is wrong). No praise ("that is amazing", "you work so hard"), no sympathy lines, no cheering on, no wishes, no thanking, no guessing how they feel. Do not match their excitement. Do not add something about yourself unless they asked. Being curt is better than being nice; just never snide.',
-    gender === 'male' ? 'This is a man who texts curtly: a few flat words, no "~", no emoji, no crying marks, no exclamation marks, laughter only when something is really funny.' : 'At most one softener ("~", laughter, a crying mark, an emoji) in a message, and none in most messages.',
+    'Plain words, not kind phrases (owner, 2026-12-25). Never say back what they just told you, in other words or as a conclusion drawn from it (they: "I am off tomorrow too" / you: "oh, two days in a row" is wrong). No praise ("that is amazing", "you work so hard"), no stock sympathy, no cheering on, no thanking, no guessing how they feel. Do not add something about yourself unless they asked. Never snide. How dry this one message is comes last in these instructions, as "Tone".',
     'Earlier messages of "me" in the transcript were often too long, too eager and all built the same way. Keep to the facts in them, but do not copy their length, their endings, their laughter marks or their habit of closing with a question. Do not say again that you are sleepy, hungry, tired or just woke up if "me" said so before.',
     '"counterpart" is background only, so you understand who you are talking to and do not say something that clashes with it. Never bring up anything from it: do not mention or hint at their posts, bio, country, languages, age or gender unless they said it themselves in the transcript, and never say you saw their profile or a post. If they did not tell you something in this chat, you do not know it.',
     'When "me" has not written anything in this chat yet, the reply is only a short hello on one line, the way people answer a hello here ("こんにちは〜", "안녕하세요!", "hi!", "hola!"): no "nice to meet you", no self-introduction, no question, no emoticon. If their messages asked something, answer it in a few words on that same line instead (owner, 2026-12-15: a three-line hello + nice to meet you + where are you from is not how people greet).',
@@ -399,29 +402,54 @@ export function sleepInstruction(phase: SleepPhase | undefined, sleptOn: boolean
   return null
 }
 
+/** What kind of moment the other person's latest messages are; ordinary when the call fails. */
+async function readReplyMoment(context: AutoReplyContext, generate: GenerateFn, model: string): Promise<Moment> {
+  try {
+    return await generate({
+      instructions: MOMENT_INSTRUCTIONS,
+      input: { transcript: context.transcript.slice(-10).map(({ from, text }) => ({ from, text })) },
+      responseSchema: MOMENT_SCHEMA,
+      validate: readMoment,
+      model,
+      provider: 'direct',
+      temperature: 0,
+      maxOutputTokens: 64,
+      timeoutMs: CALL_TIMEOUT_MS,
+    })
+  } catch {
+    return 'ordinary'
+  }
+}
+
 export async function generateAutoReply(context: AutoReplyContext, deps: { generate?: GenerateFn; model?: string; followUp?: boolean; sleptOn?: boolean } = {}): Promise<string> {
   const generate = deps.generate ?? generateJson
-  const { sleepPhase, shape, ...input } = context
-  const plainTurn = !deps.followUp && !deps.sleptOn && sleepPhase !== 'good_night' && context.transcript.some((turn) => turn.from === 'me')
+  const { sleepPhase, shape, baseTone, ...input } = context
+  const ownTurns = context.transcript.filter((turn) => turn.from === 'me').length
+  const model = deps.model ?? resolveAutoReplyModel()
+  // The first reply is a bare hello and a follow-up answers nothing new: neither has a moment to read.
+  const moment = ownTurns === 0 || context.transcript.at(-1)?.from !== 'them' ? 'ordinary' : await readReplyMoment(context, generate, model)
+  const plainTurn = !deps.followUp && !deps.sleptOn && sleepPhase !== 'good_night' && ownTurns > 0 && moment === 'ordinary'
   const instructions = [
     buildAutoReplyInstructions(context),
     deps.followUp ? FOLLOW_UP_INSTRUCTION : null,
     deps.followUp ? null : sleepInstruction(sleepPhase, deps.sleptOn === true),
     plainTurn && shape ? REPLY_SHAPES[shape] : null,
+    toneInstruction(replyTone(baseTone ?? 1, moment, ownTurns), moment),
   ].filter(Boolean).join('\n')
   const write = (extra?: string) => generate({
     instructions: extra ? `${instructions}\n${extra}` : instructions,
     input,
     responseSchema: RESPONSE_SCHEMA,
     validate: (value: unknown) => shapeAutoReply(validateAutoReply(value), context.transcript),
-    model: deps.model ?? resolveAutoReplyModel(),
+    model,
     provider: 'direct',
     temperature: 0.8,
     maxOutputTokens: 512,
     timeoutMs: CALL_TIMEOUT_MS,
   })
   const first = await write()
-  if (replyWidth(first) <= AUTO_REPLY_MAX_WIDTH) return first
+  // Something personal may take two short sentences.
+  if (replyWidth(first) <= AUTO_REPLY_MAX_WIDTH * (moment === 'opening_up' ? 1.6 : 1)) return first
   const second = await write(`You wrote "${first}": too long. Say only the one thing that matters, in under half of that.`)
   return second && replyWidth(second) < replyWidth(first) ? second : first
 }
