@@ -6,8 +6,8 @@ import { grantLot, takeFromLots, withLockedWallet } from '@/server/coins/ledger'
 import { getCoinWallet } from '@/server/coins/wallet'
 import { isLimitedPair } from '@/server/daily-new-chat-limit'
 
-// Opening a new 1:1 room costs a man 500 Hash when the other person is a
-// woman (owner, 2026-11-26), on top of the three-a-day limit
+// Opening a new 1:1 room costs a man 100 Hash when the other person is a
+// woman (owner, 2026-11-26 at 500; 100 since 2026-12-25), on top of the three-a-day limit
 // (@/server/daily-new-chat-limit), in the same direction only. Free when she
 // follows him, when a room with her already exists (whoever opened it), for
 // operator and official accounts, and to the official and welcome accounts.
@@ -15,19 +15,20 @@ import { isLimitedPair } from '@/server/daily-new-chat-limit'
 // to the same kind it came from (bought Hash stays bought). Given back the
 // next time he opens the app or reads his wallet; no job runs for it.
 //
-// DM_OPEN_COINS (default 500; 0 or "off" turns it off) and
+// DM_OPEN_COINS (default 100; 0 or "off" turns it off) and
 // DM_OPEN_REFUND_HOURS (default 48) set the numbers.
 
 export const DM_OPEN_SPEND_SOURCE = 'dm_open'
 export const DM_OPEN_REFUND_SOURCE = 'dm_open_refund'
 const SETTLE_BATCH = 20
+const DEFAULT_DM_OPEN_COINS = 100
 
 export function readDmOpenCoins(env: NodeJS.ProcessEnv = process.env): number | null {
   const raw = (env.DM_OPEN_COINS ?? '').trim().toLowerCase()
-  if (!raw) return 500
+  if (!raw) return DEFAULT_DM_OPEN_COINS
   if (['0', 'off', 'false', 'no'].includes(raw)) return null
   const coins = Number.parseInt(raw, 10)
-  return Number.isFinite(coins) && coins > 0 ? coins : 500
+  return Number.isFinite(coins) && coins > 0 ? coins : DEFAULT_DM_OPEN_COINS
 }
 
 export function readDmOpenRefundHours(env: NodeJS.ProcessEnv = process.env): number {

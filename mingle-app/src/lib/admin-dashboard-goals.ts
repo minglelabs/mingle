@@ -3,17 +3,16 @@ import { prisma } from "@/lib/prisma";
 /**
  * The two December goals (owner, 2026-12-16), queried live per page load:
  *
- * - Weekly retention: of the members active in a week (Monday, UTC), the share
- *   active again the next week. Active = opened the app (`app_open`, logged
- *   from 2026-12-16), or sent a message, opened a post, liked, commented,
- *   wrote a post or followed someone (not the team accounts every sign-up
- *   follows by itself). Goal 40 %.
- * - The same by interaction (owner, 2026-12-25: "그냥 접속한 것만으로 잡지도 말고
- *   그것도 잡고 … 상호작용한 것도"): opening the app or looking at posts does not
- *   count. Interacted = sent a message in a room with another member or an
- *   operator account (not Hamzzi, not the interpreter alone), was in a voice
- *   talk with someone, liked or commented on another's post, wrote a post or
- *   followed someone. Both weeks are read this way.
+ * - New members' weekly retention (owner, 2026-12-25: "활동하는 주로 잡지 말고
+ *   신규 회원으로 잡아야"): of the members who joined in a week (Monday, KST),
+ *   the share who came back in their second week, 7-14 days after joining.
+ *   Beside it, whether they came back in the first week, 1-7 days after.
+ *   Every sign-up counts, also one who did nothing on the first day; a member
+ *   counts once the 7 or 14 days have passed. Goal 40 %. Read two ways:
+ *   with app opens (`app_open`, logged from 2026-12-16) and post views, and by
+ *   interaction only: a message in a room with a member or an operator account
+ *   (not Hamzzi, not the interpreter alone), a voice talk with someone, a like
+ *   or comment on another's post, a post, a follow (not the team accounts).
  * - New members' conversations: of the members who joined that week and wrote
  *   in a one-to-one room (to a person or an operator account, never Hamzzi),
  *   the share who got an answer within 24 hours of their first message in at
@@ -30,19 +29,13 @@ export const GOAL_WEEKS = 5;
 /** Team accounts left out of every goal (as in the prod metrics notes). */
 export const TEAM_HANDLES = ["royce", "hknam", "awoob9", "jiyeon", "roycehyeongkeolnam"] as const;
 
-export type WeeklyRetentionRow = {
-  weekStart: string;
-  active: number;
-  kept: number;
-  /** The same two counts by interaction only. */
-  interacted: number;
-  interactedKept: number;
-  complete: boolean;
-};
+/** Came back with app opens and views, and by interaction, out of `eligible` (those whose days have passed). */
+export type ReturnCounts = { eligible: number; back: number; interacted: number };
+export type NewMemberRetentionRow = { weekStart: string; signups: number; week1: ReturnCounts; week2: ReturnCounts };
 export type NewConversationRow = { weekStart: string; rooms: number; answered: number; members: number; membersAnswered: number; memberRooms: number; memberRoomsAnswered: number };
 /** Signups of a week, and how many of them a push can reach now. */
 export type NewMemberPushRow = { weekStart: string; signups: number; reachable: number };
-export type GoalDashboard = { retention: WeeklyRetentionRow[]; conversations: NewConversationRow[]; push: NewMemberPushRow[] };
+export type GoalDashboard = { retention: NewMemberRetentionRow[]; conversations: NewConversationRow[]; push: NewMemberPushRow[] };
 
 const TEAM_LIST = TEAM_HANDLES.map((handle) => `'${handle}'`).join(", ");
 
@@ -50,78 +43,64 @@ const REAL_MEMBERS = `select u."id", u."created_at" from "app"."app_users" as u
   where u."is_operator" = false and u."is_official" = false and u."handle" not in (${TEAM_LIST})
     and (u."password_hash" is not null or exists (select 1 from "app"."auth_accounts" as a where a."user_id" = u."id"))`;
 
-const ACTIVE_IN = (from: string, to: string) => `(
-  exists (select 1 from "app"."app_messages" as x where x."user_id" = m."id" and x."created_at" >= ${from} and x."created_at" < ${to})
-  or exists (select 1 from "app"."app_post_views" as x where x."user_id" = m."id" and x."viewed_at" >= ${from} and x."viewed_at" < ${to})
-  or exists (select 1 from "app"."app_post_likes" as x where x."user_id" = m."id" and x."created_at" >= ${from} and x."created_at" < ${to})
-  or exists (select 1 from "app"."app_post_comments" as x where x."author_id" = m."id" and x."created_at" >= ${from} and x."created_at" < ${to})
-  or exists (select 1 from "app"."app_posts" as x where x."author_id" = m."id" and x."published_at" >= ${from} and x."published_at" < ${to})
-  or exists (select 1 from "app"."app_user_follows" as x join "app"."app_users" as f on f."id" = x."following_id"
-             where x."follower_id" = m."id" and x."created_at" >= ${from} and x."created_at" < ${to}
-               and f."is_official" = false and f."handle" not in (${TEAM_LIST}))
-  or exists (select 1 from opens as o where o."user_id" = m."id" and o."at" >= ${from} and o."at" < ${to})
-)`;
+/** The start of the oldest sign-up week shown: Monday 00:00 KST, in UTC. */
+const RETENTION_FROM = `(date_trunc('week', now() at time zone 'utc' + interval '9 hour') - interval '${GOAL_WEEKS - 1} week' - interval '9 hour')`;
+const PEER_POST = (author: string) => `join "app"."app_posts" as p on p."id" = x."post_id" and p."author_id" <> ${author}`;
+const RETURNED = (source: string, fromDay: number, toDay: number) => `exists (
+      select 1 from ${source} as x where x.uid = s."id" and x.at >= s."created_at" + interval '${fromDay} day' and x.at < s."created_at" + interval '${toDay} day')`;
 
-const INTERACTED_IN = (from: string, to: string) => `(
-  exists (select 1 from chats as x where x."user_id" = m."id" and x."at" >= ${from} and x."at" < ${to})
-  or exists (select 1 from talks as x where x."user_id" = m."id" and x."at" >= ${from} and x."at" < ${to})
-  or exists (select 1 from "app"."app_post_likes" as x join "app"."app_posts" as p on p."id" = x."post_id"
-             where x."user_id" = m."id" and p."author_id" <> m."id" and x."created_at" >= ${from} and x."created_at" < ${to})
-  or exists (select 1 from "app"."app_post_comments" as x join "app"."app_posts" as p on p."id" = x."post_id"
-             where x."author_id" = m."id" and p."author_id" <> m."id" and x."created_at" >= ${from} and x."created_at" < ${to})
-  or exists (select 1 from "app"."app_posts" as x where x."author_id" = m."id" and x."published_at" >= ${from} and x."published_at" < ${to})
-  or exists (select 1 from "app"."app_user_follows" as x join "app"."app_users" as f on f."id" = x."following_id"
-             where x."follower_id" = m."id" and x."created_at" >= ${from} and x."created_at" < ${to}
-               and f."is_official" = false and f."handle" not in (${TEAM_LIST}))
-)`;
-
-const RETENTION_FROM = `date_trunc('week', now() at time zone 'utc') - interval '${GOAL_WEEKS} week'`;
-
-const WEEKLY_RETENTION_SQL = `with weeks as (
-    select gs as s, gs + interval '7 day' as e
-    from generate_series(date_trunc('week', now() at time zone 'utc') - interval '${GOAL_WEEKS} week',
-                         date_trunc('week', now() at time zone 'utc') - interval '1 week', interval '1 week') as gs
+// Members who signed in with a phone number only count here too.
+const NEW_MEMBER_RETENTION_SQL = `with s as materialized (
+    select u."id", u."created_at", date_trunc('week', u."created_at" + interval '9 hour') as week,
+      now() at time zone 'utc' - u."created_at" as age
+    from "app"."app_users" as u
+    where u."is_operator" = false and u."is_official" = false and coalesce(u."handle", '') not in (${TEAM_LIST})
+      and u."merged_into_user_id" is null and u."created_at" >= ${RETENTION_FROM}
+      and (u."password_hash" is not null or u."phone_verified_at" is not null
+        or exists (select 1 from "app"."auth_accounts" as a where a."user_id" = u."id"))
   ),
-  opens as materialized (
-    select l."user_id", l."created_at" as at from "app"."app_event_logs" as l
-    where l."event_type" = 'app_open' and l."user_id" is not null
-      and l."created_at" >= date_trunc('week', now() at time zone 'utc') - interval '${GOAL_WEEKS} week'
-  ),
-  members as materialized (${REAL_MEMBERS}),
   -- Rooms with someone else in them who is not an official account. Read per room, never all messages at once.
   peer_rooms as materialized (
-    select cm."user_id", c."session_key"
-    from members as m
-    join "app"."app_conversation_channel_members" as cm on cm."user_id" = m."id"
+    select s."id" as uid, c."session_key" from s
+    join "app"."app_conversation_channel_members" as cm on cm."user_id" = s."id"
     join "app"."app_conversation_channels" as c on c."id" = cm."channel_id"
     where exists (
       select 1 from "app"."app_conversation_channel_members" as o join "app"."app_users" as ou on ou."id" = o."user_id"
-      where o."channel_id" = c."id" and o."user_id" <> cm."user_id" and ou."is_official" = false
+      where o."channel_id" = c."id" and o."user_id" <> s."id" and ou."is_official" = false
     )
   ),
-  chats as materialized (
-    select r."user_id", x."at" from peer_rooms as r cross join lateral (
+  interactions as materialized (
+    select r.uid, x.at from peer_rooms as r cross join lateral (
       select distinct date_trunc('hour', a."created_at") as at from "app"."app_messages" as a
-      where a."session_key" = r."session_key" and a."user_id" = r."user_id" and a."created_at" >= ${RETENTION_FROM}
+      where a."session_key" = r."session_key" and a."user_id" = r.uid
+    ) as x
+    union all select x."user_id", x."joined_at" from "app"."app_voice_call_participants" as x join s on s."id" = x."user_id"
+      where exists (select 1 from "app"."app_voice_call_participants" as o where o."call_id" = x."call_id" and o."user_id" <> x."user_id")
+    union all select x."user_id", x."created_at" from "app"."app_post_likes" as x join s on s."id" = x."user_id" ${PEER_POST('x."user_id"')}
+    union all select x."author_id", x."created_at" from "app"."app_post_comments" as x join s on s."id" = x."author_id" ${PEER_POST('x."author_id"')}
+    union all select x."author_id", x."published_at" from "app"."app_posts" as x join s on s."id" = x."author_id"
+    union all select x."follower_id", x."created_at" from "app"."app_user_follows" as x join s on s."id" = x."follower_id"
+      join "app"."app_users" as f on f."id" = x."following_id" and f."is_official" = false and coalesce(f."handle", '') not in (${TEAM_LIST})
+  ),
+  visits as materialized (
+    select uid, at from interactions
+    union all select x."user_id", x."viewed_at" from "app"."app_post_views" as x join s on s."id" = x."user_id"
+    union all select l."user_id", l."created_at" from "app"."app_event_logs" as l join s on s."id" = l."user_id" where l."event_type" = 'app_open'
+    union all select s."id", x.at from s cross join lateral (
+      select distinct date_trunc('hour', a."created_at") as at from "app"."app_messages" as a
+      where a."user_id" = s."id" and a."created_at" >= s."created_at"
     ) as x
   ),
-  talks as materialized (
-    select p."user_id", p."joined_at" as at from "app"."app_voice_call_participants" as p
-    where p."joined_at" >= ${RETENTION_FROM}
-      and exists (select 1 from "app"."app_voice_call_participants" as o where o."call_id" = p."call_id" and o."user_id" <> p."user_id")
-  ),
   flags as (
-    select w.s, w.e, ${ACTIVE_IN("w.s", "w.e")} as active, ${ACTIVE_IN("w.e", "w.e + interval '7 day'")} as active_next,
-      ${INTERACTED_IN("w.s", "w.e")} as interacted, ${INTERACTED_IN("w.e", "w.e + interval '7 day'")} as interacted_next
-    from weeks as w join members as m on m."created_at" < w.e
+    select s.week, s.age >= interval '7 day' as past1, s.age >= interval '14 day' as past2,
+      ${RETURNED("visits", 1, 7)} as v1, ${RETURNED("interactions", 1, 7)} as i1,
+      ${RETURNED("visits", 7, 14)} as v2, ${RETURNED("interactions", 7, 14)} as i2
+    from s
   )
-  select to_char(s, 'YYYY-MM-DD') as "weekStart",
-    count(*) filter (where active)::int as active,
-    count(*) filter (where active and active_next)::int as kept,
-    count(*) filter (where interacted)::int as interacted,
-    count(*) filter (where interacted and interacted_next)::int as "interactedKept",
-    (max(e) + interval '7 day' <= now() at time zone 'utc') as complete
-  from flags group by s order by s desc`;
+  select to_char(week, 'YYYY-MM-DD') as "weekStart", count(*)::int as signups,
+    json_build_object('eligible', count(*) filter (where past1), 'back', count(*) filter (where past1 and v1), 'interacted', count(*) filter (where past1 and i1)) as week1,
+    json_build_object('eligible', count(*) filter (where past2), 'back', count(*) filter (where past2 and v2), 'interacted', count(*) filter (where past2 and i2)) as week2
+  from flags group by week order by week desc`;
 
 const NEW_CONVERSATIONS_SQL = `with members as materialized (
     select * from (${REAL_MEMBERS}) as r
@@ -167,16 +146,16 @@ const NEW_MEMBER_PUSH_SQL = `select to_char(date_trunc('week', r."created_at"), 
 
 export async function loadGoalDashboard(): Promise<GoalDashboard> {
   const [retention, conversations, push] = await Promise.all([
-    prisma.$queryRawUnsafe<WeeklyRetentionRow[]>(WEEKLY_RETENTION_SQL),
+    prisma.$queryRawUnsafe<NewMemberRetentionRow[]>(NEW_MEMBER_RETENTION_SQL),
     prisma.$queryRawUnsafe<NewConversationRow[]>(NEW_CONVERSATIONS_SQL),
     prisma.$queryRawUnsafe<NewMemberPushRow[]>(NEW_MEMBER_PUSH_SQL),
   ]);
   return { retention, conversations, push };
 }
 
-/** The latest finished week: the one the goal is read from. */
-export function latestCompleteRetention(rows: readonly WeeklyRetentionRow[]): WeeklyRetentionRow | null {
-  return rows.find((row) => row.complete && row.active > 0) ?? null;
+/** The latest sign-up week in which everyone's 14 days have passed: the one the goal is read from. */
+export function latestCompleteRetention(rows: readonly NewMemberRetentionRow[]): NewMemberRetentionRow | null {
+  return rows.find((row) => row.signups > 0 && row.week2.eligible === row.signups) ?? null;
 }
 
 export function share(part: number, whole: number): number | null {
@@ -184,4 +163,4 @@ export function share(part: number, whole: number): number | null {
 }
 
 /** Exposed for a read-only check against production. */
-export const __GOAL_SQL_FOR_CHECKS = { WEEKLY_RETENTION_SQL, NEW_CONVERSATIONS_SQL, NEW_MEMBER_PUSH_SQL };
+export const __GOAL_SQL_FOR_CHECKS = { NEW_MEMBER_RETENTION_SQL, NEW_CONVERSATIONS_SQL, NEW_MEMBER_PUSH_SQL };
