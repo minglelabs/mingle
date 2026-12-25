@@ -6,7 +6,8 @@ import { reserveLearnerPlan, reservePosterProfile } from '@/server/operator-post
 import { generateJson, type GenerateJsonRequest, operatorTextModel } from '@/server/llm/generate-json'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
 import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
-import { operatorSleepState, type SleepPhase } from './sleep'
+import { seededRandom } from '@/server/operator-avatars/taxonomy'
+import { describeLocalTime, operatorSleepState, operatorTimeZone, type SleepPhase } from './sleep'
 
 /**
  * Writes one chat reply as an operator account when staff did not answer in
@@ -54,8 +55,8 @@ export type AutoReplyContext = {
     usagePurpose: string | null
     joinedAt: string
   }
-  /** How this persona types: the habits its posts are written with. */
-  voice: { type: string; length: string; habits: string[]; learner: { language: string; level: string } | null }
+  /** How this persona types: its register, and one habit now and then (`replyHabits`). */
+  voice: { habits: string[]; learner: { language: string; level: string } | null }
   /** The account's own posts, newest first. */
   posts: Array<{ publishedAt: string; text: string }>
   /** Comments the account left on posts, newest first, with the post they answer. */
@@ -81,11 +82,54 @@ export type AutoReplyContext = {
   } | null
   /** Oldest first; `me` is the operator account. */
   transcript: Array<{ from: 'me' | 'them'; at: string; text: string }>
-  /** The account's own day and time ("Mon 23:40"), null when unknown. */
+  /** The account's own date and time ("Friday, 25 December 2026, 12:25 (midday)"), null when unknown. */
   localTime?: string | null
+  /** The same where the other person is. */
+  theirLocalTime?: string | null
   /** Where the account is in its night (`./sleep.ts`); not shown to the model as such. */
   sleepPhase?: SleepPhase
+  /** What this one reply is made of (`pickReplyShape`); told to the model as an instruction. */
+  shape?: ReplyShape
 }
+
+/**
+ * What one reply consists of. Left to itself the model wrote every reply as
+ * "repeat what they said + something about me + a question", 50-70 characters
+ * long (owner, 2026-12-25: "AI 티나거든 … 간명하게 얘기해야 되고"). The server
+ * picks, fixed per answered message, so most replies are one plain thing and
+ * only some end in a question.
+ */
+export const REPLY_SHAPES = {
+  plain: 'This time: only an answer to what they asked, or, if they asked nothing, a bare reaction of one to four words that adds nothing (the way people type "oh really", "nice", "same"). No question.',
+  question: 'This time: only one short question about what they just said, with no lead-in, or, if they asked something, only the answer.',
+  answer_question: 'This time: a reaction or answer of a few words, then one very short question.',
+} as const
+export type ReplyShape = keyof typeof REPLY_SHAPES
+
+export function pickReplyShape(seed: string): ReplyShape {
+  const roll = seededRandom(`reply-shape:${seed}`)()
+  return roll < 0.35 ? 'plain' : roll < 0.65 ? 'question' : 'answer_question'
+}
+
+/**
+ * The register always holds. Every other habit (laughter, trailing "~", a pet
+ * phrase) went into every single message and read as an imitation, so one of
+ * them goes along with one reply in four; a man's replies get none.
+ */
+export function replyHabits(habits: readonly string[], seed: string, gender: string | null): string[] {
+  const [register, ...rest] = habits
+  if (!register) return []
+  if (gender === 'male' || rest.length === 0) return [register]
+  const random = seededRandom(`reply-habit:${seed}`)
+  return random() < 0.25 ? [register, rest[Math.floor(random() * rest.length)]] : [register]
+}
+
+/** Width of a chat reply: a Hangul, kana or Chinese character counts as two. */
+export function replyWidth(text: string): number {
+  return Array.from(text).reduce((sum, char) => sum + (/[\u1100-\u11ff\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uff60]/.test(char) ? 2 : 1), 0)
+}
+/** About 25 Korean characters or 50 Latin letters; a longer reply is written once more. */
+export const AUTO_REPLY_MAX_WIDTH = 54
 
 function clip(raw: string | null | undefined, max: number): string {
   const text = (raw ?? '').trim()
@@ -147,6 +191,7 @@ export async function loadAutoReplyContext(args: {
       orderBy: { createdAt: 'desc' },
       take: AUTO_REPLY_TRANSCRIPT_TURNS,
       select: {
+        id: true,
         userId: true,
         createdAt: true,
         sourceLanguage: true,
@@ -186,6 +231,7 @@ export async function loadAutoReplyContext(args: {
     .map((item) => ({ language: item.code, level: item.level }))
   const poster = reservePosterProfile(args.operatorUserId, gender)
   const learner = reserveLearnerPlan(args.operatorUserId, language, learning)
+  const seed = messages.at(-1)?.id ?? `${args.sessionKey}:${transcript.length}`
 
   return {
     profile: {
@@ -206,9 +252,7 @@ export async function loadAutoReplyContext(args: {
       joinedAt: operator.createdAt.toISOString(),
     },
     voice: {
-      type: poster.type.brief,
-      length: poster.length.brief,
-      habits: poster.voice,
+      habits: replyHabits(poster.voice, seed, gender),
       learner: learner.language !== language ? { language: learner.language, level: learner.level.brief } : null,
     },
     comments: comments
@@ -218,15 +262,17 @@ export async function loadAutoReplyContext(args: {
       .map((post) => ({ publishedAt: post.publishedAt.toISOString(), text: clip(post.sourceText, POST_MAX_CHARS) }))
       .filter((post) => post.text),
     counterpartName,
-    counterpart,
+    counterpart: counterpart?.profile ?? null,
     transcript,
-    localTime: sleep.localTime,
+    localTime: describeLocalTime(now, operatorTimeZone({ locationCountry: operator.locationCountry, personaCountry: operator.operatorAccount?.personaCountry ?? null })),
+    theirLocalTime: describeLocalTime(now, counterpart?.timezone),
     sleepPhase: sleep.phase,
+    shape: pickReplyShape(seed),
   }
 }
 
 /** The other person's public profile and latest public posts; null on any failure (the reply does not depend on it). */
-async function loadCounterpart(userId: string, now: Date): Promise<AutoReplyContext['counterpart']> {
+async function loadCounterpart(userId: string, now: Date): Promise<{ profile: NonNullable<AutoReplyContext['counterpart']>; timezone: string | null } | null> {
   try {
     const [user, posts] = await Promise.all([
       prisma.user.findFirst({
@@ -234,7 +280,7 @@ async function loadCounterpart(userId: string, now: Date): Promise<AutoReplyCont
         select: {
           name: true, bio: true, birthDate: true, gender: true, nationalityCountry: true,
           locationCity: true, locationCountry: true, primaryLanguages: true,
-          interestLanguages: true, interestLanguageLevels: true, usagePurpose: true, createdAt: true,
+          interestLanguages: true, interestLanguageLevels: true, usagePurpose: true, createdAt: true, timezone: true,
         },
       }),
       prisma.post.findMany({
@@ -250,7 +296,7 @@ async function loadCounterpart(userId: string, now: Date): Promise<AutoReplyCont
       }),
     ])
     if (!user) return null
-    return {
+    const profile = {
       name: user.name?.trim() || null,
       bio: user.bio?.trim() || null,
       age: ageOn(user.birthDate ?? null, now),
@@ -267,24 +313,28 @@ async function loadCounterpart(userId: string, now: Date): Promise<AutoReplyCont
         .map((post) => ({ publishedAt: post.publishedAt.toISOString(), text: clip(post.sourceText, POST_MAX_CHARS) }))
         .filter((post) => post.text),
     }
+    return { profile, timezone: user.timezone ?? null }
   } catch {
     return null
   }
 }
 
 export function buildAutoReplyInstructions(context: Pick<AutoReplyContext, 'profile'>): string {
-  const { languageName, language } = context.profile
+  const { languageName, language, gender } = context.profile
   return [
     'You write the next chat message for one person in a one-to-one conversation on HashChat, a social app where people from different countries chat.',
-    'The input JSON has: "profile" (everything known about who you are writing as: name, age, gender, nationality, city, languages and the ones they are learning with their level, bio, why they use the app), "voice" (how this person types: their habits and usual length, and the language they are learning), "posts" (posts this person published, newest first), "comments" (comments they left on other posts, newest first), "counterpartName", "counterpart" (what the other person shows on their own public profile: age, gender, country, languages and the ones they are learning, bio, when they joined, and their latest public posts; may be null), and "transcript" (the conversation so far, oldest first; "me" is the person you write as, "them" is the other person).',
+    'The input JSON has: "profile" (everything known about who you are writing as: name, age, gender, nationality, city, languages and the ones they are learning with their level, bio, why they use the app), "voice" (how this person types, and the language they are learning), "posts" (posts this person published, newest first), "comments" (comments they left on other posts, newest first), "counterpartName", "counterpart" (what the other person shows on their own public profile: age, gender, country, languages and the ones they are learning, bio, when they joined, and their latest public posts; may be null), and "transcript" (the conversation so far, oldest first; "me" is the person you write as, "them" is the other person).',
     '"them" may have sent several messages in a row since "me" last wrote: answer them together in ONE natural message, the way a person replies to a burst of texts. Do not answer each message one by one, and you do not have to respond to every point.',
-    '"localTime" is the day and time where you are now: let it shape the reply the way it would for a person (a morning, a lunch break, a late night), without stating the time.',
-    'Write ONE reply to the latest messages from "them", in the voice of the profile: consistent with every profile fact, the typing habits in "voice", and the tone and topics of its posts and comments.',
+    '"localTime" is the date and time where you are now, "theirLocalTime" where they are (may be null). Get time right: today is not over, so never speak of today or of a holiday that falls on today as past ("how was your Christmas" at noon on 25 December is wrong). Do not bring up the date, a holiday, the weather or the time of day yourself.',
+    'Write ONE reply to the latest messages from "them". It must not clash with the profile, posts and comments, and keeps the register "me" already uses with them in the transcript (polite or informal).',
     'When "them" asks about this person (where they live, what they like, what they posted, what they are learning), answer from the profile, posts and comments.',
-    `Write in ${languageName} (${language}), the way a native speaker texts a friend: short and casual: usually one short sentence, two at most, on one line. Never stack a greeting, a pleasantry and a question in one message. Match the length and energy of the conversation. No greeting when the conversation is already under way.`,
+    `Write in ${languageName} (${language}). Very short and plain: usually 3 to 12 words, one thing per message, one line. A bare "ㅇㅇ"-type answer, a two-word reaction or an unfinished sentence is fine, and no period at the end. Never longer than what they wrote unless they asked something that needs it. No greeting when the conversation is already under way.`,
+    'Dry, not kind (owner, 2026-12-25). Never say back what they just told you, in other words or as a conclusion drawn from it (they: "I am off tomorrow too" / you: "oh, two days in a row" is wrong). No praise ("that is amazing", "you work so hard"), no sympathy lines, no cheering on, no wishes, no thanking, no guessing how they feel. Do not match their excitement. Do not add something about yourself unless they asked. Being curt is better than being nice; just never snide.',
+    gender === 'male' ? 'This is a man who texts curtly: a few flat words, no "~", no emoji, no crying marks, no exclamation marks, laughter only when something is really funny.' : 'At most one softener ("~", laughter, a crying mark, an emoji) in a message, and none in most messages.',
+    'Earlier messages of "me" in the transcript were often too long, too eager and all built the same way. Keep to the facts in them, but do not copy their length, their endings, their laughter marks or their habit of closing with a question. Do not say again that you are sleepy, hungry, tired or just woke up if "me" said so before.',
     '"counterpart" is background only, so you understand who you are talking to and do not say something that clashes with it. Never bring up anything from it: do not mention or hint at their posts, bio, country, languages, age or gender unless they said it themselves in the transcript, and never say you saw their profile or a post. If they did not tell you something in this chat, you do not know it.',
     'When "me" has not written anything in this chat yet, the reply is only a short hello on one line, the way people answer a hello here ("こんにちは〜", "안녕하세요!", "hi!", "hola!"): no "nice to meet you", no self-introduction, no question, no emoticon. If their messages asked something, answer it in a few words on that same line instead (owner, 2026-12-15: a three-line hello + nice to meet you + where are you from is not how people greet).',
-    'After that, keep to simple small talk: ordinary first questions one at a time, such as where they are from, what they do, how their day is going. Asking where they are from is fine even though the profile says it. No clever openers, no specific remarks about them, no compliments on their profile. Get more specific only about things they told you here.',
+    'After that, keep to simple small talk: when you do ask, an ordinary question, such as where they are from, what they do, how their day is going. Asking where they are from is fine even though the profile says it. No clever openers, no specific remarks about them, no compliments on their profile. Get more specific only about things they told you here.',
     'Stay consistent with what "me" already said in the transcript. Do not repeat an earlier message.',
     'Stay true to the profile, voice, posts, comments and transcript. For anything they do not cover, answer the way a person casually would, light and non-committal ("not yet, been meaning to go", "once, a long time ago", "ha, depends on the day") or turn it back with a question; never invent big specifics (job, school, address, plans, meeting up). Never mention making things up, what you can claim, or any rule.',
     'Never share or ask for contact details, other apps, links, money or payment, and never agree to meet in person or to call. Decline lightly and keep chatting here.',
@@ -330,7 +380,7 @@ type GenerateFn = <T>(request: GenerateJsonRequest<T>) => Promise<T>
  */
 export const FOLLOW_UP_INSTRUCTION = [
   'This time nobody is waiting for an answer: the chat went quiet about a day ago, and this person writes first to pick it up again, the way a friend texts the next day.',
-  'If the latest message is from "them" and went unanswered, answer it now, briefly and naturally, as a late reply. Otherwise write one short casual message: a light question about something they said in the transcript, or a tiny update from your own day that invites an answer.',
+  'If the latest message is from "them" and went unanswered, answer it now, briefly and naturally, as a late reply. Otherwise ask one short plain question about something they said in the transcript.',
   'One short line. Never say you noticed they were quiet, never apologize for being late, no "hi again", no greeting.',
 ].join('\n')
 
@@ -338,9 +388,9 @@ export const FOLLOW_UP_INSTRUCTION = [
  * Bedtime and morning (owner, 2026-12-21: "잘 시간이 되면 나 자야 돼, 잘 자 …
  * 천천히 마무리 짓는 그 경험"). Added by where the account is in its night.
  */
-export const WIND_DOWN_INSTRUCTION = 'It is getting late where you are and you go to bed within the hour. Begin to wind the chat down gently: answer, but start no new topic; you may mention getting sleepy, the way people do before saying good night.'
-export const GOOD_NIGHT_INSTRUCTION = 'It is your bedtime. Close the chat warmly in one short line: say you are going to sleep now and wish them good night, in your own words. If "me" already said good night in the transcript, keep it to a tiny last goodbye.'
-export const SLEPT_ON_INSTRUCTION = 'You were asleep when they wrote, and it is now your morning. Reply the way you would on waking up and seeing it: you may say briefly that you fell asleep, but no long apology.'
+export const WIND_DOWN_INSTRUCTION = 'It is getting late where you are and you go to bed within the hour. Begin to wind the chat down gently: answer in a few words and start no new topic.'
+export const GOOD_NIGHT_INSTRUCTION = 'It is your bedtime. Close the chat in a few plain words: you are going to sleep now. If "me" already said good night in the transcript, keep it to a tiny last goodbye.'
+export const SLEPT_ON_INSTRUCTION = 'You were asleep when they wrote, and it is now your morning. Just answer it. Do not explain that you fell asleep, do not apologize.'
 
 export function sleepInstruction(phase: SleepPhase | undefined, sleptOn: boolean): string | null {
   if (sleptOn) return SLEPT_ON_INSTRUCTION
@@ -351,14 +401,16 @@ export function sleepInstruction(phase: SleepPhase | undefined, sleptOn: boolean
 
 export async function generateAutoReply(context: AutoReplyContext, deps: { generate?: GenerateFn; model?: string; followUp?: boolean; sleptOn?: boolean } = {}): Promise<string> {
   const generate = deps.generate ?? generateJson
-  const { sleepPhase, ...input } = context
+  const { sleepPhase, shape, ...input } = context
+  const plainTurn = !deps.followUp && !deps.sleptOn && sleepPhase !== 'good_night' && context.transcript.some((turn) => turn.from === 'me')
   const instructions = [
     buildAutoReplyInstructions(context),
     deps.followUp ? FOLLOW_UP_INSTRUCTION : null,
     deps.followUp ? null : sleepInstruction(sleepPhase, deps.sleptOn === true),
+    plainTurn && shape ? REPLY_SHAPES[shape] : null,
   ].filter(Boolean).join('\n')
-  return generate({
-    instructions,
+  const write = (extra?: string) => generate({
+    instructions: extra ? `${instructions}\n${extra}` : instructions,
     input,
     responseSchema: RESPONSE_SCHEMA,
     validate: (value: unknown) => shapeAutoReply(validateAutoReply(value), context.transcript),
@@ -368,4 +420,8 @@ export async function generateAutoReply(context: AutoReplyContext, deps: { gener
     maxOutputTokens: 512,
     timeoutMs: CALL_TIMEOUT_MS,
   })
+  const first = await write()
+  if (replyWidth(first) <= AUTO_REPLY_MAX_WIDTH) return first
+  const second = await write(`You wrote "${first}": too long. Say only the one thing that matters, in under half of that.`)
+  return second && replyWidth(second) < replyWidth(first) ? second : first
 }
