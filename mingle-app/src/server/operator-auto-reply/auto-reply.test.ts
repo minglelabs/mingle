@@ -199,19 +199,20 @@ describe('auto-reply prompt', () => {
 
   it('writes a long reply once more, shorter', async () => {
     const context = {
-      profile: { language: 'ko', languageName: 'Korean', gender: 'male' }, shape: 'plain', sleepPhase: 'awake',
+      profile: { language: 'ko', languageName: 'Korean', gender: 'male' }, shape: 'plain', sleepPhase: 'awake', baseTone: 0,
       transcript: [{ from: 'me', at: 'x', text: '안녕하세요' }, { from: 'them', at: 'y', text: '카페 왔어요' }],
     } as unknown as AutoReplyContext
     const long = '오 카페 좋죠ㅋㅋ 저도 커피 진짜 좋아하는데 요즘은 바빠서 못 갔어요ㅠ 뭐 마셔요~?'
-    const generate = vi.fn().mockResolvedValueOnce(long).mockResolvedValueOnce('뭐 마셔요')
+    const generate = vi.fn().mockResolvedValueOnce('ordinary').mockResolvedValueOnce(long).mockResolvedValueOnce('뭐 마셔요')
     expect(await generateAutoReply(context, { generate, model: 'm' })).toBe('뭐 마셔요')
-    expect(generate).toHaveBeenCalledTimes(2)
-    expect(generate.mock.calls[0][0].instructions).toContain('No question.')
-    expect(generate.mock.calls[0][0].instructions).toContain('texts curtly')
-    expect(generate.mock.calls[0][0].input).not.toHaveProperty('shape')
-    const short = vi.fn().mockResolvedValue('ㅇㅇ')
+    expect(generate).toHaveBeenCalledTimes(3)
+    expect(generate.mock.calls[1][0].instructions).toContain('No question.')
+    expect(generate.mock.calls[1][0].instructions).toContain('Tone: flat')
+    expect(generate.mock.calls[1][0].input).not.toHaveProperty('shape')
+    expect(generate.mock.calls[1][0].input).not.toHaveProperty('baseTone')
+    const short = vi.fn().mockResolvedValueOnce('ordinary').mockResolvedValue('ㅇㅇ')
     expect(await generateAutoReply(context, { generate: short, model: 'm' })).toBe('ㅇㅇ')
-    expect(short).toHaveBeenCalledTimes(1)
+    expect(short).toHaveBeenCalledTimes(2)
     expect(replyWidth(long)).toBeGreaterThan(AUTO_REPLY_MAX_WIDTH)
   })
 
