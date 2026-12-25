@@ -20,7 +20,9 @@ function percent(value: number | null): string {
   return value === null ? "-" : formatSharePercent(value);
 }
 
-const RETENTION_LABEL = "위클리 리텐션 (목표 40%)";
+const RETENTION_LABEL = "위클리 리텐션, 접속 포함 (목표 40%)";
+/** Owner, 2026-12-25: messages, comments, likes and the like, not just opening the app. */
+const INTERACTION_LABEL = "위클리 리텐션, 상호작용";
 const CONVERSATION_LABEL = "신규가 보낸 대화 중 답장 (방 기준)";
 /** The 80 % goal is read per person (owner, 2026-12-16). */
 const CONVERSATION_MEMBER_LABEL = "신규 대화 성공률 (목표 80%)";
@@ -49,11 +51,16 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
   const mark = (value: number | null, goal: number) => (value === null ? "" : value >= goal ? " ✓" : "");
   return (
     <div className="space-y-3">
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <StatTile
           label={RETENTION_LABEL}
           value={`${percent(retentionShare)}${mark(retentionShare, GOAL_WEEKLY_RETENTION)}`}
           note={retention ? `${formatShortDay(retention.weekStart)} 주 활동 ${retention.kept}/${retention.active}명이 다음 주에도 활동` : "끝난 주가 없습니다"}
+        />
+        <StatTile
+          label={INTERACTION_LABEL}
+          value={percent(retention ? share(retention.interactedKept, retention.interacted) : null)}
+          note={retention ? `${formatShortDay(retention.weekStart)} 주 메시지·통화·댓글·좋아요·글·팔로우를 한 ${retention.interacted}명 중 ${retention.interactedKept}명이 다음 주에도 함 (운영 계정 상대 포함)` : ""}
         />
         <StatTile
           label={CONVERSATION_MEMBER_LABEL}
@@ -77,18 +84,21 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
             <thead className="bg-slate-50 text-xs text-slate-500">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">활동 주 (월요일 시작)</th>
-                <th className="px-3 py-2 text-right font-medium">활동</th>
-                <th className="px-3 py-2 text-right font-medium">다음 주에도</th>
+                <th className="px-3 py-2 text-right font-medium">접속 포함</th>
+                <th className="px-3 py-2 text-right font-medium">상호작용</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
               {dashboard.retention.map((row) => (
                 <tr key={row.weekStart}>
                   <td className="px-3 py-2 text-slate-700">{`${formatShortDay(row.weekStart)} 주${row.complete ? "" : " (진행 중)"}`}</td>
-                  <td className="px-3 py-2 text-right text-slate-900">{row.active}</td>
                   <td className="px-3 py-2 text-right text-slate-900">
                     {percent(share(row.kept, row.active))}
                     <span className="ml-1 text-xs text-slate-400">{`${row.kept}/${row.active}`}</span>
+                  </td>
+                  <td className="px-3 py-2 text-right text-slate-900">
+                    {percent(share(row.interactedKept, row.interacted))}
+                    <span className="ml-1 text-xs text-slate-400">{`${row.interactedKept}/${row.interacted}`}</span>
                   </td>
                 </tr>
               ))}
@@ -138,8 +148,9 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
 
 export function GoalsSectionFallback() {
   return (
-    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
       <StatTilePlaceholder label={RETENTION_LABEL} note="" />
+      <StatTilePlaceholder label={INTERACTION_LABEL} note="" />
       <StatTilePlaceholder label={CONVERSATION_MEMBER_LABEL} note="" />
       <StatTilePlaceholder label={CONVERSATION_LABEL} note="" />
       <StatTilePlaceholder label={PUSH_LABEL} note="" />

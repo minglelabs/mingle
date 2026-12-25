@@ -8,6 +8,12 @@ import { prisma } from "@/lib/prisma";
  *   from 2026-12-16), or sent a message, opened a post, liked, commented,
  *   wrote a post or followed someone (not the team accounts every sign-up
  *   follows by itself). Goal 40 %.
+ * - The same by interaction (owner, 2026-12-25: "그냥 접속한 것만으로 잡지도 말고
+ *   그것도 잡고 … 상호작용한 것도"): opening the app or looking at posts does not
+ *   count. Interacted = sent a message in a room with another member or an
+ *   operator account (not Hamzzi, not the interpreter alone), was in a voice
+ *   talk with someone, liked or commented on another's post, wrote a post or
+ *   followed someone. Both weeks are read this way.
  * - New members' conversations: of the members who joined that week and wrote
  *   in a one-to-one room (to a person or an operator account, never Hamzzi),
  *   the share who got an answer within 24 hours of their first message in at
@@ -24,7 +30,15 @@ export const GOAL_WEEKS = 5;
 /** Team accounts left out of every goal (as in the prod metrics notes). */
 export const TEAM_HANDLES = ["royce", "hknam", "awoob9", "jiyeon", "roycehyeongkeolnam"] as const;
 
-export type WeeklyRetentionRow = { weekStart: string; active: number; kept: number; complete: boolean };
+export type WeeklyRetentionRow = {
+  weekStart: string;
+  active: number;
+  kept: number;
+  /** The same two counts by interaction only. */
+  interacted: number;
+  interactedKept: number;
+  complete: boolean;
+};
 export type NewConversationRow = { weekStart: string; rooms: number; answered: number; members: number; membersAnswered: number; memberRooms: number; memberRoomsAnswered: number };
 /** Signups of a week, and how many of them a push can reach now. */
 export type NewMemberPushRow = { weekStart: string; signups: number; reachable: number };
@@ -48,6 +62,21 @@ const ACTIVE_IN = (from: string, to: string) => `(
   or exists (select 1 from opens as o where o."user_id" = m."id" and o."at" >= ${from} and o."at" < ${to})
 )`;
 
+const INTERACTED_IN = (from: string, to: string) => `(
+  exists (select 1 from chats as x where x."user_id" = m."id" and x."at" >= ${from} and x."at" < ${to})
+  or exists (select 1 from talks as x where x."user_id" = m."id" and x."at" >= ${from} and x."at" < ${to})
+  or exists (select 1 from "app"."app_post_likes" as x join "app"."app_posts" as p on p."id" = x."post_id"
+             where x."user_id" = m."id" and p."author_id" <> m."id" and x."created_at" >= ${from} and x."created_at" < ${to})
+  or exists (select 1 from "app"."app_post_comments" as x join "app"."app_posts" as p on p."id" = x."post_id"
+             where x."author_id" = m."id" and p."author_id" <> m."id" and x."created_at" >= ${from} and x."created_at" < ${to})
+  or exists (select 1 from "app"."app_posts" as x where x."author_id" = m."id" and x."published_at" >= ${from} and x."published_at" < ${to})
+  or exists (select 1 from "app"."app_user_follows" as x join "app"."app_users" as f on f."id" = x."following_id"
+             where x."follower_id" = m."id" and x."created_at" >= ${from} and x."created_at" < ${to}
+               and f."is_official" = false and f."handle" not in (${TEAM_LIST}))
+)`;
+
+const RETENTION_FROM = `date_trunc('week', now() at time zone 'utc') - interval '${GOAL_WEEKS} week'`;
+
 const WEEKLY_RETENTION_SQL = `with weeks as (
     select gs as s, gs + interval '7 day' as e
     from generate_series(date_trunc('week', now() at time zone 'utc') - interval '${GOAL_WEEKS} week',
@@ -59,13 +88,38 @@ const WEEKLY_RETENTION_SQL = `with weeks as (
       and l."created_at" >= date_trunc('week', now() at time zone 'utc') - interval '${GOAL_WEEKS} week'
   ),
   members as materialized (${REAL_MEMBERS}),
+  -- Rooms with someone else in them who is not an official account. Read per room, never all messages at once.
+  peer_rooms as materialized (
+    select cm."user_id", c."session_key"
+    from members as m
+    join "app"."app_conversation_channel_members" as cm on cm."user_id" = m."id"
+    join "app"."app_conversation_channels" as c on c."id" = cm."channel_id"
+    where exists (
+      select 1 from "app"."app_conversation_channel_members" as o join "app"."app_users" as ou on ou."id" = o."user_id"
+      where o."channel_id" = c."id" and o."user_id" <> cm."user_id" and ou."is_official" = false
+    )
+  ),
+  chats as materialized (
+    select r."user_id", x."at" from peer_rooms as r cross join lateral (
+      select distinct date_trunc('hour', a."created_at") as at from "app"."app_messages" as a
+      where a."session_key" = r."session_key" and a."user_id" = r."user_id" and a."created_at" >= ${RETENTION_FROM}
+    ) as x
+  ),
+  talks as materialized (
+    select p."user_id", p."joined_at" as at from "app"."app_voice_call_participants" as p
+    where p."joined_at" >= ${RETENTION_FROM}
+      and exists (select 1 from "app"."app_voice_call_participants" as o where o."call_id" = p."call_id" and o."user_id" <> p."user_id")
+  ),
   flags as (
-    select w.s, w.e, ${ACTIVE_IN("w.s", "w.e")} as active, ${ACTIVE_IN("w.e", "w.e + interval '7 day'")} as active_next
+    select w.s, w.e, ${ACTIVE_IN("w.s", "w.e")} as active, ${ACTIVE_IN("w.e", "w.e + interval '7 day'")} as active_next,
+      ${INTERACTED_IN("w.s", "w.e")} as interacted, ${INTERACTED_IN("w.e", "w.e + interval '7 day'")} as interacted_next
     from weeks as w join members as m on m."created_at" < w.e
   )
   select to_char(s, 'YYYY-MM-DD') as "weekStart",
     count(*) filter (where active)::int as active,
     count(*) filter (where active and active_next)::int as kept,
+    count(*) filter (where interacted)::int as interacted,
+    count(*) filter (where interacted and interacted_next)::int as "interactedKept",
     (max(e) + interval '7 day' <= now() at time zone 'utc') as complete
   from flags group by s order by s desc`;
 
