@@ -4,7 +4,7 @@ import { parseDmOpenAnswer } from './dm-open-coins'
 
 describe('dm open coins', () => {
   it('reads the price and the wait, off when asked', () => {
-    expect(readDmOpenCoins({} as unknown as NodeJS.ProcessEnv)).toBe(500)
+    expect(readDmOpenCoins({} as unknown as NodeJS.ProcessEnv)).toBe(100)
     expect(readDmOpenCoins({ DM_OPEN_COINS: '300' } as unknown as NodeJS.ProcessEnv)).toBe(300)
     expect(readDmOpenCoins({ DM_OPEN_COINS: 'off' } as unknown as NodeJS.ProcessEnv)).toBeNull()
     expect(readDmOpenCoins({ DM_OPEN_COINS: '0' } as unknown as NodeJS.ProcessEnv)).toBeNull()
