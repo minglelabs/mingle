@@ -43,7 +43,7 @@ describe("ringing the host of the always-open room", () => {
     await ring("guest", async () => (asked += 1) < 2);
     // At once, once more, then the host was in.
     expect(mocks.push).toHaveBeenCalledTimes(2);
-    expect(mocks.push.mock.calls[0][0]).toEqual({ channelId: "room", callId: "call", starterUserId: "guest", memberUserIds: ["host"] });
+    expect(mocks.push.mock.calls[0][0]).toEqual({ channelId: "room", callId: "call", starterUserId: "guest", memberUserIds: ["host"], evenIfLeft: true });
   });
 
   it("tells the people waiting, and stops once the host came in", async () => {

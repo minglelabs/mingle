@@ -261,6 +261,9 @@ describe('sendPushNotificationForConversationMessage', () => {
     m.channelFindUnique.mockResolvedValue({ members: ['ko_user', 'en_user'].map((userId) => ({ userId, leftAt: new Date('2026-12-25T00:00:00Z') })) })
     await ring()
     expect(m.userFindMany).not.toHaveBeenCalled()
+    // Royce hears of a guest in Royce's own room whatever that room's member list says.
+    await sendPushNotificationForVoiceCallStarted({ channelId: 'chan_1', callId: 'call_1', starterUserId: 'sender', memberUserIds: ['ko_user'], evenIfLeft: true })
+    expect(m.userFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: ['ko_user'] } }) }))
   })
 
   describe('after the sender unsends the message', () => {

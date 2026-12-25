@@ -864,11 +864,13 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
   memberUserIds: string[];
   /** Set for an invitation sent again during the call: a notification of its own. */
   inviteId?: string;
+  /** Royce, told of a guest in Royce's own room: also after leaving it from its menu. */
+  evenIfLeft?: boolean;
 }): Promise<void> {
   if (!readApnsConfig() && !readFcmConfig()) return;
   const memberUserIds = args.memberUserIds.filter((userId) => userId.trim() && userId !== args.starterUserId);
   if (memberUserIds.length === 0) return;
-  const departed = departedUserIds(await prisma.appConversationChannel.findUnique({
+  const departed = args.evenIfLeft ? new Set<string>() : departedUserIds(await prisma.appConversationChannel.findUnique({
     where: { id: args.channelId },
     select: { members: DEPARTED_MEMBERS },
   }));
