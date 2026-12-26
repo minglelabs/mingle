@@ -32,3 +32,12 @@ describe('external navigation', () => {
     expect(extractAndroidIntentBrowserFallbackUrl('intent://mingle.labs#Intent;package=com.instagram.android;end')).toBe('');
   });
 });
+
+describe('YouTube pages next to the watch-together player', () => {
+  it.each(['https://www.youtube.com/watch?v=9bZkp7q19f0', 'https://m.youtube.com/@bts', 'https://youtu.be/9bZkp7q19f0', 'https://www.youtube.com/t/terms', 'https://policies.google.com/privacy'])('opens %s outside', (url) => {
+    expect(shouldOpenNativeExternalUrl(url)).toBe(true);
+  });
+  it.each(['https://www.youtube.com/embed/9bZkp7q19f0?enablejsapi=1', 'https://www.youtube.com/iframe_api', 'https://i.ytimg.com/vi/x/0.jpg', 'https://accounts.google.com/o/oauth2'])('leaves %s to the page', (url) => {
+    expect(shouldOpenNativeExternalUrl(url)).toBe(false);
+  });
+});

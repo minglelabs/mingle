@@ -39,8 +39,32 @@ export function isSocialProfileWebUrl(rawUrl: string): boolean {
   }
 }
 
+const YOUTUBE_PAGE_HOSTS = /^(www\.|m\.|music\.)?youtube\.com$|^youtu\.be$/;
+
+/**
+ * A YouTube page, reached from the player of "watch together" (its title or
+ * logo): the YouTube app or the browser, or it would take the app's place in
+ * the WebView. The player itself (/embed) and what it loads stay.
+ */
+export function isYoutubePageUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(normalizeExternalNavigationUrl(rawUrl));
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+    const hostname = url.hostname.toLowerCase();
+    // Named with YouTube's terms beside the player.
+    if (hostname === 'policies.google.com') return url.pathname === '/privacy';
+    if (!YOUTUBE_PAGE_HOSTS.test(hostname)) return false;
+    return hostname === 'youtu.be' || /^\/(watch|shorts|live|channel|c|user|playlist|@|t\/|results|$)/.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** Tells the page that YouTube pages open outside, so its player may link to them. */
+export const YOUTUBE_OPENS_OUTSIDE_SCRIPT = 'window.__MINGLE_YOUTUBE_OPENS_OUTSIDE__=true;';
+
 export function shouldOpenNativeExternalUrl(rawUrl: string): boolean {
-  return isInstagramWebUrl(rawUrl) || isSocialProfileWebUrl(rawUrl) || isAndroidIntentUrl(rawUrl);
+  return isYoutubePageUrl(rawUrl) || isInstagramWebUrl(rawUrl) || isSocialProfileWebUrl(rawUrl) || isAndroidIntentUrl(rawUrl);
 }
 
 export function extractAndroidIntentBrowserFallbackUrl(rawUrl: string): string {

@@ -128,7 +128,7 @@ import { memo, useState, useRef, useEffect, useLayoutEffect, useImperativeHandle
 import { motion, AnimatePresence } from 'framer-motion'
 import { useSession } from 'next-auth/react'
 import { EXPECTED_ACCOUNT_HEADER } from '@/lib/request-account-guard'
-import { AudioLines, Mic, Loader2, ChevronDown, Check, Menu, LogOut, Trash2, ChevronLeft, Share, ChevronRight, Keyboard, Users, Instagram, PictureInPicture2, Phone, Image as ImageIcon, RotateCw, Headphones, ScreenShare, Volume2, UserRound, UserPlus, Link2 } from 'lucide-react'
+import { AudioLines, Mic, Loader2, ChevronDown, Check, Menu, LogOut, Trash2, ChevronLeft, Share, ChevronRight, Keyboard, Users, Instagram, PictureInPicture2, Phone, Image as ImageIcon, RotateCw, Headphones, ScreenShare, Volume2, UserRound, UserPlus, Link2, MonitorPlay } from 'lucide-react'
 import ConversationParticipantsPanel from '@/components/LivePhoneDemo/conversation-participants-panel'
 import InviteFriendsScreen from '@/components/invite-friends-screen'
 import SlideSurface, { isNativeEdgeSwipeSuppressed } from '@/components/slide-surface'
@@ -342,6 +342,9 @@ import {
 } from '@/components/native-app-update-card'
 import { resolveConversationExportCopy } from '@/i18n/conversation-export-copy'
 import { fetchConversationExport, shareConversationExport } from './conversation-export.client'
+import WatchTogetherPanel from './WatchTogetherPanel'
+import { useWatchTogether } from './use-watch-together'
+import { watchTogetherCopy } from '@/i18n/watch-together-copy'
 import VoiceTalkPanel, {
   type VoiceTalkCaptionLine,
   isVoiceTalkAvailable,
@@ -2271,6 +2274,11 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const [voiceTalkOpenSignal, setVoiceTalkOpenSignal] = useState(0)
   // Height of the voice room's stage (an open room), 0 when there is none.
   const [voiceRoomStageHeightPx, setVoiceRoomStageHeightPx] = useState(0)
+  // Watching YouTube together (WatchTogetherPanel): its height, the sheet to
+  // put something on, and the room where this phone closed the player.
+  const [watchHeightPx, setWatchHeightPx] = useState(0)
+  const [watchSheetFor, setWatchSheetFor] = useState<string | null>(null)
+  const [watchHiddenFor, setWatchHiddenFor] = useState<string | null>(null)
   const [voiceTalkLeaveSignal, setVoiceTalkLeaveSignal] = useState(0)
   // Listen only: a seat in the call that sends no voice (speech-to-text as the room has it).
   const [voiceTalkListenOnly, setVoiceTalkListenOnly] = useState(false)
@@ -8810,6 +8818,12 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     if (composerShown) composerTextareaRef.current?.blur()
     setActionPanelOpen(true)
   }, [actionPanelOpen, composerShown, focusComposerTextarea, holdActionPanelRoomForKeyboard, setActionPanelOpen])
+  // Not in the call screen of a 1:1 voice talk, and not under the room's game.
+  const watchAvailable = headerMode === 'conversation' && Boolean(conversationId && viewerUserId) && !isDuoCall && !isBlockedCounterpart
+  const watchShown = watchAvailable && isVisible && !hashRushGameActive
+  const watchTogether = useWatchTogether(watchAvailable ? conversationId ?? null : null, watchShown)
+  const watchHidden = watchHiddenFor !== null && watchHiddenFor === conversationId
+  const watchOn = watchTogether.watch !== null
   const voiceMessageAvailable = Boolean(conversationId && viewerUserId) && !isDuoCall && !hashRushGameChatShown
   const voiceMessageBarShown = voiceMessageAvailable && voiceMessageBarFor === conversationId
     && !isSttSessionRunning && !voiceTalkState.joined
@@ -8871,6 +8885,19 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         }),
       })
     }
+    // In an open room only the host puts something on; the others can open what is on.
+    if (watchAvailable && (watchTogether.canControl || (watchOn && watchHidden))) {
+      items.push({
+        key: 'watch-together',
+        label: watchTogetherCopy(uiLocale).name,
+        icon: <MonitorPlay size={21} strokeWidth={2} />,
+        active: watchOn,
+        onSelect: closeThen(() => {
+          if (watchOn && watchHidden) setWatchHiddenFor(null)
+          else setWatchSheetFor(conversationId ?? null)
+        }),
+      })
+    }
     if (pipMenuItem) {
       items.push({
         key: 'pip',
@@ -8916,6 +8943,10 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     voiceMessageAvailable,
     voiceTalkMenuItem,
     voiceTalkState.joined,
+    watchAvailable,
+    watchHidden,
+    watchOn,
+    watchTogether.canControl,
   ])
 
   const syncNativePipPlaybackState = useCallback((playing: boolean, scopedConversationId?: string) => {
@@ -9271,8 +9302,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const nativeChatBottomSpacerPx = Math.max(0, Math.round(effectiveNativeBottomBannerInsetPx))
   // The voice room's stage covers the top of the room: the chat starts below it.
   const baseChatPaddingTop = trialTopInsetPx && trialTopInsetPx > 0 ? `${trialTopInsetPx}px` : '0.625rem'
-  const chatPaddingTop = voiceRoomStageHeightPx > 0 && !(trialTopInsetPx && trialTopInsetPx > 0)
-    ? `${voiceRoomStageHeightPx + 10}px`
+  const roomTopHeightPx = voiceRoomStageHeightPx + watchHeightPx
+  const chatPaddingTop = roomTopHeightPx > 0 && !(trialTopInsetPx && trialTopInsetPx > 0)
+    ? `${roomTopHeightPx + 10}px`
     : baseChatPaddingTop
   const chatPaddingBottom = '0.625rem'
   useNoTextSelectionInRoom()
@@ -9616,10 +9648,31 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         {headerMode === 'conversation' ? (
           <div
             className="absolute inset-x-0 z-30"
-            style={{ top: "calc(54px + env(safe-area-inset-top, 0px))" }}
+            // Never over the player.
+            style={{ top: `calc(${54 + watchHeightPx}px + env(safe-area-inset-top, 0px))` }}
           >
             <CoinRoomBanner locale={coinLocale} />
           </div>
+        ) : null}
+
+        {watchShown && conversationId ? (
+          <WatchTogetherPanel
+            key={conversationId}
+            uiLocale={uiLocale}
+            topOffset="calc(54px + env(safe-area-inset-top, 0px))"
+            watch={watchTogether.watch}
+            canControl={watchTogether.canControl}
+            visible={isVisible}
+            hidden={watchHidden}
+            onHiddenChange={(next) => setWatchHiddenFor(next ? conversationId : null)}
+            sheetOpen={watchSheetFor === conversationId}
+            onSheetOpenChange={(next) => setWatchSheetFor(next ? conversationId : null)}
+            send={watchTogether.send}
+            typing={bottomBarLiftPx > 0}
+            inVoiceTalk={voiceTalkState.joined}
+            micHearsVideo={voiceTalkState.joined && !voiceTalkListenOnly && !nativeAudioRoute.earphonesConnected}
+            onHeightChange={setWatchHeightPx}
+          />
         ) : null}
 
         {/* Group voice talk: slides down from under the top bar while a call is live. */}
@@ -9629,7 +9682,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
             conversationTitle={displayConversationTitle || undefined}
             uiLocale={uiLocale}
             myLang={voiceTalkLang}
-            topOffset="calc(54px + env(safe-area-inset-top, 0px))"
+            topOffset={`calc(${54 + watchHeightPx}px + env(safe-area-inset-top, 0px))`}
+            tuckedAway={watchOn && !watchHidden && !isDuoCall && bottomBarLiftPx > 0}
             // A voice room: its stage is the screen, the chat runs below it. An open chat room keeps the strip.
             variant={isDuoCall ? 'duo' : isVoiceRoom ? 'room' : 'panel'}
             onHeightChange={setVoiceRoomStageHeightPx}

@@ -305,6 +305,8 @@ export type VoiceTalkPanelProps = {
   myLang: string
   /** Pixels from the top of the room screen to the bottom of the top bar. */
   topOffset: string
+  /** Out of the way while typing under a video that is being watched together: the chat has no room otherwise. */
+  tuckedAway?: boolean
   /** The room's call as this phone sees it; `connected` is a call this phone is in, `callId` the live call. */
   onAvailabilityChange?: (state: { live: boolean; joined: boolean; connected: boolean; callId: string | null; callStartedAtMs: number | null }) => void
   /** Who is in the room's live call (empty when none), for the room's "started a voice talk" message. */
@@ -1258,7 +1260,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
         {leaveDialog}
         {startDialog}
         {stageInviteDialog}
-        <div ref={roomStageRef} className="pointer-events-none absolute inset-x-0 z-30" style={{ top: props.topOffset }}>
+        <div ref={roomStageRef} className={`pointer-events-none absolute inset-x-0 z-30 ${props.tuckedAway ? 'hidden' : ''}`} style={{ top: props.topOffset }}>
           <VoiceRoomStage
             labels={{
               status: connectingNow || rejoining ? copy.connecting : (live || joined ? copy.live(onStage) : copy.idle),
@@ -1343,7 +1345,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     {stageInviteDialog}
     {incomingCard}
     {/* Flat across the top (owner, 2026-11-25): a strip flush under the top bar, edge to edge, not a floating card. */}
-    <div className="pointer-events-none absolute inset-x-0 z-30" style={{ top: props.topOffset }}>
+    <div className={`pointer-events-none absolute inset-x-0 z-30 ${props.tuckedAway ? 'hidden' : ''}`} style={{ top: props.topOffset }}>
       <motion.div
         layout
         drag="y"

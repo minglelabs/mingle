@@ -150,6 +150,7 @@ import {
 import {
   extractAndroidIntentBrowserFallbackUrl,
   shouldOpenNativeExternalUrl,
+  YOUTUBE_OPENS_OUTSIDE_SCRIPT,
 } from './src/externalNavigation';
 import {
   buildWebRestoreWebUrl,
@@ -2699,7 +2700,8 @@ function AppInner(): React.JSX.Element {
   }, [webUrl]);
   const nativeQaBridgeBootstrapScript = useMemo(
     () => buildNativeQaBridgeBootstrapScript(RUNTIME_QA_BRIDGE_ENABLED)
-      + buildNativeAccountHintScript(NATIVE_RUNTIME_CONFIG.accountHint),
+      + buildNativeAccountHintScript(NATIVE_RUNTIME_CONFIG.accountHint)
+      + YOUTUBE_OPENS_OUTSIDE_SCRIPT,
     [],
   );
   const webViewSource = useMemo(() => {
