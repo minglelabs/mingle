@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronUp, ListVideo, Pause, Play, SkipForward, X } from 'lucide-react'
 import { watchTogetherCopy } from '@/i18n/watch-together-copy'
 import type { KpopSong } from '@/lib/kpop-playlist'
@@ -41,7 +41,8 @@ export default function WatchTogetherPanel(props: WatchTogetherPanelProps) {
   const [busy, setBusy] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const watchRef = useRef(watch)
-  useEffect(() => { watchRef.current = watch }, [watch])
+  // Before the player's own effects: it starts at the room's second, not at 0.
+  useLayoutEffect(() => { watchRef.current = watch }, [watch])
   const expectedMs = useCallback(() => (watchRef.current ? expectedWatchMs(watchRef.current, Date.now()) : 0), [])
 
   // The voice talk and the chat start below it.
