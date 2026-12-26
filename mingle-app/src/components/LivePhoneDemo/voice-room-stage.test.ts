@@ -102,7 +102,9 @@ describe('the voice room stage', () => {
     // Only a voice room; an open chat room keeps the strip.
     expect(room).toContain("variant={isDuoCall ? 'duo' : isVoiceRoom ? 'room' : 'panel'}")
     expect(room).toContain("setVoiceRoomId(body.isVoiceRoom === true ? conversationId : null)")
-    expect(room).toContain('? `${voiceRoomStageHeightPx + 10}px`')
+    // Under the video being watched together too, when there is one.
+    expect(room).toContain('const roomTopHeightPx = voiceRoomStageHeightPx + watchHeightPx')
+    expect(room).toContain('? `${roomTopHeightPx + 10}px`')
     expect(read('src/components/LivePhoneDemo/VoiceTalkPanel.tsx')).toContain('<VoiceRoomStage')
     for (const locale of PRIMARY_UI_LOCALES) {
       const copy = voiceRoomCopy(locale)

@@ -506,6 +506,7 @@ model AppConversationChannel {
   members      AppConversationChannelMember[]
   invites      AppConversationChannelInvite[]
   voiceCalls   AppVoiceCall[]
+  watchSession AppWatchSession?
   joinRequests AppConversationJoinRequest[]
 
   @@unique([ownerUserId, sequenceNumber], map: "app_conversation_channels_owner_sequence_uidx")
@@ -1801,6 +1802,28 @@ model AppNotice {
 // unique index on channel_id WHERE status = 'live' in the migration), so
 // every member who joins while it is live lands in the same LiveKit room.
 // MVP caps participants at 8; every participant is a speaker.
+// Watching YouTube together in a room (src/server/watch-together.ts): at most
+// one per room, kept as "where it was at `anchorAt`", so every phone works out
+// the same second without the server ticking.
+model AppWatchSession {
+  channelId       String    @id @map("channel_id")
+  kind            String // "video" | "program" (the K-pop list, one song after another) | "off"
+  videoId         String?   @map("video_id")
+  title           String?
+  // Reported by the first player that loads it; null until then.
+  durationMs      Int?      @map("duration_ms")
+  // Into the video, or into the whole list.
+  positionMs      Int       @default(0) @map("position_ms")
+  playing         Boolean   @default(true)
+  startedByUserId String    @map("started_by_user_id")
+  anchorAt        DateTime  @default(now()) @map("anchor_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  channel AppConversationChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@map("app_watch_sessions")
+}
+
 model AppVoiceCall {
   id              String    @id @default(cuid())
   channelId       String    @map("channel_id")

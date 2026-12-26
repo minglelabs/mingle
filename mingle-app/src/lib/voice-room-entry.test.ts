@@ -29,7 +29,7 @@ describe("a voice room is always in a voice talk", () => {
 
   it("shows the voice talk panel as one flat strip across the top, not a floating card", () => {
     const panel = read("src/components/LivePhoneDemo/VoiceTalkPanel.tsx");
-    expect(panel).toContain('className="pointer-events-none absolute inset-x-0 z-30" style={{ top: props.topOffset }}');
+    expect(panel).toContain('pointer-events-none absolute inset-x-0 z-30 ${props.tuckedAway ? \'hidden\' : \'\'}`} style={{ top: props.topOffset }}>\n      <motion.div');
     expect(panel).toContain('className="pointer-events-auto overflow-hidden border-b border-gray-100 bg-white"');
     expect(panel).not.toContain("rounded-2xl border border-gray-100 bg-white/95");
   });
