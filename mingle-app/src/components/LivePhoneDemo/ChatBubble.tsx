@@ -1589,7 +1589,7 @@ function ChatBubble({
       className="text-[10px] font-medium text-black/[0.34]"
     />
   ) : null
-  // Read mark right by the bubble: Sent / Read in a 1:1 room, a count or a check in a group.
+  // Read mark right by the bubble: Unread / Read, with how many in a group.
   const bubbleReadReceipt = !isDraft && !isRecalled ? (
     <MessageReadReceipt
       senderUserId={utterance.speakerUserId}
@@ -1598,7 +1598,7 @@ function ChatBubble({
       createdAtMs={utterance.serverPersistedAtMs ?? utterance.createdAtMs}
       stored={typeof utterance.serverPersistedAtMs === 'number'}
       locale={uiLocale}
-      className="h-[9px]"
+      align={isOwnMessage ? 'right' : 'left'}
     />
   ) : null
 
@@ -1608,8 +1608,8 @@ function ChatBubble({
       data-chat-bubble-own-meta={isOwnMessage || undefined}
       data-chat-bubble-other-meta={isOwnMessage ? undefined : true}
       // Read mark over the time, on the bubble's bottom edge. Packed tight
-      // (9px mark line, 10px time lines, no gaps) so even read mark, date and
-      // time (three lines, 29px) stay within a one-line bubble.
+      // (13px mark line, 10px time lines, no gaps) so even read mark, date and
+      // time (three lines, 33px) stay within a one-line bubble.
       className={`flex shrink-0 flex-col self-end ${isOwnMessage ? 'items-end' : 'items-start'}`}
     >
       {bubbleReadReceipt}

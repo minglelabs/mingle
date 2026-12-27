@@ -32,56 +32,55 @@ export function countMessageUnreadMembers(input: {
   return unread
 }
 
-export type MessageReadMark =
-  | { kind: 'word'; word: 'sent' | 'read' | null }
-  | { kind: 'count'; unread: number }
+/** `unread`: how many have not read it, null when that is the one other person. `word` null: nothing yet, still being sent. */
+export type MessageReadMark = { word: 'unread' | 'read' | null; unread: number | null }
 
 /**
- * What stands beside a message. With one other person in the room it is a word
- * on the reader's own messages ("Sent", then "Read"): only people used to
- * KakaoTalk know what a bare 1 means (owner, 2026-12-28). The other person's
- * messages get nothing, as the reader is looking at them. With more people it is
- * how many have not read it, then a check.
+ * What stands beside a message: "Unread" / "Read", and in a group how many have
+ * not read it ("Unread 3"). A bare number means something only to people used
+ * to KakaoTalk (owner, 2026-12-28). In a room with one other person that
+ * person's messages get nothing, as the reader is looking at them.
  */
 export function resolveMessageReadMark(input: {
   members: ReadonlyArray<MessageReadReceiptMember>
   senderUserId: string
   createdAtMs: number
   viewerUserId: string | null
-  /** The server has the message; before that it is not "Sent" yet. */
+  /** The server has the message; before that one's own message says nothing. */
   stored: boolean
 }): MessageReadMark | null {
+  const isGroup = input.members.length > 2
+  const isOwn = input.senderUserId === input.viewerUserId
+  if (!isGroup && (!isOwn || input.members.length < 2)) return null
   const unread = countMessageUnreadMembers(input)
-  if (input.members.length > 2) return { kind: 'count', unread }
-  if (input.senderUserId !== input.viewerUserId) return null
-  if (input.members.length < 2) return null
-  return { kind: 'word', word: !input.stored ? null : unread > 0 ? 'sent' : 'read' }
+  return {
+    word: isOwn && !input.stored ? null : unread > 0 ? 'unread' : 'read',
+    unread: isGroup ? unread : null,
+  }
 }
 
 export type MessageReadReceiptCopy = {
-  // Under the reader's own message in a 1:1 room until the other person reads it.
-  sent: string
+  // Until everyone it was sent to has read it; a group adds how many have not.
+  unread: string
   read: string
-  // Accessible label for the numeric badge; {count} is replaced.
-  unreadLabel: string
 }
 
 const MESSAGE_READ_RECEIPT_COPY_BY_LOCALE = {
-  ko: { sent: '전송됨', read: '읽음', unreadLabel: '{count}명 안 읽음' },
-  en: { sent: 'Sent', read: 'Read', unreadLabel: '{count} unread' },
-  ja: { sent: '送信済み', read: '既読', unreadLabel: '未読 {count}人' },
-  'zh-CN': { sent: '已发送', read: '已读', unreadLabel: '{count}人未读' },
-  'zh-TW': { sent: '已傳送', read: '已讀', unreadLabel: '{count}人未讀' },
-  fr: { sent: 'Envoyé', read: 'Lu', unreadLabel: '{count} non lu(s)' },
-  de: { sent: 'Gesendet', read: 'Gelesen', unreadLabel: '{count} ungelesen' },
-  es: { sent: 'Enviado', read: 'Leído', unreadLabel: '{count} sin leer' },
-  pt: { sent: 'Enviada', read: 'Lida', unreadLabel: '{count} não leram' },
-  it: { sent: 'Inviato', read: 'Letto', unreadLabel: '{count} non letto' },
-  ru: { sent: 'Отправлено', read: 'Прочитано', unreadLabel: 'Не прочитали: {count}' },
-  ar: { sent: 'تم الإرسال', read: 'تمت القراءة', unreadLabel: 'لم يقرأها {count}' },
-  hi: { sent: 'भेजा गया', read: 'पढ़ा गया', unreadLabel: '{count} ने नहीं पढ़ा' },
-  th: { sent: 'ส่งแล้ว', read: 'อ่านแล้ว', unreadLabel: 'ยังไม่อ่าน {count} คน' },
-  vi: { sent: 'Đã gửi', read: 'Đã xem', unreadLabel: '{count} người chưa xem' },
+  ko: { unread: '안 읽음', read: '읽음' },
+  en: { unread: 'Unread', read: 'Read' },
+  ja: { unread: '未読', read: '既読' },
+  'zh-CN': { unread: '未读', read: '已读' },
+  'zh-TW': { unread: '未讀', read: '已讀' },
+  fr: { unread: 'Non lu', read: 'Lu' },
+  de: { unread: 'Ungelesen', read: 'Gelesen' },
+  es: { unread: 'No leído', read: 'Leído' },
+  pt: { unread: 'Não lida', read: 'Lida' },
+  it: { unread: 'Non letto', read: 'Letto' },
+  ru: { unread: 'Не прочитано', read: 'Прочитано' },
+  ar: { unread: 'لم تُقرأ', read: 'تمت القراءة' },
+  hi: { unread: 'नहीं पढ़ा', read: 'पढ़ा गया' },
+  th: { unread: 'ยังไม่อ่าน', read: 'อ่านแล้ว' },
+  vi: { unread: 'Chưa xem', read: 'Đã xem' },
 } satisfies Record<LegalDocumentLocale, MessageReadReceiptCopy>
 
 export function resolveMessageReadReceiptCopy(uiLocale: string): MessageReadReceiptCopy {
