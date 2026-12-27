@@ -6746,3 +6746,7 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
 - `2026-12-28-comment-notification-shows-its-post` | Owner: "댓글에 답글을 남겼습니다 알림 보고 들어갔는데 … 전혀 다른 포스팅의 화면에서 댓글이 떴어 … 해당 포스팅이 떠 있는 상태에서 댓글이 떠야 되는데 뒤로 가게 해도 완전 별개의 포스팅이 나오더라고"
   - **Cause.** With the feed already open and scrolled down, the linked post was loaded as the first card, but the feed kept its old position and opened that many cards further down. Only the comments were the right ones.
   - **Now** a post opened from a notification (push or the bell's list) is the card on screen, and its comments open over it once it is there. The same when a second notification comes for the same post after scrolling on, for a like on it, and when a refresh had dropped the post from the list.
+- `2026-12-28-read-words-in-one-to-one` | Owner: "1대1 대화방에서는 안 읽으면 1 띄워주고 읽으면 체크로 하잖아. 그거 그냥 읽음으로 바꿀까? … 1이라는 게 뭔지 모르는 사람들이 되게 많아"
+  - In a room with one other person, one's own message says `전송됨` ("Sent") and then `읽음` ("Read"), in all 15 languages, in the time's gray. `전송됨` appears once the server has the message. The other person's messages carry no mark (it was always a check).
+  - A group keeps the number of people who have not read it, then the check.
+  - The word was dropped on 11-12 because it shared one line with the time. The mark now has its own line over the time, so the longer word costs almost no width; both words hold the width, so the bubble does not re-wrap when one becomes the other.
