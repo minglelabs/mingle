@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createDeepLinkCommentLatch,
+  linkedPostIndex,
   createFeedRestoreSession,
   planFeedStart,
   FEED_DURABLE_RESTORE_TTL_MS,
@@ -98,6 +99,17 @@ describe("planFeedStart (deep link precedence)", () => {
     expect(
       planFeedStart({ deepLinkPostId: null, startPostId: null, saved: { activePostId: null, posts: {} } }).kind,
     ).toBe("top");
+  });
+});
+
+describe("linkedPostIndex (the linked post is the one on screen)", () => {
+  const posts = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "b" }];
+  it("finds the post wherever the reader is, and -1 when the list lost it", () => {
+    expect(linkedPostIndex(posts, "b", 2)).toBe(1);
+    expect(linkedPostIndex(posts, "x", 2)).toBe(-1);
+  });
+  it("stays on a later appearance that is already on screen", () => {
+    expect(linkedPostIndex(posts, "b", 3)).toBe(3);
   });
 });
 

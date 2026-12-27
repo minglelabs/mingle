@@ -29,6 +29,7 @@ import {
   createDeepLinkCommentLatch,
   createFeedRestoreSession,
   feedSourceCacheKey,
+  linkedPostIndex,
   planFeedStart,
   type FeedPostViewState,
 } from "@/components/feed/feed-restore-state";
@@ -39,12 +40,13 @@ import type { FeedSource } from "@/lib/feed-routes";
 import { feedHref, userProfileHref } from "@/lib/feed-routes";
 import { buildNativeAwareTabHref, buildNativeAwareTabPath } from "@/lib/tab-navigation";
 import type { AppDictionary, AppLocale } from "@/i18n";
+import { NATIVE_PUSH_TAP_EVENT, parseNativePushTapRequest } from "@/lib/native-push-tap";
 import { postForegroundTone } from "@/lib/post-backgrounds";
 import { useUnreadNotifications } from "@/components/notifications/use-unread-notifications";
 import { ChevronLeft, Loader2, Menu, SquarePen } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 type FeedShellProps = {
   locale: string;
@@ -285,6 +287,15 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
     return () => observer.disconnect();
   }, [scrollEl]);
 
+  // A list being loaded starts over: its linked or remembered post is placed
+  // first. Kept, the old position opened the new list as many cards down as the
+  // reader had been, on a post nobody asked for (owner, 2026-12-28).
+  useLayoutEffect(() => {
+    if (phase !== "loading") return;
+    setActive(0);
+    setRestoreReady(false);
+  }, [phase, setActive]);
+
   // ── Apply the start position once the list is on screen, then allow writes ──
   useEffect(() => {
     if (restoreReady || phase !== "ready" || posts.length === 0 || !scrollEl) return;
@@ -327,14 +338,74 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
     () => createDeepLinkCommentLatch(deepLinkPostId, deepLinkCommentId),
     [deepLinkPostId, deepLinkCommentId],
   );
+  // Puts a linked post on screen, wherever the reader had scrolled to. False when the list does not have it.
+  const showLinkedPost = useCallback(
+    (postId: string): boolean => {
+      const index = linkedPostIndex(posts, postId, activeIndexRef.current);
+      if (index === -1) return false;
+      setActive(index);
+      onVisibleIndexChange(index);
+      if (scrollEl) scrollEl.scrollTop = index * cardPixelHeight();
+      return true;
+    },
+    [posts, setActive, onVisibleIndexChange, scrollEl, cardPixelHeight],
+  );
+  // The link the list was last asked for, and the comment link that already had its one reload.
+  const listLinkRef = useRef(deepLinkPostId);
+  const reloadedForRef = useRef<object | null>(null);
   useEffect(() => {
+    if (listLinkRef.current !== deepLinkPostId) {
+      // Another post was opened (a notification): the list is about to load with
+      // it first. Whatever was open belongs to the post being left.
+      listLinkRef.current = deepLinkPostId;
+      setCommentPostId(null);
+      setActionPostId(null);
+      setZoomSrc(null);
+      return;
+    }
+    // The sheet waits for its own post: over the old list it would open on whichever post was on screen.
+    if (phase !== "ready" || !scrollEl) return;
+    if (deepLinkUnavailable) reloadedForRef.current = commentLatch;
     const hit = commentLatch.take((id) => posts.some((p) => p.id === id));
-    if (!hit) return;
+    if (!hit) {
+      // Linked again after a refresh dropped the post from the list: load it back, once.
+      if (!commentLatch.consumed && reloadedForRef.current !== commentLatch) {
+        reloadedForRef.current = commentLatch;
+        refresh();
+      }
+      return;
+    }
+    showLinkedPost(hit.postId);
     setCommentPostId(hit.postId);
     setInitialCommentId(hit.commentId);
     // Drop `commentId` from the URL so a later re-render / return cannot reopen it.
     router.replace(homeFeedUrl({ postId: hit.postId }), { scroll: false });
-  }, [commentLatch, posts, router, homeFeedUrl]);
+  }, [commentLatch, posts, phase, scrollEl, deepLinkPostId, deepLinkUnavailable, refresh, showLinkedPost, router, homeFeedUrl]);
+
+  // The same post linked again without a comment (a like): the address does not
+  // change, so nothing above runs, and the reader may be on another post by now.
+  const reopenLinkedPost = useCallback(() => {
+    if (!deepLinkPostId || phase !== "ready") return;
+    setCommentPostId(null);
+    setActionPostId(null);
+    setZoomSrc(null);
+    if (!showLinkedPost(deepLinkPostId)) refresh();
+  }, [deepLinkPostId, phase, showLinkedPost, refresh]);
+  useEffect(() => {
+    if (!deepLinkPostId) return;
+    const onPushTap = (event: Event) => {
+      const request = parseNativePushTapRequest((event as CustomEvent<unknown>).detail);
+      if (!request) return;
+      const target = new URL(request.path, window.location.origin);
+      if (target.pathname !== `/${locale}/feed` || target.searchParams.get("commentId")) return;
+      if (target.searchParams.get("postId") === deepLinkPostId) {
+        setNotificationsOpen(false);
+        reopenLinkedPost();
+      }
+    };
+    window.addEventListener(NATIVE_PUSH_TAP_EVENT, onPushTap);
+    return () => window.removeEventListener(NATIVE_PUSH_TAP_EVENT, onPushTap);
+  }, [deepLinkPostId, locale, reopenLinkedPost]);
 
   // Notify the linked-post-gone / remembered-post-gone case.
   useEffect(() => {
@@ -453,12 +524,16 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
       const id = postId.trim();
       if (!id) return;
       setNotificationsOpen(false);
+      if (id === deepLinkPostId && !commentId?.trim()) {
+        reopenLinkedPost();
+        return;
+      }
       // feedHref pins this post first; with a commentId its comment sheet opens on it.
       // Replace, not push: the comment sheet is a sheet over the home tab, not
       // a new screen, so it must not leave a feed entry to swipe "back" into.
       router.replace(homeFeedUrl({ postId: id, commentId: commentId?.trim() || null }), { scroll: false });
     },
-    [router, homeFeedUrl],
+    [router, homeFeedUrl, deepLinkPostId, reopenLinkedPost],
   );
 
   // ── Pull to refresh: drag down on the first card of the home feed ──
