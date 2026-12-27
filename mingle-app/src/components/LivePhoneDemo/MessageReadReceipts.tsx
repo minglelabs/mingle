@@ -74,45 +74,33 @@ function ReadReceiptRoom({ conversationId, active, viewerUserId, children }: {
   return <Room.Provider value={value}>{children}</Room.Provider>
 }
 
-// Over the bubble's "5m ago", in the same size: "Sent" / "Read" on one's own
-// messages in a 1:1 room; in a group how many have not read it, then a check.
-export function MessageReadReceipt({ senderUserId, createdAtMs, stored, locale, className }: {
-  senderUserId?: string | null; createdAtMs?: number; stored: boolean; locale: string; className?: string
+// Over the bubble's "5m ago", in the same size: "Unread" / "Read", in a group
+// with how many have not read it ("Unread 3").
+export function MessageReadReceipt({ senderUserId, createdAtMs, stored, locale, align }: {
+  senderUserId?: string | null; createdAtMs?: number; stored: boolean; locale: string; align: 'left' | 'right'
 }) {
   const room = useContext(Room)
   if (!room || !senderUserId || typeof createdAtMs !== 'number' || !Number.isFinite(createdAtMs)) return null
   const mark = resolveMessageReadMark({ members: room.members, senderUserId, createdAtMs, viewerUserId: room.viewerUserId, stored })
   if (!mark) return null
   const copy = resolveMessageReadReceiptCopy(locale)
-  if (mark.kind === 'word') {
-    return (
-      <span
-        data-chat-bubble-read-receipt={mark.word ?? 'sending'}
-        // A little taller than the check: a word sits on the time's line otherwise
-        // (Thai and Hindi marks ran into it). With a dated time it is still 33px, a one-line bubble.
-        className="inline-grid h-[13px] shrink-0 items-start justify-items-end whitespace-nowrap text-[10px] font-medium leading-none text-black/[0.34]"
-      >
-        {/* Both words hold the column's width, so the bubble does not re-wrap when one becomes the other. */}
-        {[copy.sent, copy.read].map((word) => (
-          <span key={word} aria-hidden="true" className="invisible col-start-1 row-start-1">{word}</span>
-        ))}
-        {mark.word ? <span className="col-start-1 row-start-1">{copy[mark.word]}</span> : null}
-      </span>
-    )
-  }
-  const { unread } = mark
+  const unread = mark.unread ? `${copy.unread} ${mark.unread}` : copy.unread
   return (
     <span
-      data-chat-bubble-read-receipt
-      role="img"
-      aria-label={unread > 0 ? copy.unreadLabel.replace('{count}', String(unread)) : copy.read}
-      className={`inline-flex shrink-0 items-center whitespace-nowrap text-[10px] font-medium leading-none tabular-nums ${unread > 0 ? 'text-amber-500' : 'text-black/[0.34]'}${className ? ` ${className}` : ''}`}
+      data-chat-bubble-read-receipt={mark.word ?? 'sending'}
+      // A little taller than its letters: a word sits on the time's line otherwise
+      // (Thai and Hindi marks ran into it). With a dated time it is still 33px, a one-line bubble.
+      className={`inline-grid h-[13px] shrink-0 items-start whitespace-nowrap text-[10px] font-medium leading-none tabular-nums text-black/[0.34] ${align === 'right' ? 'justify-items-end' : 'justify-items-start'}`}
     >
-      {unread > 0 ? unread : (
-        <svg aria-hidden="true" viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M2.2 6.4 4.8 9 9.8 3.2" />
-        </svg>
-      )}
+      {/* Both words hold the column's width, so the bubble does not re-wrap when one becomes the other. */}
+      {[unread, copy.read].map((word) => (
+        <span key={word} aria-hidden="true" className="invisible col-start-1 row-start-1">{word}</span>
+      ))}
+      {mark.word ? (
+        <span className={`col-start-1 row-start-1${mark.word === 'unread' ? ' text-amber-500' : ''}`}>
+          {mark.word === 'unread' ? unread : copy.read}
+        </span>
+      ) : null}
     </span>
   )
 }
