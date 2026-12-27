@@ -222,6 +222,14 @@ export function planFeedStart(options: {
 }
 
 /**
+ * Where a linked post is in the list: the card on screen when that is the
+ * post, else its first appearance, or -1.
+ */
+export function linkedPostIndex(posts: readonly { id: string }[], postId: string, activeIndex: number): number {
+  return posts[activeIndex]?.id === postId ? activeIndex : posts.findIndex((post) => post.id === postId);
+}
+
+/**
  * Opens a deep-linked comment sheet (`?commentId=`) exactly once: the first
  * time its post is on screen. Later list changes (load more, patches) and a
  * closed sheet never reopen it.

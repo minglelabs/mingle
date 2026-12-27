@@ -6743,3 +6743,6 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - While typing, only the picture stays on top of the chat. In a voice talk the video is quieter where the phone allows it (not on the iPhone). With an open microphone and no earphones, the line under the video says to use earphones.
   - App builds before this one cannot open YouTube outside the app, so links in the player do nothing there.
   - Not checked yet on a phone: the video's sound together with a live voice talk.
+- `2026-12-28-comment-notification-shows-its-post` | Owner: "댓글에 답글을 남겼습니다 알림 보고 들어갔는데 … 전혀 다른 포스팅의 화면에서 댓글이 떴어 … 해당 포스팅이 떠 있는 상태에서 댓글이 떠야 되는데 뒤로 가게 해도 완전 별개의 포스팅이 나오더라고"
+  - **Cause.** With the feed already open and scrolled down, the linked post was loaded as the first card, but the feed kept its old position and opened that many cards further down. Only the comments were the right ones.
+  - **Now** a post opened from a notification (push or the bell's list) is the card on screen, and its comments open over it once it is there. The same when a second notification comes for the same post after scrolling on, for a like on it, and when a refresh had dropped the post from the list.
