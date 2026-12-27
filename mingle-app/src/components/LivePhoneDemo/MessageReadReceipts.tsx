@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { buildClientApiPath } from '@/lib/api-contract'
 import {
   MESSAGE_READ_RECEIPTS_REFRESH_EVENT,
-  countMessageUnreadMembers,
+  resolveMessageReadMark,
   resolveMessageReadReceiptCopy,
   type MessageReadReceiptMember,
 } from '@/lib/message-read-receipts'
@@ -74,15 +74,33 @@ function ReadReceiptRoom({ conversationId, active, viewerUserId, children }: {
   return <Room.Provider value={value}>{children}</Room.Provider>
 }
 
-// Next to the bubble's "5m ago", in the same size: the number of members who
-// haven't read the message yet, or a check once everyone has.
-export function MessageReadReceipt({ senderUserId, createdAtMs, locale, className }: {
-  senderUserId?: string | null; createdAtMs?: number; locale: string; className?: string
+// Over the bubble's "5m ago", in the same size: "Sent" / "Read" on one's own
+// messages in a 1:1 room; in a group how many have not read it, then a check.
+export function MessageReadReceipt({ senderUserId, createdAtMs, stored, locale, className }: {
+  senderUserId?: string | null; createdAtMs?: number; stored: boolean; locale: string; className?: string
 }) {
   const room = useContext(Room)
   if (!room || !senderUserId || typeof createdAtMs !== 'number' || !Number.isFinite(createdAtMs)) return null
-  const unread = countMessageUnreadMembers({ members: room.members, senderUserId, createdAtMs, viewerUserId: room.viewerUserId })
+  const mark = resolveMessageReadMark({ members: room.members, senderUserId, createdAtMs, viewerUserId: room.viewerUserId, stored })
+  if (!mark) return null
   const copy = resolveMessageReadReceiptCopy(locale)
+  if (mark.kind === 'word') {
+    return (
+      <span
+        data-chat-bubble-read-receipt={mark.word ?? 'sending'}
+        // A little taller than the check: a word sits on the time's line otherwise
+        // (Thai and Hindi marks ran into it). With a dated time it is still 33px, a one-line bubble.
+        className="inline-grid h-[13px] shrink-0 items-start justify-items-end whitespace-nowrap text-[10px] font-medium leading-none text-black/[0.34]"
+      >
+        {/* Both words hold the column's width, so the bubble does not re-wrap when one becomes the other. */}
+        {[copy.sent, copy.read].map((word) => (
+          <span key={word} aria-hidden="true" className="invisible col-start-1 row-start-1">{word}</span>
+        ))}
+        {mark.word ? <span className="col-start-1 row-start-1">{copy[mark.word]}</span> : null}
+      </span>
+    )
+  }
+  const { unread } = mark
   return (
     <span
       data-chat-bubble-read-receipt

@@ -1589,13 +1589,14 @@ function ChatBubble({
       className="text-[10px] font-medium text-black/[0.34]"
     />
   ) : null
-  // Read mark (a check, or how many have not read it) right by the bubble.
+  // Read mark right by the bubble: Sent / Read in a 1:1 room, a count or a check in a group.
   const bubbleReadReceipt = !isDraft && !isRecalled ? (
     <MessageReadReceipt
       senderUserId={utterance.speakerUserId}
       // Not yet stored → nobody can have read it; createdAtMs (device
       // clock) is only a stand-in until the server time arrives.
       createdAtMs={utterance.serverPersistedAtMs ?? utterance.createdAtMs}
+      stored={typeof utterance.serverPersistedAtMs === 'number'}
       locale={uiLocale}
       className="h-[9px]"
     />
