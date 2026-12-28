@@ -32,9 +32,9 @@ type PrismaTx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 type RoomChange = { sessionKey: string | null; listsToo: boolean; inTalk: Map<string, boolean> };
 
 function bindTx(tx: PrismaTx, change: RoomChange): VoiceTx {
-  // Only a call the room was told of ("<name> started a voice talk") says who
-  // comes and goes: not Royce's room, whose talk is always on, nor the hidden
-  // room of a 1:1 voice talk from a post.
+  // The message "<name> started a voice talk" of this call. None in Royce's
+  // room, whose talk is always on, nor in the hidden room of a 1:1 voice talk
+  // from a post.
   const announced = async (channelId: string, callId: string) => {
     const channel = await tx.appConversationChannel.findUnique({
       where: { id: channelId },
@@ -205,7 +205,14 @@ function bindTx(tx: PrismaTx, change: RoomChange): VoiceTx {
       change.listsToo = true;
     },
     async recordPresence(input) {
-      const room = await announced(input.channelId, input.callId);
+      // A voice room always says who comes and goes, Royce's too (owner,
+      // 2026-12-28); a chat room only of a talk it was told of, and the last
+      // one out of that leaves the card of the ended talk instead.
+      const channel = await tx.appConversationChannel.findUnique({
+        where: { id: input.channelId },
+        select: { sessionKey: true, isVoiceRoom: true },
+      });
+      const room = channel?.isVoiceRoom ? channel : input.last ? null : await announced(input.channelId, input.callId);
       if (!room) return;
       await tx.appEventLog.create({
         data: {

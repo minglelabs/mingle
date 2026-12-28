@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ sessionKey: vi.fn(), rejoin: vi.fn(), leaveRoom: vi.fn(), stage: { hostUserId: "host" } as { hostUserId: string; open?: boolean } }));
+const mocks = vi.hoisted(() => ({ sessionKey: vi.fn(), rejoin: vi.fn(), leaveRoom: vi.fn(), stage: { hostUserId: "host" } as { hostUserId: string; alwaysOn?: boolean } }));
 const later = vi.hoisted(() => vi.fn());
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), after: () => undefined }));
 vi.mock("next-auth", () => ({ getServerSession: async () => null }));
@@ -75,7 +75,7 @@ describe("leaving the talk of a voice room", () => {
 
 describe("the host's invitation to the stage", () => {
   const stage = async (user: string, body: object) => await (await postVoiceCallStageResponse(request(user, body), "room")).json() as {
-    invited: string | null; changed: object | null; call: { participants: Array<{ userId: string; role: string; invited?: boolean }> };
+    invited: string | null; changed: object | null; call: { participants: Array<{ userId: string; role: string; invited?: boolean; inviteResult?: string }> };
   };
 
   it("shows as a question to the listener, who answers it", async () => {
@@ -85,5 +85,15 @@ describe("the host's invitation to the stage", () => {
     const answered = await stage("guest", { action: "accept_invite" });
     expect(answered.changed).toEqual({ userId: "guest", role: "speaker" });
     expect(answered.call.participants.find((participant) => participant.userId === "guest")?.invited).toBeUndefined();
+  });
+
+  it("tells the host, and nobody else, that the listener said no", async () => {
+    await stage("host", { action: "invite", userId: "guest" });
+    const said = await stage("guest", { action: "decline_invite" });
+    const guestIn = (answer: typeof said) => answer.call.participants.find((participant) => participant.userId === "guest");
+    expect(guestIn(said)?.inviteResult).toBeUndefined();
+    const asked = guestIn(await stage("host", { action: "lower" }));
+    expect(asked).toMatchObject({ role: "listener", inviteResult: "declined" });
+    expect(asked?.invited).toBeUndefined();
   });
 });

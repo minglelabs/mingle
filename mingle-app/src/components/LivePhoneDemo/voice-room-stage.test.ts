@@ -64,6 +64,15 @@ describe('the voice room stage', () => {
     expect(outside).toContain(labels.quiet)
   })
 
+  it('shows the host who said no, and who wants to come up with the button for it', () => {
+    const html = render({ isHost: true, viewerUserId: 'host', note: 'Ken님이 초대를 거절했어요', noteQuiet: true, listeners: [{ userId: 'l1', name: 'Ken', image: null, handRaised: false, inviteResult: 'declined' }],
+      handRequest: { userId: 'l2', text: 'Ana님이 무대에 올라오고 싶어 해요', accept: '올리기' } })
+    expect(html).toContain('data-invite-result="declined"')
+    expect(html).toContain('Ken님이 초대를 거절했어요')
+    expect(html).toContain('data-qa="voice-room-hand-accept"')
+    expect(render()).not.toContain('data-qa="voice-room-hand-request"')
+  })
+
   it('shows the host who was invited and has not answered yet', () => {
     const waiting = render({ isHost: true, viewerUserId: 'host', listeners: [{ userId: 'l1', name: 'Ken', image: null, handRaised: false, invited: true }] })
     expect(waiting).toContain('data-invited="1"')

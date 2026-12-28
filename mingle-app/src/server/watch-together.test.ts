@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ row: null as Record<string, unknown> | null, channel: vi.fn(), royce: vi.fn(), operators: vi.fn() }))
+const m = vi.hoisted(() => ({ row: null as Record<string, unknown> | null, channel: vi.fn(), royce: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({ prisma: {
   appConversationChannel: { findUnique: m.channel },
   user: { findUnique: async ({ where }: { where: { id: string } }) => ({ name: `name-${where.id}` }) },
@@ -16,20 +16,18 @@ vi.mock('@/lib/prisma', () => ({ prisma: {
   },
 } }))
 vi.mock('@/server/voice/royce-room', () => ({ resolveRoyceRoomHost: m.royce }))
-vi.mock('@/server/voice/royce-room-operator', () => ({ readOperatorsInRoyceRoom: m.operators }))
 
 import { KPOP_PLAYLIST } from '@/lib/kpop-playlist'
 import { changeWatch, readWatch, readWatchAction, readWatchRoom } from './watch-together'
 
 const NOW = Date.parse('2026-12-26T12:00:00Z')
-const chat = { hostUserId: null, alwaysOn: false }
-const open = { hostUserId: 'host', alwaysOn: false }
-const royce = { hostUserId: 'royce', alwaysOn: true }
+const chat = { hostUserId: null }
+const open = { hostUserId: 'host' }
+const royce = { hostUserId: 'royce' }
 const change = (room: typeof chat | typeof open | typeof royce, userId: string, action: Parameters<typeof changeWatch>[0]['action'], now = NOW) => changeWatch({ conversationId: 'c', room, userId, action, now })
 
 beforeEach(() => {
   m.row = null
-  m.operators.mockResolvedValue([])
   m.royce.mockResolvedValue(null)
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ title: 'A video' })))
 })
@@ -92,34 +90,14 @@ describe('the K-pop list', () => {
 })
 
 describe("Royce's room", () => {
-  it('always has the list on, the same for everyone, which guests cannot change', async () => {
-    const [one, two] = await Promise.all([readWatch('c', royce, 'guest', NOW), readWatch('c', royce, 'royce', NOW)])
-    expect(one).toMatchObject({ canControl: false, watch: { kind: 'program', playing: true, byName: 'name-royce' } })
-    expect(two.canControl).toBe(true)
-    expect(two.watch).toEqual(one.watch)
-    expect(m.row).toBeNull()
-  })
-  it('names the operator account that sits there', async () => {
-    m.operators.mockResolvedValue([{ userId: 'op', name: '하은' }])
-    expect((await readWatch('c', royce, 'guest', NOW)).watch?.byName).toBe('하은')
-  })
-  it('stays off once Royce turns it off, until Royce plays the list again', async () => {
-    await change(royce, 'royce', { action: 'stop' })
-    expect((await readWatch('c', royce, 'guest', NOW + 9e7)).watch).toBeNull()
+  it('has nothing on by itself, and only Royce puts something on', async () => {
+    expect(await readWatch('c', royce, 'guest', NOW)).toEqual({ watch: null, canControl: false })
+    expect(await change(royce, 'guest', { action: 'play_songs' })).toEqual({ ok: false, error: 'forbidden' })
     await change(royce, 'royce', { action: 'play_songs' })
-    expect((await readWatch('c', royce, 'guest', NOW)).watch).not.toBeNull()
-  })
-  it('pauses in the song it is at, with a number the column can hold', async () => {
-    const before = (await readWatch('c', royce, 'royce', NOW)).watch
-    await change(royce, 'royce', { action: 'pause' })
-    expect(m.row!.positionMs as number).toBeLessThan(2 ** 31 - 1)
-    expect((await readWatch('c', royce, 'royce', NOW + 500_000)).watch).toMatchObject({ videoId: before!.videoId, positionMs: before!.positionMs, playing: false })
-  })
-  it('goes back to the list when a video of Royce is over', async () => {
-    await change(royce, 'royce', { action: 'play_link', link: 'https://youtu.be/9bZkp7q19f0' })
-    await change(royce, 'guest', { action: 'duration', videoId: '9bZkp7q19f0', durationMs: 10_000 })
-    expect((await readWatch('c', royce, 'guest', NOW + 5_000)).watch?.kind).toBe('video')
-    expect((await readWatch('c', royce, 'guest', NOW + 60_000)).watch?.kind).toBe('program')
+    expect((await readWatch('c', royce, 'guest', NOW)).watch).toMatchObject({ kind: 'program', byName: 'name-royce' })
+    await change(royce, 'royce', { action: 'stop' })
+    expect((await readWatch('c', royce, 'guest', NOW)).watch).toBeNull()
+    expect(m.row).toBeNull()
   })
 })
 

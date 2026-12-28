@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildVoiceCaptionClientMessageId, voiceCaptionLineStartedAtMs } from '@/lib/voice-caption'
 import { awaitedVoiceCallMessageId, buildVoiceCallInviteMessageClientId, normalizeVoiceCallMessage, resolveVoiceCallMessageState, voiceCallMessageOf } from '@/lib/voice-call-message'
-import { mergeVoiceTalkNotices, normalizeVoiceTalkNotices, visibleVoiceTalkNotices, type VoiceTalkNotice } from '@/lib/voice-talk-notice'
+import { mergeVoiceTalkNotices, normalizeVoiceTalkNotices, visibleVoiceTalkNotices, voiceTalkNoticesSinceJoining, type VoiceTalkNotice } from '@/lib/voice-talk-notice'
 import { compareUtteranceOrder } from '@/components/LivePhoneDemo/utterance-order'
 import { localizeFixedMessagePreview } from '@/i18n/fixed-message-preview-copy'
 import { newLineId } from '../../../mingle-voice-agent/app-report'
@@ -13,6 +13,14 @@ describe('voice talk notices', () => {
     const list = [notice('1', 'joined', 1000), notice('2', 'left', 50_000), notice('3', 'joined', 55_000), notice('4', 'left', 90_000), notice('5', 'joined', 200_000)]
     expect(visibleVoiceTalkNotices(list).map((n) => n.id)).toEqual(['1', '4', '5'])
     expect(visibleVoiceTalkNotices([notice('1', 'left', 1000), notice('2', 'joined', 2000, 'other')])).toHaveLength(2)
+  })
+  it('leaves out the drop of someone alone, whose return starts a new call', () => {
+    expect(visibleVoiceTalkNotices([notice('1', 'left', 1000), { ...notice('2', 'joined', 4000), callId: 'd' }])).toEqual([])
+  })
+  it('shows a visitor of a voice room who comes and goes from their own coming in on', () => {
+    const list = [notice('1', 'joined', 1, 'x'), notice('2', 'joined', 2, 'me'), notice('3', 'left', 3, 'x'), notice('4', 'joined', 4, 'me'), notice('5', 'joined', 5, 'y')]
+    expect(voiceTalkNoticesSinceJoining(list, 'me').map((n) => n.id)).toEqual(['4', '5'])
+    expect(voiceTalkNoticesSinceJoining(list, 'stranger')).toEqual([])
   })
   it('keeps older notices when a newer page of the room comes', () => {
     const old = [notice('1', 'joined', 1000)]

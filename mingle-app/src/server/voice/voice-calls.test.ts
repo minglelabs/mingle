@@ -253,8 +253,17 @@ describe("who comes and goes in a call", () => {
     expect(store.presence).toEqual([
       { callId: call.id, userId: "b", kind: "joined" },
       { callId: call.id, userId: "a", kind: "left" },
+      // Drawn in a voice room only: a chat room has the card of the ended talk.
+      { callId: call.id, userId: "b", kind: "left", last: true },
     ]);
     expect(store.endedEvents).toMatchObject([{ callId: call.id, lastUserId: "b" }]);
+  });
+
+  it("tells of the first one in too, where the call is always on", async () => {
+    const store = createMemoryVoiceStore();
+    await joinVoiceCall(store, { channelId: "ch", userId: "a", lang: "ko", interpretOn: false, stage: { hostUserId: "host", alwaysOn: true } });
+    await leaveVoiceCall(store, { channelId: "ch", userId: "a" });
+    expect(store.presence).toMatchObject([{ userId: "a", kind: "joined" }, { userId: "a", kind: "left", last: true }]);
   });
 
   it("does not say twice what the media server reports too", async () => {

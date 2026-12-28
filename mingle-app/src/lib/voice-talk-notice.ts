@@ -36,12 +36,24 @@ export function mergeVoiceTalkNotices(current: VoiceTalkNotice[], incoming: Voic
   return changed ? [...byId.values()].sort((a, b) => a.atMs - b.atMs) : current
 }
 
-/** The lines to draw: a drop and its return a moment later are both left out. */
+/**
+ * What a visitor of a voice room reads: from their own coming in on, as in a
+ * live room (people come and go there all day). Its host reads all of it.
+ */
+export function voiceTalkNoticesSinceJoining(notices: VoiceTalkNotice[], viewerUserId: string): VoiceTalkNotice[] {
+  const joinedAt = notices.findLastIndex((notice) => notice.userId === viewerUserId && notice.kind === 'joined')
+  return joinedAt < 0 ? [] : notices.slice(joinedAt)
+}
+
+/**
+ * The lines to draw: a drop and its return a moment later are both left out,
+ * also when the return started a new call (whoever drops alone ends the old one).
+ */
 export function visibleVoiceTalkNotices(notices: readonly VoiceTalkNotice[]): VoiceTalkNotice[] {
   const hidden = new Set<string>()
   const lastLeft = new Map<string, VoiceTalkNotice>()
   for (const notice of notices) {
-    const key = `${notice.callId}:${notice.userId}`
+    const key = notice.userId
     if (notice.kind === 'left') { lastLeft.set(key, notice); continue }
     const left = lastLeft.get(key)
     if (left && notice.atMs - left.atMs <= VOICE_TALK_RECONNECT_MS) { hidden.add(left.id); hidden.add(notice.id) }
