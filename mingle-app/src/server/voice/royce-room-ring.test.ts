@@ -88,7 +88,7 @@ describe("ringing the host of the always-open room", () => {
 
   it("is rung by joining the always-open room's call only, and never by the host", () => {
     const source = readFileSync("src/server/api/controllers/shared/voice-call-controller.ts", "utf8");
-    expect(source).toContain("if (stage?.open) {\n    const { hostUserId } = stage;");
+    expect(source).toContain("if (stage?.alwaysOn) {\n    const { hostUserId } = stage;");
     expect(source).toContain("if (member.userId === hostUserId) endRoyceRing();\n    else if (!hostIsIn(call)) {");
   });
 });

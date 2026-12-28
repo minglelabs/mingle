@@ -13,7 +13,7 @@ import {
   type VoiceRole,
   type VoiceStore,
 } from "@/server/voice/voice-calls";
-import { endStageInvite, inviteToStage, isInvitedToStage } from "@/server/voice/voice-stage-invites";
+import { declineStageInvite, endStageInvite, inviteToStage, isInvitedToStage } from "@/server/voice/voice-stage-invites";
 
 export type VoiceStageAction =
   /** A listener asks for the stage. */
@@ -37,7 +37,7 @@ export type VoiceStageAction =
    * reconnect, so they come back listening.
    */
   | "step_down"
-  /** A listener goes up on an open stage (Royce's room) themselves, while a seat is free. */
+  /** A listener goes up on an open stage (its host is not in the call) themselves, while a seat is free. */
   | "step_up";
 
 export const VOICE_STAGE_ACTIONS: readonly VoiceStageAction[] = ["raise", "lower", "invite", "accept_invite", "decline_invite", "remove", "step_down", "step_up"];
@@ -47,13 +47,12 @@ export function isVoiceStageAction(value: unknown): value is VoiceStageAction {
 }
 
 /**
- * Anyone may step up on the stage, without a raised hand: in Royce's room, and
- * in a room whose host is not in the call, where no one would see a hand
- * (owner, 2026-12-12). With the host in the call, a listener raises a hand
- * and the host puts them up.
+ * Anyone may step up on the stage, without a raised hand, in a room whose host
+ * is not in the call, where no one would see a hand (owner, 2026-12-12). With
+ * the host in the call, a listener raises a hand and the host puts them up;
+ * in Royce's room too (owner, 2026-12-28: "상대는 손들수있어야하고").
  */
-export function isVoiceStageOpen(stage: { hostUserId: string; open?: boolean }, activeUserIds: Iterable<string>): boolean {
-  if (stage.open === true) return true;
+export function isVoiceStageOpen(stage: { hostUserId: string }, activeUserIds: Iterable<string>): boolean {
   for (const userId of activeUserIds) if (userId === stage.hostUserId) return false;
   return true;
 }
@@ -72,11 +71,6 @@ export async function changeVoiceStage(
     action: VoiceStageAction;
     /** For invite and remove. */
     targetUserId?: string | null;
-    /**
-     * Royce's room: anyone may step up. Otherwise a listener raises a hand and
-     * the host invites, while the host is in the call (isVoiceStageOpen).
-     */
-    open?: boolean;
     now?: Date;
   },
 ): Promise<VoiceStageResult> {
@@ -116,7 +110,7 @@ export async function changeVoiceStage(
     }
 
     if (input.action === "decline_invite") {
-      endStageInvite(call.id, actor.userId);
+      declineStageInvite(call.id, actor.userId, now.getTime());
       return done(null);
     }
 
@@ -132,7 +126,7 @@ export async function changeVoiceStage(
 
     if (input.action === "step_up") {
       if (participantRole(actor) !== "listener") return done(null);
-      const open = isVoiceStageOpen({ hostUserId: input.hostUserId, open: input.open }, active.map((participant) => participant.userId));
+      const open = isVoiceStageOpen({ hostUserId: input.hostUserId }, active.map((participant) => participant.userId));
       if (!open && !isHost) return { ok: false, error: "forbidden" };
       const speakers = active.filter((participant) => participantRole(participant) === "speaker").length;
       if (speakers >= voiceStageSeats(call)) return { ok: false, error: "stage_full" };
@@ -159,6 +153,7 @@ export async function changeVoiceStage(
         inviteToStage(call.id, target.userId, now.getTime());
         return { ok: true, call: toCallView(call, active), changed: null, invitedUserId: target.userId };
       }
+      endStageInvite(call.id, target.userId);
       await tx.updateParticipantStage({ callId: call.id, userId: target.userId, role: "speaker", handRaisedAt: null });
       return done({ userId: target.userId, role: "speaker" });
     }

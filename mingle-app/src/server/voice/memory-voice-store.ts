@@ -18,7 +18,7 @@ export type MemoryVoiceStore = VoiceStore & {
   calls: Array<VoiceCallRecord & { endedAt: Date | null; durationSec: number | null }>;
   participants: ParticipantRow[];
   endedEvents: Array<{ channelId: string; callId: string; durationSec: number; participantCount: number; lastUserId?: string }>;
-  presence: Array<{ callId: string; userId: string; kind: "joined" | "left" }>;
+  presence: Array<{ callId: string; userId: string; kind: "joined" | "left"; last?: boolean }>;
   names: Map<string, string>;
 };
 
@@ -130,8 +130,8 @@ export function createMemoryVoiceStore(): MemoryVoiceStore {
     async recordCallEnded(input) {
       memory.endedEvents.push(input);
     },
-    async recordPresence({ callId, userId, kind }) {
-      memory.presence.push({ callId, userId, kind });
+    async recordPresence({ callId, userId, kind, last }) {
+      memory.presence.push({ callId, userId, kind, ...(last ? { last } : {}) });
     },
   };
 

@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { normalizeMessageReplyReference, toRecalledMessageReplyReference, type MessageReplyReference } from "@/lib/message-reply";
 import { normalizeConversationMessageImage, type ConversationMessageImage } from '@/lib/conversation-image';
 import { normalizeVoiceCallMessage, type VoiceCallMessage } from '@/lib/voice-call-message';
-import type { VoiceTalkNotice } from '@/lib/voice-talk-notice';
+import { voiceTalkNoticesSinceJoining, type VoiceTalkNotice } from '@/lib/voice-talk-notice';
 import { readVoiceTalkNotices } from '@/server/voice/voice-talk-presence';
 import { normalizeVoiceMessage, type VoiceMessage } from '@/lib/voice-message';
 import { normalizeHashRushMessage, type HashRushMessage } from '@/lib/hash-rush-message';
@@ -269,6 +269,7 @@ type ConversationChannelRecord = {
   sharedAt: Date | null;
   sharedTitle: string | null;
   isPublic: boolean;
+  ownerUserId?: string;
   isVoiceRoom?: boolean;
   isDuoCall?: boolean;
   roomCode: number;
@@ -301,6 +302,7 @@ const conversationChannelSelect = {
   sharedTitle: true,
   isPublic: true,
   isVoiceRoom: true,
+  ownerUserId: true,
   isDuoCall: true,
   roomCode: true,
 } satisfies Prisma.AppConversationChannelSelect;
@@ -3690,11 +3692,14 @@ async function getConversationHydrationStateForRecord(args: {
     : inviteRecords;
 
   // Never on a public share page. Best-effort: they must not fail the room's history.
-  const voiceTalkNotices = cutoffMs !== null ? [] : await readVoiceTalkNotices({
+  const allVoiceTalkNotices = cutoffMs !== null ? [] : await readVoiceTalkNotices({
     sessionKey: conversationRecord.sessionKey,
     since: hasMoreUtterances ? oldestMessage?.createdAt ?? null : null,
     nameOf: (userId) => nameByUserId.get(userId) ?? null,
   }).catch(() => []);
+  const voiceTalkNotices = conversationRecord.isVoiceRoom && conversationRecord.ownerUserId !== args.viewerUserId
+    ? voiceTalkNoticesSinceJoining(allVoiceTalkNotices, args.viewerUserId)
+    : allVoiceTalkNotices;
 
   const inviteNotices: ConversationHydrationInviteNotice[] = effectiveInviteRecords.map((invite) => {
     const inviteeBadge = badgeByUserId.get(invite.inviteeUserId)

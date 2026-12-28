@@ -83,6 +83,16 @@ describe('voice talk stage: the panel', () => {
     expect(panelSource.split('{stageInviteDialog}').length - 1).toBe(2)
   })
 
+  it('tells the host what came of an invitation, and who raised a hand', () => {
+    const stage = resolveVoiceStage({ participants: [
+      { userId: 'no', name: 'No', image: null, role: 'listener', inviteResult: 'declined' },
+      { userId: 'up', name: 'Up', image: null, role: 'listener', handRaised: true },
+    ], stage: { hostUserId: 'host' } }, 'host')
+    expect(stage.listeners.map((listener) => [listener.userId, listener.inviteResult])).toEqual([['up', undefined], ['no', 'declined']])
+    expect(controllerSource).toContain('viewerUserId === stage.hostUserId ? stageInviteResult(')
+    expect(panelSource).toContain('stageCopy.wantsUp(nameOfListener(handUp))')
+  })
+
   it('lets someone the host put on the stage step off it', () => {
     expect(panelSource).toContain("stage.enabled && joined && stage.myRole === 'speaker' && !stage.isHost")
     expect(panelSource).toContain("stageAct('step_down')")
@@ -112,8 +122,8 @@ describe('voice talk stage: the panel', () => {
 
   it('has a stage only for an open room, and takes the voice away on the media server', () => {
     expect(controllerSource).toContain('if (!channel?.isPublic) return null;')
-    // Anyone steps up in Royce's always-open room; any other open room's host is who made it.
-    expect(controllerSource).toContain('return royce ? { hostUserId: royce, open: true } : { hostUserId: channel.ownerUserId };')
+    // Royce is the host of Royce's room; any other open room's host is who made it.
+    expect(controllerSource).toContain('return royce ? { hostUserId: royce, alwaysOn: true } : { hostUserId: channel.ownerUserId };')
     expect(controllerSource).toContain('canPublish: self?.role !== "listener",')
     expect(controllerSource).toContain('canPublish: result.changed.role === "speaker"')
   })
@@ -121,7 +131,7 @@ describe('voice talk stage: the panel', () => {
   it('has its words in all 15 languages', () => {
     for (const locale of LEGAL_DOCUMENT_LOCALES) {
       for (const value of Object.values(voiceStageCopy(locale))) expect(value).toBeTruthy()
-      expect(voiceStageCopy(locale).inviteTitle('Mina')).toContain('Mina')
+      for (const key of ['inviteTitle', 'inviteDeclined', 'inviteMissed', 'wantsUp'] as const) expect(voiceStageCopy(locale)[key]('Mina')).toContain('Mina')
     }
     expect(voiceStageCopy('ko').raiseHand).toBe('손들기')
   })

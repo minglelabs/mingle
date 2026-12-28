@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowDown, ArrowUp, BellRing, ChevronUp, Clock, Crown, Hand, Headphones, Languages, Loader2, Mic, MicOff, PhoneOff, Plus, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDown, ArrowUp, BellRing, ChevronUp, Clock, Crown, Hand, Headphones, Languages, Loader2, Mic, MicOff, PhoneOff, Plus, Volume2, VolumeX, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import FlagEmoji from '@/components/flag-emoji'
 import { countryFlagEmoji } from '@/lib/nationality'
@@ -31,7 +31,7 @@ export type VoiceRoomSeat = {
   micOn: boolean
 }
 
-export type VoiceRoomListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; invited?: boolean; away?: boolean }
+export type VoiceRoomListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; invited?: boolean; inviteResult?: 'declined' | 'missed'; away?: boolean }
 export type VoiceRoomBystander = { id: string; name: string | null; image: string | null; viewing: boolean }
 
 export type VoiceRoomStageLabels = {
@@ -74,7 +74,7 @@ export type VoiceRoomStageProps = {
   connecting: boolean
   /** The call has a stage: listeners raise a hand, the host moves people. */
   stageEnabled: boolean
-  /** Royce's room (owner, 2026-12-08): taking the mic is going up on the stage, on one's own. */
+  /** The host is not in the call: taking the mic is going up on the stage, on one's own. */
   stageOpen: boolean
   isHost: boolean
   myRole: 'speaker' | 'listener' | null
@@ -87,6 +87,10 @@ export type VoiceRoomStageProps = {
   folded: boolean
   error: string | null
   note: string | null
+  /** The note is about something that did not happen: not in the green of a success. */
+  noteQuiet?: boolean
+  /** For the host: a listener with a raised hand, and the button that puts them up. */
+  handRequest?: { userId: string; text: string; accept: string } | null
   /** The always-open room's host is not in: what the people waiting are told. */
   hostRing?: { calling: boolean; text: string } | null
   onJoin: () => void
@@ -294,8 +298,23 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
               {props.hostRing.text}
             </p>
           ) : null}
+          {props.handRequest ? (
+            <div data-qa="voice-room-hand-request" role="status" className="mx-4 mb-1 mt-1.5 flex items-center gap-2 rounded-2xl bg-amber-100/80 py-1.5 pl-3 pr-1.5">
+              <Hand size={16} strokeWidth={2.4} className="shrink-0 text-amber-600" aria-hidden="true" />
+              <span className="line-clamp-2 min-w-0 flex-1 text-[0.82rem] font-semibold leading-snug text-slate-800 [overflow-wrap:anywhere]">{props.handRequest.text}</span>
+              <button
+                type="button"
+                data-qa="voice-room-hand-accept"
+                disabled={props.busy}
+                onClick={() => { if (props.handRequest) props.onInvite(props.handRequest.userId) }}
+                className="h-9 shrink-0 rounded-full bg-amber-400 px-4 text-[0.82rem] font-bold text-white active:bg-amber-500 disabled:opacity-50"
+              >
+                {props.handRequest.accept}
+              </button>
+            </div>
+          ) : null}
           {props.error ? <p role="alert" className="px-4 pb-1 pt-1 text-center text-[0.8rem] text-rose-600">{props.error}</p> : null}
-          {props.note ? <p data-qa="voice-room-note" role="status" className="px-4 pb-1 pt-1 text-center text-[0.8rem] font-semibold text-emerald-700">{props.note}</p> : null}
+          {props.note ? <p data-qa="voice-room-note" role="status" className={`px-4 pb-1 pt-1 text-center text-[0.8rem] font-semibold ${props.noteQuiet ? 'text-slate-600' : 'text-emerald-700'}`}>{props.note}</p> : null}
 
           {/* The people who only listen, then everyone else in the room: one row that scrolls sideways. */}
           {audienceCount > 0 ? (
@@ -311,8 +330,8 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
                       </span>
                     ) : null}
                     {canInvite ? (
-                      <span aria-hidden="true" data-invited={listener.invited ? '1' : '0'} className={`absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-white ring-2 ring-white ${listener.invited ? 'bg-slate-400' : 'bg-emerald-500'}`}>
-                        {listener.invited ? <Clock size={9} strokeWidth={3} /> : <ArrowUp size={9} strokeWidth={3} />}
+                      <span aria-hidden="true" data-invited={listener.invited ? '1' : '0'} data-invite-result={listener.inviteResult} className={`absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-white ring-2 ring-white ${listener.inviteResult ? 'bg-rose-500' : listener.invited ? 'bg-slate-400' : 'bg-emerald-500'}`}>
+                        {listener.inviteResult ? <X size={9} strokeWidth={3} /> : listener.invited ? <Clock size={9} strokeWidth={3} /> : <ArrowUp size={9} strokeWidth={3} />}
                       </span>
                     ) : null}
                   </span>
@@ -369,7 +388,7 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
                   {props.earphonesConnected ? <Headphones size={21} /> : props.listenOn ? <Volume2 size={21} /> : <VolumeX size={21} />}
                 </StageButton>
                 {/* Someone the host put on the stage can step off it themselves. */}
-                {props.stageEnabled && props.myRole === 'speaker' && (!props.isHost || props.stageOpen) ? (
+                {props.stageEnabled && props.myRole === 'speaker' && !props.isHost ? (
                   <StageButton qa="voice-room-step-down" label={labels.stepDown} tone="idle" disabled={props.busy} onClick={props.onStepDown}>
                     <ArrowDown size={21} />
                   </StageButton>

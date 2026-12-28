@@ -2,7 +2,7 @@ import { COIN_INSUFFICIENT_ERROR } from "@/lib/coin-errors";
 import { resolveRoyceRoomHost, withRoyceInCall } from "@/server/voice/royce-room";
 import { readCallAudioReport } from "@/server/voice/call-audio-report";
 import { leaveVoiceRoomLater, leaveVoiceRoomNow, VOICE_ROOM_CLOSED_CALL_MS } from "@/server/voice/voice-room-leave";
-import { isInvitedToStage } from "@/server/voice/voice-stage-invites";
+import { isInvitedToStage, stageInviteResult } from "@/server/voice/voice-stage-invites";
 import { endRoyceRing, royceRing, ringRoyce, type HostRingState } from "@/server/voice/royce-room-ring";
 import { canSpendCoins } from "@/server/coins/wallet";
 import { after, NextRequest, NextResponse } from "next/server";
@@ -43,10 +43,10 @@ export function setVoiceStoreForTests(next: VoiceStore | null, lookup?: typeof l
 
 // An open room's call has a stage (server/voice/voice-stage.ts): its host is
 // the one who made the room. A chat room's call has none (null).
-// The stage of Royce's always-open room (server/voice/royce-room.ts) is open:
-// anyone steps up to take the mic (owner, 2026-12-08).
+// `alwaysOn`: Royce's own room (server/voice/royce-room.ts), where everyone
+// comes in listening and Royce is shown also while not in the call.
 // `hostRing`: Royce is being called, or did not come (server/voice/royce-room-ring.ts).
-type VoiceStageInfo = { hostUserId: string; open?: boolean; hostRing?: HostRingState };
+type VoiceStageInfo = { hostUserId: string; alwaysOn?: boolean; open?: boolean; hostRing?: HostRingState };
 let findStage = async (conversationId: string): Promise<VoiceStageInfo | null> => {
   const channel = await prisma.appConversationChannel.findUnique({
     where: { id: conversationId },
@@ -54,7 +54,7 @@ let findStage = async (conversationId: string): Promise<VoiceStageInfo | null> =
   });
   if (!channel?.isPublic) return null;
   const royce = await resolveRoyceRoomHost(conversationId);
-  return royce ? { hostUserId: royce, open: true } : { hostUserId: channel.ownerUserId };
+  return royce ? { hostUserId: royce, alwaysOn: true } : { hostUserId: channel.ownerUserId };
 };
 let updateCanPublish: typeof setRoomParticipantCanPublish = setRoomParticipantCanPublish;
 export function setVoiceStageForTests(next: { findStage?: typeof findStage; updateCanPublish?: typeof setRoomParticipantCanPublish } | null) {
@@ -64,20 +64,24 @@ export function setVoiceStageForTests(next: { findStage?: typeof findStage; upda
 
 /**
  * The call as the app reads it: with `stage` (who the host is) when the room's
- * call has one. `open` there is whether anyone may step up now: Royce's room,
- * or a room whose host is not in the call (isVoiceStageOpen).
+ * call has one. `open` there is whether anyone may step up now: while the
+ * host is not in the call (isVoiceStageOpen). Only the host reads what came of
+ * an invitation.
  */
 async function withStage<T extends VoiceCallView>(call: T, stage: VoiceStageInfo | null, conversationId: string, viewerUserId: string): Promise<T & { stage: VoiceStageInfo | null }> {
   // Royce is always shown in Royce's room; who is really in the call decides the rest.
-  const shown = stage?.open ? await withRoyceInCall(call, viewerUserId).catch(() => call) : call;
+  const shown = stage?.alwaysOn ? await withRoyceInCall(call, viewerUserId).catch(() => call) : call;
   const now = Date.now();
   const participants = stage
-    ? shown.participants.map((participant) => (
-      participant.role === "listener" && isInvitedToStage(call.id, participant.userId, now) ? { ...participant, invited: true } : participant
-    ))
+    ? shown.participants.map((participant) => {
+      if (participant.role !== "listener") return participant;
+      if (isInvitedToStage(call.id, participant.userId, now)) return { ...participant, invited: true };
+      const inviteResult = viewerUserId === stage.hostUserId ? stageInviteResult(call.id, participant.userId, now) : null;
+      return inviteResult ? { ...participant, inviteResult } : participant;
+    })
     : shown.participants;
   const here = call.participants.map((participant) => participant.userId);
-  const hostRing = stage?.open && !here.includes(stage.hostUserId) ? royceRing(conversationId) : null;
+  const hostRing = stage?.alwaysOn && !here.includes(stage.hostUserId) ? royceRing(conversationId) : null;
   const view = stage ? { ...stage, open: isVoiceStageOpen(stage, here), ...(hostRing ? { hostRing } : {}) } : null;
   return { ...shown, participants, stage: view };
 }
@@ -247,7 +251,7 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
   // Royce's room is always open: a call starting there is nobody's
   // news, so no message and no push either.
   const duoCall = created ? await isDuoCallRoom(conversationId) : false;
-  if (created && !duoCall && !stage?.open) {
+  if (created && !duoCall && !stage?.alwaysOn) {
     // Everyone else in the room gets a voice talk push; tapping it opens the
     // room, where the panel offers Join or Decline.
     const sessionKey = member.sessionKey;
@@ -267,7 +271,7 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
     });
   }
 
-  if (stage?.open) {
+  if (stage?.alwaysOn) {
     const { hostUserId } = stage;
     const hostIsIn = (view: VoiceCallView) => view.participants.some((participant) => participant.userId === hostUserId);
     if (member.userId === hostUserId) endRoyceRing();
@@ -335,7 +339,6 @@ export async function postVoiceCallStageResponse(request: NextRequest, conversat
     hostUserId: stage.hostUserId,
     action: body.action,
     targetUserId: typeof body.userId === "string" ? body.userId : null,
-    open: stage.open === true,
   });
   if (!result.ok) {
     const status = result.error === "forbidden" ? 403 : result.error === "invalid_target" ? 400 : 409;

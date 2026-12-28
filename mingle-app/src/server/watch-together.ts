@@ -5,15 +5,14 @@ import {
   SONG_GAP_MS, type WatchResponse, type WatchState,
 } from '@/lib/watch-together'
 import { resolveRoyceRoomHost } from '@/server/voice/royce-room'
-import { readOperatorsInRoyceRoom } from '@/server/voice/royce-room-operator'
 
 /**
  * Who may change what is on: anyone in a chat between friends, only the host
- * in an open room (strangers come and go there). In Royce's always-open room
- * the K-pop list runs by itself, by the clock, whenever Royce has put on
- * nothing else, so nobody comes into a silent room (owner, 2026-12-26).
+ * in an open room (strangers come and go there). Nothing is on by itself: the
+ * K-pop list that ran in Royce's room for two days kept nobody longer, and the
+ * owner had it taken out (2026-12-28).
  */
-type WatchRoom = { hostUserId: string | null; alwaysOn: boolean }
+type WatchRoom = { hostUserId: string | null }
 
 export type WatchAction =
   | { action: 'play_link'; link: string }
@@ -31,9 +30,9 @@ export async function readWatchRoom(conversationId: string): Promise<WatchRoom |
   })
   // The screen of a 1:1 voice talk from a post is the call.
   if (!channel || channel.isDuoCall) return null
-  if (!channel.isPublic) return { hostUserId: null, alwaysOn: false }
+  if (!channel.isPublic) return { hostUserId: null }
   const royce = await resolveRoyceRoomHost(conversationId)
-  return { hostUserId: royce ?? channel.ownerUserId, alwaysOn: royce !== null }
+  return { hostUserId: royce ?? channel.ownerUserId }
 }
 
 async function readState(conversationId: string): Promise<WatchState | null> {
@@ -51,31 +50,18 @@ async function readState(conversationId: string): Promise<WatchState | null> {
   }
 }
 
-/** Royce's room by the clock: the same song at the same second on every server, with nothing stored. */
-export function alwaysOnState(hostUserId: string): WatchState {
-  return { kind: 'program', videoId: null, title: null, durationMs: null, positionMs: 0, playing: true, startedByUserId: hostUserId, anchorAtMs: 0 }
-}
-
 /** What the room is watching, and the state it comes from. */
-async function readCurrent(conversationId: string, room: WatchRoom, now: number) {
-  const stored = await readState(conversationId)
-  const shown = stored && resolveWatchView(stored, KPOP_PLAYLIST, now)
-  if (stored && shown) return { state: stored, view: shown }
-  if (!room.alwaysOn || !room.hostUserId || stored?.kind === 'off') return null
-  const state = alwaysOnState(room.hostUserId)
-  const view = resolveWatchView(state, KPOP_PLAYLIST, now)
-  return view && { state, view }
+async function readCurrent(conversationId: string, now: number) {
+  const state = await readState(conversationId)
+  const view = state && resolveWatchView(state, KPOP_PLAYLIST, now)
+  return state && view ? { state, view } : null
 }
 
 export async function readWatch(conversationId: string, room: WatchRoom, viewerUserId: string, now: number = Date.now()): Promise<WatchResponse> {
   const canControl = room.hostUserId === null || room.hostUserId === viewerUserId
-  const current = await readCurrent(conversationId, room, now)
+  const current = await readCurrent(conversationId, now)
   if (!current) return { watch: null, canControl }
-  // The operator account sitting in Royce's room is the one who put the list on.
-  const [sitting] = current.state.anchorAtMs === 0 ? await readOperatorsInRoyceRoom(now).catch(() => []) : []
-  const byName = sitting?.name
-    ?? (await prisma.user.findUnique({ where: { id: current.state.startedByUserId }, select: { name: true } }))?.name
-    ?? null
+  const byName = (await prisma.user.findUnique({ where: { id: current.state.startedByUserId }, select: { name: true } }))?.name ?? null
   return { watch: { ...current.view, byName }, canControl }
 }
 
@@ -144,10 +130,6 @@ export async function changeWatch(input: { conversationId: string; room: WatchRo
     return { ok: true, changed: true }
   }
   if (action.action === 'play_songs') {
-    if (action.videoId === undefined && room.alwaysOn) {
-      await prisma.appWatchSession.deleteMany({ where: { channelId: conversationId } })
-      return { ok: true, changed: true }
-    }
     // With no song asked for, a different one each time.
     const videoId = action.videoId ?? KPOP_PLAYLIST[now % KPOP_PLAYLIST.length]?.id
     const positionMs = videoId ? songOffsetMs(KPOP_PLAYLIST, videoId) : null
@@ -156,13 +138,11 @@ export async function changeWatch(input: { conversationId: string; room: WatchRo
     return { ok: true, changed: true }
   }
   if (action.action === 'stop') {
-    // Kept as "off" in Royce's room, or the list would start again by itself.
-    if (room.alwaysOn) await save(conversationId, { ...fresh, kind: 'off', playing: false })
-    else await prisma.appWatchSession.deleteMany({ where: { channelId: conversationId } })
+    await prisma.appWatchSession.deleteMany({ where: { channelId: conversationId } })
     return { ok: true, changed: true }
   }
 
-  const current = await readCurrent(conversationId, room, now)
+  const current = await readCurrent(conversationId, now)
   if (!current) return { ok: false, error: 'nothing_on' }
   const { state } = current
   if (action.action === 'next') {

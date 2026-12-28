@@ -93,8 +93,12 @@ export interface VoiceTx {
     /** Who left last, where it is known. */
     lastUserId?: string;
   }): Promise<void>;
-  /** Somebody came into the room's call, or left it while others stay in it. */
-  recordPresence(input: { channelId: string; callId: string; userId: string; kind: "joined" | "left"; at: Date }): Promise<void>;
+  /**
+   * Somebody came into the room's call, or left it. `last`: nobody is in it
+   * any more, which only a voice room says like this (a chat room has the card
+   * of the ended call).
+   */
+  recordPresence(input: { channelId: string; callId: string; userId: string; kind: "joined" | "left"; at: Date; last?: boolean }): Promise<void>;
 }
 
 export interface VoiceStore {
@@ -127,6 +131,8 @@ export type VoiceCallView = {
     handRaised: boolean;
     /** The host asked this listener up on the stage, and waits for an answer (voice-stage-invites.ts). */
     invited?: boolean;
+    /** For the host only: the invitation came to nothing a moment ago. */
+    inviteResult?: "declined" | "missed";
     /** Shown in the call but not connected to it: Royce, and an operator account listening, in Royce's room (royce-room.ts). */
     away?: boolean;
   }>;
@@ -210,11 +216,10 @@ export async function joinVoiceCall(
      * VOICE_STAGE_RECONNECT_MS of leaving it. Later than that they come in
      * listening. Left out: a chat room's call, where everyone speaks.
      *
-     * `open` (Royce's room, owner 2026-12-08): the call is always on, and taking
-     * the mic is going up on the stage. Everyone comes in listening, the one
-     * who happens to start the call too; a listener steps up on their own.
+     * `alwaysOn` (Royce's room, owner 2026-12-08): the call is always on.
+     * Everyone comes in listening, the one who happens to start it too.
      */
-    stage?: { hostUserId: string; open?: boolean };
+    stage?: { hostUserId: string; alwaysOn?: boolean };
   },
 ): Promise<VoiceCallView & { created: boolean }> {
   const now = input.now ?? new Date();
@@ -234,11 +239,11 @@ export async function joinVoiceCall(
     if (input.stage) {
       const previous = await tx.findParticipant(call.id, input.userId);
       const speakersElsewhere = active.filter((participant) => participant.userId !== input.userId && participantRole(participant) === "speaker").length;
-      // On an open stage, stepping up makes the app reconnect for the right to
+      // In the always-on room, stepping up makes the app reconnect for the right to
       // talk. Alone in the room, that reconnect ends the call and starts a new
       // one: the seat taken a moment ago is kept across it.
       const reconnectSince = new Date(now.getTime() - VOICE_STAGE_RECONNECT_MS);
-      const justOnStage = created && input.stage.open === true
+      const justOnStage = created && input.stage.alwaysOn === true
         && await tx.leftStageSince(input.channelId, input.userId, reconnectSince);
       // The seat of someone still in the call (a second join, a connection
       // lost without the server hearing of it) or gone for a moment only.
@@ -247,7 +252,7 @@ export async function joinVoiceCall(
       // microphone of a person who only opened the room (seen 2026-12-12).
       const keptSeat = previous !== null && participantRole(previous) === "speaker"
         && (previous.active || (previous.leftAt !== null && previous.leftAt.getTime() >= reconnectSince.getTime()));
-      const wantsStage = justOnStage || (created && !input.stage.open) || input.userId === input.stage.hostUserId || keptSeat;
+      const wantsStage = justOnStage || (created && !input.stage.alwaysOn) || input.userId === input.stage.hostUserId || keptSeat;
       role = wantsStage && speakersElsewhere < voiceStageSeats(call) ? "speaker" : "listener";
     } else if (!alreadyIn && active.length >= voiceStageSeats(call)) {
       throw new VoiceRoomFullError();
@@ -259,8 +264,8 @@ export async function joinVoiceCall(
       speechLanguage: input.lang,
       ...(role ? { role } : {}),
     });
-    // Starting it has a message of its own.
-    if (!created && !alreadyIn) await tx.recordPresence({ channelId: input.channelId, callId: call.id, userId: input.userId, kind: "joined", at: now });
+    // Starting it has a message of its own, except where the call is always on.
+    if (!alreadyIn && (!created || input.stage?.alwaysOn)) await tx.recordPresence({ channelId: input.channelId, callId: call.id, userId: input.userId, kind: "joined", at: now });
     // `created`: this join started the call, so the room's other members are told.
     return { ...toCallView(call, await tx.listActiveParticipants(call.id)), created };
   });
@@ -295,6 +300,7 @@ export async function leaveVoiceCall(
       if (wasIn) await tx.recordPresence({ channelId: input.channelId, callId: call.id, userId: input.userId, kind: "left", at: now });
       return { ended: false };
     }
+    if (wasIn) await tx.recordPresence({ channelId: input.channelId, callId: call.id, userId: input.userId, kind: "left", at: now, last: true });
     return { ended: await endCallInTx(tx, call, now, wasIn ? input.userId : undefined) };
   });
 }
@@ -332,10 +338,9 @@ export async function reconcileLiveCall(
       await tx.giveUpKeptStageSeat({ channelId: input.channelId, userId: participant.userId, liveCallId: call.id, since: now });
       dropped.push(participant.userId);
     }
-    if (dropped.length && (await tx.listActiveParticipants(call.id)).length === 0) {
-      return { dropped, ended: await endCallInTx(tx, call, now, dropped[dropped.length - 1]) };
-    }
-    for (const userId of dropped) await tx.recordPresence({ channelId: input.channelId, callId: call.id, userId, kind: "left", at: now });
+    const last = dropped.length > 0 && (await tx.listActiveParticipants(call.id)).length === 0;
+    for (const userId of dropped) await tx.recordPresence({ channelId: input.channelId, callId: call.id, userId, kind: "left", at: now, ...(last ? { last } : {}) });
+    if (last) return { dropped, ended: await endCallInTx(tx, call, now, dropped[dropped.length - 1]) };
     return { dropped, ended: false };
   });
 }
@@ -384,8 +389,9 @@ export async function applyLiveKitWebhookEvent(
         if (!current || !identity || isInterpreterIdentity(identity)) return { handled: true };
         const wasIn = (await tx.findParticipant(call.id, identity))?.active === true;
         await tx.markParticipantLeft({ callId: call.id, userId: identity, at: now });
-        if (wasIn && (await tx.listActiveParticipants(call.id)).length > 0) {
-          await tx.recordPresence({ channelId: call.channelId, callId: call.id, userId: identity, kind: "left", at: now });
+        if (wasIn) {
+          const last = (await tx.listActiveParticipants(call.id)).length === 0;
+          await tx.recordPresence({ channelId: call.channelId, callId: call.id, userId: identity, kind: "left", at: now, ...(last ? { last } : {}) });
         }
         return { handled: true };
       }

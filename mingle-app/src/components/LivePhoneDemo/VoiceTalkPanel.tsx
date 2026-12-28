@@ -53,7 +53,7 @@ const MAX_SEATS = VOICE_TALK_MAX_SEATS
 // `role`, `handRaised` and `invited` come with an open room's call (it has a
 // stage); `away` is Royce, or the operator account
 // listening, in Royce's own room: shown there while not connected.
-type CallParticipant = { userId: string; name: string | null; image: string | null; country?: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean; invited?: boolean; away?: boolean }
+type CallParticipant = { userId: string; name: string | null; image: string | null; country?: string | null; speechLanguage?: string | null; role?: string; handRaised?: boolean; invited?: boolean; inviteResult?: string; away?: boolean }
 // `startedBy` comes from servers that send it.
 type StatusCall = { id: string; startedAt?: string; participants: CallParticipant[]; maxParticipants: number; startedBy?: { userId: string; name: string | null } | null; stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null } | null
 // `lang` and `micOn` come from app builds that share them; older builds send neither.
@@ -748,6 +748,14 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     const timer = window.setTimeout(() => setStageNote(null), 4000)
     return () => window.clearTimeout(timer)
   }, [stageNote])
+  // The host: what came of an invitation goes before "invitation sent", which is still up after a quick no.
+  const inviteEnded = stage.isHost ? stage.listeners.find((listener) => listener.inviteResult) ?? null : null
+  const nameOfListener = (listener: { name: string | null }) => listener.name?.trim() || '?'
+  const shownStageNote = inviteEnded
+    ? (inviteEnded.inviteResult === 'declined' ? stageCopy.inviteDeclined : stageCopy.inviteMissed)(nameOfListener(inviteEnded))
+    : stageNote
+  // The host: who asks to come up. Raised hands come first in the list.
+  const handUp = joined && stage.isHost ? stage.listeners.find((listener) => listener.handRaised) ?? null : null
   const [stageBusy, setStageBusy] = useState(false)
   const stageAct = useCallback(async (action: 'raise' | 'lower' | 'invite' | 'accept_invite' | 'decline_invite' | 'remove' | 'step_down' | 'step_up', userId?: string) => {
     if (stageBusy) return
@@ -857,6 +865,13 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     stageSpeakerIdsRef.current = { conversationId, ids: new Set(ids) }
     if (someoneSteppedUp(previous, ids)) setFolded(false)
   }, [conversationId, roomVariant, stageSpeakerKey])
+  // A folded stage also opens for the host when somebody raises a hand.
+  const handUpUserId = handUp?.userId ?? null
+  const [seenHandUp, setSeenHandUp] = useState<string | null>(null)
+  if (handUpUserId !== seenHandUp) {
+    setSeenHandUp(handUpUserId)
+    if (handUpUserId) setFolded(false)
+  }
   useEffect(() => {
     if (!panelShown || !conversationId) return
     let cancelled = false
@@ -1305,7 +1320,9 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             busy={stageBusy}
             folded={folded}
             error={rejoining ? null : error}
-            note={stageNote}
+            note={shownStageNote}
+            noteQuiet={!!inviteEnded}
+            handRequest={handUp ? { userId: handUp.userId, text: stageCopy.wantsUp(nameOfListener(handUp)), accept: stageCopy.letUp } : null}
             hostRing={joined && stage.hostRing ? { calling: stage.hostRing === 'calling', text: stage.hostRing === 'calling' ? roomsCopy.hostCalling : roomsCopy.hostMissed } : null}
             onJoin={join}
             onLeave={leave}
@@ -1455,7 +1472,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
               </div>
 
               {error ? <p className="px-3 pb-2 text-[0.8rem] text-rose-600">{error}</p> : null}
-              {stageNote ? <p data-qa="voice-stage-note" role="status" className="px-3 pb-2 text-center text-[0.8rem] text-emerald-700">{stageNote}</p> : null}
+              {shownStageNote ? <p data-qa="voice-stage-note" role="status" className={`px-3 pb-2 text-center text-[0.8rem] ${inviteEnded ? 'text-slate-600' : 'text-emerald-700'}`}>{shownStageNote}</p>
+                : handUp ? <p data-qa="voice-stage-hand-note" role="status" className="px-3 pb-2 text-center text-[0.8rem] font-semibold text-amber-700">{stageCopy.wantsUp(nameOfListener(handUp))}</p> : null}
               {/* Someone the host put on the stage can step off it themselves. */}
               {stage.enabled && joined && stage.myRole === 'speaker' && !stage.isHost ? (
                 <div className="flex justify-center px-3 pb-2">

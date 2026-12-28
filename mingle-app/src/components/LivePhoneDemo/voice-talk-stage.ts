@@ -6,16 +6,18 @@
 export type VoiceStageRole = 'speaker' | 'listener'
 
 type StageCall = {
-  participants: ReadonlyArray<{ userId: string; name: string | null; image: string | null; role?: string; handRaised?: boolean; invited?: boolean; away?: boolean }>
+  participants: ReadonlyArray<{ userId: string; name: string | null; image: string | null; role?: string; handRaised?: boolean; invited?: boolean; inviteResult?: string; away?: boolean }>
   stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null
 } | null
 
-export type VoiceStageListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; /** Asked up by the host, no answer yet. */ invited: boolean; /** Shown listening but not connected (Royce's room): nobody to invite. */ away?: boolean }
+export type VoiceStageInviteResult = 'declined' | 'missed'
+
+export type VoiceStageListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; /** Asked up by the host, no answer yet. */ invited: boolean; /** For the host: the invitation came to nothing a moment ago. */ inviteResult?: VoiceStageInviteResult; /** Shown listening but not connected (Royce's room): nobody to invite. */ away?: boolean }
 
 export type VoiceStageView = {
   /** The room's call has a stage. */
   enabled: boolean
-  /** Anyone steps up to take the mic (Royce's room): no hands, no host needed. */
+  /** Anyone steps up to take the mic: the host is not in the call, so nobody would see a hand. */
   open: boolean
   isHost: boolean
   /** This viewer's role in the call, or null when they are not in it. */
@@ -37,7 +39,7 @@ export function resolveVoiceStage(call: StageCall, viewerUserId: string | null |
   if (!call?.stage) return NONE
   const listeners = call.participants
     .filter((participant) => participant.role === 'listener')
-    .map((participant) => ({ userId: participant.userId, name: participant.name, image: participant.image, handRaised: participant.handRaised === true, invited: participant.invited === true, ...(participant.away ? { away: true } : {}) }))
+    .map((participant) => ({ userId: participant.userId, name: participant.name, image: participant.image, handRaised: participant.handRaised === true, invited: participant.invited === true, ...(participant.inviteResult === 'declined' || participant.inviteResult === 'missed' ? { inviteResult: participant.inviteResult as VoiceStageInviteResult } : {}), ...(participant.away ? { away: true } : {}) }))
     .sort((left, right) => Number(right.handRaised) - Number(left.handRaised))
   const me = viewerUserId ? call.participants.find((participant) => participant.userId === viewerUserId) : undefined
   return {
