@@ -6803,3 +6803,11 @@ Owner, on a post in review whose photo had been redrawn from another reference: 
 - "이전 사진으로" under a post's photo in the review tool, shown once a redraw has replaced one. Pressed again it goes on to the older ones and round to the newest, so no photo is lost. The reference original changes with it.
 - A replaced photo keeps its library original while the post waits in review. A full 재제작 (new text) drops the earlier photos.
 - The photo buttons now run under both pictures, so the reference original keeps the same size as the drawn photo instead of being stretched and cropped.
+
+## 2026-12-29 — Store rating asked after the first reply
+
+Owner: "시점만 옮겨줘. 1번으로 하는게 어때? 아니면 답장 받기전에 그냥 메시지 보낼때 하는건 어때?".
+
+- The store's rating sheet now comes when a member leaves a one-to-one room for the chat list and the other person has answered them there (first reply). Before: 20 s after a launch, 2 days after joining, 10 messages sent.
+- Not on sending: nobody has answered yet, and iOS shows the sheet at most 3 times a year. Automatic greetings and official accounts do not count as a reply; operator accounts do.
+- One prompt at a time: the notification sheet and the contact screen go first, then the rating comes after the next room. Still once per 90 days, and no Hash for a rating (both stores forbid it).
