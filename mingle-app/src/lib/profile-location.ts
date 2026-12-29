@@ -59,6 +59,21 @@ function geocoderLanguage(locale: AppLocale): string {
       : primary;
 }
 
+function reverseGeocodeCacheKey(location: ProfileLocationRecord, locale: AppLocale): string {
+  return `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)}:${geocoderLanguage(locale)}`;
+}
+
+/** The place's name in the reader's language when it was already looked up in this session. */
+export function peekLocalizedProfileLocation(location: ProfileLocationRecord, locale: AppLocale): LocalizedProfileLocation | null {
+  return reverseGeocodeCache.get(reverseGeocodeCacheKey(location, locale)) ?? null;
+}
+
+/** "Seoul, South Korea"; empty when neither the city nor the country is known. */
+export function profileLocationLabel(location: Pick<ProfileLocationRecord, "city" | "country"> | null): string {
+  if (!location) return "";
+  return [location.city, location.country].filter(Boolean).join(", ");
+}
+
 function boundedCacheSet(key: string, value: LocalizedProfileLocation): void {
   if (reverseGeocodeCache.size >= REVERSE_GEOCODE_CACHE_LIMIT) {
     const oldestKey = reverseGeocodeCache.keys().next().value;
@@ -73,7 +88,7 @@ export async function reverseGeocodeProfileLocation(
   options: ReverseGeocodeOptions = {},
 ): Promise<LocalizedProfileLocation> {
   const language = geocoderLanguage(locale);
-  const key = `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)}:${language}`;
+  const key = reverseGeocodeCacheKey(location, locale);
   const cached = reverseGeocodeCache.get(key);
   if (cached) {
     logReverseGeocode("reverse_geocode_cache_hit", {

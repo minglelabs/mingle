@@ -19,6 +19,7 @@ export default function ProfileGenderAgeBadge({
   age,
   heightCm,
   locale,
+  large = false,
   className = "",
 }: {
   gender?: string | null;
@@ -26,6 +27,8 @@ export default function ProfileGenderAgeBadge({
   /** Height in cm as the user typed it; shown after the age. */
   heightCm?: number | null;
   locale: AppLocale;
+  /** Next to a big name (the enlarged profile photo). */
+  large?: boolean;
   className?: string;
 }) {
   const normalizedGender = normalizeProfileGender(gender);
@@ -44,11 +47,11 @@ export default function ProfileGenderAgeBadge({
       aria-label={accessibleLabel}
       title={accessibleLabel}
       data-gender={normalizedGender ?? "unknown"}
-      className={`inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[11px] font-bold leading-none tabular-nums ${
-        TONE_CLASS[normalizedGender ?? "unknown"]
-      } ${className}`}
+      className={`inline-flex shrink-0 items-center gap-0.5 rounded-full font-bold leading-none tabular-nums ${
+        large ? "h-[22px] px-2 text-[13px]" : "h-[18px] px-1.5 text-[11px]"
+      } ${TONE_CLASS[normalizedGender ?? "unknown"]} ${className}`}
     >
-      {Icon ? <Icon size={11} strokeWidth={3} aria-hidden="true" /> : null}
+      {Icon ? <Icon size={large ? 13 : 11} strokeWidth={3} aria-hidden="true" /> : null}
       {hasAge ? <span aria-hidden="true">{age}</span> : null}
       {heightLabel ? <span aria-hidden="true" data-qa="profile-height">{hasAge ? "· " : ""}{heightLabel}</span> : null}
     </span>

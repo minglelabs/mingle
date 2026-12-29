@@ -6888,3 +6888,15 @@ Owner: "마이페이지 햄버거메뉴에서 좋아요한글/댓글단글 등�
 - `scripts/qa-room-navigation.mjs` covers all of this in the iPhone's and Android's engine (26 checks, `--only` runs some of them).
 - Passed on production right after the release, in both engines, also the longer ways (notification, profile, a post of theirs, and
   back three times). Not yet seen on a real iPhone.
+
+## 2026-12-29 Enlarged profile photo: who it is
+
+Owner: "프사 눌러서 사진 크게 볼때 나이랑 키, 몇번째 유저인지, 편한언어랑 배우려는 언어 각각 뭔지 (실력 단계도), 위치 뭐로 등록했는지 도 보여줘"
+
+- Under the photo (the lower 40%): the name with the gender, age and height pill, the id with "해시챗 N번째 가입자", then one line
+  each for 국적, 편한 언어 (all of them), 관심 언어 (each with its level as 1-5 dots and in words) and 위치, and the bio last.
+  What a member has not filled in is left out.
+- The same values as on the profile under it, for the same readers; one's own place only while the phone allows its location.
+  The labels are the app's own, so "배우려는 언어" reads 관심 언어, the name it has where it is set.
+- Text longer than its place scrolls; pulled down from its top it still closes the photo, as anywhere else on that screen.
+- Fixed on the way: My page showed no place of one's own when the profile arrived before the phone's answer about the permission.

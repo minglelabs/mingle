@@ -113,7 +113,10 @@ const SESSION = { user: { id: 'qa-user', name: 'QA', email: null, image: null },
  * long to read (server/page-data-in-time).
  */
 async function answerAsSignedIn(route, listIsLate) {
-  const response = await route.fetch()
+  // A connection the server had just closed is tried again; a page that never
+  // comes fails its own check, not the whole run.
+  const response = await route.fetch({ maxRetries: 3 }).catch(() => null)
+  if (!response) return route.abort().catch(() => {})
   const conversationId = new URL(route.request().url()).searchParams.get('conversation')
   const isHtml = (response.headers()['content-type'] ?? '').includes('text/html')
   const inPage = (text) => (isHtml ? JSON.stringify(text).slice(1, -1) : text)
@@ -559,7 +562,7 @@ const checks = {
   'a new follower opens over the list on a slow network too': async (phone) => {
     // The code of the profile comes six seconds late.
     await phone.page.route('**/_next/static/**/*.js', async (route) => {
-      const response = await route.fetch()
+      const response = await route.fetch({ maxRetries: 3 })
       const code = await response.text()
       if (code.includes('profile_surface_close_failed')) await sleep(6000)
       await route.fulfill({ response, body: code })
@@ -705,6 +708,7 @@ await Promise.all(Array.from({ length: 8 }, async () => {
     }
   }
 }))
-await browser.close()
+// Chrome sometimes never says that it has closed.
+await Promise.race([browser.close(), sleep(5000)])
 console.log(`${engine}: ${chosen.length - failed} of ${chosen.length} passed (${base.origin})`)
 process.exit(failed ? 1 : 0)

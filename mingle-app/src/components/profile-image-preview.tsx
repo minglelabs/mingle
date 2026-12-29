@@ -1,6 +1,7 @@
 "use client";
 
 import ProfileBio from "./profile-bio";
+import { shouldStartSheetPull } from "@/components/comments/comment-sheet-pull";
 import {
   appendVelocitySample,
   backdropOpacityForProgress,
@@ -16,31 +17,48 @@ import {
   registerNativeBackHandler,
 } from "@/lib/native-back-handler";
 import LanguageFlag from "@/components/language-flag";
+import MemberNumberLine from "@/components/member-number-line";
 import AccountBadge from "@/components/posts/account-badge";
+import ProfileGenderAgeBadge from "@/components/profile-gender-age-badge";
+import { LanguageLevelDots } from "@/components/profile-language-levels";
 import type { AccountBadgeKind } from "@/lib/account-badge";
-import { X, UserRound } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from "react";
+import { MapPin, X, UserRound } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
 import FlagEmoji from "@/components/flag-emoji";
 import { countryFlagEmoji, getCountryDisplayName, normalizeNationalityCountry } from "@/lib/nationality";
+import { getSttLanguageDisplayName } from "@/lib/stt-languages";
+import type { InterestLanguage } from "@/lib/interest-languages";
+import { profileLocationLabel, type ProfileLocationRecord } from "@/lib/profile-location";
+import { useLocalizedProfileLocation } from "@/lib/use-localized-profile-location";
+import type { AppLocale } from "@/i18n/config";
+import { resolveInterestLanguageCopy } from "@/i18n/interest-language-copy";
+import { getProfileLocationCopy } from "@/i18n/profile-location-copy";
 import { resolveOnboardingExtraCopy } from "@/i18n/onboarding-extra-copy";
 
 type ProfileImagePreviewProps = {
   open: boolean;
   image: string | null;
   alt: string;
-  /** 국적: shown first under the name (owner, 2026-11-25), before the language. */
+  /** 국적: the first of the facts under the name (owner, 2026-11-25), before the languages. */
   country?: string | null;
-  language?: string | null;
-  flag?: string | null;
-  languageName?: string | null;
-  languageLabel?: string | null;
+  gender?: string | null;
+  age?: number | null;
+  heightCm?: number | null;
+  /** "Member #N": the order the account joined in. */
+  memberNumber?: number | null;
+  /** 편한 언어. */
+  primaryLanguages?: readonly string[];
+  /** 관심 언어, each with the member's own level of it (1-5). */
+  interestLanguages?: readonly InterestLanguage[];
+  /** Only a place the reader also sees on the profile itself. */
+  location?: ProfileLocationRecord | null;
   name?: string | null;
   /** Badge next to the name (`resolveAccountBadge(profile)`) when it is another user's. */
   nameBadge?: AccountBadgeKind | null;
   handle?: string | null;
   bio?: string | null;
   bioUserId?: string;
-  locale?: string;
+  locale?: AppLocale;
   closeLabel: string;
   onClose: () => void;
 };
@@ -62,11 +80,52 @@ function clampZoom(zoom: Zoom, box: Box): Zoom {
   return { scale, x: Math.max(-limitX, Math.min(limitX, zoom.x)), y: Math.max(-limitY, Math.min(limitY, zoom.y)) };
 }
 
-type Swipe = { startX: number; startY: number; vertical: boolean; offsetY: number; samples: VelocitySample[]; lastTime: number };
+/** One line of the facts under the name: what it is, and what the member has there. */
+function Fact({ name, label, children }: { name: string; label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-[13px] font-medium leading-6 text-white/55">{label}</dt>
+      <dd data-qa={`profile-image-preview-${name}`} className="flex min-w-0 flex-wrap items-center gap-x-4 text-[15px] font-semibold leading-6">
+        {children}
+      </dd>
+    </>
+  );
+}
+
+function LanguageValue({ code, locale, children }: { code: string; locale: string; children?: ReactNode }) {
+  return (
+    <span className="flex min-w-0 gap-x-1.5">
+      <span className="flex h-6 shrink-0 items-center"><LanguageFlag language={code} className="text-[1.15rem] leading-none" /></span>
+      {/* What does not fit beside the name goes under it, not under the flag. */}
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+        <span>{getSttLanguageDisplayName(code, locale) ?? code}</span>
+        {children}
+      </span>
+    </span>
+  );
+}
+
+function LocationFact({ location, locale }: { location: ProfileLocationRecord; locale: AppLocale }) {
+  const label = profileLocationLabel(useLocalizedProfileLocation(location, locale));
+  if (!label) return null;
+  return (
+    <Fact name="location" label={getProfileLocationCopy(locale).label}>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <MapPin size={18} strokeWidth={2.2} className="shrink-0 text-white/70" aria-hidden="true" />
+        <span className="min-w-0">{label}</span>
+      </span>
+    </Fact>
+  );
+}
+
+/** `downOnly`: it began on the text while that can scroll, so upwards the text moves instead. */
+type Swipe = { startX: number; startY: number; downOnly: boolean; vertical: boolean; offsetY: number; samples: VelocitySample[]; lastTime: number };
 
 /**
- * A profile photo in full: the whole photo in the upper 60% of the screen, the
- * name, id, nationality, language and bio in the lower 40% (owner, 2026-12-24).
+ * A profile photo in full: the whole photo in the upper 60% of the screen, who
+ * it is in the lower 40% (owner, 2026-12-24): the name with age and height, the
+ * id, the member number, nationality, languages with levels, place and bio
+ * (owner, 2026-12-29). What the member has not filled in is left out.
  * Nothing of the photo is cut off, however the circle was placed on it: what
  * the photo leaves free is filled with a blurred copy of it. A swipe down or
  * up closes it.
@@ -77,10 +136,13 @@ export default function ProfileImagePreview({
   image,
   alt,
   country,
-  language,
-  flag,
-  languageName,
-  languageLabel,
+  gender,
+  age,
+  heightCm,
+  memberNumber,
+  primaryLanguages = [],
+  interestLanguages = [],
+  location,
   name,
   nameBadge = null,
   handle,
@@ -135,11 +197,14 @@ export default function ProfileImagePreview({
       swipeRef.current = null;
       return;
     }
-    // A long bio scrolls under the finger instead; a zoomed photo pans.
-    if (infoScrolls && infoRef.current?.contains(event.target as Node)) return;
+    // Text longer than its place scrolls under the finger; pulled down from its
+    // top it closes like the rest of the screen. A zoomed photo pans.
+    const info = infoRef.current;
+    const downOnly = Boolean(infoScrolls && info?.contains(event.target as Node));
+    if (downOnly && info && info.scrollTop > 0) return;
     const touch = event.touches[0];
     setSettling(false);
-    swipeRef.current = { startX: touch.clientX, startY: touch.clientY, vertical: false, offsetY: 0, samples: [{ y: touch.clientY, t: event.timeStamp }], lastTime: event.timeStamp };
+    swipeRef.current = { startX: touch.clientX, startY: touch.clientY, downOnly, vertical: false, offsetY: 0, samples: [{ y: touch.clientY, t: event.timeStamp }], lastTime: event.timeStamp };
   }, [infoScrolls, springBack]);
   const handleSwipeMove = useCallback((event: ReactTouchEvent<HTMLDivElement>) => {
     event.stopPropagation();
@@ -155,12 +220,12 @@ export default function ProfileImagePreview({
     swipe.lastTime = event.timeStamp;
     if (!swipe.vertical) {
       const axis = resolveDragAxis(delta);
-      if (axis === "horizontal") swipeRef.current = null;
-      if (axis !== "vertical") return;
+      if (axis === "horizontal" || (axis === "vertical" && swipe.downOnly && delta.dy < 0)) swipeRef.current = null;
+      if (axis !== "vertical" || !swipeRef.current) return;
       swipe.vertical = true;
     }
-    swipe.offsetY = delta.dy;
-    setSwipeY(delta.dy);
+    swipe.offsetY = swipe.downOnly ? Math.max(0, delta.dy) : delta.dy;
+    setSwipeY(swipe.offsetY);
   }, [zoom.scale]);
   const handleSwipeEnd = useCallback((event: ReactTouchEvent<HTMLDivElement>) => {
     event.stopPropagation();
@@ -259,6 +324,21 @@ export default function ProfileImagePreview({
     return () => observer.disconnect();
   }, [open]);
 
+  // The text stays still while it is pulled down with the screen. React's own
+  // touchmove listeners are passive and cannot hold it.
+  useEffect(() => {
+    const info = infoRef.current;
+    if (!open || !info) return;
+    const holdText = (event: TouchEvent) => {
+      const swipe = swipeRef.current;
+      if (!swipe?.downOnly || event.touches.length !== 1 || !event.cancelable) return;
+      const touch = event.touches[0];
+      if (swipe.vertical || shouldStartSheetPull({ startedAtTop: true, dx: touch.clientX - swipe.startX, dy: touch.clientY - swipe.startY })) event.preventDefault();
+    };
+    info.addEventListener("touchmove", holdText, { passive: false });
+    return () => info.removeEventListener("touchmove", holdText);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
 
@@ -288,7 +368,9 @@ export default function ProfileImagePreview({
 
   if (!open) return null;
 
-  const hasInfo = Boolean(name?.trim() || handle?.trim() || bio?.trim() || countryCode || language || flag || languageName);
+  const languageCopy = resolveInterestLanguageCopy(locale);
+  const hasFacts = Boolean(countryCode || primaryLanguages.length || interestLanguages.length || location);
+  const hasInfo = Boolean(name?.trim() || handle?.trim() || bio?.trim() || memberNumber || hasFacts);
   const progress = dragProgress(swipeY);
   const settle = settling ? `${SWIPE_SETTLE_MS}ms ease-out` : null;
 
@@ -360,36 +442,44 @@ export default function ProfileImagePreview({
             <div className="px-5 pt-5 pb-[max(env(safe-area-inset-bottom),20px)]">
               {name?.trim() ? (
                 <p className="flex min-w-0 items-center gap-1.5 text-[22px] font-bold leading-tight tracking-[-0.01em]">
-                  <span className="truncate">{name.trim()}</span>
+                  <span className="truncate" dir="auto">{name.trim()}</span>
                   <AccountBadge kind={nameBadge} locale={locale} tone="light" />
+                  <ProfileGenderAgeBadge gender={gender} age={age} heightCm={heightCm} locale={locale} large className="ms-0.5" />
                 </p>
               ) : null}
-              {handle?.trim() ? <p className="mt-0.5 truncate text-[14px] text-white/65">@{handle.trim().replace(/^@+/, "")}</p> : null}
-              {countryCode || language || flag || languageName ? (
-                <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-3">
-                  {countryCode ? (
-                    <div data-qa="profile-image-preview-country" className="flex items-center gap-2">
-                      <FlagEmoji emoji={countryFlagEmoji(countryCode)} className="text-[1.35rem] leading-none" />
-                      <span className="flex flex-col items-start">
-                        <span className="text-[11px] font-medium text-white/55">{resolveOnboardingExtraCopy(locale).nationalityLabel}</span>
-                        <span className="text-[14px] font-semibold">{countryName}</span>
-                      </span>
-                    </div>
-                  ) : null}
-                  {language || flag || languageName ? (
-                    <div className="flex items-center gap-2">
-                      {language ? (
-                        <LanguageFlag language={language} className="text-[1.35rem] leading-none" />
-                      ) : flag ? (
-                        <FlagEmoji emoji={flag} className="text-[1.35rem] leading-none" />
-                      ) : null}
-                      <span className="flex flex-col items-start">
-                        {languageLabel ? <span className="text-[11px] font-medium text-white/55">{languageLabel}</span> : null}
-                        {languageName ? <span className="text-[14px] font-semibold">{languageName}</span> : null}
-                      </span>
-                    </div>
-                  ) : null}
+              {handle?.trim() || memberNumber ? (
+                <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+                  {handle?.trim() ? <p className="min-w-0 truncate text-[14px] text-white/65" dir="ltr">@{handle.trim().replace(/^@+/, "")}</p> : null}
+                  <MemberNumberLine memberNumber={memberNumber} locale={locale} className="text-[13px] text-amber-300" />
                 </div>
+              ) : null}
+              {hasFacts ? (
+                <dl data-qa="profile-image-preview-facts" className="mt-3.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+                  {countryCode ? (
+                    <Fact name="country" label={resolveOnboardingExtraCopy(locale).nationalityLabel}>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <FlagEmoji emoji={countryFlagEmoji(countryCode)} className="text-[1.15rem] leading-none" />
+                        <span className="min-w-0">{countryName}</span>
+                      </span>
+                    </Fact>
+                  ) : null}
+                  {primaryLanguages.length ? (
+                    <Fact name="primary-languages" label={languageCopy.primaryLabel}>
+                      {primaryLanguages.map((code) => <LanguageValue key={code} code={code} locale={locale} />)}
+                    </Fact>
+                  ) : null}
+                  {interestLanguages.length ? (
+                    <Fact name="interest-languages" label={languageCopy.interestLabel}>
+                      {interestLanguages.map((entry) => (
+                        <LanguageValue key={entry.code} code={entry.code} locale={locale}>
+                          <LanguageLevelDots level={entry.level} dotClass="h-1.5 w-1.5" emptyClass="bg-white/25" className="ms-0.5" />
+                          <span className="text-[13px] font-medium text-white/70">{languageCopy.levelLabels[entry.level - 1]}</span>
+                        </LanguageValue>
+                      ))}
+                    </Fact>
+                  ) : null}
+                  {location ? <LocationFact location={location} locale={locale} /> : null}
+                </dl>
               ) : null}
               {bioUserId ? (
                 <div className="mt-4"><ProfileBio userId={bioUserId} initialBio={bio} locale={locale} dark /></div>
