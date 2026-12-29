@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/prisma', () => ({ prisma: {} }))
 
-import { applyTopPosts, changeTopPosts, starterSegmentFor, TOP_POSTS_ROTATION_START } from './starter-feed'
+import { applyTopPosts, changeTopPosts, isSecondTierAuthor, starterSegmentFor, TOP_POSTS_ROTATION_START } from './starter-feed'
 
 const authors = (pairs: Record<string, string> = {}) => new Map(Object.entries(pairs))
 
@@ -42,6 +42,34 @@ describe('posts staff chose to be seen first', () => {
     for (let i = 0; i < 50; i += 1) {
       expect(applyTopPosts(['a', 'b', 'c'], ['a', 'b', 'c'], new Set(), { seed: `${i}`, authorById, avoidFirstAuthorId: 'y' })[1]).toBe('c')
     }
+  })
+
+  it('of authors who are away come after every other chosen post, before the rest', () => {
+    const authorById = authors({ a: 'here', b: 'away', c: 'here2', d: 'away2', e: 'else' })
+    for (let i = 0; i < 30; i += 1) {
+      const order = applyTopPosts(ranked, ['d', 'b', 'c', 'a'], new Set(), { seed: `${i}`, authorById, secondTierAuthors: new Set(['away', 'away2', 'else']) })
+      expect([...order.slice(0, 2)].sort()).toEqual(['a', 'c'])
+      expect([...order.slice(2, 4)].sort()).toEqual(['b', 'd'])
+      expect(order[4]).toBe('e')
+    }
+  })
+
+  it('lead the feed even when every author is away', () => {
+    expect(applyTopPosts(ranked, ['d'], new Set(), { seed: 's', authorById: authors({ d: 'away' }), secondTierAuthors: new Set(['away']) })).toEqual(['d', 'a', 'b', 'c', 'e'])
+  })
+})
+
+describe('second step of the chosen posts', () => {
+  const at = new Date('2026-12-29T12:00:00.000Z')
+  const author = (over: object) => ({ isOperator: false, isOfficial: false, isActive: true, lastSeenAt: new Date('2026-12-29T00:00:00.000Z'), ...over })
+
+  it('is for members away more than three days or leaving, never for operator accounts', () => {
+    const longAgo = new Date('2026-12-26T11:59:00.000Z')
+    expect(isSecondTierAuthor(author({}), at)).toBe(false)
+    expect(isSecondTierAuthor(author({ lastSeenAt: new Date('2026-12-26T12:00:00.000Z') }), at)).toBe(false)
+    expect(isSecondTierAuthor(author({ lastSeenAt: longAgo }), at)).toBe(true)
+    expect(isSecondTierAuthor(author({ isActive: false }), at)).toBe(true)
+    expect(isSecondTierAuthor(author({ isOperator: true, lastSeenAt: longAgo }), at)).toBe(false)
   })
 })
 

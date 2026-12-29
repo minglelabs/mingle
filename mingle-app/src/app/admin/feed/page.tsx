@@ -56,7 +56,7 @@ export default async function FeedPreviewPage({ searchParams }: FeedPreviewPageP
   return (
     <OperatorsMain>
       <h1 className="text-xl font-bold text-slate-900">피드 미리보기</h1>
-      <p className="mt-1 text-sm text-slate-500">최신 글·오래된 글은 추천과 상관없이 올라간 시각 순서(최신 먼저 / 오래된 것 먼저)입니다. 나머지는 앱 홈 피드와 같은 추천 순서입니다. 보기만 하며 조회 기록은 남지 않습니다. 신규 한국인·외국인은 막 가입한 유저가 보는 순서입니다. 상위 노출 글이 먼저 나오고, 그 순서는 새로고침할 때마다 랜덤으로 바뀝니다. 운영 계정 글의 반응 숫자는 실사용자만 센 것이고, %는 조회 대비입니다.</p>
+      <p className="mt-1 text-sm text-slate-500">최신 글·오래된 글은 추천과 상관없이 올라간 시각 순서(최신 먼저 / 오래된 것 먼저)입니다. 나머지는 앱 홈 피드와 같은 추천 순서입니다. 보기만 하며 조회 기록은 남지 않습니다. 신규 한국인·외국인은 막 가입한 유저가 보는 순서입니다. 상위 노출 글이 먼저, 그다음 차상위 노출 글(작성자가 3일 넘게 안 들어온 글)이 나오고, 각각의 순서는 새로고침할 때마다 랜덤으로 바뀝니다. 운영 계정 글의 반응 숫자는 실사용자만 센 것이고, %는 조회 대비입니다.</p>
 
       <p className="mt-3">
         <Link href="/admin/feed/top" className="inline-flex min-h-11 items-center rounded-full border border-amber-300 bg-amber-50 px-4 text-sm font-semibold text-amber-900">상위 노출 글 성과 보기</Link>

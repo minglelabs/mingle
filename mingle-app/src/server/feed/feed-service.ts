@@ -33,7 +33,7 @@ import { prisma } from '@/lib/prisma'
 import { visiblePostWhere } from '@/server/posts/post-visibility'
 import { USER_IDENTITY_SELECT } from '@/server/identity/user-identity-select'
 import { AUTHOR_LANGUAGE_SELECT } from '@/server/posts/feed-post-serializer'
-import { applyTopPosts, loadStarterFeed, starterSegmentFor, starterSegmentOfUser, type StarterSegment } from './starter-feed'
+import { applyTopPosts, isSecondTierAuthor, loadStarterFeed, starterSegmentFor, starterSegmentOfUser, type StarterSegment } from './starter-feed'
 import {
   type FeedCursor,
   decodeCursor,
@@ -125,7 +125,7 @@ async function rankSnapshot(
       ...visiblePostWhere(viewerId),
       publishedAt: { lte: snapshotAt },
     },
-    select: { id: true, authorId: true, publishedAt: true, likeCount: true, author: { select: { isOperator: true, isOfficial: true } } },
+    select: { id: true, authorId: true, publishedAt: true, likeCount: true, author: { select: { isOperator: true, isOfficial: true, isActive: true, lastSeenAt: true } } },
     orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
   })
 
@@ -153,7 +153,9 @@ async function rankSnapshot(
     { avoidFirstAuthorId, seenShuffleSeed: seed },
   )
   const starter = await loadStarterFeed()
-  const ids = starter ? applyTopPosts(ranked, starter[segment], viewed, { seed, authorById, avoidFirstAuthorId }) : ranked
+  if (!starter) return { ids: ranked, authorById, viewed }
+  const secondTierAuthors = new Set(posts.filter((p) => isSecondTierAuthor(p.author, snapshotAt)).map((p) => p.authorId))
+  const ids = applyTopPosts(ranked, starter[segment], viewed, { seed, authorById, avoidFirstAuthorId, secondTierAuthors })
   return { ids, authorById, viewed }
 }
 
