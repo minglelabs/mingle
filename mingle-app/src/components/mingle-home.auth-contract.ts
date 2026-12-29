@@ -1,3 +1,5 @@
+import type { TextDirection } from "@/i18n/text-direction";
+
 export type AuthPanelStep = "provider" | "terms";
 export type AuthProvider = "apple" | "google" | "email" | "phone";
 export type EmailAuthSheetMode = "login" | "signup" | "forgot";
@@ -117,4 +119,16 @@ export function resolveAuthGateVisualState(args: {
     canContinue:
       Boolean(args.selectedProvider) && hasAgreedAllRequiredTerms && !disabled,
   };
+}
+
+/**
+ * The transform that brings panel `index` of a row of `count` panels into view
+ * (a row wider than its window, one window per panel). A right-to-left page
+ * lays the row out to the left, so it moves the other way. With one direction
+ * for both, every sign-in button led Arabic speakers to an empty panel and
+ * nobody could sign up in Arabic (2026-12-02 to 12-29).
+ */
+export function slideRowTransform(index: number, count: number, direction: TextDirection): string {
+  const share = (index * 100) / count;
+  return `translateX(${direction === "rtl" || share === 0 ? "" : "-"}${share}%)`;
 }

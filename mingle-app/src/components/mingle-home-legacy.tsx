@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { signIn, signOut, useSession } from "next-auth/react";
 import { resolveLegalDocumentPathSegment, type AppLocale } from "@/i18n";
 import type { AppDictionary } from "@/i18n/types";
+import { getLocaleDirection } from "@/i18n/text-direction";
+import { slideRowTransform } from "@/components/mingle-home.auth-contract";
 import LivePhoneDemoLegacy from "@/components/LivePhoneDemo/LivePhoneDemoLegacy";
 import { buildPathWithCurrentSearchParams } from "@/lib/build-path-with-search-params";
 import { getSilenceSliderUpgradeCopy } from "@/i18n/silence-slider-upgrade-copy";
@@ -272,6 +274,8 @@ export default function MingleHomeLegacy(props: MingleHomeProps) {
     : emailSheetMode === "forgot"
       ? 2
       : 0;
+  // The sign-in panels slide sideways, so they need to know which way the page runs.
+  const textDirection = getLocaleDirection(props.locale);
   const emailAuthErrorMessage = emailAuthErrorCode === "required"
     ? props.dictionary.profile.emailRequiredFieldsMessage
     : emailAuthErrorCode === "invalid_email"
@@ -1062,9 +1066,8 @@ export default function MingleHomeLegacy(props: MingleHomeProps) {
               style={{ animation: "fade-in 0.25s ease both" }}
             >
               <div
-                className={`flex w-[200%] transition-transform duration-300 ease-out ${
-                  authPanelStep === "terms" ? "-translate-x-1/2" : "translate-x-0"
-                }`}
+                className="flex w-[200%] transition-transform duration-300 ease-out"
+                style={{ transform: slideRowTransform(authPanelStep === "terms" ? 1 : 0, 2, textDirection) }}
               >
                 <div className="w-1/2 shrink-0">
                   <div className="space-y-3">
@@ -1284,7 +1287,7 @@ export default function MingleHomeLegacy(props: MingleHomeProps) {
               <div className="overflow-hidden">
                 <div
                   className="flex w-[300%] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                  style={{ transform: `translateX(-${(emailSheetSlideIndex * 100) / 3}%)` }}
+                  style={{ transform: slideRowTransform(emailSheetSlideIndex, 3, textDirection) }}
                 >
                   <div className="min-h-0 max-h-[88vh] w-1/3 shrink-0 overflow-y-auto overscroll-contain px-5 pb-[calc(1.4rem+env(safe-area-inset-bottom))] pt-4">
                     <div className="relative">

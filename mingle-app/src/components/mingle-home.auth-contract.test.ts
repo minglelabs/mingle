@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   AUTH_GATE_BACKGROUND_STYLE,
@@ -7,6 +9,7 @@ import {
   createProviderResetAuthPanelState,
   createProviderSelectionAuthPanelState,
   resolveAuthGateVisualState,
+  slideRowTransform,
 } from "@/components/mingle-home.auth-contract";
 
 describe("mingle-home auth contracts", () => {
@@ -102,5 +105,25 @@ describe("mingle-home auth contracts", () => {
         agreedTerms: false,
       }).canContinue,
     ).toBe(false);
+  });
+
+  it("moves a row of panels the other way in a right-to-left page", () => {
+    // Left to right: the second panel stands to the right, so the row moves left.
+    expect(slideRowTransform(0, 2, "ltr")).toBe("translateX(0%)");
+    expect(slideRowTransform(1, 2, "ltr")).toBe("translateX(-50%)");
+    expect(slideRowTransform(2, 3, "ltr")).toMatch(/^translateX\(-66\.6/);
+    // Right to left: it stands to the left. The same -50% left Arabic speakers
+    // with an empty panel after every sign-in button (2026-12-02 to 12-29).
+    expect(slideRowTransform(0, 2, "rtl")).toBe("translateX(0%)");
+    expect(slideRowTransform(1, 2, "rtl")).toBe("translateX(50%)");
+    expect(slideRowTransform(1, 3, "rtl")).toMatch(/^translateX\(33\.3/);
+  });
+
+  it.each(["mingle-home.tsx", "mingle-home-legacy.tsx"])("slides every wide row of %s by the page's direction", (file) => {
+    const source = readFileSync(join(process.cwd(), "src/components", file), "utf8");
+    const rows = [...source.matchAll(/w-\[[2-9]00%\][^>]*>/g)].map((match) => match[0]);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).toContain("slideRowTransform(");
+    expect(source).toContain("const textDirection = getLocaleDirection(props.locale);");
   });
 });
