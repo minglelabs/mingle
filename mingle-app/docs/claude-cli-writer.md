@@ -21,8 +21,8 @@ The API (Claude Haiku 5.5) writes only when
 
 Is it working? `/admin/settings/auto-reply` shows the last reply, how many went
 out today and by whom, how many are over 15 minutes late (`CLI_LATE_MS`) and when
-the Mac was last heard. Once a reply is that late, staff get one push per stop
-(src/server/llm/late-replies.ts). A locked screen changes nothing; a closed lid,
+the Mac was last heard. Once a reply is that late and stays so for three minutes, staff get one push per
+stop (src/server/llm/late-replies.ts). A locked screen changes nothing; a closed lid,
 or a minute without use on battery, puts the Mac to sleep.
 
 On the Mac it runs under launchd as `app.mingle.claude-cli-writer`, from the

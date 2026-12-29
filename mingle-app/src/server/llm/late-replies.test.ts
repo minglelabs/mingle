@@ -34,8 +34,11 @@ async function pushed(language: string) {
 
 // Owner, 2026-12-30: "중간중간에 어떻게 확인하지.."
 describe('replies that stopped going out', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks()
+    // They have been late for three minutes already.
+    await tellStaffOfLateReplies(0, NOW)
+    await tellStaffOfLateReplies(1, minutesAgo(3))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     settings({})
     db.staff.mockResolvedValue([{ userId: 'staff_1' }])
@@ -76,9 +79,17 @@ describe('replies that stopped going out', () => {
     expect(await tellStaffOfLateReplies(3, NOW)).toBe(true)
   })
 
+  it('are not one missed try: they have to stay late for three minutes', async () => {
+    expect(await tellStaffOfLateReplies(0, minutesAgo(2))).toBe(false)
+    for (const minute of [2, 1, 0]) expect(await tellStaffOfLateReplies(1, minutesAgo(minute))).toBe(false)
+    expect(db.setting).not.toHaveBeenCalled()
+    expect(await tellStaffOfLateReplies(1, new Date(NOW.getTime() + 60_000))).toBe(true)
+  })
+
   it('cost nothing while none is late, and never break the run', async () => {
     expect(await tellStaffOfLateReplies(0, NOW)).toBe(false)
     expect(db.setting).not.toHaveBeenCalled()
+    await tellStaffOfLateReplies(2, minutesAgo(3))
     vi.spyOn(console, 'error').mockImplementation(() => {})
     db.push.mockRejectedValueOnce(new Error('apns down'))
     expect(await tellStaffOfLateReplies(2, NOW)).toBe(false)

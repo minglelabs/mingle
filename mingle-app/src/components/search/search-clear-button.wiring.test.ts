@@ -26,7 +26,7 @@ describe('the x in a search field', () => {
     expect(button).toContain('onMouseDown={(event) => event.preventDefault()}')
     expect(button).toContain('inputRef.current?.focus({ preventScroll: true })')
     expect(read('src/components/conversation-list.tsx')).toContain('onClear={() => setQuery("")}')
-    expect(read('src/components/search/unified-search.tsx')).toContain('onClear={() => feedInput("", "change")}')
+    expect(read('src/components/search/unified-search.tsx')).toContain('onClear={() => feedInput("", "compositionEnd")}')
   })
 
   it('stands alone: the browser draws no second one', () => {

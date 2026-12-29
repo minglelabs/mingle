@@ -17,6 +17,12 @@ export const LATE_REPLY_ALERT_KEY = 'claude_cli_writer_alert'
 /** Where the push leads: the page that shows how the replies are doing. */
 export const REPLY_STATUS_PATH = '/admin/settings/auto-reply'
 const ALERT_GAP_MS = 60 * 60_000
+/**
+ * They have to stay late this long. After a deploy the server asks again for
+ * replies the model had declined hours ago; one missed try at such a one is
+ * no stop, and the next run settles it.
+ */
+const SURE_AFTER_MS = 3 * 60_000
 
 export function lateReplyCopy(late: number, writer: CliWriterState, quietMinutes: number | null, language: string): { title: string; body: string } {
   if (language.toLowerCase().startsWith('ko')) {
@@ -45,10 +51,16 @@ async function alreadyTold(now: Date): Promise<boolean> {
 }
 
 let telling = false
+let lateSince: number | null = null
 
-/** `late`: the replies a run could not send that were due `CLI_LATE_MS` ago or longer. Returns whether staff were told now. Never throws. */
+/** Called after every run. `late`: the replies it could not send that were due `CLI_LATE_MS` ago or longer. Returns whether staff were told now. Never throws. */
 export async function tellStaffOfLateReplies(late: number, now: Date = new Date()): Promise<boolean> {
-  if (late <= 0 || telling) return false
+  if (late <= 0) {
+    lateSince = null
+    return false
+  }
+  lateSince ??= now.getTime()
+  if (telling || now.getTime() - lateSince < SURE_AFTER_MS) return false
   telling = true
   try {
     if (await alreadyTold(now)) return false
