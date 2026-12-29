@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Ban, Gauge, Megaphone, Newspaper, Bell, Bot, Images, Layers, UsersRound, Wand2, Coins, LogOut, MessagesSquare, MessageSquareText } from "lucide-react";
 import { requireAdmin } from "@/server/admin/guard";
+import { loadAutoReplyStatus } from "@/server/operator-auto-reply/status";
 import { logoutAdminAction } from "../_components/session-actions";
 import { AdminButton, AdminCard, AdminListLink, AdminPage, AdminPageHeader } from "../_components/ui";
+import { describeReplyStatus } from "../settings/_lib/reply-status-copy";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +27,20 @@ const MORE_LINKS = [
   { href: "/admin/operators/seed", icon: UsersRound, title: "계정 대량 생성", description: "국가별 인원을 정해 운영 계정을 한 번에 생성" },
 ] as const;
 
+/** "지금: 잘 나가고 있어요 · 마지막 답장 3분 전", or null when it cannot be told. */
+async function autoReplyLine(): Promise<string | null> {
+  try {
+    const now = new Date();
+    const { headline, lastReply } = describeReplyStatus(await loadAutoReplyStatus({ now }), now);
+    return `지금: ${headline} · 마지막 답장 ${lastReply}`;
+  } catch {
+    return null;
+  }
+}
+
 export default async function AdminMorePage() {
   await requireAdmin("/admin/more");
+  const replyLine = await autoReplyLine();
 
   return (
     <AdminPage>
@@ -36,7 +50,12 @@ export default async function AdminMorePage() {
         <ul className="divide-y divide-slate-100">
           {MORE_LINKS.map((link) => (
             <li key={link.href}>
-              <AdminListLink description={link.description} href={link.href} icon={link.icon} title={link.title} />
+              <AdminListLink
+                description={(link.href === "/admin/settings/auto-reply" && replyLine) || link.description}
+                href={link.href}
+                icon={link.icon}
+                title={link.title}
+              />
             </li>
           ))}
         </ul>

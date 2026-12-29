@@ -12,6 +12,7 @@ import { isSearchExcludedHandle } from "@/lib/handles";
 import type { ConnectSearchResult } from "@/components/connect-search-cache";
 import TopPostPickerGrid from "@/components/top-posts/top-post-picker-grid";
 import OpenRooms from "./open-rooms";
+import SearchClearButton, { NO_BROWSER_CLEAR_CLASS } from "./search-clear-button";
 import { openRoomsCopy } from "@/i18n/open-rooms-copy";
 import RoomCodeResult from "./room-code-result";
 import { parseRoomCode } from "@/lib/room-code";
@@ -394,20 +395,13 @@ export default function UnifiedSearch({
             autoCorrect="off"
             spellCheck={false}
             aria-label={copy.searchPlaceholder}
-            className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 ps-10 pe-10 text-[15px] text-slate-900 outline-none transition placeholder:text-gray-400 focus:border-gray-300 focus:bg-white focus:ring-2 focus:ring-amber-100"
+            className={`h-11 w-full rounded-xl border border-gray-200 bg-gray-50 ps-10 pe-11 text-[15px] text-slate-900 outline-none transition placeholder:text-gray-400 focus:border-gray-300 focus:bg-white focus:ring-2 focus:ring-amber-100 ${NO_BROWSER_CLEAR_CLASS}`}
           />
           {isSearching || (showPostGrid && postsLoading) ? (
-            <Loader2 size={16} className="absolute end-10 top-1/2 -translate-y-1/2 animate-spin text-gray-400" aria-label={copy.searching} />
+            <Loader2 size={16} className="absolute end-11 top-1/2 -translate-y-1/2 animate-spin text-gray-400" aria-label={copy.searching} />
           ) : null}
           {query ? (
-            <button
-              type="button"
-              onClick={() => { feedInput("", "change"); inputRef.current?.focus({ preventScroll: true }); }}
-              className="absolute end-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition active:bg-gray-200"
-              aria-label={copy.clearSearch}
-            >
-              <X size={16} strokeWidth={2.2} aria-hidden="true" />
-            </button>
+            <SearchClearButton label={copy.clearSearch} onClear={() => feedInput("", "change")} inputRef={inputRef} />
           ) : null}
         </form>
       </div>

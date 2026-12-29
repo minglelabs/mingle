@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { writeAdminAudit } from '@/server/admin/audit'
 import type { AdminContext } from '@/server/admin/guard'
-import { CliReplyMissed, noteCliMiss, planCliReply } from '@/server/llm/cli-writer'
+import { CLI_LATE_MS, CliReplyMissed, noteCliMiss, planCliReply } from '@/server/llm/cli-writer'
 import { sendOperatorMessage } from '@/server/operator-inbox/send'
 import { seededRandom } from '@/server/operator-avatars/taxonomy'
 import { sqlUtcTimestamp } from '@/server/operator-posts/sql'
@@ -226,6 +226,8 @@ export type AutoReplyRunSummary = {
   failed: number
   /** Due, but the staff Mac that writes them is off or asleep. */
   waiting: number
+  /** Of those, the ones that should have gone out `CLI_LATE_MS` ago. */
+  late: number
 }
 
 const STATE_KEY = Symbol.for('mingle.operatorAutoReply.attempts.v1')
@@ -432,7 +434,7 @@ export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: D
 export async function runOperatorAutoReplies(options: { now?: () => Date } = {}): Promise<AutoReplyRunSummary> {
   const now = options.now ?? (() => new Date())
   const settings = await getAutoReplySettings()
-  const summary: AutoReplyRunSummary = { enabled: settings.enabled, candidates: 0, ignored: 0, rescued: 0, sent: 0, declined: 0, skipped: 0, failed: 0, waiting: 0 }
+  const summary: AutoReplyRunSummary = { enabled: settings.enabled, candidates: 0, ignored: 0, rescued: 0, sent: 0, declined: 0, skipped: 0, failed: 0, waiting: 0, late: 0 }
   if (!settings.enabled || !settings.enabledAt) return summary
 
   const checkedAt = now()
@@ -459,7 +461,9 @@ export async function runOperatorAutoReplies(options: { now?: () => Date } = {})
   summary.candidates = candidates.length
   // One at a time: an operator in several rooms keeps a steady pace, and the model is not flooded.
   for (const candidate of candidates) {
-    summary[await autoReplyToCandidate(candidate, now())] += 1
+    const outcome = await autoReplyToCandidate(candidate, now())
+    summary[outcome] += 1
+    if (outcome === 'waiting' && now().getTime() - candidate.dueAt.getTime() >= CLI_LATE_MS) summary.late += 1
   }
   return summary
 }

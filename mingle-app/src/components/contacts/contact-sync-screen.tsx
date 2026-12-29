@@ -1,16 +1,18 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, Gift, Loader2, Search, ShieldCheck, Ticket, UserRound, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, Gift, Loader2, Search, ShieldCheck, Ticket, UserRound } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import InviteMessageLanguagePicker from "@/components/contacts/invite-message-language-picker";
 import PhoneVerifySheet, { PHONE_VERIFIED_EVENT } from "@/components/contacts/phone-verify-sheet";
+import SearchClearButton from "@/components/search/search-clear-button";
 import SlideSurface from "@/components/slide-surface";
 import { resolveContactAvoidCopy } from "@/i18n/contact-avoid-copy";
 import { resolveContactSyncCopy } from "@/i18n/contact-sync-copy";
 import { resolveInviteTicketCopy } from "@/i18n/invite-ticket-copy";
 import { fillPhoneFriendsCopy, resolvePhoneFriendsCopy } from "@/i18n/phone-friends-copy";
+import { searchCopy } from "@/i18n/search-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { matchContactsOnServer, type MatchedContact } from "@/lib/contact-match-client";
 import { formatHandle } from "@/lib/handles";
@@ -78,6 +80,7 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
   const [visibleCount, setVisibleCount] = useState(CONTACT_PAGE_SIZE);
   const [invitedPhones, setInvitedPhones] = useState<Set<string>>(() => new Set());
   const requestSequenceRef = useRef(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const pendingRequestIdRef = useRef("");
   // Required mode: true once the contacts permission was answered (or cannot be asked).
   const [permissionAnswered, setPermissionAnswered] = useState(false);
@@ -538,9 +541,10 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
             </div>
           ) : (
             <>
-              <label className="flex h-11 items-center gap-2 rounded-xl bg-gray-100 px-3.5">
+              <label className={`relative flex h-11 items-center gap-2 rounded-xl bg-gray-100 ps-3.5 ${query ? "pe-11" : "pe-3.5"}`}>
                 <Search size={17} strokeWidth={2} className="shrink-0 text-gray-400" aria-hidden="true" />
                 <input
+                  ref={searchInputRef}
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
@@ -551,9 +555,7 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
                   className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-gray-400"
                 />
                 {query ? (
-                  <button type="button" onClick={() => setQuery("")} aria-label={copy.searchPlaceholder} className="shrink-0 text-gray-400">
-                    <X size={17} strokeWidth={2} aria-hidden="true" />
-                  </button>
+                  <SearchClearButton label={searchCopy(locale).clearSearch} onClear={() => setQuery("")} inputRef={searchInputRef} />
                 ) : null}
               </label>
               <p className="mt-2 px-1 text-[12px] leading-relaxed text-gray-400">{copy.privacyNote}</p>

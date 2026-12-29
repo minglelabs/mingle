@@ -406,7 +406,8 @@ describe('auto-reply worker', () => {
     mocks.settingFindUnique.mockResolvedValue({ value: { enabled: true, delayMinutes: 5, enabledAt: '2026-10-02T09:00:00.000Z' } })
     mocks.queryRaw.mockResolvedValue([candidate])
     mocks.plan.mockResolvedValue('later')
-    for (let i = 0; i < 5; i += 1) expect(await runOperatorAutoReplies({ now: () => NOW })).toMatchObject({ candidates: 1, waiting: 1, failed: 0 })
+    // It was due long ago: staff are told of those.
+    for (let i = 0; i < 5; i += 1) expect(await runOperatorAutoReplies({ now: () => NOW })).toMatchObject({ candidates: 1, waiting: 1, late: 1, failed: 0 })
     expect(mocks.generateJson).not.toHaveBeenCalled()
     // How long past its due time it is goes along, so one reply never waits for ever.
     expect(mocks.plan.mock.calls[0]).toEqual(['msg9', expect.any(Number), NOW])
@@ -415,7 +416,7 @@ describe('auto-reply worker', () => {
     mocks.plan.mockResolvedValue('cli')
     mocks.generateJson.mockRejectedValueOnce(new CliReplyMissed('failed'))
     expect(await autoReplyToCandidate(candidate, NOW)).toBe('waiting')
-    expect(await autoReplyToCandidate(candidate, NOW)).toBe('sent')
+    expect(await runOperatorAutoReplies({ now: () => NOW })).toMatchObject({ sent: 1, waiting: 0, late: 0 })
     expect(mocks.generateJson.mock.calls.at(-1)![0]).toMatchObject({ writer: 'claude-cli' })
   })
 

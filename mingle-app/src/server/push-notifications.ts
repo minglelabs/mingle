@@ -27,7 +27,8 @@ export type PushMessage = {
    * conversation_message | follow | comment | comment_reply | important_notice |
    * voice_call_started | conversation_join_request | conversation_join_accepted |
    * operator_inbox_message (staff alert, copy from
-   * `resolveOperatorInboxPushCopy`). Any other type gets a generic copy.
+   * `resolveOperatorInboxPushCopy`) | staff_alert (in its own words, like
+   * important_notice). Any other type gets a generic copy.
    */
   type: string;
   actorId: string;
@@ -35,7 +36,7 @@ export type PushMessage = {
   actorLabel: string;
   recipientLanguage: string;
   messagePreview?: string;
-  /** important_notice only: the notice's title in the recipient's language (the body is `messagePreview`). */
+  /** important_notice and staff_alert only: the title in the recipient's language (the body is `messagePreview`). */
   noticeTitle?: string;
   sessionKey?: string;
   conversationId?: string;
@@ -270,7 +271,7 @@ export function resolvePushCopy(message: PushMessage): { title: string; body: st
     const copy = CONVERSATION_MESSAGE_PUSH_COPY[locale];
     return { title: copy.title, body: `${label}${copy.separator}${preview}` };
   }
-  if (message.type === "important_notice") {
+  if (message.type === "important_notice" || message.type === "staff_alert") {
     // The notice's own words, already picked for the recipient's language.
     return {
       title: (message.noticeTitle || "HashChat").slice(0, 120),
