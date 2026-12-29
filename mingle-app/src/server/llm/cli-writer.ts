@@ -21,6 +21,8 @@ export const CLI_BEAT_MS = 15_000
 export const CLI_ALIVE_MS = 45_000
 /** Gone this long, the API answers; also the longest one reply waits past its time. */
 export const CLI_GONE_MS = 2 * 60 * 60_000
+/** A reply this long past its time is not just being tried again: replies have stopped, and staff are told (./late-replies.ts). */
+export const CLI_LATE_MS = 15 * 60_000
 /** The CLI had this many goes at one reply and never wrote a usable one. */
 export const CLI_MAX_MISSES = 3
 /** A request nobody took by now will not be taken. */
@@ -33,15 +35,21 @@ const POLL_MS = 500
 export type CliTextRequest = { instructions: string; input: unknown; schema: unknown; effort: string }
 
 /** `away`: off, asleep or resting after failures, for less than `CLI_GONE_MS`. `gone`: longer, or never there. */
-export async function cliWriterState(now: Date = new Date()): Promise<'alive' | 'away' | 'gone'> {
+export type CliWriterState = 'alive' | 'away' | 'gone'
+
+/** `heardAt`: when the Mac last said anything, also its goodbye. */
+export async function readCliWriter(now: Date = new Date()): Promise<{ state: CliWriterState; heardAt: Date | null }> {
   const row = await prisma.adminSetting.findUnique({ where: { key: CLI_WRITER_KEY }, select: { value: true, updatedAt: true } })
-  if (!row) return 'gone'
+  if (!row) return { state: 'gone', heardAt: null }
   const seen = (row.value as { seenAt?: unknown } | null)?.seenAt
   const age = typeof seen === 'string' ? now.getTime() - Date.parse(seen) : NaN
   // The two clocks may differ a little.
-  if (age > -CLI_ALIVE_MS && age < CLI_ALIVE_MS) return 'alive'
-  // The row's own time says when the Mac last said anything, also its goodbye.
-  return now.getTime() - row.updatedAt.getTime() < CLI_GONE_MS ? 'away' : 'gone'
+  if (age > -CLI_ALIVE_MS && age < CLI_ALIVE_MS) return { state: 'alive', heardAt: row.updatedAt }
+  return { state: now.getTime() - row.updatedAt.getTime() < CLI_GONE_MS ? 'away' : 'gone', heardAt: row.updatedAt }
+}
+
+export async function cliWriterState(now: Date = new Date()): Promise<CliWriterState> {
+  return (await readCliWriter(now)).state
 }
 
 const MISSES_KEY = Symbol.for('mingle.claudeCli.misses.v1')

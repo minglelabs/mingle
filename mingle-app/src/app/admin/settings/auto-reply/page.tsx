@@ -4,7 +4,9 @@ import { ChevronLeft } from 'lucide-react'
 import { requireAdmin } from '@/server/admin/guard'
 import { resolveAutoReplyModel } from '@/server/operator-auto-reply/generate'
 import { getAutoReplySettings } from '@/server/operator-auto-reply/settings'
+import { loadAutoReplyStatus } from '@/server/operator-auto-reply/status'
 import { AutoReplyForm } from './auto-reply-form'
+import { ReplyStatusCard } from './reply-status-card'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,10 +17,12 @@ export const metadata: Metadata = {
 
 const RETURN_TO = '/admin/settings/auto-reply'
 
-/** Whether the AI answers inbox rooms staff left waiting, and after how many minutes. */
+/** Whether the replies are going out, whether the AI answers inbox rooms staff left waiting, and after how many minutes. */
 export default async function AdminAutoReplySettingsPage() {
   await requireAdmin(RETURN_TO)
   const settings = await getAutoReplySettings()
+  const now = new Date()
+  const status = await loadAutoReplyStatus({ settings, now })
 
   return (
     <main className="mx-auto w-full max-w-lg px-4 pb-[calc(env(safe-area-inset-bottom)+2rem)] pt-3 text-slate-900">
@@ -33,6 +37,7 @@ export default async function AdminAutoReplySettingsPage() {
       <p className="mt-2 break-words text-[15px] leading-6 text-slate-600">
         운영 계정에 온 메시지에 정해진 시간 안에 답하지 못하면, AI가 그 운영 계정의 말투로 대신 답합니다.
       </p>
+      <ReplyStatusCard status={status} now={now} />
       <AutoReplyForm initialSettings={settings} model={resolveAutoReplyModel()} />
     </main>
   )

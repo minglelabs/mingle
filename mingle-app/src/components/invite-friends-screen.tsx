@@ -11,6 +11,7 @@ import { MAX_CONVERSATION_MEMBERS } from "@/lib/conversation-limits";
 import ExistingConversationChoiceDialog from "@/components/existing-conversation-choice-dialog";
 import AccountBadge from "@/components/posts/account-badge";
 import IdentityRow from "@/components/posts/identity-row";
+import SearchClearButton, { NO_BROWSER_CLEAR_CLASS } from "@/components/search/search-clear-button";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 import { replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
@@ -600,20 +601,10 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 ps-10 pe-10 text-[15px] outline-none transition placeholder:text-gray-400 focus:border-gray-300 focus:bg-white focus:ring-2 focus:ring-amber-100"
+                className={`h-11 w-full rounded-xl border border-gray-200 bg-gray-50 ps-10 pe-11 text-[15px] outline-none transition placeholder:text-gray-400 focus:border-gray-300 focus:bg-white focus:ring-2 focus:ring-amber-100 ${NO_BROWSER_CLEAR_CLASS}`}
               />
               {query ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery("");
-                    inputRef.current?.focus();
-                  }}
-                  className="absolute end-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition active:bg-gray-200"
-                  aria-label={labels.clearSearch}
-                >
-                  <X size={16} strokeWidth={2.2} aria-hidden="true" />
-                </button>
+                <SearchClearButton label={labels.clearSearch} onClear={() => setQuery("")} inputRef={inputRef} />
               ) : null}
             </label>
           </div>

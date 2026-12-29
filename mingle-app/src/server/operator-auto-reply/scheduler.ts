@@ -5,6 +5,7 @@
  * because the instrumentation hook and a route handler can load this module
  * as separate instances.
  */
+import { tellStaffOfLateReplies } from '@/server/llm/late-replies'
 import { runOperatorFollowUps } from './follow-up'
 import { runOperatorOpeners } from './opener'
 import { runOperatorAutoReplies } from './worker'
@@ -20,6 +21,8 @@ type SchedulerState = {
   firstTimer: ReturnType<typeof setTimeout> | null
   running: Promise<void> | null
   lastFollowUpAt?: number
+  /** The last run's replies that should have gone out long ago. */
+  late?: number
 }
 
 const STATE_KEY = Symbol.for('mingle.operatorAutoReplyScheduler.v1')
@@ -37,6 +40,8 @@ export function runOperatorAutoReplyWorker(): Promise<void> {
     try {
       const summary = await runOperatorAutoReplies()
       if (summary.candidates > summary.waiting) console.info('[operator-auto-reply] run', summary)
+      state.late = summary.late
+      await tellStaffOfLateReplies(summary.late)
       if (Date.now() - (state.lastFollowUpAt ?? 0) >= FOLLOW_UP_EVERY_MS) {
         state.lastFollowUpAt = Date.now()
         const followUps = await runOperatorFollowUps()
@@ -51,6 +56,11 @@ export function runOperatorAutoReplyWorker(): Promise<void> {
     }
   })()
   return state.running
+}
+
+/** Replies over 15 minutes late at the last run; null before the first run of this process. */
+export function lateAutoReplies(): number | null {
+  return schedulerState().late ?? null
 }
 
 /** Start the tick once per process. Further calls are no-ops. */

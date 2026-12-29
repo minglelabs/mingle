@@ -59,6 +59,7 @@ import { resolveLivePhoneDemoConversationLeaveCopy } from "@/components/LivePhon
 import ChatAccountBadge from "@/components/LivePhoneDemo/ChatAccountBadge";
 import { resolveRoomAccountBadge } from "@/components/LivePhoneDemo/chat-account-badge.logic";
 import IdentityRow from "@/components/posts/identity-row";
+import SearchClearButton from "@/components/search/search-clear-button";
 import { withAccountBadgeLabel, type AccountBadgeKind } from "@/lib/account-badge";
 import {
   LS_KEY_LANGUAGES,
@@ -1663,6 +1664,7 @@ type SearchOverlayProps = {
   conversations: ConversationChannelSummary[];
   toConversationItem: (conversation: ConversationChannelSummary) => ConversationItem;
   copy: ReturnType<typeof getConversationDictionary>;
+  clearSearchLabel: string;
   onSelectConversation: (item: ConversationItem) => void;
   actionDisabled?: boolean;
 };
@@ -1674,6 +1676,7 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
   conversations,
   toConversationItem,
   copy,
+  clearSearchLabel,
   onSelectConversation,
   actionDisabled = false,
 }, ref) {
@@ -1841,7 +1844,7 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
             paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)",
           }}
         >
-          <div className="flex flex-1 items-center gap-2 rounded-xl bg-gray-100 px-3 py-2">
+          <div className={`relative flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-gray-100 py-2 ps-3 ${query ? "pe-11" : "pe-3"}`}>
             <Search size={16} className="shrink-0 text-gray-400" />
             <input
               ref={inputRef}
@@ -1849,13 +1852,16 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={copy.searchPlaceholder}
-              className={`flex-1 bg-transparent text-[15px] outline-none placeholder:text-gray-400 ${
+              className={`min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-gray-400 ${
                 caretHidden ? "caret-transparent" : ""
               }`}
               enterKeyHint="search"
               autoCapitalize="none"
               autoCorrect="off"
             />
+            {query ? (
+              <SearchClearButton label={clearSearchLabel} onClear={() => setQuery("")} inputRef={inputRef} />
+            ) : null}
           </div>
           <button
             type="button"
@@ -6208,6 +6214,7 @@ export default function ConversationList({
           conversations={listedConversations}
           toConversationItem={toConversationItem}
           copy={copy}
+          clearSearchLabel={dictionary.connect.clearSearchLabel}
           onSelectConversation={handleOpenConversation}
           actionDisabled={conversationSelectionDisabled}
         />

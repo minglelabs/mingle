@@ -6,10 +6,11 @@ import { buildClientApiPath } from "@/lib/api-contract";
 import { isLeftEdgeSwipeStart } from "@/lib/edge-swipe";
 import { formatHandle } from "@/lib/handles";
 import SlideSurface from "@/components/slide-surface";
+import SearchClearButton, { NO_BROWSER_CLEAR_CLASS } from "@/components/search/search-clear-button";
 import AccountBadge from "@/components/posts/account-badge";
 import IdentityRow from "@/components/posts/identity-row";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
-import { ChevronLeft, Contact, Loader2, Search, UserRound, X } from "lucide-react";
+import { ChevronLeft, Contact, Loader2, Search, UserRound } from "lucide-react";
 import { resolveContactSyncCopy } from "@/i18n/contact-sync-copy";
 import { openContactSync } from "@/lib/native-contacts";
 import FollowStatusIndicator from "@/components/follow-status-indicator";
@@ -358,20 +359,10 @@ export default function FollowListScreen({
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 ps-10 pe-10 text-[15px] outline-none transition placeholder:text-gray-400 focus:border-gray-300 focus:bg-white focus:ring-2 focus:ring-amber-100"
+                className={`h-11 w-full rounded-xl border border-gray-200 bg-gray-50 ps-10 pe-11 text-[15px] outline-none transition placeholder:text-gray-400 focus:border-gray-300 focus:bg-white focus:ring-2 focus:ring-amber-100 ${NO_BROWSER_CLEAR_CLASS}`}
               />
               {query ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleQueryChange("");
-                    inputRef.current?.focus();
-                  }}
-                  className="absolute end-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition active:bg-gray-200"
-                  aria-label={labels.clearSearch}
-                >
-                  <X size={16} strokeWidth={2.2} aria-hidden="true" />
-                </button>
+                <SearchClearButton label={labels.clearSearch} onClear={() => handleQueryChange("")} inputRef={inputRef} />
               ) : null}
             </label>
           </div>

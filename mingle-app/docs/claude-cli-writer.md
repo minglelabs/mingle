@@ -19,6 +19,12 @@ The API (Claude Haiku 5.5) writes only when
 - the Mac has been away for 2 hours (`CLI_GONE_MS`): then every reply, on time;
 - one reply is 2 hours past its time, or the CLI failed at it three times.
 
+Is it working? `/admin/settings/auto-reply` shows the last reply, how many went
+out today and by whom, how many are over 15 minutes late (`CLI_LATE_MS`) and when
+the Mac was last heard. Once a reply is that late, staff get one push per stop
+(src/server/llm/late-replies.ts). A locked screen changes nothing; a closed lid,
+or a minute without use on battery, puts the Mac to sleep.
+
 On the Mac it runs under launchd as `app.mingle.claude-cli-writer`, from the
 checkout `.claude/worktrees/operator-writer`; it restarts every 12 hours and
 then has that checkout's code. Log (times and results only, no texts):
