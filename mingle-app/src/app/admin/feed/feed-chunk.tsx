@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Heart } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { FEED_PAGE_SELECT, getFeed, type FeedResult } from '@/server/feed/feed-service'
-import { loadStarterFeed, type StarterSegment } from '@/server/feed/starter-feed'
+import { isSecondTierAuthor, loadStarterFeed, type StarterSegment } from '@/server/feed/starter-feed'
 import { loadOperatorPostStats } from '@/server/operator-post-stats/load'
 import { visiblePostWhere } from '@/server/posts/post-visibility'
 import { OperatorPostStatsRow } from '../_components/operator-post-stats-row'
@@ -83,10 +83,10 @@ export async function loadFeedChunk(view: FeedView, cursor: string | null, here:
     : await getFeed(viewer?.id ?? null, cursor, PAGE_SIZE, starterView ? { starterSegment: starterView.segment } : {})
   const starter = starterView ? await loadStarterFeed() : null
   const listed = starterView && starter ? starter[starterView.segment] : []
-  const listedVisible = new Set(listed.length
-    ? (await prisma.post.findMany({ where: { id: { in: listed }, ...visiblePostWhere(null) }, select: { id: true } })).map((post) => post.id)
-    : [])
-  const topPosts = new Set(listed.filter((id) => listedVisible.has(id)))
+  const listedVisible = listed.length
+    ? await prisma.post.findMany({ where: { id: { in: listed }, ...visiblePostWhere(null) }, select: { id: true, author: { select: { isOperator: true, isOfficial: true, isActive: true, lastSeenAt: true } } } })
+    : []
+  const topPosts = new Map(listedVisible.map((post) => [post.id, isSecondTierAuthor(post.author, new Date()) ? 'second' : 'first']))
 
   const postIds = feed.posts.map((post) => post.id)
   const authors = await prisma.user.findMany({
@@ -114,7 +114,9 @@ export async function loadFeedChunk(view: FeedView, cursor: string | null, here:
             return (
               <li key={post.id} className="rounded-2xl border border-slate-200 bg-white p-4">
                 {topPosts.has(post.id) ? (
-                  <p className="mb-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">상위 노출</p>
+                  <p className={`mb-2 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${topPosts.get(post.id) === 'first' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>
+                    {topPosts.get(post.id) === 'first' ? '상위 노출' : '차상위 노출'}
+                  </p>
                 ) : null}
                 <div className="flex items-center gap-3">
                   <Link href={profile} aria-label={`${post.author.name || post.author.handle} 프로필`} className="shrink-0 rounded-full">

@@ -84,6 +84,22 @@ export async function updateTopPosts(change: Parameters<typeof changeTopPosts>[1
   })
 }
 
+/** A member away longer than this rarely answers (measured 2026-12-29: 2 of 42 rooms, against 54 of 101). */
+export const TOP_POST_AUTHOR_AWAY_DAYS = 3
+
+export type TopPostAuthor = { isOperator: boolean; isOfficial: boolean; isActive: boolean; lastSeenAt: Date }
+
+/**
+ * Chosen posts come in two steps ("상위 노출" and "차상위 노출", owner,
+ * 2026-12-29): first those whose author is there to answer (operator accounts
+ * always are), then those of members who have been away or are leaving. Decided
+ * from the last visit each time, so whoever comes back moves up by themselves.
+ */
+export function isSecondTierAuthor(author: TopPostAuthor, at: Date): boolean {
+  if (author.isOperator || author.isOfficial) return false
+  return !author.isActive || at.getTime() - author.lastSeenAt.getTime() > TOP_POST_AUTHOR_AWAY_DAYS * 86_400_000
+}
+
 /** Korean readers get the Korean list; a reader whose language is unknown gets the other one. */
 export function starterSegmentFor(language: string | null | undefined): StarterSegment {
   return language?.toLowerCase().startsWith('ko') ? 'ko' : 'foreign'
@@ -98,14 +114,15 @@ export async function starterSegmentOfUser(userId: string): Promise<StarterSegme
 /**
  * Moves the chosen posts the reader has not seen to the front, shuffled by
  * `seed` (the snapshot, so paging inside it stays stable) and without one
- * author twice in a row where another post can go between. Posts the reader may
+ * author twice in a row where another post can go between. The posts of
+ * `secondTierAuthors` come after all the others. Posts the reader may
  * not see (missing from `ranked`) are skipped; everything else keeps its order.
  */
 export function applyTopPosts(
   ranked: readonly string[],
   chosen: readonly string[],
   viewed: ReadonlySet<string>,
-  options: { seed: string; authorById: ReadonlyMap<string, string>; avoidFirstAuthorId?: string | null },
+  options: { seed: string; authorById: ReadonlyMap<string, string>; avoidFirstAuthorId?: string | null; secondTierAuthors?: ReadonlySet<string> },
 ): string[] {
   const present = new Set(ranked)
   const front = [...new Set(chosen)]
@@ -113,10 +130,16 @@ export function applyTopPosts(
     .map((id) => ({ id, key: shuffleKey(options.seed, id) }))
     .sort((a, b) => a.key - b.key || (a.id < b.id ? -1 : 1))
   if (front.length === 0) return [...ranked]
-  const spaced = avoidConsecutiveAuthors(
-    front.map(({ id }) => ({ id, authorId: options.authorById.get(id) ?? id, viewed: false, isFollowed: false, tier: 0, score: 0 })),
-    options.avoidFirstAuthorId ?? null,
+  const authorOf = (id: string) => options.authorById.get(id) ?? id
+  const isSecond = (id: string) => options.secondTierAuthors?.has(authorOf(id)) ?? false
+  const space = (ids: string[], avoid: string | null) => avoidConsecutiveAuthors(
+    ids.map((id) => ({ id, authorId: authorOf(id), viewed: false, isFollowed: false, tier: 0, score: 0 })),
+    avoid,
   )
+  const chosenIds = front.map(({ id }) => id)
+  const first = space(chosenIds.filter((id) => !isSecond(id)), options.avoidFirstAuthorId ?? null)
+  const second = space(chosenIds.filter(isSecond), first.length > 0 ? authorOf(first[first.length - 1]) : options.avoidFirstAuthorId ?? null)
+  const spaced = [...first, ...second]
   const moved = new Set(spaced)
   return [...spaced, ...ranked.filter((id) => !moved.has(id))]
 }

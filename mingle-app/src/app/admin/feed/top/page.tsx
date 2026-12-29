@@ -4,7 +4,7 @@ import { formatConversionRate, conversionRate } from '@/lib/operator-post-stats'
 import { postImageThumbnailUrl } from '@/lib/post-image-thumbnail'
 import { prisma } from '@/lib/prisma'
 import { requireAdmin } from '@/server/admin/guard'
-import { loadStarterFeed, TOP_POSTS_ROTATION_START, type StarterSegment } from '@/server/feed/starter-feed'
+import { isSecondTierAuthor, loadStarterFeed, TOP_POST_AUTHOR_AWAY_DAYS, TOP_POSTS_ROTATION_START, type StarterSegment } from '@/server/feed/starter-feed'
 import { compareTopPostResults, EMPTY_TOP_POST_RESULT, loadTopPostResults, TOP_POST_MIN_VIEWS, topPostScore } from '@/server/feed/top-post-results'
 import { visiblePostWhere } from '@/server/posts/post-visibility'
 import { OperatorsMain } from '../../operators/_components/operator-ui'
@@ -41,13 +41,18 @@ export default async function TopPostsPage({ searchParams }: { searchParams: Pro
   const [posts, results] = await Promise.all([
     prisma.post.findMany({
       where: { id: { in: ids }, ...visiblePostWhere(null) },
-      select: { id: true, sourceText: true, imageObjectKey: true, author: { select: { id: true, name: true, handle: true, isOperator: true } } },
+      select: { id: true, sourceText: true, imageObjectKey: true, author: { select: { id: true, name: true, handle: true, isOperator: true, isOfficial: true, isActive: true, lastSeenAt: true } } },
     }),
     loadTopPostResults(since),
   ])
   const rows = posts
     .map((post) => ({ post, result: results.get(post.id)?.[segment] ?? EMPTY_TOP_POST_RESULT }))
     .sort((a, b) => compareTopPostResults(a.result, b.result))
+  const now = new Date()
+  const tiers = [
+    { key: 'first', label: '상위 노출', note: '운영 계정 글과, 최근에 들어온 유저의 글입니다. 피드 맨 앞에 나옵니다.', rows: rows.filter(({ post }) => !isSecondTierAuthor(post.author, now)) },
+    { key: 'second', label: '차상위 노출', note: `작성자가 ${TOP_POST_AUTHOR_AWAY_DAYS}일 넘게 안 들어왔거나 탈퇴·휴면을 신청한 글입니다. 상위 노출 글을 다 본 뒤에 나오고, 작성자가 다시 들어오면 저절로 상위로 올라갑니다.`, rows: rows.filter(({ post }) => isSecondTierAuthor(post.author, now)) },
+  ]
 
   return (
     <OperatorsMain>
@@ -76,43 +81,52 @@ export default async function TopPostsPage({ searchParams }: { searchParams: Pro
       {rows.length === 0 ? (
         <p className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">상위 노출 글이 없습니다. 앱에서 글을 골라 넣어 주세요.</p>
       ) : (
-        <ol className="mt-3 space-y-2">
-          {rows.map(({ post, result }) => {
-            const score = topPostScore(result)
-            const few = result.views < TOP_POST_MIN_VIEWS
-            return (
-              <li key={post.id} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3">
-                {post.imageObjectKey ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={postImageThumbnailUrl(`/api/posts/${post.id}/image?k=${encodeURIComponent(post.imageObjectKey.slice(-16))}`)} alt="" loading="lazy" className="h-24 w-20 shrink-0 rounded-xl bg-slate-100 object-cover" />
-                ) : null}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start gap-2">
+        tiers.map((tier) => tier.rows.length === 0 ? null : (
+          <section key={tier.key} className="mt-5">
+            <h2 className="text-base font-bold text-slate-900">{tier.label} <span className="tabular-nums text-slate-500">{tier.rows.length}</span></h2>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500">{tier.note}</p>
+            <ol className="mt-2 space-y-2">
+              {tier.rows.map(({ post, result }) => {
+                const score = topPostScore(result)
+                const few = result.views < TOP_POST_MIN_VIEWS
+                return (
+                  <li key={post.id} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+                    {post.imageObjectKey ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={postImageThumbnailUrl(`/api/posts/${post.id}/image?k=${encodeURIComponent(post.imageObjectKey.slice(-16))}`)} alt="" loading="lazy" className="h-24 w-20 shrink-0 rounded-xl bg-slate-100 object-cover" />
+                    ) : null}
                     <div className="min-w-0 flex-1">
-                      <Link href={adminProfileHref(post.author.id, `${HERE}?to=${segment}`)} className="block truncate text-sm font-semibold text-slate-900">
-                        {post.author.name || post.author.handle}{post.author.isOperator ? ' (운영 계정)' : ''}
-                      </Link>
-                      <p className="truncate text-xs text-slate-500">{post.sourceText?.trim() || '글 없음'}</p>
-                    </div>
-                    <TopPostRemove postId={post.id} segment={segment} />
-                  </div>
-                  <p className="mt-1 text-sm text-slate-900">
-                    <span className="font-semibold tabular-nums">{score === null ? '-' : `${score.toFixed(0)}점`}</span>
-                    <span className="ml-2 text-xs tabular-nums text-slate-500">{result.views}명이 봄{few ? ' (아직 적음)' : ''}</span>
-                  </p>
-                  <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-slate-600 sm:grid-cols-5">
-                    {COUNTS.map(({ key, label }) => (
-                      <div key={key} className="flex gap-1">
-                        <dt>{label}</dt>
-                        <dd className="tabular-nums"><span className="font-semibold text-slate-900">{result[key]}</span> {formatConversionRate(conversionRate(result[key], result.views))}</dd>
+                      <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1">
+                          <Link href={adminProfileHref(post.author.id, `${HERE}?to=${segment}`)} className="block truncate text-sm font-semibold text-slate-900">
+                            {post.author.name || post.author.handle}{post.author.isOperator ? ' (운영 계정)' : ''}
+                          </Link>
+                          <p className="truncate text-xs text-slate-500">{post.sourceText?.trim() || '글 없음'}</p>
+                          {tier.key === 'second' ? (
+                            <p className="text-xs font-medium text-rose-700">{post.author.isActive ? `${Math.floor((now.getTime() - post.author.lastSeenAt.getTime()) / 86_400_000)}일째 안 들어옴` : '탈퇴·휴면 신청함'}</p>
+                          ) : null}
+                        </div>
+                        <TopPostRemove postId={post.id} segment={segment} />
                       </div>
-                    ))}
-                  </dl>
-                </div>
-              </li>
-            )
-          })}
-        </ol>
+                      <p className="mt-1 text-sm text-slate-900">
+                        <span className="font-semibold tabular-nums">{score === null ? '-' : `${score.toFixed(0)}점`}</span>
+                        <span className="ml-2 text-xs tabular-nums text-slate-500">{result.views}명이 봄{few ? ' (아직 적음)' : ''}</span>
+                      </p>
+                      <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-slate-600 sm:grid-cols-5">
+                        {COUNTS.map(({ key, label }) => (
+                          <div key={key} className="flex gap-1">
+                            <dt>{label}</dt>
+                            <dd className="tabular-nums"><span className="font-semibold text-slate-900">{result[key]}</span> {formatConversionRate(conversionRate(result[key], result.views))}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          </section>
+        ))
       )}
     </OperatorsMain>
   )
