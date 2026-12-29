@@ -65,6 +65,30 @@ API 키 없이 크롬(로그인된 프로필)에서 카카오맵을 직접 돌�
 
 카카오 목록의 "리뷰 N"은 블로그 리뷰 수 → `blog_review_count`. 카카오 자체 별점 리뷰는 `kakao_review_count`.
 
+## 업데이트 다시 돌리기
+
+`REFRESH_BEFORE=날짜`를 주면 그 전에 받은 곳을 다시 받는다. 끝난 곳은 건너뛰므로 멈췄다가 같은 명령으로 이어서 돌리면 된다. 로그는 `~/salon-db/logs/`.
+
+```bash
+REFRESH_BEFORE=2026-12-29 nohup caffeinate -i node instagram-cycle.mjs > ~/salon-db/logs/instagram.log 2>&1 &
+REFRESH_BEFORE=2026-12-29 LIMIT=300 REST=20 nohup ./run-loop.sh naver-place.mjs > ~/salon-db/logs/naver.log 2>&1 &
+REFRESH_BEFORE=2026-12-29 LIMIT=300 REST=20 nohup ./run-loop.sh clinic-websites.mjs > ~/salon-db/logs/website.log 2>&1 &
+```
+
+- 인스타: 순서는 선정된 곳(`refresh_first`) → 병원 → 미용실(최근 활동순). `salons.raw_instagram`은 최신 12개, `instagram_posts`는 지금까지 본 게시물 전부.
+  계정이 사라지면 옛 데이터는 두고 `raw_instagram.goneAt`만 남긴다. 챌린지·로그인 화면이면 전부 멈춘다.
+- 본인(또는 공동 작성) 게시물만 저장한다. 2026-11 수집분에는 홈 피드의 hashchat 게시물·광고가 약 850개 계정에 섞여 있었고, 4곳 이상에 겹친 것은 2026-12-29에 지웠다.
+- 카카오맵은 2026-12부터 상세 페이지가 map.kakao.com으로 넘어가고 캡차 토큰 확인이 생겨 자동 수집을 멈췄다 (우회하지 않음).
+
+## 성형외과·피부과 실장 계정 (`clinic_staff`)
+
+인스타 계정 검색으로 상담실장·총괄실장·코디네이터 등을 찾는다. 보기: `psql salon_db -c "select * from clinic_staff_list"`
+
+- `node clinic-staff.mjs seed` → 검색어(업종×직함, 지역, 시술, 성씨, 병원명별) → `search` → `visit`. `instagram-cycle.mjs`가 업체 업데이트와 번갈아 돌린다.
+- 이름·소개글에 병원 직함을 스스로 공개한 계정만 `staff`. 직함이 없거나 비공개인 계정은 핸들만 남기고(재방문 방지) 프로필은 저장하지 않는다.
+- 소속 병원은 소개글의 병원 계정 태그 → 병원명 순으로 매칭한다(`match_basis`). 한 곳으로 못 좁히면 `salon_id`는 비우고 `salon_options`에 후보를 둔다.
+- 매칭 규칙을 고친 뒤에는 `node clinic-staff.mjs rematch`.
+
 ## 병원 (성형외과·피부과·미용의원)
 
 같은 `salons` 테이블에 `kind`(`hair` | `plastic` | `derm`)로 구분해 넣는다. 미용의원은 카카오에서 대부분 피부과 카테고리라 `derm`.

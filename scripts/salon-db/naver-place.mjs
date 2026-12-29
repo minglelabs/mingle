@@ -1,5 +1,6 @@
 // 네이버 플레이스(모바일 웹)에서 카카오로 모은 미용실을 찾아 상세를 붙인다.
 //   node naver-place.mjs            (LIMIT=100, HEADLESS=0 으로 창 보기)
+//   REFRESH_BEFORE=2026-12-29        이미 붙은 곳도 그 전에 받은 것이면 상세(/home)를 다시 받는다
 // 매장마다: 목록 검색(이름 + 좌표) → 이름/주소 매칭 → /home 의 __APOLLO_STATE__ 에서
 //   방문자 리뷰 수·평점, 블로그 리뷰 수, 네이버 예약 여부, 톡톡, 매장/디자이너 인스타, 메뉴, 편의시설, 사진
 import { chromium } from 'playwright-core';
@@ -108,8 +109,11 @@ function summarize(st, id) {
 async function save(s, id, d) {
   await pool.query(
     `UPDATE salons SET naver_place_id=$2, naver_url=$3, naver_visitor_reviews=$4, naver_score=$5,
-       naver_blog_reviews=$6, naver_booking=$7, naver_talktalk=$8, stylist_instagrams=$9,
-       instagram_handle=COALESCE(instagram_handle,$10), phone=COALESCE(phone,$11), raw_naver=$12,
+       naver_blog_reviews=$6, naver_booking=$7, naver_talktalk=$8, stylist_instagrams=COALESCE($9,stylist_instagrams),
+       -- 예전 인스타 계정이 사라졌는데 네이버에 새 주소가 걸려 있으면 그쪽으로 바꾸고 다시 수집하게 한다
+       instagram_handle=CASE WHEN $10::text IS NOT NULL AND (raw_instagram ? 'notFound' OR raw_instagram ? 'goneAt') THEN $10 ELSE COALESCE(instagram_handle,$10) END,
+       raw_instagram=CASE WHEN $10::text IS NOT NULL AND $10 IS DISTINCT FROM instagram_handle AND (raw_instagram ? 'notFound' OR raw_instagram ? 'goneAt') THEN NULL ELSE raw_instagram END,
+       phone=COALESCE(phone,$11), raw_naver=$12,
        enriched_at = enriched_at || jsonb_build_object('naver', now()), updated_at=now()
      WHERE id=$1`,
     [s.id, id, `https://m.place.naver.com/${sect(s)}/${id}/home`, d.base.visitorReviewsTotal ?? null,
@@ -125,21 +129,36 @@ async function save(s, id, d) {
   }
 }
 
+const BEFORE = process.env.REFRESH_BEFORE || null;
 const { rows } = await pool.query(
-  `SELECT * FROM salons WHERE kakao_place_id IS NOT NULL AND NOT (enriched_at ? 'naver') AND (kind = 'hair' OR raw_kakao IS NOT NULL)
-   ORDER BY (kind <> 'hair') DESC, blog_review_count DESC NULLS LAST, id ${LIMIT ? `LIMIT ${LIMIT}` : ''}`,
+  `SELECT * FROM salons WHERE kakao_place_id IS NOT NULL AND (kind = 'hair' OR raw_kakao IS NOT NULL)
+     AND (NOT (enriched_at ? 'naver')
+          OR ($1::timestamptz IS NOT NULL AND naver_place_id IS NOT NULL AND (enriched_at->>'naver')::timestamptz < $1::timestamptz))
+   ORDER BY (id IN (SELECT salon_id FROM refresh_first)) DESC, (kind <> 'hair') DESC, blog_review_count DESC NULLS LAST, id ${LIMIT ? `LIMIT ${LIMIT}` : ''}`,
+  [BEFORE],
 );
 console.log(`naver: ${rows.length} salons`);
 let hit = 0;
 let errors = 0;
+let gone = 0;
 for (const [i, s] of rows.entries()) {
   try {
-    const it = await findPlace(s);
+    const it = s.naver_place_id ? { id: s.naver_place_id } : await findPlace(s);
     if (it) {
-      await jitter(1200);
+      if (!s.naver_place_id) await jitter(1200);
       const st = await apollo(`https://m.place.naver.com/${sect(s)}/${it.id}/home`);
       try {
-        await save(s, it.id, summarize(st, it.id));
+        const d = summarize(st, it.id);
+        if (!d.base.name) {
+          // 네이버에서 내려간 곳(폐업 등): 옛 데이터는 두고 표시만
+          await pool.query(
+            `UPDATE salons SET enriched_at = enriched_at || jsonb_build_object('naver', now(), 'naver_gone', now()) WHERE id=$1`, [s.id]);
+          gone++;
+          errors = 0;
+          await jitter(1500);
+          continue;
+        }
+        await save(s, it.id, d);
         hit++;
       } catch (e) {
         if (e.code !== '23505') throw e;
@@ -164,9 +183,11 @@ for (const [i, s] of rows.entries()) {
       break;
     }
   }
-  if (i % 20 === 0) console.log(`${new Date().toLocaleTimeString()} ${i}/${rows.length} matched=${hit}`);
+  if (i % 20 === 0) console.log(`${new Date().toLocaleTimeString()} ${i}/${rows.length} matched=${hit} gone=${gone}`);
   await jitter(1500);
 }
 console.log(`done: matched ${hit}/${rows.length}`);
 await browser.close();
 await pool.end();
+// 할 일이 없으면 run-loop.sh 도 끝낸다
+if (!rows.length) process.exit(10);

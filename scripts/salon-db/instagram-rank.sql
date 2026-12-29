@@ -30,6 +30,7 @@ base AS (
          sh.n AS handle_shared
   FROM salons s JOIN shared sh USING (instagram_handle)
   WHERE s.raw_instagram ? 'user'
+    AND NOT s.raw_instagram ? 'goneAt'
     AND s.status ~ '영업|정상'
     AND s.instagram_handle ~ '^[A-Za-z0-9._]+$'
     AND s.instagram_handle <> 'https'

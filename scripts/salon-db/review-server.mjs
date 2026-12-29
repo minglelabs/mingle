@@ -41,7 +41,9 @@ async function loadPicks() {
   const postBy = new Map(posts.map((p) => [`${p.salon_id} ${p.url}`, p]));
   const photosBy = new Map();
   for (const ph of photos) {
-    const post = postBy.get(`${ph.salon_id} ${ph.permalink}`) || {};
+    // 지금 피드에 있는 최신 12개만 (예전에 받은 사진도 DB에는 남아 있음)
+    const post = postBy.get(`${ph.salon_id} ${ph.permalink}`);
+    if (!post) continue;
     const likes = /likes (\d+)/.exec(ph.attribution || '')?.[1];
     const comments = /comments (\d+)/.exec(ph.attribution || '')?.[1];
     if (!photosBy.has(ph.salon_id)) photosBy.set(ph.salon_id, []);

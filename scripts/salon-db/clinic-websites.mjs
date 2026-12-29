@@ -1,5 +1,5 @@
 // 병원 웹사이트 첫 화면(+ 필요하면 연락처 페이지 1개)에서 연락 채널을 찾는다.
-//   node clinic-websites.mjs        (LIMIT=500, 동시 3곳, 사이트 robots.txt 가 막으면 건너뜀)
+//   node clinic-websites.mjs        (LIMIT=500, REFRESH_BEFORE=날짜, 동시 3곳, 사이트 robots.txt 가 막으면 건너뜀)
 // 찾는 것: 인스타, 카카오톡 채널, 이메일, 전화, 유튜브·블로그·라인·위챗·왓츠앱, 외국어 페이지(영/중/일)
 import { pool, sleep } from './db.mjs';
 import { instagramHandle } from './match.mjs';
@@ -74,9 +74,10 @@ function extract(html, base) {
 
 const { rows } = await pool.query(
   `SELECT id, name, website FROM salons
-   WHERE kind <> 'hair' AND website IS NOT NULL AND NOT (enriched_at ? 'website')
+   WHERE kind <> 'hair' AND website IS NOT NULL
+     AND (NOT (enriched_at ? 'website') OR (enriched_at->>'website')::timestamptz < $2::timestamptz)
    ORDER BY blog_review_count DESC NULLS LAST, id LIMIT $1`,
-  [LIMIT],
+  [LIMIT, process.env.REFRESH_BEFORE || null],
 );
 console.log(`websites: ${rows.length}`);
 let done = 0;
@@ -102,6 +103,13 @@ async function worker(queue) {
     } catch (e) {
       info.error = e.name === 'AbortError' ? 'timeout' : e.message.slice(0, 200);
     }
+    if (info.error || info.robots || (info.status && info.status >= 400)) {
+      // 이번에 못 열었으면 예전에 찾은 링크는 그대로 둔다
+      await pool.query(
+        `UPDATE salons SET website_links=COALESCE(website_links,$2), enriched_at = enriched_at || jsonb_build_object('website', now()) WHERE id=$1`, [s.id, info]);
+      if (++done % 25 === 0) console.log(`${new Date().toLocaleTimeString()} ${done}/${rows.length}`);
+      continue;
+    }
     await pool.query(
       `UPDATE salons SET website_links=$2,
          instagram_handle=COALESCE(instagram_handle,$3), email=COALESCE(email,$4), kakao_channel=COALESCE(kakao_channel,$5),
@@ -119,3 +127,4 @@ rows.forEach((r, i) => lanes[i % 3].push(r));
 await Promise.all(lanes.map(worker));
 console.log(`done ${done}`);
 await pool.end();
+if (!rows.length) process.exit(10);

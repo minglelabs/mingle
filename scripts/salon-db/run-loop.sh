@@ -14,7 +14,9 @@ mem_ok() {
 }
 while true; do
   until mem_ok; do echo "$(date +%T) 메모리 부족 → 5분 대기 ($(memory_pressure | tail -1))"; sleep 300; done
-  node "$@"
+  node "$@"; code=$?
+  # 10 = 할 일을 다 함
+  [ "$code" -eq 10 ] && { echo "$(date +%T) 끝"; break; }
   r=$REST; [ -n "$REST_MAX" ] && r=$((REST + RANDOM % (REST_MAX - REST + 1)))
   echo "$(date +%T) 다음 실행까지 ${r}초 휴식"; sleep "$r"
 done

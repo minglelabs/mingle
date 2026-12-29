@@ -31,8 +31,8 @@ export function isMatch(salon, cand) {
 }
 
 export function instagramHandle(url) {
-  const m = (url || '').match(/instagram\.com\/([A-Za-z0-9._]+)/);
-  if (!m) return null;
-  const h = m[1].replace(/\.$/, '');
-  return ['p', 'reel', 'explore', 'stories', 'accounts'].includes(h) ? null : h;
+  // 네이버에 "instagram.com/https://www.instagram.com/shop" 처럼 겹쳐 적힌 주소가 있어 마지막 것을 쓴다
+  const all = [...(url || '').matchAll(/instagram\.com\/([A-Za-z0-9._]+)/g)].map((m) => m[1].replace(/\.$/, ''));
+  const h = all.filter((x) => !/^https?$/.test(x)).pop();
+  return !h || ['p', 'reel', 'reels', 'explore', 'stories', 'accounts'].includes(h) ? null : h;
 }

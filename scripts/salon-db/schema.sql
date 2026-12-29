@@ -101,3 +101,66 @@ ALTER TABLE salons ADD COLUMN IF NOT EXISTS website_links jsonb;   -- 사이트�
 ALTER TABLE salons ADD COLUMN IF NOT EXISTS foreign_langs text[];  -- 사이트의 영어/중국어/일본어 페이지 여부
 ALTER TABLE salons ADD COLUMN IF NOT EXISTS gangnamunni_url text;
 ALTER TABLE salons ADD COLUMN IF NOT EXISTS raw_gangnamunni jsonb;
+
+-- 지금까지 본 인스타 게시물 전부 (salons.raw_instagram.posts 는 최신 12개만)
+CREATE TABLE IF NOT EXISTS instagram_posts (
+  salon_id   int NOT NULL REFERENCES salons(id) ON DELETE CASCADE,
+  code       text NOT NULL,
+  posted_at  timestamptz,
+  type       int,                             -- 1 사진 | 2 영상 | 8 여러 장
+  likes      int,
+  comments   int,
+  caption    text,
+  tagged     jsonb,                           -- 태그·공동 작성자 [{username, full_name}]
+  first_seen timestamptz DEFAULT now(),
+  last_seen  timestamptz DEFAULT now(),
+  PRIMARY KEY (salon_id, code)
+);
+CREATE INDEX IF NOT EXISTS instagram_posts_salon_time ON instagram_posts(salon_id, posted_at DESC);
+
+-- 업데이트할 때 먼저 받을 업체 (선정 300곳)
+CREATE TABLE IF NOT EXISTS refresh_first (salon_id int PRIMARY KEY REFERENCES salons(id) ON DELETE CASCADE);
+
+-- 성형외과·피부과 실장(상담·코디네이터·매니저) 인스타 계정.
+-- 이름이나 소개글에 병원 직함을 스스로 공개한 계정만 staff 로 남긴다. 아니면 rejected 로 두고 프로필은 저장하지 않는다.
+CREATE TABLE IF NOT EXISTS clinic_staff (
+  id             serial PRIMARY KEY,
+  handle         text NOT NULL UNIQUE,
+  status         text NOT NULL DEFAULT 'candidate', -- candidate | staff | rejected | private | gone
+  name           text,
+  role           text,                        -- 상담실장 | 총괄실장 | 실장 | 코디네이터 | 매니저 ...
+  kind           text,                        -- plastic | derm | null(모름)
+  bio            text,
+  salon_id       int REFERENCES salons(id) ON DELETE SET NULL, -- 소속 병원 (한 곳으로 좁혀졌을 때만)
+  salon_options  int[],                       -- 지점이 여럿이라 한 곳으로 못 좁힌 후보
+  match_basis    text,                        -- 소개글 태그 | 병원명 | 병원명(지점 여러 곳) | null
+  followers      int,
+  posts          int,
+  last_post      timestamptz,
+  external_url   text,
+  bio_links      text[],
+  found_by       text[] NOT NULL DEFAULT '{}', -- 검색어 또는 tag:<salon_id>
+  hint_salon_id  int REFERENCES salons(id) ON DELETE SET NULL,
+  fetched_at     timestamptz,
+  contact_status text DEFAULT 'todo',
+  contact_notes  text,
+  created_at     timestamptz DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS clinic_staff_status ON clinic_staff(status);
+CREATE TABLE IF NOT EXISTS clinic_staff_queries (
+  query    text PRIMARY KEY,
+  priority int NOT NULL DEFAULT 5,
+  salon_id int REFERENCES salons(id) ON DELETE CASCADE,
+  results  int,
+  hits     int,
+  done_at  timestamptz
+);
+CREATE OR REPLACE VIEW clinic_staff_list AS
+SELECT f.id, f.name, f.role, f.handle, 'https://www.instagram.com/' || f.handle || '/' AS instagram_url,
+       CASE coalesce(s.kind, f.kind) WHEN 'plastic' THEN '성형외과' WHEN 'derm' THEN '피부과' END AS 업종,
+       s.name AS clinic, s.city, s.district, f.match_basis, f.followers, f.posts, f.last_post::date AS last_post,
+       f.bio, f.external_url, f.bio_links, s.phone AS clinic_phone, s.instagram_handle AS clinic_instagram,
+       f.contact_status, f.contact_notes, f.fetched_at::date AS fetched, f.salon_id
+FROM clinic_staff f LEFT JOIN salons s ON s.id = f.salon_id
+WHERE f.status = 'staff'
+ORDER BY (f.last_post > f.fetched_at - interval '90 days') IS TRUE DESC, (f.salon_id IS NOT NULL) DESC, f.followers DESC NULLS LAST;
