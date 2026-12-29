@@ -49,9 +49,11 @@ import { MOBILE_CANVAS_BOOTSTRAP_SCRIPT } from "@/lib/mobile-canvas-bootstrap";
 import { NATIVE_QUERY_RECOVERY_SCRIPT } from "@/lib/native-query-recovery";
 import { SCRIPT_LOAD_RECOVERY_SCRIPT } from "@/lib/script-load-recovery";
 import { resolvePostHogBrowserConfig } from "@/lib/posthog-browser-config";
+import { buildProfilePhotoRouteScript, isProfilePhotoCutOff, storedPhotoBase } from "@/lib/profile-photo-route";
 import { DEFAULT_LOCALE } from "@/i18n";
 import { siteLinkPreviewMetadata } from "@/lib/share-og";
 import { resolveSharePreviewLocale } from "@/i18n/share-preview-copy";
+import { readRequestCountry } from "@/server/request-country";
 import "./globals.css";
 
 function toMetadataBaseUrl(raw?: string): URL | undefined {
@@ -80,14 +82,8 @@ const VERCEL_ANALYTICS_ENABLED = process.env.VERCEL === "1";
 
 /** Origin of the public profile-image bucket (avatars on the first screen). */
 function resolveProfileImageOrigin(): string | null {
-  const raw = process.env.CLOUDFLARE_R2_PUBLIC_URL?.trim() || process.env.R2_PUBLIC_URL?.trim();
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    return url.protocol === "https:" ? url.origin : null;
-  } catch {
-    return null;
-  }
+  const base = storedPhotoBase();
+  return base ? new URL(base).origin : null;
 }
 
 // The app root's link preview, in the page's language: the route's locale the
@@ -125,13 +121,16 @@ export default async function RootLayout({
   // Read per request (this layout is dynamic: the session reads cookies), so a
   // Railway env change turns device-audio capture off without a store release.
   const deviceAudioCaptureSwitch = resolveDeviceAudioCaptureSwitch();
+  const requestHeaders = await headers();
+  // Some countries block the addresses the profile photos live on.
+  const country = readRequestCountry(requestHeaders);
   const profileImageOrigin = resolveProfileImageOrigin();
   // The first cards' avatars come from this origin: open its connection while
   // the page's scripts load instead of after the feed answers.
-  if (profileImageOrigin) preconnect(profileImageOrigin);
+  if (profileImageOrigin && !isProfilePhotoCutOff("stored", country)) preconnect(profileImageOrigin);
   // The proxy forwards the route's locale (`/ar/...`); Arabic etc. render right to left.
   const htmlLocale =
-    resolveAppSupportedLocaleTag((await headers()).get(LOCALE_REQUEST_HEADER) ?? "") ?? DEFAULT_LOCALE;
+    resolveAppSupportedLocaleTag(requestHeaders.get(LOCALE_REQUEST_HEADER) ?? "") ?? DEFAULT_LOCALE;
 
   return (
     <html lang={htmlLocale} dir={getLocaleDirection(htmlLocale)} suppressHydrationWarning>
@@ -139,6 +138,10 @@ export default async function RootLayout({
         <script
           id="mingle-native-query-recovery"
           dangerouslySetInnerHTML={{ __html: NATIVE_QUERY_RECOVERY_SCRIPT }}
+        />
+        <script
+          id="mingle-profile-photo-route"
+          dangerouslySetInnerHTML={{ __html: buildProfilePhotoRouteScript({ country }) }}
         />
         <script
           id="mingle-mobile-canvas-bootstrap"

@@ -6844,3 +6844,18 @@ Owner: "푸시알림에도 상대 프로필사진 띄울 수 있나? 없거나 �
 - iPhone: the photo takes the place of the app icon (a new extension, `rn/ios/MinglePush`). Android: a round photo on the right.
 - Seen on the Galaxy with real pushes: message, follow, voice talk, with the app closed, the rewrite of an unsent message,
   and the tap. The iPhone part builds; it has not been seen on a phone yet (the owner does not want the simulator used).
+
+## 2026-12-29 Profile photos where their address is blocked
+
+Owner: "imi라는 유저가 나한테 지금 버그를 제보해줬는데 이거 확인해야겠다 엄청 급함. 원인파악해주고 고쳐줘"
+
+- A member in Indonesia saw no profile photo, not even their own, on any Wi-Fi, since about 12-23. Everything else came.
+- Cause: profile photos live on Cloudflare's shared address (`pub-….r2.dev`), which networks in some countries block. Tested
+  from inside each country that day: about half of the networks in Indonesia, Russia and Turkey. The photos of members who
+  signed up with Google live on Google's host, which no network in China opened. Post and chat photos come from our own
+  server and were never affected.
+- Fix (web, so every app version has it): the same photos also come from our server, `/api/profile-photos/…`. Visitors from
+  those countries get them there from the start; for anyone else, a photo that fails is asked from us once, and after two in a
+  row that only we could load the device uses our address for a week. Everyone else keeps loading them directly.
+- The code is `src/lib/profile-photo-route.ts`; a screen that draws a profile photo needs to know nothing about it.
+- Not covered: the photo on a push (the phone loads it by itself). A bucket address of our own would cover that too.

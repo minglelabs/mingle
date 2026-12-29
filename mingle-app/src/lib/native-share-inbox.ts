@@ -12,6 +12,8 @@
  * the share sheet (`postNativeShareTargetDonate`).
  */
 
+import { reachablePhotoUrl } from "@/lib/profile-photo-route";
+
 export const NATIVE_SHARE_INBOX_EVENT = "mingle:native-share-inbox";
 export const NATIVE_SHARE_INBOX_WINDOW_KEY = "__MINGLE_PENDING_NATIVE_SHARE_INBOX";
 
@@ -239,7 +241,8 @@ export function buildNativeShareTargetDonation(input: {
   const rawImage = input.otherMembers.map((member) => asTrimmedString(member.image)).find(Boolean) ?? "";
   if (rawImage) {
     try {
-      const resolved = new URL(rawImage, input.origin);
+      // The shell loads it by itself, on the same network.
+      const resolved = new URL(reachablePhotoUrl(rawImage), input.origin);
       if (resolved.protocol === "https:" || resolved.protocol === "http:") {
         avatarUrl = resolved.toString();
       }
