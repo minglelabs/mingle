@@ -394,12 +394,14 @@ export const FOLLOW_UP_INSTRUCTION = [
  */
 export const WIND_DOWN_INSTRUCTION = 'It is getting late where you are and you go to bed within the hour. Begin to wind the chat down gently: answer in a few words and start no new topic.'
 export const GOOD_NIGHT_INSTRUCTION = 'It is your bedtime. Close the chat in a few plain words: you are going to sleep now. If "me" already said good night in the transcript, keep it to a tiny last goodbye.'
+export const NIGHT_INSTRUCTION = 'It is the middle of the night where you are and you happen to be up. Answer in a few words and start no new topic. Do not bring up by yourself that you are awake, sleepy or should be sleeping. If "me" already said good night in the transcript, do not say it again.'
 export const SLEPT_ON_INSTRUCTION = 'You were asleep when they wrote, and it is now your morning. Just answer it. Do not explain that you fell asleep, do not apologize.'
 
 export function sleepInstruction(phase: SleepPhase | undefined, sleptOn: boolean): string | null {
   if (sleptOn) return SLEPT_ON_INSTRUCTION
   if (phase === 'good_night') return GOOD_NIGHT_INSTRUCTION
   if (phase === 'winding_down') return WIND_DOWN_INSTRUCTION
+  if (phase === 'asleep') return NIGHT_INSTRUCTION
   return null
 }
 

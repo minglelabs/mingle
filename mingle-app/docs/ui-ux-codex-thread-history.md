@@ -7078,3 +7078,9 @@ Owner: "실 사용자간 대화량도 보여줘. 근데 사용량/성능에서 �
 - 가입 뒤 인증은 마이페이지 카드("번호 인증하기")와 메뉴("전화번호 인증하기")에서 한다. 한국인이면 남녀 모두 보인다. 연락처 화면은 메뉴와 팔로우 목록에서 연다.
 - 문자(솔라피) 최근 14일: 65건 중 53건 도착, 12-29 이후로는 9건 모두 도착. 못 간 12건 중 9건은 010 번호가 아니었다(외국인이 자기 번호를 +82 뒤에 적은 것으로 보인다). 앱은 "보냈다"고 하고 문자는 오지 않았다. 이제 +82 뒤가 휴대폰 번호(010+8자리, 옛 011~019)가 아니면 보내지 않고 바로 "번호를 다시 확인해 주세요"라고 알린다(`isKoreanMobileE164`).
 - 확인: 휴대폰 크기 네 가지(320~390px)에서 로그인 버튼 네 개가 모두 보이고 눌린다. 번호 없이 가입한 한국인 남녀에게 연락처 화면이 안 뜨고, 번호로 가입한 사람에게는 뜬다. 사파리와 크롬 엔진 모두.
+- `2026-12-30-operators-answer-at-night` | Owner: "운영 계정은 항상 … 잘 시간에 꼭 자냐? 잘 시간에도 확률만 낮아지지 답장은 해야 될 거 아니냐. 아무도 답장 안 하면 어떻게". Changes `2026-12-21-operator-accounts-sleep`.
+  - **Before.** An operator account answered nothing while it slept. Of the people who wrote to a Korean or Japanese operator account between 1 and 6 a.m. Korean time, 48 of 54 heard back before 7 in the nights of 12-14 to 12-21, and 1 of 84 from 12-22 on.
+  - **Now** a message that comes due at night is answered there and then 60 % of the time that it would be by day (85 % for a first message in the room or a member of under a day). The others are answered 5-90 minutes after the account wakes, half of them never, as before.
+  - Someone every account sleeps on or skips hears from one of them the same night: at once when they wrote to two or more, after two hours when a member of under 14 days wrote to one. Before, this waited for the morning.
+  - A night reply is a few words, starts no new topic, does not bring up being awake or sleepy, and does not say good night twice. Follow-ups and first messages of operator accounts still wait until they are up.
+  - Replayed on the times of the last ten nights (no texts read): about 160 of 176 people would have heard back the same night, 39 of the 42 who joined that day.
