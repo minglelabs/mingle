@@ -8,7 +8,8 @@ import { prisma } from '@/lib/prisma'
 import { zipInterestLanguages } from '@/lib/interest-languages'
 import { requireAdmin } from '@/server/admin/guard'
 import { ageOn } from '@/server/operator-auto-reply/generate'
-import { listReviewQueue } from '@/server/operator-review/review'
+import { listReviewQueue, postReferencesByImage } from '@/server/operator-review/review'
+import { avatarReferencesByUser } from '@/server/reference-library/avatar-reference'
 import { loadOperatorPostStats } from '@/server/operator-post-stats/load'
 import { AdminBackLink } from '../../../_components/admin-nav'
 import { safeBackPath, withBack } from '../../../_lib/back-path'
@@ -24,7 +25,8 @@ import { resolveDefaultInviteMessageLocale } from '@/i18n/invite-ticket-copy'
 import { InlinePostComments } from '../../../activity/_components/inline-post-comments'
 import { OperatorsMain } from '../../_components/operator-ui'
 import { ZoomableAvatar } from '../../_components/zoomable-avatar'
-import { ReviewBoard, ReviewPhotos, StaffBio } from '../../review/review-board'
+import { ZoomableImage } from '../../../feed/_components/zoomable-image'
+import { ReferenceColumn, ReviewBoard, ReviewPhotos, StaffBio } from '../../review/review-board'
 import { adminPostImageUrl, reviewImageUrl } from '../../review/review-image-url'
 
 export const dynamic = 'force-dynamic'
@@ -98,7 +100,7 @@ export default async function OperatorProfilePage({ params, searchParams }: Prof
     select: {
       id: true, name: true, handle: true, image: true, bio: true, birthDate: true, locationCity: true, locationCountry: true, gender: true, isOperator: true,
       primaryLanguages: true, interestLanguages: true, interestLanguageLevels: true, isDeleted: true, isActive: true, referralCode: true,
-      operatorAccount: { select: { personaGender: true, reviewState: true } },
+      operatorAccount: { select: { personaGender: true, reviewState: true, pendingImage: true } },
       _count: { select: { followerRelations: true, followingRelations: true } },
     },
   })
@@ -131,7 +133,14 @@ export default async function OperatorProfilePage({ params, searchParams }: Prof
   ])
 
   // The full cards (list view) carry each post's stats row.
-  const statsByPost = await loadOperatorPostStats({ postIds: view === 'list' ? published.map((post) => post.id) : [] })
+  const [statsByPost, references, avatarReferences] = await Promise.all([
+    loadOperatorPostStats({ postIds: view === 'list' ? published.map((post) => post.id) : [] }),
+    // The library photo each drawn photo came from, as in the review tool (owner, 2026-12-29).
+    operator && view === 'list' && published.length ? postReferencesByImage() : Promise.resolve(null),
+    // While a new profile photo waits in review, the library's record is of that one, not of the photo shown here.
+    operator && user.image && !user.operatorAccount?.pendingImage ? avatarReferencesByUser([user.id]) : Promise.resolve(null),
+  ])
+  const avatarReference = avatarReferences?.get(user.id) ?? null
   const base = `/admin/operators/${encodeURIComponent(user.id)}/profile`
   // Where "‹ 검토" returns to (the review page the reader came from); kept across this screen's tabs.
   const back = safeBackPath(query.back)
@@ -189,6 +198,13 @@ export default async function OperatorProfilePage({ params, searchParams }: Prof
               <div><p className="text-lg font-bold text-slate-900">{user._count.followingRelations}</p><p className="text-xs text-slate-500">팔로잉</p></div>
             </div>
           </div>
+          {avatarReference ? (
+            // The library photo the profile photo was drawn from: tap it to see it large, the label to open it in the library.
+            <div className="mt-3 flex items-center gap-2">
+              <div className="w-11 shrink-0"><ZoomableImage src={reviewImageUrl(avatarReference.objectKey)} alt="프사 레퍼런스 원본" className="h-11 w-11 rounded-lg bg-slate-100 object-cover" /></div>
+              <Link href={`/admin/operators/references?photo=${encodeURIComponent(avatarReference.id)}`} className="text-xs font-semibold text-sky-700">프사 레퍼런스 원본 ›</Link>
+            </div>
+          ) : null}
           <p className="mt-3 text-base font-bold text-slate-900">{user.name ?? '(이름 없음)'}</p>
           <p className="text-sm text-slate-500">@{user.handle}{facts.length ? ` · ${facts.join(' · ')}` : ''}</p>
           {(operator && reviewState !== 'approved') || user.isDeleted ? (
@@ -238,12 +254,18 @@ export default async function OperatorProfilePage({ params, searchParams }: Prof
                     translations={post.translations.filter((row) => row.bodyVersion === post.bodyVersion && row.text?.trim()).map((row) => ({ language: row.language, text: row.text as string }))}
                   />
                   {post.imageObjectKey ? (
-                    <ReviewPhotos
-                      photos={[
-                        { objectKey: post.imageObjectKey, width: post.imageWidth, height: post.imageHeight },
-                        ...post.extraImages.map((image) => ({ objectKey: image.imageObjectKey, width: image.imageWidth, height: image.imageHeight })),
-                      ]}
-                    />
+                    // The drawn photo and the library photo it came from side by side, as on a review card.
+                    <div className={references?.has(post.imageObjectKey) ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
+                      <div className="min-w-0">
+                        <ReviewPhotos
+                          photos={[
+                            { objectKey: post.imageObjectKey, width: post.imageWidth, height: post.imageHeight },
+                            ...post.extraImages.map((image) => ({ objectKey: image.imageObjectKey, width: image.imageWidth, height: image.imageHeight })),
+                          ]}
+                        />
+                      </div>
+                      {references?.has(post.imageObjectKey) ? <ReferenceColumn reference={references.get(post.imageObjectKey)!} className="mt-2" /> : null}
+                    </div>
                   ) : null}
                   <p className="mt-2 text-xs text-slate-500">
                     {DATE_FORMAT.format(post.publishedAt)} · {post.sourceLanguage ?? '?'} · 좋아요 {post.likeCount} · 댓글 {post.commentCount}

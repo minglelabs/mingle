@@ -927,10 +927,10 @@ export function ReviewPhotos({ photos, onEdited }: {
  * The library photo a drawn photo came from, as the second column beside it
  * at the same size (tap to zoom); the label opens it in the library.
  */
-function ReferenceColumn({ reference }: { reference: ReviewReference }) {
+export function ReferenceColumn({ reference, className = '' }: { reference: ReviewReference; className?: string }) {
   return (
     // Fills the row the drawn photo sets, so both columns are the same size.
-    <div className="relative min-h-40 min-w-0">
+    <div className={`relative min-h-40 min-w-0 ${className}`}>
       <div className="absolute inset-0 [&_button]:h-full">
         <ZoomableImage src={reviewImageUrl(reference.objectKey)} alt="레퍼런스 원본" className="h-full w-full rounded-xl bg-slate-100 object-cover" />
       </div>
@@ -1242,7 +1242,8 @@ function PostCard({ post: initial, at, pinned, fromReference, reference: initial
               onRedoFromReference={() => void handle('redraw_reference', '')}
             />
           </div>
-          {reference && !post.photoDrawing ? <ReferenceColumn reference={reference} /> : null}
+          {/* mt-2: level with the photo, which ReviewPhotos sets that far down. */}
+          {reference && !post.photoDrawing ? <ReferenceColumn reference={reference} className="mt-2" /> : null}
         </div>
       ) : post.photoDescription ? (
         // Where the photo will go: its description on white, so it is not read as the post text.

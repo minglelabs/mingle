@@ -6781,3 +6781,11 @@ Owner: "탐색탭에 노출되고 싶지 않아하는 유저들이 좀 있어서
 
 - Switch "탐색에 내 프로필 보이기" (`User.exploreHidden`, on for everyone by default) in the My page menu and at the bottom of the explore filter sheet; saved at once.
 - Off: the person is on nobody's explore list, and their own explore tab shows no list, only why, "다시 보이기" and search. Search by name or ID, posts, comments, chats and the profile page stay as they were, for both sides.
+
+## 2026-12-29 — Reference originals on the operator account page
+
+Owner, on a published post of an operator account: "여기서도 레퍼짤 원본 볼 수 있게 해줘 검수툴처럼".
+
+- List view of an operator's published posts: a photo drawn from the reference library stands beside its library original, as on a review card (tap to zoom, "레퍼런스 원본 ›" opens it in the library).
+- The header has the same for the profile photo ("프사 레퍼런스 원본 ›"); not while a new profile photo waits in review, since the library then records that one.
+- On both screens the two photos of a post are now level (the original stood 8 px higher).
