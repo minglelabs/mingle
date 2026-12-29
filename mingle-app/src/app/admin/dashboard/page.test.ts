@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/server/admin/guard", () => ({ requireAdmin: m.requireAdmin }));
+vi.mock("@/lib/admin-dashboard-totals", () => ({ loadTotals: () => new Promise(() => {}) }));
 vi.mock("./actions", () => ({ clearDashboardCacheAction: vi.fn() }));
 vi.mock("@/lib/admin-dashboard-query", () => ({
   startAdminDashboardMetricsLoad: m.startAdminDashboardMetricsLoad,

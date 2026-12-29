@@ -6916,3 +6916,13 @@ Owner: "프사 눌러서 사진 크게 볼때 나이랑 키, 몇번째 유저인
   The labels are the app's own, so "배우려는 언어" reads 관심 언어, the name it has where it is set.
 - Text longer than its place scrolls; pulled down from its top it still closes the photo, as anywhere else on that screen.
 - Fixed on the way: My page showed no place of one's own when the profile arrived before the phone's answer about the permission.
+
+## 2026-12-29 Dashboard: how many posts and rooms
+
+Owner: "어드민 대시보드에서 포스팅 수도 확인할 수 있게 해줘. 그리고 대화방 수도. 누적이랑 일일 둘 다."
+
+- The dashboard's first tab has "포스팅 · 대화방" under the goals: the total so far, the chosen range and today, and a daily and
+  a cumulative chart for each. The cumulative one starts from the very first post or room, not from the start of the range.
+- Operator accounts are counted. Beside the total: posts by members, and rooms with two people or more, since 4,284 of 6,889
+  rooms that day were one person interpreting alone. Deleted posts are left out (as on the SNS tab), deleted rooms are not.
+- Days are UTC like the rest of the dashboard, so "오늘" starts at 9 in the morning in Korea.

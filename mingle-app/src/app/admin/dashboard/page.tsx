@@ -22,6 +22,7 @@ import { GoalsSection, GoalsSectionFallback, startGoalDashboardLoad } from "./go
 import { OnboardingFunnelSection, OnboardingFunnelSectionFallback, startOnboardingFunnelLoad } from "./onboarding-funnel-section";
 import { RetentionSection, RetentionSectionFallback, startSignupRetentionLoad } from "./retention-section";
 import { SnsSection, startSnsDashboardLoad } from "./sns-section";
+import { TotalsSection, startTotalsLoad } from "./totals-section";
 import {
   TranslationModelSection,
   TranslationModelSectionFallback,
@@ -61,6 +62,7 @@ type DashboardTabInput = {
 function renderGrowthTab({ range, days }: DashboardTabInput): ReactNode {
   const signupRetention = startSignupRetentionLoad(range);
   const goals = startGoalDashboardLoad();
+  const totals = startTotalsLoad(range);
   const onboardingFunnel = startOnboardingFunnelLoad();
   return (
     <>
@@ -72,6 +74,13 @@ function renderGrowthTab({ range, days }: DashboardTabInput): ReactNode {
       <Suspense key="goals" fallback={<GoalsSectionFallback />}>
         <GoalsSection dashboardPromise={goals} />
       </Suspense>
+    </section>
+    <section className="mt-6">
+      <h2 className="mb-1 text-sm font-semibold text-slate-600">포스팅 · 대화방</h2>
+      <p className="mb-2 break-words text-xs text-slate-500">
+        운영 계정 것까지 모두 셉니다. 삭제된 포스팅은 빼고, 대화방은 나중에 삭제된 것도 넣습니다. 혼자 통역에 쓴 방이 많아 2명 이상 있었던 방(운영 계정과의 방 포함)을 따로 표시합니다. 하루는 한국 시간 오전 9시에 바뀝니다. 플랫폼 필터는 적용되지 않습니다.
+      </p>
+      <TotalsSection key={`totals:${days}`} queries={totals} days={days} />
     </section>
     <section className="mt-6">
       <h2 className="mb-1 text-sm font-semibold text-slate-600">온보딩 단계별 이탈 (최근 14일)</h2>

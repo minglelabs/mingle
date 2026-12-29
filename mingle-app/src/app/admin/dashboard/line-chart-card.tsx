@@ -289,12 +289,14 @@ export function LineChartCard(props: {
   areaPath: string;
   yMax: number;
   color: string;
+  /** The main line's name in the legend beside `secondary`. */
+  primaryLabel?: string;
   secondary?: SeriesProps;
   footer?: string;
   loadState?: ChartLoadState;
 }) {
   const {
-    label, kind, ariaLabel, points, linePath, areaPath, yMax, color, secondary, footer, loadState,
+    label, kind, ariaLabel, points, linePath, areaPath, yMax, color, primaryLabel = "평균", secondary, footer, loadState,
   } = props;
   const isLoading = Boolean(loadState && (loadState.pendingDays > 0 || loadState.failedDays > 0));
   // Before any day is in, the y-scale is a placeholder: no tick labels until there is a value.
@@ -392,7 +394,7 @@ export function LineChartCard(props: {
           <div className="flex items-center gap-3 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1">
               <span aria-hidden="true" className="inline-block h-0.5 w-3" style={{ backgroundColor: color }} />
-              평균
+              {primaryLabel}
             </span>
             <span className="inline-flex items-center gap-1">
               <span aria-hidden="true" className="inline-block w-3 border-t-2 border-dashed" style={{ borderColor: secondary.color }} />
