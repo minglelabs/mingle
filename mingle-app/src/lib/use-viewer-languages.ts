@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { buildClientApiPath } from "@/lib/api-contract";
+import { fetchOwnProfile } from "@/lib/own-profile-request";
 
 /** The signed-in reader's own language and 관심 언어, for the language flags on posts and bios. */
 export type ViewerLanguages = { comfortable: string[]; interest: string[] };
@@ -14,7 +14,7 @@ const resolved = new Map<string, ViewerLanguages>();
 function load(userId: string): Promise<ViewerLanguages> {
   let pending = cache.get(userId);
   if (!pending) {
-    pending = fetch(buildClientApiPath("/profile"), { cache: "no-store" })
+    pending = fetchOwnProfile()
       .then(async (response) => {
         if (!response.ok) throw new Error("profile_unavailable");
         const data = await response.json() as { primaryLanguages?: unknown; interestLanguages?: unknown };

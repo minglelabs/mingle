@@ -1,6 +1,5 @@
 "use client";
 
-import { timeoutSignal } from "@/lib/timeout-signal";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -9,6 +8,7 @@ import type {
   OnboardingStep,
 } from "@/components/LivePhoneDemo/LanguageOnboardingModal";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { fetchOwnProfile } from "@/lib/own-profile-request";
 import { formatBirthDate } from "@/lib/birth-date";
 import { markKoreanAnswerSynced, readKoreanAnswer, readNationalityAnswer } from "@/lib/korean-signup";
 import { readPendingPhoto } from "@/lib/pending-profile-extras";
@@ -66,11 +66,12 @@ export default function ProfileBasicsGate() {
     if (missingReadRef.current) return missingReadRef.current;
     const read = (async () => {
       try {
-        const response = await fetch(buildClientApiPath("/profile"), {
-          cache: "no-store",
-          signal: timeoutSignal(PROFILE_READ_TIMEOUT_MS),
-        });
-        if (!response.ok) return null;
+        // The request is shared: given up on here, not cut off for the others.
+        const response = await Promise.race([
+          fetchOwnProfile(),
+          new Promise<null>((resolve) => { window.setTimeout(() => resolve(null), PROFILE_READ_TIMEOUT_MS); }),
+        ]);
+        if (!response?.ok) return null;
         const missing = resolveMissingProfileBasics(await response.json(), {
           nationalityAnswered: readNationalityAnswer() !== null || readKoreanAnswer() !== null,
         });

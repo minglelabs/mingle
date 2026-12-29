@@ -17,7 +17,8 @@ import MemberNumberLine from "@/components/member-number-line";
 import type { AppDictionary, AppLocale } from "@/i18n";
 import type { ConversationChannelSummary } from "@/lib/app-conversations";
 import { getConversationDictionary } from "@/i18n/conversations";
-import { buildClientApiPath } from "@/lib/api-contract";
+import { buildClientApiPath, clientApiNamespace } from "@/lib/api-contract";
+import { findKnownDirectRoom } from "@/components/conversation-list-cache";
 import { announceFollowChange } from "@/lib/follow-change-event";
 import { requestPushPromptAfterFollow } from "@/lib/push-prompt";
 import { PROFILE_FROM_POST_QUERY_KEY } from "@/lib/feed-routes";
@@ -570,9 +571,17 @@ export default function PublicUserProfileScreen({
   const handleMessage = useCallback(async () => {
     if (isOwnProfile || !profile || isMessagePending || profile.isBlocked || profile.staffBlockedByUser) return;
     if (!(await requestProfileBasics())) return;
-    setIsMessagePending(true);
     setMessageError(false);
     setDailyLimit(null);
+    // The phone has the room already: the question about it comes up at once.
+    const known = sessionUserId
+      ? findKnownDirectRoom({ apiNamespace: clientApiNamespace, authenticatedUserId: sessionUserId }, profile.id)
+      : null;
+    if (known) {
+      setExistingConversation(known);
+      return;
+    }
+    setIsMessagePending(true);
     try {
       const { conversation, reused } = await requestDirectConversation(false);
       if (reused) {
@@ -585,7 +594,7 @@ export default function PublicUserProfileScreen({
     } finally {
       setIsMessagePending(false);
     }
-  }, [isMessagePending, isOwnProfile, openDirectConversation, profile, requestDirectConversation]);
+  }, [isMessagePending, isOwnProfile, openDirectConversation, profile, requestDirectConversation, sessionUserId]);
 
   const handleContinueExistingConversation = useCallback(async () => {
     if (!existingConversation || isMessagePending) return;

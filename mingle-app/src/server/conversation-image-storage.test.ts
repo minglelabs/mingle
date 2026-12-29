@@ -4,7 +4,7 @@ vi.mock('@aws-sdk/client-s3', async importOriginal => {
   const original = await importOriginal<typeof import('@aws-sdk/client-s3')>()
   return { ...original, S3Client: class { send = mocks.send; destroy = mocks.destroy } }
 })
-import { readConversationImageStorageConfig, putConversationImage, getConversationImage, deleteConversationImage } from './conversation-image-storage'
+import { readConversationImageStorageConfig, putConversationImage, getConversationImage, deleteConversationImage, privateImageStorage } from './conversation-image-storage'
 const env = {
   CLOUDFLARE_R2_ACCOUNT_ID: 'account', CLOUDFLARE_R2_ACCESS_KEY_ID: 'key',
   CLOUDFLARE_R2_SECRET_ACCESS_KEY: 'secret', CLOUDFLARE_R2_BUCKET_NAME: 'public-profiles',
@@ -57,7 +57,16 @@ describe('private conversation image storage', () => {
     expect(await getConversationImage('conversation-images/test.jpg')).toEqual(new Uint8Array([1, 2]))
     await deleteConversationImage('conversation-images/test.jpg')
     expect(mocks.send.mock.calls.map(([command]) => command.input.Bucket)).toEqual(Array(3).fill('private-conversations'))
-    expect(mocks.destroy).toHaveBeenCalledTimes(3)
+  })
+  it('keeps one connection open for every photo, and opens another only for other credentials', async () => {
+    mocks.send.mockResolvedValue({ Body: { transformToByteArray: async () => new Uint8Array([1]) } })
+    const first = privateImageStorage().client
+    await getConversationImage('conversation-images/a.jpg')
+    await getConversationImage('conversation-images/b.jpg')
+    expect(privateImageStorage().client).toBe(first)
+    expect(mocks.destroy).not.toHaveBeenCalled()
+    vi.stubEnv('CLOUDFLARE_R2_SECRET_ACCESS_KEY', 'renewed')
+    expect(privateImageStorage().client).not.toBe(first)
   })
   it.each(['missing', 'public'])('never falls back to public storage for any operation when private configuration is %s', async kind => {
     vi.stubEnv('CLOUDFLARE_R2_CONVERSATION_BUCKET_NAME', kind === 'public' ? 'public-profiles' : '')
@@ -71,6 +80,5 @@ describe('private conversation image storage', () => {
     await expect(getConversationImage('conversation-images/test.jpg')).rejects.toThrow('NoSuchKey')
     expect(mocks.send).toHaveBeenCalledTimes(1)
     expect(mocks.send.mock.calls[0][0].input.Bucket).toBe('private-conversations')
-    expect(mocks.destroy).toHaveBeenCalledTimes(1)
   })
 })

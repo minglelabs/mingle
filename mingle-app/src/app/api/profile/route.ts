@@ -232,15 +232,17 @@ export async function GET() {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const profile = await getUserProfile(userId);
+  const [profile, privateFields] = await Promise.all([
+    getUserProfile(userId),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { birthDate: true, blockMaleDms: true, exploreHidden: true, dormantAt: true, isOperator: true, isOfficial: true, email: true, phoneE164: true },
+    }),
+  ]);
   if (!profile) {
     return NextResponse.json({ error: "profile_not_found" }, { status: 404 });
   }
 
-  const privateFields = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { birthDate: true, blockMaleDms: true, exploreHidden: true, dormantAt: true, isOperator: true, isOfficial: true, email: true, phoneE164: true },
-  });
   return profileResponse({
     ...profile,
     birthDate: serializePrivateBirthDate(privateFields?.birthDate),

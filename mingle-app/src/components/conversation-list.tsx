@@ -15,6 +15,7 @@ import PublicUserProfileScreen from "@/components/public-user-profile-screen";
 import SlideSurface from "@/components/slide-surface";
 import { storeAppLocale } from "@/components/app-locale-preference-sync";
 import { buildClientApiPath, clientApiNamespace } from "@/lib/api-contract";
+import { createSpacedRefresh } from "@/lib/spaced-refresh";
 import { RoomMemberFace, RoomMemberPhotoCluster } from "@/components/room-member-photos";
 import { NATIVE_CONVERSATION_SHARE_EVENT } from "@/lib/native-conversation-share-overlay";
 import Image from "next/image";
@@ -176,6 +177,7 @@ import {
   readConversationListCache,
   isWholeConversationListDue,
   markWholeConversationListLoaded,
+  noteRoomsFromServer,
   readConversationListMemoryCache,
   resolveConversationListInitialState,
   writeConversationListCache,
@@ -307,6 +309,9 @@ const INVITE_TICKET_BANNER_MAX_CONVERSATIONS = 3;
 const CONVERSATION_ROW_WINDOW_STEP = 40;
 /** The rest of the rooms are asked for this long after the latest ones came. */
 const WHOLE_CONVERSATION_LIST_DELAY_MS = 1_500;
+/** New messages refresh the list at most this often; under an open room it is not on screen. */
+const PUSHED_REFRESH_GAP_MS = 1_000;
+const PUSHED_REFRESH_GAP_IN_ROOM_MS = 3_000;
 /** `whole`: every room, not only the latest ones. */
 type ConversationListRefreshOptions = { replaceCurrent?: boolean; whole?: boolean };
 
@@ -3009,6 +3014,7 @@ export default function ConversationList({
     const nextConversations = partial
       ? mergeConversationLists(conversationsRef.current, loadedConversations)
       : loadedConversations;
+    noteRoomsFromServer(conversationCacheIdentity, serverConversations, partial);
     if (!partial) {
       hasWholeConversationListRef.current = true;
       markWholeConversationListLoaded(conversationCacheIdentity);
@@ -4363,6 +4369,11 @@ export default function ConversationList({
     let socket: WebSocket | null = null;
     let reconnectTimer: number | null = null;
     let lastRealtimeActivityAt = Date.now();
+    const pushedRefresh = createSpacedRefresh(() => {
+      void refreshConversationList().catch(() => {
+        // Keep the current local snapshot; a later push or fallback poll retries.
+      });
+    }, () => (activeConversationRef.current ? PUSHED_REFRESH_GAP_IN_ROOM_MS : PUSHED_REFRESH_GAP_MS));
 
     const clearReconnectTimer = () => {
       if (reconnectTimer !== null) {
@@ -4405,9 +4416,7 @@ export default function ConversationList({
         };
         socket.onmessage = () => {
           lastRealtimeActivityAt = Date.now();
-          void refreshConversationList().catch(() => {
-            // Keep the current local snapshot; a later push or fallback poll retries.
-          });
+          pushedRefresh.request();
         };
         socket.onclose = () => {
           if (cancelled) return;
@@ -4446,6 +4455,7 @@ export default function ConversationList({
 
     return () => {
       cancelled = true;
+      pushedRefresh.cancel();
       clearReconnectTimer();
       window.clearInterval(pollTimer);
       if (socket) {

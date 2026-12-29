@@ -33,13 +33,14 @@ export function realPerson(column: string): Prisma.Sql {
 
 type Row = { postId: string; kind: 'follows' | 'profileVisits' | 'likes' | 'commenters'; count: number }
 
-export async function loadRealEngagement(postIds: readonly string[], before: Date): Promise<Map<string, RealEngagement>> {
+/** `postIds` null: of every post, for a caller that does not have the posts yet. */
+export async function loadRealEngagement(postIds: readonly string[] | null, before: Date): Promise<Map<string, RealEngagement>> {
   const result = new Map<string, RealEngagement>()
-  if (postIds.length === 0) return result
-  const ids = [...postIds]
+  if (postIds?.length === 0) return result
+  const wanted = postIds === null ? Prisma.sql`TRUE` : Prisma.sql`p."id" = ANY(${[...postIds]}::text[])`
   const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`
     WITH target AS (
-      SELECT p."id", p."author_id" FROM "app"."app_posts" AS p WHERE p."id" = ANY(${ids}::text[])
+      SELECT p."id", p."author_id" FROM "app"."app_posts" AS p WHERE ${wanted}
     )
     SELECT f."source_post_id" AS "postId", 'follows' AS kind, COUNT(DISTINCT f."follower_id")::int AS count
       FROM "app"."app_user_follows" AS f JOIN target AS t ON t."id" = f."source_post_id"

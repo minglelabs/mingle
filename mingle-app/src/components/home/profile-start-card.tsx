@@ -7,6 +7,7 @@ import { checkPhotoForFace } from "@/lib/native-face-check";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_ACCOUNT_NAMES, needsProfileStart, resolveProfileStartCopy } from "@/i18n/profile-start-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { fetchOwnProfile } from "@/lib/own-profile-request";
 
 const DISMISS_KEY_PREFIX = "mingle:profile-start-dismissed:";
 
@@ -37,7 +38,7 @@ export default function ProfileStartCard({ locale, userId }: { locale: string; u
   useEffect(() => {
     if (!userId || readDismissed(userId)) return;
     let cancelled = false;
-    void fetch(buildClientApiPath("/profile"), { cache: "no-store" })
+    void fetchOwnProfile()
       .then((response) => (response.ok ? response.json() : null))
       .then((profile: { name?: unknown; image?: unknown } | null) => {
         if (cancelled || !needsProfileStart(profile)) return;

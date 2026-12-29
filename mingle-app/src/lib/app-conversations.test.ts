@@ -1531,15 +1531,51 @@ describe("app-conversations", () => {
     mockFindConversationMany.mockImplementation(async (args: { where: { id?: { in: string[] } } }) => (
       rooms.filter((room) => !args.where.id || args.where.id.in.includes(room.id))
     ));
+    // The database orders the rooms, takes the first ones and says how many there are.
     mockQueryRaw.mockResolvedValueOnce([
-      { sessionKey: "session-quiet", createdAt: new Date("2026-04-02T09:00:00.000Z") },
-      { sessionKey: "session-busy", createdAt: new Date("2026-04-14T09:00:00.000Z") },
+      { id: "busy", sessionKey: "session-busy", total: 3n },
+      { id: "new-room", sessionKey: "session-new-room", total: 3n },
     ]);
     const recent = await listRecentConversationChannelsForUser("user-1", 2);
     expect(recent.partial).toBe(true);
     expect(recent.conversations.map((room) => room.id).sort()).toEqual(["busy", "new-room"]);
+    const query = mockQueryRaw.mock.calls[0][0] as { values: unknown[] };
+    expect(query.values).toEqual(["user-1", 2]);
+    expect(readRawSqlText(query)).toContain("ORDER BY COALESCE(recent.created_at, channel.created_at) DESC");
 
+    mockQueryRaw.mockResolvedValueOnce(rooms.map((room) => ({ id: room.id, sessionKey: room.sessionKey, total: 3n })));
     await expect(listRecentConversationChannelsForUser("user-1", 3)).resolves.toMatchObject({ partial: false });
+  });
+
+  it("asks nothing more for a member without rooms", async () => {
+    mockQueryRaw.mockResolvedValueOnce([]);
+    await expect(listRecentConversationChannelsForUser("user-1")).resolves.toEqual({ conversations: [], partial: false });
+    expect(mockQueryRaw).toHaveBeenCalledTimes(1);
+    expect(mockFindConversationMany).not.toHaveBeenCalled();
+  });
+
+  // 2026-12-29: each question to the database is several trips over the network,
+  // and the list asked them one after another. With the rooms known, all are out
+  // before the first answer is in.
+  it("reads everything about the latest rooms at once", async () => {
+    mockQueryRaw.mockResolvedValueOnce([{ id: "busy", sessionKey: "session-busy", total: 1n }]);
+    let answer: () => void = () => undefined;
+    const held = new Promise<never[]>((resolve) => { answer = () => resolve([]); });
+    mockFindConversationMany.mockReturnValue(held);
+    mockChannelMemberFindMany.mockReturnValue(held);
+    mockUserBlockFindMany.mockReturnValue(held);
+    mockQueryRaw.mockReturnValue(held);
+    const list = listRecentConversationChannelsForUser("user-1");
+    await vi.waitFor(() => expect(mockFindConversationMany).toHaveBeenCalledTimes(1));
+    expect(mockChannelMemberFindMany).toHaveBeenCalledTimes(1);
+    expect(mockUserBlockFindMany).toHaveBeenCalledWith({
+      where: { OR: [{ blockerId: "user-1" }, { blockedId: "user-1" }] },
+      select: { blockerId: true, blockedId: true },
+    });
+    // The rooms themselves, then the latest messages, the counts and the unread ones.
+    expect(mockQueryRaw).toHaveBeenCalledTimes(4);
+    answer();
+    await expect(list).resolves.toEqual({ conversations: [], partial: false });
   });
 
   // 2026-12-24: a member of 643 rooms waited 7 s for the list, and with it for

@@ -20,6 +20,8 @@ import {
 } from '@/server/posts/feed-post-serializer'
 import type { FeedPostDto } from '@/lib/feed-post-dto'
 import { USER_IDENTITY_SELECT } from '@/server/identity/user-identity-select'
+import { rememberHandedOutPhoto } from '@/server/posts/handed-out-photos'
+import { isOwnedPostImageKey } from '@/server/posts/post-image-keys'
 
 /**
  * Prisma `select` producing exactly a `SerializerPostRow`. Every list endpoint
@@ -39,7 +41,8 @@ export const feedPostRowSelect = {
   imageObjectKey: true,
   imageWidth: true,
   imageHeight: true,
-  extraImages: { select: { position: true, imageWidth: true, imageHeight: true }, orderBy: { position: 'asc' as const } },
+  // The key is for rememberPhotos below; the serializer never sends it.
+  extraImages: { select: { position: true, imageObjectKey: true, imageWidth: true, imageHeight: true }, orderBy: { position: 'asc' as const } },
   visibility: true,
   deletedAt: true,
   likeCount: true,
@@ -55,95 +58,136 @@ export type LoadContextOptions = {
   rawDisplayLanguage: string | null
   /** Surface `deletedAt` (trash list and the single-post read). */
   includeDeletedAt?: boolean
+  /** The reader's own language (readViewerDisplayLanguage) when it is on its way already. */
+  viewerLanguage?: Promise<string | null>
+}
+
+/** The viewer's saved display language, or their own one (편한 언어) without one (owner, 2026-11-25). */
+export async function readViewerDisplayLanguage(viewerId: string | null): Promise<string | null> {
+  if (!viewerId) return null
+  const viewer = await prisma.user.findUnique({
+    where: { id: viewerId },
+    select: { defaultDisplayLanguage: true, primaryLanguages: true },
+  })
+  return viewer?.defaultDisplayLanguage ?? viewer?.primaryLanguages?.[0] ?? null
+}
+
+function readContextRows(postIds: string[], authorIds: string[], options: LoadContextOptions) {
+  const { viewerId, rawDisplayLanguage } = options
+  // Always the reader's own language first: the request only names the app's language.
+  const displayLanguage = (options.viewerLanguage ?? readViewerDisplayLanguage(viewerId))
+    .then((own) => resolveDisplayLanguage(rawDisplayLanguage, own))
+  const signedInWithPosts = Boolean(viewerId) && postIds.length > 0
+  return Promise.all([
+    displayLanguage,
+    signedInWithPosts
+      ? prisma.postLike.findMany({
+          where: { userId: viewerId!, postId: { in: postIds } },
+          select: { postId: true },
+        })
+      : [],
+    signedInWithPosts && authorIds.length > 0
+      ? prisma.userFollow.findMany({
+          where: { followerId: viewerId!, followingId: { in: authorIds } },
+          select: { followingId: true },
+        })
+      : [],
+    // Translations for the resolved language.
+    displayLanguage.then((language): Promise<SerializerTranslationRow[]> | SerializerTranslationRow[] => (
+      language && postIds.length > 0
+        ? prisma.postTranslation.findMany({
+            where: { postId: { in: postIds }, language },
+            select: { postId: true, bodyVersion: true, language: true, status: true, text: true },
+          })
+        : []
+    )),
+    // Every language each post is already translated into (no text: the card
+    // fetches a translation only when the reader picks its language).
+    postIds.length > 0
+      ? prisma.postTranslation.findMany({
+          where: { postId: { in: postIds }, status: 'ready', text: { not: null } },
+          select: { postId: true, bodyVersion: true, language: true },
+          orderBy: { language: 'asc' },
+        })
+      : [],
+  ])
+}
+
+export type SerializerReads = {
+  postIds: ReadonlySet<string>
+  rows: ReturnType<typeof readContextRows>
+}
+
+/**
+ * Starts reading what the serializer needs besides the posts themselves, all of
+ * it at once. It needs only their ids, so a caller that knows them before it
+ * has the posts (the feed) need not wait for the posts first.
+ */
+export function startSerializerReads(
+  postIds: readonly string[],
+  authorIds: readonly string[],
+  options: LoadContextOptions,
+): SerializerReads {
+  const ids = [...new Set(postIds)]
+  const rows = readContextRows(ids, [...new Set(authorIds)], options)
+  // Nobody waits for it when the posts themselves cannot be read.
+  rows.catch(() => undefined)
+  return { postIds: new Set(ids), rows }
 }
 
 /**
  * Build a `SerializerContext` for a page of posts with batched queries.
  * `posts` carries the same rows that will be serialized, in any order.
+ * `started`: reads already on their way; used when they cover every post.
  */
 export async function loadSerializerContext(
   posts: readonly SerializerPostRow[],
   options: LoadContextOptions,
+  started?: SerializerReads,
 ): Promise<SerializerContext> {
-  const { viewerId, rawDisplayLanguage, includeDeletedAt } = options
+  const reads = started && posts.every((p) => started.postIds.has(p.id))
+    ? started
+    : startSerializerReads(posts.map((p) => p.id), posts.map((p) => p.authorId), options)
+  const [displayLanguage, likes, follows, translations, readyTranslations] = await reads.rows
 
-  const postIds = posts.map((p) => p.id)
-  const authorIds = Array.from(new Set(posts.map((p) => p.authorId)))
-
-  // Resolve display language (needs the viewer's default — one small read).
-  let viewerDefaultDisplayLanguage: string | null = null
-  if (viewerId) {
-    const viewer = await prisma.user.findUnique({
-      where: { id: viewerId },
-      select: { defaultDisplayLanguage: true, primaryLanguages: true },
-    })
-    // The viewer's own language (편한 언어) when no display language was saved
-    // (owner, 2026-11-25): posts read in it by default, not in the app's UI language.
-    viewerDefaultDisplayLanguage = viewer?.defaultDisplayLanguage ?? viewer?.primaryLanguages?.[0] ?? null
-  }
-  const displayLanguage = resolveDisplayLanguage(rawDisplayLanguage, viewerDefaultDisplayLanguage)
-
-  // Batched viewer-relative reads (only when signed in and there are posts).
-  let likedPostIds: ReadonlySet<string> = new Set()
-  let followedAuthorIds: ReadonlySet<string> = new Set()
-  if (viewerId && postIds.length > 0) {
-    const [likes, follows] = await Promise.all([
-      prisma.postLike.findMany({
-        where: { userId: viewerId, postId: { in: postIds } },
-        select: { postId: true },
-      }),
-      authorIds.length > 0
-        ? prisma.userFollow.findMany({
-            where: { followerId: viewerId, followingId: { in: authorIds } },
-            select: { followingId: true },
-          })
-        : Promise.resolve([]),
-    ])
-    likedPostIds = new Set(likes.map((l) => l.postId))
-    followedAuthorIds = new Set(follows.map((f) => f.followingId))
-  }
-
-  // Translations for the resolved language + each post's CURRENT body version.
+  // Only the current body version counts; earlier versions are stale.
+  const currentVersionByPost = new Map(posts.map((p) => [p.id, p.bodyVersion]))
   const translationByPostId = new Map<string, SerializerTranslationRow>()
-  if (displayLanguage && postIds.length > 0) {
-    const currentVersionByPost = new Map(posts.map((p) => [p.id, p.bodyVersion]))
-    const rows = await prisma.postTranslation.findMany({
-      where: { postId: { in: postIds }, language: displayLanguage },
-      select: { postId: true, bodyVersion: true, language: true, status: true, text: true },
-    })
-    for (const row of rows) {
-      // Only the current body version counts; earlier versions are stale.
-      if (currentVersionByPost.get(row.postId) !== row.bodyVersion) continue
-      translationByPostId.set(row.postId, row)
-    }
+  for (const row of translations) {
+    if (currentVersionByPost.get(row.postId) !== row.bodyVersion) continue
+    translationByPostId.set(row.postId, row)
   }
-
-  // Every language each post is already translated into (no text: the card
-  // fetches a translation only when the reader picks its language).
   const translationLanguagesByPostId = new Map<string, string[]>()
-  if (postIds.length > 0) {
-    const currentVersionByPost = new Map(posts.map((p) => [p.id, p.bodyVersion]))
-    const rows = await prisma.postTranslation.findMany({
-      where: { postId: { in: postIds }, status: 'ready', text: { not: null } },
-      select: { postId: true, bodyVersion: true, language: true },
-      orderBy: { language: 'asc' },
-    })
-    for (const row of rows) {
-      if (currentVersionByPost.get(row.postId) !== row.bodyVersion) continue
-      const languages = translationLanguagesByPostId.get(row.postId)
-      if (languages) languages.push(row.language)
-      else translationLanguagesByPostId.set(row.postId, [row.language])
-    }
+  for (const row of readyTranslations) {
+    if (currentVersionByPost.get(row.postId) !== row.bodyVersion) continue
+    const languages = translationLanguagesByPostId.get(row.postId)
+    if (languages) languages.push(row.language)
+    else translationLanguagesByPostId.set(row.postId, [row.language])
   }
 
   return {
-    viewerId,
+    viewerId: options.viewerId,
     displayLanguage,
-    likedPostIds,
-    followedAuthorIds,
+    likedPostIds: new Set(likes.map((l) => l.postId)),
+    followedAuthorIds: new Set(follows.map((f) => f.followingId)),
     translationByPostId,
     translationLanguagesByPostId,
-    includeDeletedAt: includeDeletedAt ?? false,
+    includeDeletedAt: options.includeDeletedAt ?? false,
+  }
+}
+
+/** This reader may see these posts: the photos they are about to ask for need no second check. */
+function rememberPhotos(posts: readonly SerializerPostRow[], viewerId: string | null): void {
+  for (const post of posts) {
+    if (!post.imageObjectKey) continue
+    const photos = [
+      { index: 0, objectKey: post.imageObjectKey },
+      ...(post.extraImages ?? []).map((image) => ({ index: image.position, objectKey: image.imageObjectKey })),
+    ]
+    for (const { index, objectKey } of photos) {
+      // The same rule as findReadablePostImageKey: only a key issued to the author.
+      if (objectKey && isOwnedPostImageKey(objectKey, post.authorId)) rememberHandedOutPhoto(viewerId, post.id, index, objectKey)
+    }
   }
 }
 
@@ -151,7 +195,9 @@ export async function loadSerializerContext(
 export async function serializePostsPage(
   posts: readonly SerializerPostRow[],
   options: LoadContextOptions,
+  started?: SerializerReads,
 ): Promise<FeedPostDto[]> {
-  const ctx = await loadSerializerContext(posts, options)
+  const ctx = await loadSerializerContext(posts, options, started)
+  rememberPhotos(posts, options.viewerId)
   return serializeFeedPosts(posts, ctx)
 }

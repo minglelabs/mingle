@@ -105,8 +105,9 @@ type CacheEntry = { snapshot: RankedSnapshot; expiresAt: number }
 
 const snapshotCache = new Map<string, CacheEntry>()
 
-function cacheKey(viewerId: string | null, snapshotAt: Date, avoidFirstAuthorId: string | null, segment: StarterSegment): string {
-  return [viewerId ?? '', snapshotAt.toISOString(), avoidFirstAuthorId ?? '', segment].join('\u0000')
+/** `segment` null: the viewer's own one, which is not known before the ranking reads it. */
+function cacheKey(viewerId: string | null, snapshotAt: Date, avoidFirstAuthorId: string | null, segment: StarterSegment | null): string {
+  return [viewerId ?? '', snapshotAt.toISOString(), avoidFirstAuthorId ?? '', segment ?? ''].join('\u0000')
 }
 
 /** Test-only: drop every cached snapshot. */
@@ -118,33 +119,37 @@ async function rankSnapshot(
   viewerId: string | null,
   snapshotAt: Date,
   avoidFirstAuthorId: string | null,
-  segment: StarterSegment,
+  wantedSegment: StarterSegment | null,
 ): Promise<RankedSnapshot> {
-  const posts = await prisma.post.findMany({
-    where: {
-      ...visiblePostWhere(viewerId),
-      publishedAt: { lte: snapshotAt },
-    },
-    select: { id: true, authorId: true, publishedAt: true, likeCount: true, author: { select: { isOperator: true, isOfficial: true, isActive: true, lastSeenAt: true } } },
-    orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-  })
+  // Read at once: every read here is several trips over the network, and one
+  // after another they were most of the wait for the home tab (2026-12-29).
+  const [posts, viewedRows, engagement, starter, segment] = await Promise.all([
+    prisma.post.findMany({
+      where: {
+        ...visiblePostWhere(viewerId),
+        publishedAt: { lte: snapshotAt },
+      },
+      select: { id: true, authorId: true, publishedAt: true, likeCount: true, author: { select: { isOperator: true, isOfficial: true, isActive: true, lastSeenAt: true } } },
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+    }),
+    // Seen before the snapshot only; views during this cycle count next cycle.
+    viewerId
+      ? prisma.postView.findMany({
+          where: { userId: viewerId, viewedAt: { lt: snapshotAt } },
+          select: { postId: true },
+        })
+      : [],
+    // After the posts staff chose to be seen first: real people's follows, profile visits, likes and comments decide the order.
+    loadRealEngagement(null, snapshotAt),
+    loadStarterFeed(),
+    wantedSegment ?? (viewerId ? starterSegmentOfUser(viewerId) : starterSegmentFor(null)),
+  ])
 
   if (posts.length === 0) {
     return { ids: [], authorById: new Map(), viewed: new Set() }
   }
-  const postIds = posts.map((p) => p.id)
-
-  // Seen before the snapshot only; views during this cycle count next cycle.
-  const viewedRows = viewerId
-    ? await prisma.postView.findMany({
-        where: { userId: viewerId, viewedAt: { lt: snapshotAt } },
-        select: { postId: true },
-      })
-    : []
   const viewed = new Set(viewedRows.map((r) => r.postId))
 
-  // After the posts staff chose to be seen first: real people's follows, profile visits, likes and comments decide the order.
-  const engagement = await loadRealEngagement(postIds, snapshotAt)
   const authorById = new Map(posts.map((p) => [p.id, p.authorId]))
   const seed = `${viewerId ?? ''}|${snapshotAt.toISOString()}`
   const ranked = rankByRealEngagement(
@@ -152,7 +157,6 @@ async function rankSnapshot(
     // Seen posts come in a new order each snapshot (each refresh), fixed within it for paging.
     { avoidFirstAuthorId, seenShuffleSeed: seed },
   )
-  const starter = await loadStarterFeed()
   if (!starter) return { ids: ranked, authorById, viewed }
   const secondTierAuthors = new Set(posts.filter((p) => isSecondTierAuthor(p.author, snapshotAt)).map((p) => p.authorId))
   const ids = applyTopPosts(ranked, starter[segment], viewed, { seed, authorById, avoidFirstAuthorId, secondTierAuthors })
@@ -163,7 +167,7 @@ async function loadRankedSnapshot(
   viewerId: string | null,
   snapshotAt: Date,
   avoidFirstAuthorId: string | null,
-  segment: StarterSegment,
+  segment: StarterSegment | null,
 ): Promise<RankedSnapshot> {
   const key = cacheKey(viewerId, snapshotAt, avoidFirstAuthorId, segment)
   const nowMs = Date.now()
@@ -222,11 +226,18 @@ export async function getFeed(
   /**
    * Which pool of chosen posts leads the feed. Defaults to the viewer's own segment;
    * a signed-out reader's comes from `language` (their display language).
+   *
+   * `onPage` hears which posts the page will hold, just before their rows are
+   * read, so what else is needed for them can be read at the same time.
    */
-  options: { starterSegment?: StarterSegment; language?: string | null } = {},
+  options: {
+    starterSegment?: StarterSegment
+    language?: string | null
+    onPage?: (postIds: string[], authorIds: string[]) => void
+  } = {},
 ): Promise<FeedResult> {
   const limit = Math.max(1, Math.min(rawLimit ?? DEFAULT_LIMIT, MAX_LIMIT))
-  const segment = options.starterSegment ?? (viewerId ? await starterSegmentOfUser(viewerId) : starterSegmentFor(options.language))
+  const segment = options.starterSegment ?? (viewerId ? null : starterSegmentFor(options.language))
 
   let snapshotAt: Date
   let offset: number
@@ -268,6 +279,7 @@ export async function getFeed(
   let pos = offset
   while (rows.length < limit && pos < total) {
     const chunk = snapshot.ids.slice(pos, pos + (limit - rows.length))
+    if (pos === offset) options.onPage?.(chunk, chunk.flatMap((id) => snapshot.authorById.get(id) ?? []))
     pos += chunk.length
     rows.push(...(await loadPageRows(viewerId, chunk)))
   }

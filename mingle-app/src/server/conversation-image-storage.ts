@@ -23,28 +23,34 @@ export function readConversationImageStorageConfig(env: Readonly<Record<string, 
   return { accountId, accessKeyId, secretAccessKey, bucketName }
 }
 
-// Message clients receive only a membership-checked app URL, never an R2 URL/key.
-function storage() {
+// Kept open between photos. Each photo used to open a connection of its own to
+// the store and close it again: three trips over the network before the first
+// byte, and up to a second more for each lost packet (2026-12-29).
+let kept: { key: string; client: S3Client } | null = null
+
+/** The private bucket and an open client for it. Do not destroy the client. */
+export function privateImageStorage(): { client: S3Client; bucket: string } {
   const config = readConversationImageStorageConfig()
   if (!config) throw new Error('image_storage_not_configured')
-  const client = new S3Client({ region: 'auto', endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey } })
-  return { client, bucket: config.bucketName }
+  const key = [config.accountId, config.accessKeyId, config.secretAccessKey].join('\u0000')
+  if (kept?.key !== key) {
+    kept = { key, client: new S3Client({ region: 'auto', endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey } }) }
+  }
+  return { client: kept.client, bucket: config.bucketName }
 }
+
+// Message clients receive only a membership-checked app URL, never an R2 URL/key.
 export async function putConversationImage(key: string, body: Uint8Array, contentType = 'image/jpeg') {
-  const { client, bucket } = storage()
-  try { await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType, CacheControl: 'private, no-store' }), { abortSignal: AbortSignal.timeout(20_000) }) }
-  finally { client.destroy() }
+  const { client, bucket } = privateImageStorage()
+  await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType, CacheControl: 'private, no-store' }), { abortSignal: AbortSignal.timeout(20_000) })
 }
 export async function getConversationImage(key: string): Promise<Uint8Array> {
-  const { client, bucket } = storage()
-  try {
-    const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: AbortSignal.timeout(20_000) })
-    if (!result.Body) throw new Error('image_not_found')
-    return await result.Body.transformToByteArray()
-  } finally { client.destroy() }
+  const { client, bucket } = privateImageStorage()
+  const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: AbortSignal.timeout(20_000) })
+  if (!result.Body) throw new Error('image_not_found')
+  return await result.Body.transformToByteArray()
 }
 export async function deleteConversationImage(key: string) {
-  const { client, bucket } = storage()
-  try { await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: AbortSignal.timeout(10_000) }) }
-  finally { client.destroy() }
+  const { client, bucket } = privateImageStorage()
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: AbortSignal.timeout(10_000) })
 }

@@ -74,6 +74,8 @@ const FOLLOWER = {
   nationality: 'en', primaryLanguages: ['en'], interestLanguages: [], languageLevels: {}, location: null,
   followersCount: 1, followingCount: 2, isFollowing: false, isBlocked: false,
 }
+/** Where the member has talked with the follower before. */
+const FOLLOWER_ROOM = { ...room('roomN', 'November', 6), otherMembers: [{ userId: FOLLOWER.id, name: FOLLOWER.name, image: null }] }
 const FOLLOWER_POST = {
   id: 'post_new', author: { id: FOLLOWER.id, handle: FOLLOWER.handle, name: FOLLOWER.name, imageUrl: null },
   sourceText: 'good morning', sourceLanguage: 'en', bodyVersion: 1, displayText: null, displayLanguage: 'en',
@@ -133,7 +135,9 @@ async function answerAsSignedIn(route, listIsLate) {
 }
 
 /** Runs in the page before any of its own scripts. */
-function signedInPage({ listed, known, follower, post, comment, notifications, call, session, noNavigationApi, coldStartPath }) {
+function signedInPage({
+  listed, known, follower, post, comment, notifications, call, session, noNavigationApi, coldStartPath, directNeverAnswers,
+}) {
   const day = new Date().toISOString().slice(0, 10)
   for (const [key, value] of Object.entries({
     'mingle_demo_language_onboarding_confirmed_v1': '1',
@@ -173,7 +177,7 @@ function signedInPage({ listed, known, follower, post, comment, notifications, c
     const [, postId] = url.pathname.match(/\/posts\/([^/]+)$/) ?? []
     if (postId) return json({ post: postOf(postId) })
     // A message to the follower: the room the list does not have yet.
-    if (url.pathname.endsWith('/conversations/direct')) return json({ conversation: known[known.length - 1], reused: false })
+    if (url.pathname.endsWith('/conversations/direct')) return directNeverAnswers ? new Promise(() => {}) : json({ conversation: known[known.length - 1], reused: false })
     const match = url.pathname.match(/\/conversations(?:\/([^/]+))?(\/.*)?$/)
     if (match && !match[1]) return json({ conversations: listed })
     if (match && !match[2]) {
@@ -625,6 +629,20 @@ const checks = {
     await phone.swipeBack()
     await phone.expect('list', 'list', 'swipe back')
   },
+  // The phone has the room: it asked the server for it all the same, seconds on a slow network.
+  'a message to someone there is a room with waits for no server': async (phone) => {
+    await phone.openList()
+    await phone.page.locator('button[aria-label^="November,"]').first().waitFor({ timeout: 8000 })
+    phone.asked.pages = 0
+    await phone.openFollower()
+    await phone.page.locator(FOLLOWER_SURFACE).getByRole('button', { name: 'Message', exact: true }).tap()
+    await phone.page.getByRole('button', { name: 'Continue', exact: true }).tap({ timeout: 3000 })
+    await phone.until('November')
+    await sleep(700)
+    await phone.expect('November', 'roomN', 'message')
+    await phone.swipeBack()
+    await phone.expect('list', 'list', 'swipe back')
+  },
   'a post of the follower, and back to the follower and to the list': async (phone) => {
     await phone.openList()
     await phone.openFollower()
@@ -704,6 +722,9 @@ const optionsOf = {
   'the app opened by a notification from a room the list does not have yet': { coldStartPath: roomPath('roomZ') },
   'the app opened by a new follower': { coldStartPath: FOLLOWER_PATH },
   'the list page that came without its list': { listIsLate: true },
+  'a message to someone there is a room with waits for no server': {
+    listed: [...LISTED, FOLLOWER_ROOM], known: [...KNOWN, FOLLOWER_ROOM], directNeverAnswers: true,
+  },
   'rooms still open after leaving one with no page behind it': { noNavigationApi: true },
 }
 

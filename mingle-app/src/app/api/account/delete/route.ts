@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth-options";
 import { prisma } from "@/lib/prisma";
+import { forgetKnownUser } from "@/lib/request-user-identity";
 
 export async function DELETE() {
   const session = await getServerSession(getAuthOptions());
@@ -20,6 +21,7 @@ export async function DELETE() {
   let deletedUsers = 0;
 
   if (normalizedUserId) {
+    forgetKnownUser(normalizedUserId);
     try {
       await prisma.user.delete({
         where: {

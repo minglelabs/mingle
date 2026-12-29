@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/prisma', () => ({ prisma: {} }))
-vi.mock('@/server/profile-bio', () => ({ getPublishedBioText: async (_id: string, bio: string | null) => bio }))
+vi.mock('@/server/profile-bio', () => ({ getPublishedBioText: async (_id: string, bio: string | null) => bio, readPublishedBioText: async () => undefined }))
 
 import { FEED_PAGE_SELECT } from '@/server/feed/feed-service'
 import { feedPostRowSelect } from '@/server/feed/feed-post-loader'

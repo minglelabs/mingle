@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { visibleAuthorWhere } from '@/server/posts/block-visibility'
 import { isOwnedPostImageKey } from '@/server/posts/post-image-keys'
 import { visibleSinglePostWhere } from '@/server/posts/post-visibility'
+import { findHandedOutPhoto } from '@/server/posts/handed-out-photos'
 
 /**
  * Who may load a post's image: anyone the visibility rule allows, plus
@@ -36,10 +37,17 @@ function photoIndex(raw: string | null): number | null {
   return Number.isInteger(index) && index >= 1 && index <= 9 ? index : null
 }
 
-/** The stored object of a post's photo, or null when there is none or this viewer may not see it. */
-export async function findReadablePostImageKey(postId: string, viewerId: string | null, rawIndex: string | null): Promise<string | null> {
+/** The stored object of a post's photo, or null when there is none or this viewer may not see it. `version`: the address's `v`. */
+export async function findReadablePostImageKey(
+  postId: string,
+  viewerId: string | null,
+  rawIndex: string | null,
+  version: string | null = null,
+): Promise<string | null> {
   const index = photoIndex(rawIndex)
   if (index === null) return null
+  const justHandedOut = findHandedOutPhoto(viewerId, postId, index, version)
+  if (justHandedOut) return justHandedOut
   const post = await prisma.post.findFirst({
     where: imageReadableWhere(postId, viewerId),
     select: { authorId: true, imageObjectKey: true },

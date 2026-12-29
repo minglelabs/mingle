@@ -280,8 +280,6 @@ type ConversationChannelRecord = {
 
 type ListConversationChannelsForUserOptions = {
   includeMessageSummaries?: boolean;
-  /** Only these of the member's rooms. */
-  channelIds?: string[];
 };
 
 const conversationChannelSelect = {
@@ -666,42 +664,31 @@ async function listChannelMembersByChannelId(
 // Directional doesn't matter here: a block from either side hides the
 // other, matching how materializePendingConversationInvitees already
 // treats a block in either direction as blocking.
-async function resolveBlockedCounterpartUserIdByChannelId(
+//
+// `blockedUserIds` comes from listUserIdsBlockedWith, which needs only the
+// viewer: it is read together with the members, not after them.
+function resolveBlockedCounterpartUserIdByChannelId(
   viewerUserId: string,
   membersByChannelId: Map<string, ChannelMemberProfile[]>,
-): Promise<Map<string, string>> {
-  const otherUserIdByChannelId = new Map<string, string>();
-  const candidateOtherUserIds = new Set<string>();
+  blockedUserIds: ReadonlySet<string>,
+): Map<string, string> {
+  const result = new Map<string, string>();
   for (const [channelId, members] of membersByChannelId.entries()) {
     if (members.length !== 2) continue;
     const other = members.find((member) => member.userId !== viewerUserId);
-    if (!other) continue;
-    otherUserIdByChannelId.set(channelId, other.userId);
-    candidateOtherUserIds.add(other.userId);
-  }
-  if (candidateOtherUserIds.size === 0) return new Map();
-
-  const blocks = await prisma.userBlock.findMany({
-    where: {
-      OR: [...candidateOtherUserIds].flatMap((otherUserId) => [
-        { blockerId: viewerUserId, blockedId: otherUserId },
-        { blockerId: otherUserId, blockedId: viewerUserId },
-      ]),
-    },
-    select: { blockerId: true, blockedId: true },
-  });
-  if (blocks.length === 0) return new Map();
-  const blockedOtherUserIds = new Set(
-    blocks.map((block) => (block.blockerId === viewerUserId ? block.blockedId : block.blockerId)),
-  );
-
-  const result = new Map<string, string>();
-  for (const [channelId, otherUserId] of otherUserIdByChannelId.entries()) {
-    if (blockedOtherUserIds.has(otherUserId)) {
-      result.set(channelId, otherUserId);
-    }
+    if (other && blockedUserIds.has(other.userId)) result.set(channelId, other.userId);
   }
   return result;
+}
+
+/** Everyone there is a block with, whichever side made it. */
+async function listUserIdsBlockedWith(viewerUserId: string | null | undefined): Promise<Set<string>> {
+  if (!viewerUserId) return new Set();
+  const blocks = await prisma.userBlock.findMany({
+    where: { OR: [{ blockerId: viewerUserId }, { blockedId: viewerUserId }] },
+    select: { blockerId: true, blockedId: true },
+  });
+  return new Set(blocks.map((block) => (block.blockerId === viewerUserId ? block.blockedId : block.blockerId)));
 }
 
 // A shared room's title should read as "who else is in it," not a generic
@@ -1351,17 +1338,18 @@ async function serializeConversationChannelWithPreview(
   record: ConversationChannelRecord,
   viewerUserId?: string | null,
 ): Promise<ConversationChannelSummary> {
-  const [summaryBySessionKey, membersByChannelId, pendingInviteeProfileById] = await Promise.all([
+  const [summaryBySessionKey, membersByChannelId, pendingInviteeProfileById, blockedUserIds] = await Promise.all([
     listLatestMessageSummaryBySessionKey([record.sessionKey]),
     viewerUserId ? listChannelMembersByChannelId([record.id]) : Promise.resolve(new Map<string, ChannelMemberProfile[]>()),
     listPendingInviteeProfilesByUserIds(record.pendingInviteeUserIds),
+    listUserIdsBlockedWith(viewerUserId),
   ]);
   const latestMessage = summaryBySessionKey.get(record.sessionKey);
   const pendingInviteeProfiles = record.pendingInviteeUserIds
     .map((userId) => pendingInviteeProfileById.get(userId))
     .filter((profile): profile is PendingInviteeProfile => Boolean(profile));
   const blockedCounterpartByChannelId = viewerUserId
-    ? await resolveBlockedCounterpartUserIdByChannelId(viewerUserId, membersByChannelId)
+    ? resolveBlockedCounterpartUserIdByChannelId(viewerUserId, membersByChannelId, blockedUserIds)
     : new Map<string, string>();
   const viewerFacingDisplayLanguage = resolveViewerFacingDisplayLanguage(
     record.defaultDisplayLanguage,
@@ -1411,15 +1399,20 @@ function buildListedChannelWhere(memberWhere: Prisma.AppConversationChannelWhere
   };
 }
 
+type ListedRoom = { id: string; sessionKey: string };
+
 async function listConversationChannelsForMember(
   memberWhere: Prisma.AppConversationChannelWhereInput,
   options: ListConversationChannelsForUserOptions = {},
   viewerUserId?: string | null,
+  // Only these rooms. With their session keys known, everything about them is
+  // read at once with their own rows; else the rows have to come first.
+  rooms?: ListedRoom[],
 ): Promise<ConversationChannelSummary[]> {
-  const records = await prisma.appConversationChannel.findMany({
+  const readRecords = () => prisma.appConversationChannel.findMany({
     where: {
       ...buildListedChannelWhere(memberWhere),
-      ...(options.channelIds ? { id: { in: options.channelIds } } : {}),
+      ...(rooms ? { id: { in: rooms.map((room) => room.id) } } : {}),
     },
     orderBy: [
       { updatedAt: "desc" },
@@ -1427,26 +1420,50 @@ async function listConversationChannelsForMember(
     ],
     select: conversationChannelSelect,
   });
-
-  if (records.length === 0) {
+  const withInviteeProfiles = async (records: ConversationChannelRecord[]) => ({
+    records,
+    pendingInviteeProfileById: await listPendingInviteeProfilesByUserIds(
+      [...new Set(records.flatMap((record) => record.pendingInviteeUserIds))],
+    ),
+  });
+  const recordsFirst = rooms ? null : await readRecords();
+  const listed: ListedRoom[] = recordsFirst ?? rooms ?? [];
+  if (listed.length === 0) {
     return [];
   }
 
-  const allPendingInviteeUserIds = [...new Set(records.flatMap((record) => record.pendingInviteeUserIds))];
-  const [membersByChannelId, pendingInviteeProfileById] = await Promise.all([
+  // Each read is several trips over the network. One after another they were
+  // most of the wait for the chat list, not the database (2026-12-29).
+  const channelIds = listed.map((room) => room.id);
+  const sessionKeys = [...new Set(listed.map((room) => room.sessionKey))];
+  const withMessages = options.includeMessageSummaries !== false;
+  const [
+    { records, pendingInviteeProfileById },
+    membersByChannelId,
+    blockedUserIds,
+    latestMessageSummaryBySessionKey,
+    messageCountBySessionKey,
+    unreadMessageCountByChannelId,
+    voiceCallCountByChannelId,
+  ] = await Promise.all([
+    recordsFirst ? withInviteeProfiles(recordsFirst) : readRecords().then(withInviteeProfiles),
     viewerUserId
-      ? listChannelMembersByChannelId(records.map((record) => record.id))
+      ? listChannelMembersByChannelId(channelIds)
       : Promise.resolve(new Map<string, ChannelMemberProfile[]>()),
-    listPendingInviteeProfilesByUserIds(allPendingInviteeUserIds),
+    listUserIdsBlockedWith(viewerUserId),
+    listLatestMessageSummaryBySessionKey(withMessages ? sessionKeys : []),
+    listVisibleMessageCountsBySessionKey(withMessages ? sessionKeys : []),
+    listUnreadMessageCountsByChannelId(withMessages ? channelIds : [], viewerUserId),
+    listLiveVoiceCallParticipantCountsByChannelId(withMessages ? channelIds : []),
   ]);
   const resolvePendingInviteeProfiles = (record: ConversationChannelRecord) => record.pendingInviteeUserIds
     .map((userId) => pendingInviteeProfileById.get(userId))
     .filter((profile): profile is PendingInviteeProfile => Boolean(profile));
   const blockedCounterpartByChannelId = viewerUserId
-    ? await resolveBlockedCounterpartUserIdByChannelId(viewerUserId, membersByChannelId)
+    ? resolveBlockedCounterpartUserIdByChannelId(viewerUserId, membersByChannelId, blockedUserIds)
     : new Map<string, string>();
 
-  if (options.includeMessageSummaries === false) {
+  if (!withMessages) {
     return records.map((record) => serializeConversationChannel(
       record,
       undefined,
@@ -1478,14 +1495,6 @@ async function listConversationChannelsForMember(
       ),
     ));
   }
-
-  const sessionKeys = [...new Set(records.map((record) => record.sessionKey))];
-  const [latestMessageSummaryBySessionKey, messageCountBySessionKey, unreadMessageCountByChannelId, voiceCallCountByChannelId] = await Promise.all([
-    listLatestMessageSummaryBySessionKey(sessionKeys),
-    listVisibleMessageCountsBySessionKey(sessionKeys),
-    listUnreadMessageCountsByChannelId(records.map((record) => record.id), viewerUserId),
-    listLiveVoiceCallParticipantCountsByChannelId(records.map((record) => record.id)),
-  ]);
 
   return records
     .map((record) => {
@@ -1549,10 +1558,11 @@ async function listLiveVoiceCallParticipantCountsByChannelId(channelIds: string[
   if (channelIds.length === 0) return counts;
   // Free seats of phones that dropped out of a call, so the row does not
   // keep showing them in it.
-  await reconcileListedLiveCalls(channelIds).catch(() => undefined);
+  const liveChannelIds = await reconcileListedLiveCalls(channelIds).catch(() => null);
+  if (liveChannelIds?.length === 0) return counts;
   try {
     const calls = await prisma.appVoiceCall.findMany({
-      where: { channelId: { in: channelIds }, status: "live" },
+      where: { channelId: { in: liveChannelIds ?? channelIds }, status: "live" },
       select: { channelId: true, _count: { select: { participants: { where: { leftAt: null } } } } },
     });
     for (const call of calls) {
@@ -1590,31 +1600,38 @@ export async function listRecentConversationChannelsForUser(
   userId: string,
   limit: number = RECENT_CONVERSATIONS_LIMIT,
 ): Promise<RecentConversationChannels> {
-  const rooms = await prisma.appConversationChannel.findMany({
-    where: buildListedChannelWhere(buildVisibleMembershipWhere(userId)),
-    select: { id: true, sessionKey: true, createdAt: true },
-  });
-  if (rooms.length <= limit) {
-    return { conversations: await listConversationChannelsForUser(userId), partial: false };
-  }
-
-  const latestRows = await prisma.$queryRaw<Array<{ sessionKey: string; createdAt: Date }>>(Prisma.sql`
-    SELECT k.session_key AS "sessionKey", latest.created_at AS "createdAt"
-    FROM unnest(${normalizeLatestMessageSessionKeys(rooms.map((room) => room.sessionKey))}::text[]) AS k(session_key)
-    CROSS JOIN LATERAL (
+  // The same rooms as buildListedChannelWhere, each with its own latest message
+  // (see listVisibleMessageCountsBySessionKey on why it is LATERAL).
+  const rooms = await prisma.$queryRaw<Array<ListedRoom & { total: number | bigint }>>(Prisma.sql`
+    SELECT channel.id AS "id", channel.session_key AS "sessionKey", COUNT(*) OVER () AS "total"
+    FROM app.app_conversation_channel_members AS member
+    JOIN app.app_conversation_channels AS channel
+      ON channel.id = member.channel_id
+      AND (channel.is_deleted = false OR channel.is_deleted IS NULL)
+      AND channel.is_duo_call = false
+    LEFT JOIN LATERAL (
       SELECT m.created_at
       FROM app.app_messages AS m
-      WHERE m.session_key = k.session_key
+      WHERE m.session_key = channel.session_key
         AND (m.is_deleted = false OR m.is_deleted IS NULL)
         AND (m.metadata -> 'voiceCaption') IS NULL
       ORDER BY m.created_at DESC
       LIMIT 1
-    ) AS latest
+    ) AS recent ON true
+    WHERE member.user_id = ${userId}
+      AND member.left_at IS NULL
+    ORDER BY COALESCE(recent.created_at, channel.created_at) DESC, channel.id DESC
+    LIMIT ${limit}
   `);
-  const latestAt = new Map(latestRows.map((row) => [row.sessionKey, row.createdAt.getTime()]));
-  const at = (room: { sessionKey: string; createdAt: Date }) => latestAt.get(room.sessionKey) ?? room.createdAt.getTime();
-  const channelIds = [...rooms].sort((left, right) => at(right) - at(left)).slice(0, limit).map((room) => room.id);
-  return { conversations: await listConversationChannelsForUser(userId, { channelIds }), partial: true };
+  return {
+    conversations: await listConversationChannelsForMember(
+      buildVisibleMembershipWhere(userId),
+      {},
+      userId,
+      rooms.map(({ id, sessionKey }) => ({ id, sessionKey })),
+    ),
+    partial: Number(rooms[0]?.total ?? 0) > rooms.length,
+  };
 }
 
 /** Unread messages in every room the chat list shows (isChatListConversation), for the tab's number. */
@@ -1843,6 +1860,9 @@ async function validateDirectConversationTarget(userId: string, rawTargetUserId:
     throw new Error("invalid_target_user");
   }
 
+  const blockCheck = assertNoBlockAmong(userId, [targetUserId]);
+  // Heard below, after the account itself was found.
+  blockCheck.catch(() => undefined);
   const targetUser = await prisma.user.findUnique({
     where: { id: targetUserId },
     select: { id: true },
@@ -1851,8 +1871,19 @@ async function validateDirectConversationTarget(userId: string, rawTargetUserId:
     throw new Error("target_user_not_found");
   }
 
-  await assertNoBlockAmong(userId, [targetUserId]);
+  await blockCheck;
   return targetUserId;
+}
+
+/** The two people's room, looked for while the other account is checked. */
+async function findDirectConversationRecordWithCheck(
+  args: Pick<DirectConversationArgs, "userId" | "targetUserId">,
+): Promise<{ targetUserId: string; existing: ConversationChannelRecord | null }> {
+  const search = findExistingDirectConversationRecord(args.userId, args.targetUserId.trim());
+  // Nobody hears of it when the check fails first.
+  search.catch(() => undefined);
+  const targetUserId = await validateDirectConversationTarget(args.userId, args.targetUserId);
+  return { targetUserId, existing: await search };
 }
 
 async function findExistingDirectConversationRecord(
@@ -1911,13 +1942,11 @@ async function findExistingDirectConversationRecord(
 async function findOrCreateDirectConversationRecord(
   args: DirectConversationArgs,
 ): Promise<{ record: ConversationChannelRecord; reused: boolean }> {
-  const targetUserId = await validateDirectConversationTarget(args.userId, args.targetUserId);
-
-  if (!args.force) {
-    const existing = await findExistingDirectConversationRecord(args.userId, targetUserId);
-    if (existing) {
-      return { record: existing, reused: true };
-    }
+  const { targetUserId, existing } = args.force
+    ? { targetUserId: await validateDirectConversationTarget(args.userId, args.targetUserId), existing: null }
+    : await findDirectConversationRecordWithCheck(args);
+  if (existing) {
+    return { record: existing, reused: true };
   }
 
   return {
@@ -1942,6 +1971,17 @@ export async function findOrCreateDirectConversationSession(args: DirectConversa
     sessionKey: result.record.sessionKey,
     reused: result.reused,
   };
+}
+
+/**
+ * The room "message this person" opens again; null when there is none yet.
+ * Throws the same `target_user_*` errors as findOrCreateDirectConversation.
+ */
+export async function findDirectConversation(
+  args: Pick<DirectConversationArgs, "userId" | "targetUserId">,
+): Promise<ConversationChannelSummary | null> {
+  const { existing } = await findDirectConversationRecordWithCheck(args);
+  return existing ? serializeConversationChannelWithPreview(existing, args.userId) : null;
 }
 
 // The entry point for "message this person": reuses whatever 1:1 room
@@ -2769,17 +2809,19 @@ export async function listConversationMembersForUser(args: {
   }
 
   const pendingInviteeUserIds = conversationRecord.pendingInviteeUserIds ?? [];
-  const membersByChannelId = await listChannelMembersByChannelId([conversationRecord.id]);
+  const [membersByChannelId, pendingInviteeProfileById, blockedUserIds] = await Promise.all([
+    listChannelMembersByChannelId([conversationRecord.id]),
+    listPendingInviteeProfilesByUserIds(pendingInviteeUserIds),
+    listUserIdsBlockedWith(args.userId),
+  ]);
   const members = membersByChannelId.get(conversationRecord.id) ?? [];
-  const pendingInviteeProfileById = await listPendingInviteeProfilesByUserIds(
-    pendingInviteeUserIds,
-  );
   const pendingInviteeProfiles = pendingInviteeUserIds
     .map((userId) => pendingInviteeProfileById.get(userId))
     .filter((profile): profile is PendingInviteeProfile => Boolean(profile));
-  const blockedCounterpartByChannelId = await resolveBlockedCounterpartUserIdByChannelId(
+  const blockedCounterpartByChannelId = resolveBlockedCounterpartUserIdByChannelId(
     args.userId,
     membersByChannelId,
+    blockedUserIds,
   );
   const blockedCounterpartUserId = blockedCounterpartByChannelId.get(conversationRecord.id) ?? null;
 
@@ -3427,7 +3469,7 @@ async function getConversationHydrationStateForRecord(args: {
 
   // Independent read queries do not need a sequential transaction. Especially
   // with a remote DB, each serialized round trip delays counterpart messages.
-  const [latestUsageEvent, totalMessageCount, messagesWithLookahead, inviteRecords, membersByChannelId, pendingInviteeProfileById, recalledMessages] = await Promise.all([
+  const [latestUsageEvent, totalMessageCount, messagesWithLookahead, inviteRecords, membersByChannelId, pendingInviteeProfileById, blockedUserIds, recalledMessages] = await Promise.all([
     prisma.appEventLog.findFirst({
       where: {
         sessionKey: conversationRecord.sessionKey,
@@ -3478,6 +3520,7 @@ async function getConversationHydrationStateForRecord(args: {
     }),
     listChannelMembersByChannelId([conversationRecord.id]),
     listPendingInviteeProfilesByUserIds(conversationRecord.pendingInviteeUserIds),
+    listUserIdsBlockedWith(args.viewerUserId),
     // A public share snapshot has no local cache to correct.
     args.upperBoundCreatedAt ? Promise.resolve([]) : prisma.appMessage.findMany({
       where: { sessionKey: conversationRecord.sessionKey, ...buildRecalledMessageWhere() },
@@ -3548,9 +3591,10 @@ async function getConversationHydrationStateForRecord(args: {
   // Staff decided (2026-10-31) that operator accounts look like any other
   // user everywhere in the app, chat rooms included: no notice is shown.
   const operatorDisclosure = false;
-  const blockedCounterpartByChannelId = await resolveBlockedCounterpartUserIdByChannelId(
+  const blockedCounterpartByChannelId = resolveBlockedCounterpartUserIdByChannelId(
     args.viewerUserId,
     membersByChannelId,
+    blockedUserIds,
   );
   const blockedCounterpartUserId = blockedCounterpartByChannelId.get(conversationRecord.id) ?? null;
   // Decides a generic/legacy `zh` when a message's text cannot.

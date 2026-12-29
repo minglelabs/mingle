@@ -285,8 +285,51 @@ export function rememberConversationListFromBadge(
     partial && previous ? mergeConversationLists(previous.conversations, conversations) : conversations,
     previous?.localStats ?? {},
   );
+  noteRoomsFromServer(identity, conversations, partial);
   if (!partial) markWholeConversationListLoaded(identity);
   return true;
+}
+
+/** How long an answer of the server about a room is good for opening that room without asking again. */
+const KNOWN_ROOM_MS = 10 * 60_000;
+const roomToldAt = new Map<string, Map<string, number>>();
+
+/** `partial`: the latest rooms only; else these are all of them, and one that is missing is gone. */
+export function noteRoomsFromServer(
+  identity: ConversationListCacheIdentity,
+  conversations: readonly ConversationChannelSummary[],
+  partial: boolean,
+): void {
+  const key = buildConversationListCacheKey(identity);
+  const told = partial ? roomToldAt.get(key) ?? new Map<string, number>() : new Map<string, number>();
+  const now = Date.now();
+  for (const conversation of conversations) told.set(conversation.id, now);
+  roomToldAt.set(key, told);
+}
+
+/**
+ * The 1:1 room with this person when the phone has it, so "message" opens it at
+ * once: it waited for the server to look the room up, seconds on a slow
+ * network (owner, 2026-12-29). The same choice as findOrCreateDirectConversation:
+ * exactly the two of them, the one written in last. Null whenever only the
+ * server can tell (a block, an open room, an answer that is too old).
+ */
+export function findKnownDirectRoom(
+  identity: ConversationListCacheIdentity,
+  targetUserId: string,
+): ConversationChannelSummary | null {
+  const told = typeof window === "undefined" ? undefined : roomToldAt.get(buildConversationListCacheKey(identity));
+  if (!told || !targetUserId) return null;
+  const rooms = (readConversationListMemoryCache(identity)?.conversations ?? []).filter((conversation) => (
+    conversation.otherMembers?.length === 1 && conversation.otherMembers[0].userId === targetUserId
+  ));
+  const latest = [...rooms].sort(compareConversationRecency)[0];
+  if (!latest) return null;
+  const isPlain = rooms.every((room) => (
+    !room.isBlockedCounterpart && !room.isPublic && !room.isVoiceRoom && !room.isDuoCall
+    && Date.now() - (told.get(room.id) ?? 0) <= KNOWN_ROOM_MS
+  ));
+  return isPlain ? latest : null;
 }
 
 /** How long the whole list is good for while the latest rooms are refreshed all the time. */

@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { ownPostWhere } from '@/server/posts/post-visibility'
 import { findReadablePostImageKey } from '@/server/posts/post-image-access'
 import { deletePostImage, getPostImage } from '@/server/posts/post-image-storage'
-import { isOwnedPostImageKey } from '@/server/posts/post-image-keys'
+import { isOwnedPostImageKey, postImageVersion } from '@/server/posts/post-image-keys'
 import { getPostImageThumbnail } from '@/server/posts/post-image-thumbnail'
 import { POST_IMAGE_THUMBNAIL_PARAM, POST_IMAGE_THUMBNAIL_VALUE } from '@/lib/post-image-thumbnail'
 import { contentLengthTooLarge, storeUploadedPostImage } from '@/server/posts/post-image-upload'
@@ -89,7 +89,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
   // The feed is readable signed out, so a public post's image is too; the
   // visibility rule (blocks, hides, archive, trash, moderation) still decides.
-  const key = await findReadablePostImageKey(postId, viewerId || null, request.nextUrl.searchParams.get('index'))
+  const version = request.nextUrl.searchParams.get('v')
+  const key = await findReadablePostImageKey(postId, viewerId || null, request.nextUrl.searchParams.get('index'), version)
   if (!key) return json({ error: 'not_found' }, { status: 404 })
 
   try {
@@ -101,9 +102,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
     return new NextResponse(new Uint8Array(bytes), {
       headers: {
         'Content-Type': 'image/jpeg',
-        // Kept by this viewer's browser for a while (never by a shared cache),
-        // so scrolling back and forth does not fetch the photo again.
-        'Cache-Control': 'private, max-age=600',
+        // Kept by this viewer's browser (never by a shared cache), so scrolling
+        // back and forth does not fetch the photo again. The address of this
+        // very version (`v`) never shows another photo: kept for a day. Past
+        // that the kept photo still shows at once while it is asked for again.
+        'Cache-Control': version === postImageVersion(key)
+          ? 'private, max-age=86400, stale-while-revalidate=604800'
+          : 'private, max-age=600, stale-while-revalidate=86400',
         'X-Content-Type-Options': 'nosniff',
       },
     })

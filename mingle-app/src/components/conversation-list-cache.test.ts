@@ -296,3 +296,60 @@ describe("conversation list cache", () => {
     expect(cache.readConversationListMemoryCache(identity)?.conversations).toEqual([fresh]);
   });
 });
+
+describe("the 1:1 room the phone already has", () => {
+  let cache: ConversationListCacheModule;
+  const identity = { apiNamespace: "ios/v2.6.6", authenticatedUserId: "me" };
+  const room = (id: string, over: Partial<ConversationChannelSummary> = {}): ConversationChannelSummary => ({
+    ...buildConversation(),
+    id,
+    otherMembers: [{ userId: "mina", name: "Mina", image: null, imageCropScale: null, imageCropX: null, imageCropY: null }],
+    ...over,
+  });
+
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-29T14:00:00.000Z"));
+    vi.stubGlobal("window", { localStorage: createStorage(), sessionStorage: createStorage() });
+    cache = await import("@/components/conversation-list-cache");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("is the one written in last", () => {
+    cache.rememberConversationListFromBadge(identity, [
+      room("old", { latestMessageAt: "2026-12-01T00:00:00.000Z" }),
+      room("new", { latestMessageAt: "2026-12-28T00:00:00.000Z" }),
+      room("group", { otherMembers: [...room("x").otherMembers, { ...room("x").otherMembers[0], userId: "leo" }] }),
+    ], true);
+    expect(cache.findKnownDirectRoom(identity, "mina")?.id).toBe("new");
+    expect(cache.findKnownDirectRoom(identity, "leo")).toBeNull();
+    expect(cache.findKnownDirectRoom({ ...identity, authenticatedUserId: "someone-else" }, "mina")).toBeNull();
+  });
+
+  it("is left to the server when a block or an open room is among them", () => {
+    cache.rememberConversationListFromBadge(identity, [room("a", { isBlockedCounterpart: true })], true);
+    expect(cache.findKnownDirectRoom(identity, "mina")).toBeNull();
+    cache.rememberConversationListFromBadge(identity, [room("a"), room("b", { isPublic: true })], true);
+    expect(cache.findKnownDirectRoom(identity, "mina")).toBeNull();
+  });
+
+  it("is not taken from an old answer, nor from a list kept from an earlier visit", () => {
+    // Kept on the phone, but the server has said nothing about it in this visit.
+    cache.writeConversationListCache(identity, [room("a")], {});
+    expect(cache.findKnownDirectRoom(identity, "mina")).toBeNull();
+    cache.rememberConversationListFromBadge(identity, [room("a")], true);
+    expect(cache.findKnownDirectRoom(identity, "mina")?.id).toBe("a");
+    vi.setSystemTime(new Date("2026-12-29T14:10:01.000Z"));
+    expect(cache.findKnownDirectRoom(identity, "mina")).toBeNull();
+  });
+
+  it("is gone when the whole list no longer has it", () => {
+    cache.rememberConversationListFromBadge(identity, [room("a")], true);
+    cache.rememberConversationListFromBadge(identity, [room("b", { otherMembers: [] })], false);
+    expect(cache.findKnownDirectRoom(identity, "mina")).toBeNull();
+  });
+});

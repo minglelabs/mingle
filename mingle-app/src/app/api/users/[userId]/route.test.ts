@@ -4,13 +4,13 @@ import { NextRequest } from "next/server";
 const {
   mockGetServerSession,
   mockUserFindUnique,
-  mockUserBlockFindFirst,
+  mockUserBlockFindMany,
   mockIsStaffViewer,
 } = vi.hoisted(() => ({
   mockIsStaffViewer: vi.fn(),
   mockGetServerSession: vi.fn(),
   mockUserFindUnique: vi.fn(),
-  mockUserBlockFindFirst: vi.fn(),
+  mockUserBlockFindMany: vi.fn(),
 }));
 
 vi.mock("next-auth", () => ({
@@ -28,12 +28,12 @@ vi.mock("@/server/account-exit-survey", () => ({ readLatestAccountExitSurvey: mo
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     user: { findUnique: mockUserFindUnique },
-    userBlock: { findFirst: mockUserBlockFindFirst },
+    userBlock: { findMany: mockUserBlockFindMany },
   },
 }));
 
 vi.mock("@/server/staff-viewer", () => ({ isStaffViewer: mockIsStaffViewer }));
-vi.mock("@/server/profile-bio", () => ({ getPublishedBioText: async (_id: string, bio: string | null) => bio }));
+vi.mock("@/server/profile-bio", () => ({ getPublishedBioText: async (_id: string, bio: string | null) => bio, readPublishedBioText: async () => undefined }));
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
   // Background work after the response (bio translations, names) is not run here.
@@ -52,7 +52,7 @@ describe("/api/users/[userId] route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetServerSession.mockResolvedValue({ user: { id: "viewer_123" } });
-    mockUserBlockFindFirst.mockResolvedValue(null);
+    mockUserBlockFindMany.mockResolvedValue([]);
     mockIsStaffViewer.mockResolvedValue(false);
     mockUserFindUnique.mockResolvedValue({
       id: "user_456",
@@ -70,7 +70,8 @@ describe("/api/users/[userId] route", () => {
   it("resolves a public profile by handle while keeping the internal id private", async () => {
     mockUserFindUnique.mockReset();
     mockUserFindUnique
-      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null) // no account with that id
+      .mockResolvedValueOnce(null) // the reader's languages
       .mockResolvedValueOnce({
         id: "user_456",
         handle: "mina.song",
@@ -105,21 +106,20 @@ describe("/api/users/[userId] route", () => {
       isBlocked: false,
     });
     expect(mockUserFindUnique).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { id: "@Mina.Song" } }));
-    expect(mockUserFindUnique).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { handle: "mina.song" } }));
-    expect(mockUserBlockFindFirst).toHaveBeenCalledWith({
-      where: {
-        OR: [
-          { blockerId: "viewer_123", blockedId: "user_456" },
-          { blockerId: "user_456", blockedId: "viewer_123" },
-        ],
-      },
+    expect(mockUserFindUnique).toHaveBeenNthCalledWith(3, expect.objectContaining({ where: { handle: "mina.song" } }));
+    // Read before it is known whose profile this is: the reader's own blocks.
+    expect(mockUserBlockFindMany).toHaveBeenCalledWith({
+      where: { OR: [{ blockerId: "viewer_123" }, { blockedId: "viewer_123" }] },
       select: { blockerId: true, blockedId: true, createdAt: true },
     });
   });
 
   it("keeps a profile closed to a member it blocked, but opens it for staff with a note that they are blocked", async () => {
     const blockedAt = new Date("2026-12-11T16:00:12.000Z");
-    mockUserBlockFindFirst.mockResolvedValue({ blockerId: "user_456", blockedId: "viewer_123", createdAt: blockedAt });
+    mockUserBlockFindMany.mockResolvedValue([
+      { blockerId: "somebody_else", blockedId: "viewer_123", createdAt: new Date() },
+      { blockerId: "user_456", blockedId: "viewer_123", createdAt: blockedAt },
+    ]);
 
     const refused = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
     expect(refused.status).toBe(403);
@@ -139,8 +139,15 @@ describe("/api/users/[userId] route", () => {
     expect(body).toMatchObject({ id: "user_456", isBlocked: false, staffBlockedByUser: { blockedAt: blockedAt.toISOString(), viewerHandle: "royce" } });
   });
 
+  it("does not mix this profile up with somebody else the reader blocked", async () => {
+    mockUserBlockFindMany.mockResolvedValue([{ blockerId: "viewer_123", blockedId: "user_789", createdAt: new Date() }]);
+    const response = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
+    expect(response.status).toBe(200);
+    expect((await response.json()).isBlocked).toBe(false);
+  });
+
   it("never tells an ordinary reader about a block", async () => {
-    mockUserBlockFindFirst.mockResolvedValue({ blockerId: "viewer_123", blockedId: "user_456", createdAt: new Date() });
+    mockUserBlockFindMany.mockResolvedValue([{ blockerId: "viewer_123", blockedId: "user_456", createdAt: new Date() }]);
     const response = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
     expect(response.status).toBe(200);
     const body = await response.json();
@@ -333,7 +340,7 @@ describe("/api/users/[userId] route", () => {
     const staff = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
     expect(staff.status).toBe(200);
     expect(await staff.json()).toMatchObject({ id: "user_456", name: "미나", isFollowing: false, isBlocked: false });
-    expect(mockUserBlockFindFirst).not.toHaveBeenCalled();
+    expect(mockUserBlockFindMany).not.toHaveBeenCalled();
     expect(mockUserFindUnique).toHaveBeenCalledTimes(1);
   });
 
