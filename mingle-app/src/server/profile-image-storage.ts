@@ -1,5 +1,6 @@
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -101,6 +102,30 @@ export async function putProfileImage(args: {
   }));
 
   return buildProfileImagePublicUrl(args.objectKey, config);
+}
+
+const READ_TIMEOUT_MS = 10_000;
+
+/** The stored photo itself, for `/api/profile-photos/stored/…`. Null when there is none under this key. */
+export async function getProfileImage(objectKey: string): Promise<{ body: Uint8Array; contentType: string } | null> {
+  const config = readProfileImageStorageConfig();
+  if (!config) throw new Error("profile_image_storage_not_configured");
+
+  try {
+    const result = await getProfileImageStorageClient(config).send(
+      new GetObjectCommand({ Bucket: config.bucketName, Key: objectKey }),
+      { abortSignal: AbortSignal.timeout(READ_TIMEOUT_MS) },
+    );
+    if (!result.Body) return null;
+    return {
+      body: await result.Body.transformToByteArray(),
+      contentType: (result.ContentType ?? "").split(";")[0].trim().toLowerCase(),
+    };
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    if (status === 404) return null;
+    throw error;
+  }
 }
 
 export async function deleteProfileImage(objectKey: string): Promise<void> {
