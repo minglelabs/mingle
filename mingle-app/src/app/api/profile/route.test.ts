@@ -154,6 +154,7 @@ describe("/api/profile route", () => {
       location: null,
       birthDate: null,
       blockMaleDms: false,
+      exploreHidden: false,
       dormant: false,
       followersCount: 2,
       followingCount: 3,

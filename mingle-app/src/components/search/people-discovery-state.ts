@@ -32,6 +32,8 @@ export type DiscoveryPage = {
   users: DiscoveryPerson[];
   nextCursor: string | null;
   viewerSide: "korean" | "foreign";
+  /** The viewer left the explore tab: no list, only search. */
+  hidden?: boolean;
 };
 
 const optionalNumber = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
@@ -77,6 +79,7 @@ export function parseDiscoveryPage(payload: unknown): DiscoveryPage {
     users: Array.isArray(raw.users) ? raw.users.map(parsePerson).filter((p): p is DiscoveryPerson => p !== null) : [],
     nextCursor: optionalString(raw.nextCursor),
     viewerSide: raw.viewerSide === "korean" ? "korean" : "foreign",
+    ...(raw.hidden === true ? { hidden: true } : {}),
   };
 }
 

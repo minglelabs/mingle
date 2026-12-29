@@ -3,12 +3,13 @@
 import { canSwapExplorePage, isExplorePageStale } from "@/components/explore/explore-refresh";
 import { fitLabelFontPx } from "@/components/explore/fit-label";
 import { resolvePeopleSafetyCopy } from "@/i18n/people-safety-copy";
-import { Check, Loader2, MessageCircle, Search, SlidersHorizontal, Sparkles, UserPlus, UserRound } from "lucide-react";
+import { Check, EyeOff, Loader2, MessageCircle, Search, SlidersHorizontal, Sparkles, UserPlus, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import BottomTabBar from "@/components/bottom-tab-bar";
+import { onExploreVisibilityChanged, useSaveExploreHidden } from "@/components/explore/explore-visibility";
 import FlagEmoji from "@/components/flag-emoji";
 import HomeNoticeStrip from "@/components/home/home-notices";
 import ProfileStartCard from "@/components/home/profile-start-card";
@@ -22,6 +23,7 @@ import {
 } from "@/components/search/people-discovery-state";
 import type { AppDictionary, AppLocale } from "@/i18n";
 import { fillHomeCount, resolveHomeCopy, type HomeCopy } from "@/i18n/home-copy";
+import { resolveExploreVisibilityCopy } from "@/i18n/explore-visibility-copy";
 import { resolvePeopleDiscoveryCopy, type PeopleDiscoveryCopy } from "@/i18n/people-discovery-copy";
 import { formatProfileAge } from "@/i18n/profile-age-copy";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
@@ -50,6 +52,18 @@ const pageCache = new Map<string, DiscoveryPage>();
 const pageFetchedAt = new Map<string, number>();
 /** Scroll offset of each kept list, by the same key. */
 const scrollCache = new Map<string, number>();
+
+/** Moves on when the kept lists are dropped: an answer asked for before that is not kept. */
+let cacheEpoch = 0;
+// Leaving or rejoining the explore tab, on whichever screen: the kept lists are no longer true.
+if (typeof window !== "undefined") {
+  onExploreVisibilityChanged(() => {
+    cacheEpoch += 1;
+    pageCache.clear();
+    pageFetchedAt.clear();
+    scrollCache.clear();
+  });
+}
 
 const MAX_LANGUAGES_ON_CARD = 2;
 
@@ -120,9 +134,11 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
       return () => { left = true; };
     }
     let cancelled = false;
+    const epoch = cacheEpoch;
     setFailed(false);
     void fetchDiscoveryPage(locale, null, filters)
       .then((first) => {
+        if (epoch !== cacheEpoch) return;
         pageCache.set(cacheKey, first);
         pageFetchedAt.set(cacheKey, Date.now());
         if (!cancelled) setPage(first);
@@ -133,11 +149,21 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
     return () => { cancelled = true; };
   }, [cacheKey, filters, locale, reloadKey, sessionStatus, viewerId]);
 
+  useEffect(() => onExploreVisibilityChanged(() => {
+    setFilterOpen(false);
+    setPage(null);
+    setReloadKey((value) => value + 1);
+  }), []);
+  const visibilityCopy = useMemo(() => resolveExploreVisibilityCopy(locale), [locale]);
+  const { saving: rejoining, save: saveExploreHidden } = useSaveExploreHidden(locale);
+
   const loadMore = useCallback(async () => {
     if (!page?.nextCursor || loadingMore) return;
     setLoadingMore(true);
+    const epoch = cacheEpoch;
     try {
       const next = mergeDiscoveryPage(page, await fetchDiscoveryPage(locale, page.nextCursor, filters));
+      if (epoch !== cacheEpoch) return;
       pageCache.set(cacheKey, next);
       setPage(next);
     } catch {
@@ -262,7 +288,7 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
             <Search size={17} strokeWidth={2.2} aria-hidden="true" />
             <span className="truncate">{searchPlaceholder}</span>
           </button>
-          <button
+          {page?.hidden ? null : <button
             type="button"
             data-qa="explore-open-filter"
             onClick={() => setFilterOpen(true)}
@@ -272,7 +298,7 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
           >
             <SlidersHorizontal size={18} strokeWidth={2.2} aria-hidden="true" />
             {filtering ? <span aria-hidden="true" className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500" /> : null}
-          </button>
+          </button>}
         </div>
       </header>
       {/* The ad banner (drawn by the app) is pinned here; the cards scroll below it. */}
@@ -338,6 +364,29 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
           </div>
         ) : !page ? (
           <div className="flex justify-center pt-24 text-gray-300"><Loader2 size={26} className="animate-spin" aria-hidden="true" /></div>
+        ) : page.hidden ? (
+          // Off the explore tab (owner, 2026-12-29): no list for them either, only search.
+          <div data-qa="explore-hidden" className="flex flex-col items-center px-6 pt-20 text-center">
+            <EyeOff size={34} strokeWidth={1.8} className="text-gray-300" aria-hidden="true" />
+            <p className="mt-4 text-[17px] font-bold text-slate-900">{visibilityCopy.offTitle}</p>
+            <p className="mt-2 text-[14px] leading-relaxed text-slate-600">{visibilityCopy.offBody}</p>
+            <button
+              type="button"
+              data-qa="explore-show-again"
+              disabled={rejoining}
+              onClick={() => void saveExploreHidden(false)}
+              className="mt-6 flex h-12 w-full max-w-[280px] items-center justify-center rounded-2xl bg-slate-950 px-6 text-[15px] font-bold text-white transition active:scale-[0.985] disabled:opacity-60"
+            >
+              {visibilityCopy.showAgain}
+            </button>
+            <button
+              type="button"
+              onClick={openSearch}
+              className="mt-2 flex h-12 w-full max-w-[280px] items-center justify-center rounded-2xl border border-gray-200 px-6 text-[15px] font-bold text-slate-700 active:bg-gray-50"
+            >
+              {visibilityCopy.search}
+            </button>
+          </div>
         ) : page.users.length === 0 ? (
           <p className="px-6 pt-20 text-center text-[15px] text-slate-600">{filtering ? safetyCopy.filterEmpty : copy.empty}</p>
         ) : (

@@ -61,6 +61,13 @@ describe("/api/users/discover route", () => {
     expect(mockQueryRaw).not.toHaveBeenCalled();
   });
 
+  it("lists nobody for someone who left the explore tab", async () => {
+    mockUserFindUnique.mockResolvedValue({ nationalityCountry: "KR", nationality: null, primaryLanguages: ["ko"], exploreHidden: true });
+    const response = await GET(request("?locale=ko&online=1"));
+    expect(await response.json()).toEqual({ users: [], nextCursor: null, viewerSide: "korean", hidden: true });
+    expect(mockQueryRaw).not.toHaveBeenCalled();
+  });
+
   it("rejects a malformed cursor before querying", async () => {
     const response = await GET(request("?cursor=garbage"));
     expect(response.status).toBe(400);

@@ -102,7 +102,7 @@ export async function GET(request: NextRequest) {
 
   const viewer = await prisma.user.findUnique({
     where: { id: viewerId },
-    select: { nationalityCountry: true, nationality: true, primaryLanguages: true, defaultDisplayLanguage: true, defaultConversationLanguages: true },
+    select: { nationalityCountry: true, nationality: true, primaryLanguages: true, defaultDisplayLanguage: true, defaultConversationLanguages: true, exploreHidden: true },
   });
   // Bios and names read in the viewer's own language (owner, 2026-11-25).
   const readingLanguage = resolveBioDisplayLanguage(
@@ -112,6 +112,11 @@ export async function GET(request: NextRequest) {
     request.nextUrl.searchParams.get("locale") ?? "en",
   );
   const viewerIsKorean = resolveViewerIsKorean(viewer, request.nextUrl.searchParams.get("locale"));
+
+  // Off the explore tab: seen by nobody there, and sees nobody there (owner, 2026-12-29).
+  if (viewer?.exploreHidden) {
+    return NextResponse.json({ users: [], nextCursor: null, viewerSide: viewerIsKorean ? "korean" : "foreign", hidden: true }, { headers: NO_STORE });
+  }
 
   const rankedRows = await prisma.$queryRaw<PeopleDiscoveryRow[]>(buildPeopleDiscoverySql({
     viewerId,

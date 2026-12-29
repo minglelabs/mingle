@@ -29,7 +29,8 @@ import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
  *
  * Excluded: the viewer, inactive / deleted users, admin-hidden or restricted
  * users (moderationHiddenAt / moderationRestrictedAt), `anon_` handles, the
- * reserved handle, and a block in either direction.
+ * reserved handle, anyone who left the explore tab (exploreHidden), and a
+ * block in either direction.
  */
 
 export const NEW_USER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -259,6 +260,7 @@ export function buildPeopleDiscoverySql({
         AND u.moderation_hidden_at IS NULL
         AND u.moderation_restricted_at IS NULL
         AND u.dormant_at IS NULL
+        AND u.explore_hidden = false
         AND u.id <> ${viewerId}
         AND left(lower(u.handle), ${anonPrefix.length}::int) <> ${anonPrefix}
         AND lower(u.handle) <> ${reserved}
