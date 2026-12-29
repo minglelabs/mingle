@@ -30,7 +30,8 @@ describe('a woman can stop new rooms from men', () => {
 
   it('is checked before a first room opens, and the client says so', () => {
     const controller = read('src/server/api/controllers/shared/conversations-controller.ts')
-    expect(controller).toContain('if (await isNewRoomBlockedForMen(resolvedUser.userId, targetUserId))')
+    expect(controller).toContain('const blockedForMen = isNewRoomBlockedForMen(resolvedUser.userId, targetUserId)')
+    expect(controller).toContain('if (await blockedForMen)')
     expect(controller).toContain('{ error: "recipient_blocks_men" }, { status: 403 }')
     expect(read('src/lib/use-start-direct-conversation.ts')).toContain('return { kind: "recipient_blocks_men" }')
     expect(read('src/components/my-page.tsx')).toContain('profile.gender === "female" ? (')

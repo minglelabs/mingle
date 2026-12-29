@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
 import { resolveDormantAccountCopy } from "@/i18n/dormant-account-copy";
 import { resolveFirstMessageGateCopy } from "@/i18n/first-message-gate-copy";
-import { buildClientApiPath } from "@/lib/api-contract";
+import { fetchOwnProfile } from "@/lib/own-profile-request";
 import { uploadProfilePhotoWithFaceCheck } from "@/lib/profile-photo-upload";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 
@@ -16,7 +16,7 @@ import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression"
 type DormantProfile = { dormant: boolean };
 
 async function readDormantProfile(): Promise<DormantProfile | null> {
-  const response = await fetch(buildClientApiPath("/profile"), { cache: "no-store" }).catch(() => null);
+  const response = await fetchOwnProfile().catch(() => null);
   if (!response?.ok) return null;
   const profile = await response.json().catch(() => null) as { dormant?: unknown } | null;
   if (!profile) return null;

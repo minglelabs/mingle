@@ -132,13 +132,40 @@ export async function findUserIdBySessionKey(sessionKey: string): Promise<string
   return recentMessage?.userId || null;
 }
 
+// Nearly every API call starts by asking whether the signed-in account is still
+// there, and all the rest waits for that answer. One found a moment ago is not
+// asked for again (2026-12-29).
+const KNOWN_USER_MS = 15_000;
+const MAX_KNOWN_USERS = 5_000;
+const knownUserUntil = new Map<string, number>();
+
+function rememberKnownUser(userId: string): void {
+  const now = Date.now();
+  // Written anew at the end, so the oldest are always first.
+  knownUserUntil.delete(userId);
+  knownUserUntil.set(userId, now + KNOWN_USER_MS);
+  for (const [oldest, until] of knownUserUntil) {
+    if (until > now && knownUserUntil.size <= MAX_KNOWN_USERS) break;
+    knownUserUntil.delete(oldest);
+  }
+}
+
+/** The account was deleted: the next call finds that out for itself. */
+export function forgetKnownUser(userId: string): void {
+  knownUserUntil.delete(userId);
+}
+
 export async function findUserIdForIdentity(identity: SessionUserIdentity): Promise<string | null> {
   if (identity.id) {
+    if ((knownUserUntil.get(identity.id) ?? 0) > Date.now()) return identity.id;
     const user = await prisma.user.findUnique({
       where: { id: identity.id },
       select: { id: true },
     });
-    if (user?.id) return user.id;
+    if (user?.id) {
+      rememberKnownUser(user.id);
+      return user.id;
+    }
   }
 
   if (identity.email) {

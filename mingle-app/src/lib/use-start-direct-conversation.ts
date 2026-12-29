@@ -1,9 +1,11 @@
 "use client";
 
+import { findKnownDirectRoom } from "@/components/conversation-list-cache";
 import type { ConversationChannelSummary } from "@/lib/app-conversations";
+import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import { buildClientApiPath } from "@/lib/api-contract";
+import { buildClientApiPath, clientApiNamespace } from "@/lib/api-contract";
 import { replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
 import { passDmOpenCoins } from "@/lib/dm-open-coins";
 import { parseFirstMessageSetupNeeds, requestFirstMessageSetup } from "@/lib/first-message-setup";
@@ -33,12 +35,28 @@ export async function isRecipientBlocksMen(response: Response): Promise<boolean>
 
 export function useStartDirectConversation(locale: string) {
   const router = useRouter();
+  const { data: session } = useSession();
+  const viewerId = session?.user?.id ?? "";
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
   const busyRef = useRef(false);
 
   const start = useCallback(async (targetUserId: string): Promise<StartDirectConversationResult> => {
     if (busyRef.current) return { kind: "cancelled" };
     if (!(await requestProfileBasics())) return { kind: "cancelled" };
+    const openRoom = (conversation: ConversationChannelSummary) => {
+      // Read at tap time (no useSearchParams: the home page needs no Suspense for it).
+      const searchParams = new URLSearchParams(window.location.search);
+      const listHref = buildNativeAwareTabPath(`/${locale}/conversations`, searchParams, { skipConversationRestore: true, tabRoot: true });
+      replaceWithConversationListThenPush(router, listHref, conversation.id, conversation);
+    };
+    // The phone has the room already: nothing to wait for.
+    const known = viewerId
+      ? findKnownDirectRoom({ apiNamespace: clientApiNamespace, authenticatedUserId: viewerId }, targetUserId)
+      : null;
+    if (known) {
+      openRoom(known);
+      return { kind: "opened" };
+    }
     busyRef.current = true;
     setPendingUserId(targetUserId);
     try {
@@ -68,12 +86,8 @@ export function useStartDirectConversation(locale: string) {
       }
       if (!response.ok) return { kind: "failed" };
       const data = await response.json() as { conversation?: ConversationChannelSummary };
-      const conversationId = data.conversation?.id;
-      if (!conversationId) return { kind: "failed" };
-      // Read at tap time (no useSearchParams: the home page needs no Suspense for it).
-      const searchParams = new URLSearchParams(window.location.search);
-      const listHref = buildNativeAwareTabPath(`/${locale}/conversations`, searchParams, { skipConversationRestore: true, tabRoot: true });
-      await replaceWithConversationListThenPush(router, listHref, conversationId, data.conversation);
+      if (!data.conversation?.id) return { kind: "failed" };
+      openRoom(data.conversation);
       return { kind: "opened" };
     } catch {
       return { kind: "failed" };
@@ -81,7 +95,7 @@ export function useStartDirectConversation(locale: string) {
       busyRef.current = false;
       setPendingUserId(null);
     }
-  }, [locale, router]);
+  }, [locale, router, viewerId]);
 
   return { start, pendingUserId };
 }

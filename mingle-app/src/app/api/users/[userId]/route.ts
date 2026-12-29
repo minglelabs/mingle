@@ -4,7 +4,7 @@ import { resolveBioDisplayLanguage } from "@/lib/profile-bio";
 import { fillNameTransliterations, nameLanguageOf, readNameTransliterations } from "@/server/name-transliteration";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth-options";
-import { getPublishedBioText } from "@/server/profile-bio";
+import { readPublishedBioText } from "@/server/profile-bio";
 import { prisma } from "@/lib/prisma";
 import { normalizeHandle } from "@/lib/handles";
 import { zipInterestLanguages } from "@/lib/interest-languages";
@@ -102,16 +102,35 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
   const normalizedHandle = normalizeHandle(userReference.startsWith("@")
     ? userReference.slice(1)
     : userReference).value;
-  const userById = await prisma.user.findUnique({
-    where: { id: userReference },
-    select: {
-      ...userProfileSelect,
-      followerRelations: {
-        where: { followerId: viewerId },
-        ...userProfileSelect.followerRelations,
+  // Read at once: these waited for one another, each several trips over the
+  // network, and a profile took eight of them (2026-12-29).
+  const [userById, reader, blocks, publishedBioById] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userReference },
+      select: {
+        ...userProfileSelect,
+        followerRelations: {
+          where: { followerId: viewerId },
+          ...userProfileSelect.followerRelations,
+        },
       },
-    },
-  });
+    }),
+    // The name written for the reader (owner, 2026-11-25): 李伟 → 리웨이 for a Korean reader.
+    viewerId
+      ? prisma.user.findUnique({
+          where: { id: viewerId },
+          select: { defaultDisplayLanguage: true, primaryLanguages: true, defaultConversationLanguages: true, handle: true },
+        })
+      : null,
+    // Every block of the reader (a handful): whose profile this is may not be known yet.
+    viewerId
+      ? prisma.userBlock.findMany({
+          where: { OR: [{ blockerId: viewerId }, { blockedId: viewerId }] },
+          select: { blockerId: true, blockedId: true, createdAt: true },
+        })
+      : [],
+    readPublishedBioText(userReference),
+  ]);
   const user = userById ?? (normalizedHandle
     ? await prisma.user.findUnique({
         where: { handle: normalizedHandle },
@@ -151,15 +170,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
       }
     : null;
 
-  const block = !viewerId ? null : await prisma.userBlock.findFirst({
-    where: {
-      OR: [
-        { blockerId: viewerId, blockedId: user.id },
-        { blockerId: user.id, blockedId: viewerId },
-      ],
-    },
-    select: { blockerId: true, blockedId: true, createdAt: true },
-  });
+  const block = blocks.find((row) => row.blockerId === user.id || row.blockedId === user.id) ?? null;
 
   // The member blocked the reader: nobody sees the profile, except staff
   // (owner, 2026-12-12), who see it with a note that they are blocked.
@@ -172,11 +183,6 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     user.primaryLanguages,
     user.nationality ? [user.nationality] : [],
   );
-  // The name written for the reader (owner, 2026-11-25): 李伟 → 리웨이 for a Korean reader.
-  const reader = !viewerId ? null : await prisma.user.findUnique({
-    where: { id: viewerId },
-    select: { defaultDisplayLanguage: true, primaryLanguages: true, defaultConversationLanguages: true, handle: true },
-  });
   const nameLanguage = nameLanguageOf(resolveBioDisplayLanguage(
     reader?.defaultDisplayLanguage,
     reader?.primaryLanguages ?? [],
@@ -184,10 +190,11 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     request.nextUrl.searchParams.get("locale") ?? "en",
   ));
   const memberNumber = memberNumberOf(user);
-  const [bio, readerNames] = await Promise.all([
-    getPublishedBioText(user.id, user.bio),
+  const [publishedBio, readerNames] = await Promise.all([
+    userById ? publishedBioById : readPublishedBioText(user.id),
     nameLanguage ? readNameTransliterations([user], nameLanguage) : Promise.resolve(new Map<string, string>()),
   ]);
+  const bio = publishedBio === undefined ? user.bio : publishedBio;
   const readerName = readerNames.get(user.id) ?? null;
   if (nameLanguage && !readerName) {
     after(() => fillNameTransliterations([user], nameLanguage).catch(() => 0));

@@ -3,11 +3,13 @@ import { NextRequest } from "next/server";
 
 const {
   mockGetServerSession,
+  mockFindDirectConversation,
   mockFindOrCreateDirectConversation,
   mockEnsureTrackingContext,
   mockResolveOrCreateUserIdForRequest,
 } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn(),
+  mockFindDirectConversation: vi.fn(),
   mockFindOrCreateDirectConversation: vi.fn(),
   mockEnsureTrackingContext: vi.fn(),
   mockResolveOrCreateUserIdForRequest: vi.fn(),
@@ -22,6 +24,7 @@ vi.mock("@/lib/auth-options", () => ({
 }));
 
 vi.mock("@/lib/app-conversations", () => ({
+  findDirectConversation: mockFindDirectConversation,
   findOrCreateDirectConversation: mockFindOrCreateDirectConversation,
 }));
 
@@ -39,6 +42,7 @@ describe("/api/conversations/direct route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetServerSession.mockResolvedValue(null);
+    mockFindDirectConversation.mockResolvedValue(null);
     mockResolveOrCreateUserIdForRequest.mockResolvedValue({
       userId: "user-1",
       identity: { id: "user-1", email: "", externalUserId: "", sessionKey: "" },
@@ -46,20 +50,17 @@ describe("/api/conversations/direct route", () => {
     });
   });
 
-  it("finds or creates a 1:1 room with the target user", async () => {
-    mockFindOrCreateDirectConversation.mockResolvedValue({
-      conversation: {
-        id: "conv-dm",
-        sequenceNumber: 1,
-        title: "Bob",
-        status: "paused",
-        sessionKey: "session-dm",
-        selectedLanguages: ["en"],
-        createdAt: "2026-04-02T00:00:00.000Z",
-        updatedAt: "2026-04-02T00:00:00.000Z",
-        pausedAt: null,
-      },
-      reused: true,
+  it("opens the 1:1 room the two already have", async () => {
+    mockFindDirectConversation.mockResolvedValue({
+      id: "conv-dm",
+      sequenceNumber: 1,
+      title: "Bob",
+      status: "paused",
+      sessionKey: "session-dm",
+      selectedLanguages: ["en"],
+      createdAt: "2026-04-02T00:00:00.000Z",
+      updatedAt: "2026-04-02T00:00:00.000Z",
+      pausedAt: null,
     });
 
     const response = await POST(new NextRequest("https://example.com/api/conversations/direct", {
@@ -74,6 +75,20 @@ describe("/api/conversations/direct route", () => {
       conversation: expect.objectContaining({ id: "conv-dm", title: "Bob" }),
       reused: true,
     });
+    expect(mockFindDirectConversation).toHaveBeenCalledWith({ userId: "user-1", targetUserId: "user-2" });
+    expect(mockFindOrCreateDirectConversation).not.toHaveBeenCalled();
+  });
+
+  it("creates a 1:1 room when the two have none", async () => {
+    mockFindOrCreateDirectConversation.mockResolvedValue({ conversation: { id: "conv-first" }, reused: false });
+
+    const response = await POST(new NextRequest("https://example.com/api/conversations/direct", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetUserId: "user-2", locale: "ko" }),
+    }));
+
+    expect(response.status).toBe(201);
     expect(mockFindOrCreateDirectConversation).toHaveBeenCalledWith({
       userId: "user-1",
       targetUserId: "user-2",
@@ -130,7 +145,7 @@ describe("/api/conversations/direct route", () => {
   });
 
   it("returns 404 when the target user doesn't exist", async () => {
-    mockFindOrCreateDirectConversation.mockRejectedValue(new Error("target_user_not_found"));
+    mockFindDirectConversation.mockRejectedValue(new Error("target_user_not_found"));
 
     const response = await POST(new NextRequest("https://example.com/api/conversations/direct", {
       method: "POST",
@@ -144,7 +159,7 @@ describe("/api/conversations/direct route", () => {
   });
 
   it("returns 403 when the target user is blocked in either direction", async () => {
-    mockFindOrCreateDirectConversation.mockRejectedValue(new Error("target_user_blocked"));
+    mockFindDirectConversation.mockRejectedValue(new Error("target_user_blocked"));
 
     const response = await POST(new NextRequest("https://example.com/api/conversations/direct", {
       method: "POST",

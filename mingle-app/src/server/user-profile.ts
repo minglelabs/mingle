@@ -1,5 +1,5 @@
 import { hasSocialLinks, sanitizeSocialLinks, type SocialLinks } from "@/lib/social-links";
-import { getPublishedBioText } from "./profile-bio";
+import { readPublishedBioText } from "./profile-bio";
 import { prisma } from "@/lib/prisma";
 import { memberNumberOf } from "@/server/member-number";
 import { sanitizeSttLanguageSelection } from "@/lib/stt-languages";
@@ -253,13 +253,16 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
   const normalizedUserId = userId.trim();
   if (!normalizedUserId) return null;
 
-  const profile = await prisma.user.findUnique({
-    where: { id: normalizedUserId },
-    select: userProfileSelect,
-  });
+  const [profile, publishedBio] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: normalizedUserId },
+      select: userProfileSelect,
+    }),
+    readPublishedBioText(normalizedUserId),
+  ]);
 
   if (!profile) return null;
-  const bio = await getPublishedBioText(userId, profile.bio);
+  const bio = publishedBio === undefined ? profile.bio : publishedBio;
   const memberNumber = memberNumberOf(profile);
   return { ...serializeUserProfile(profile), bio, bioDraft: profile.bio, ...(memberNumber ? { memberNumber } : {}) };
 }

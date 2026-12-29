@@ -39,16 +39,12 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
  */
 async function readPublishedBios(
   users: { id: string; bio: string | null }[],
+  states: { userId: string; publishedVersionId: string | null }[],
   readingLanguage: string,
 ): Promise<{ bios: Map<string, string | null>; untranslated: string[] }> {
   const bios = new Map<string, string | null>(users.map((user) => [user.id, user.bio]));
   // Bios with no translation into the reader's language yet (asked for in the background).
   const untranslated: string[] = [];
-  if (users.length === 0) return { bios, untranslated };
-  const states = await prisma.profileBioState.findMany({
-    where: { userId: { in: users.map((user) => user.id) } },
-    select: { userId: true, publishedVersionId: true },
-  });
   const versionIds = states.map((state) => state.publishedVersionId).filter((id): id is string => Boolean(id));
   const [versions, translations] = versionIds.length > 0
     ? await Promise.all([
@@ -135,8 +131,10 @@ export async function GET(request: NextRequest) {
     : null;
 
   const pageIds = pageRows.map((row) => row.id);
-  const details = pageIds.length > 0
-    ? await prisma.user.findMany({
+  // What does not wait for each other is asked for together: every question to
+  // the database is several trips over the network (owner, 2026-12-29).
+  const [details, bioStates] = pageIds.length > 0 ? await Promise.all([
+    prisma.user.findMany({
       where: { id: { in: pageIds } },
       select: {
         ...USER_IDENTITY_SELECT,
@@ -154,11 +152,17 @@ export async function GET(request: NextRequest) {
         // Whether the viewer follows this person, for the Follow button on the card.
         followerRelations: { where: { followerId: viewerId }, select: { followerId: true }, take: 1 },
       },
-    })
-    : [];
-  const { bios: bioById, untranslated } = await readPublishedBios(details, readingLanguage);
+    }),
+    prisma.profileBioState.findMany({
+      where: { userId: { in: pageIds } },
+      select: { userId: true, publishedVersionId: true },
+    }),
+  ]) : [[], []];
   const nameLanguage = nameLanguageOf(readingLanguage);
-  const nameById = nameLanguage ? await readNameTransliterations(details, nameLanguage) : new Map<string, string>();
+  const [{ bios: bioById, untranslated }, nameById] = await Promise.all([
+    readPublishedBios(details, bioStates, readingLanguage),
+    nameLanguage ? readNameTransliterations(details, nameLanguage) : new Map<string, string>(),
+  ]);
   // What is missing is made in the background for the next look: bios only into
   // the four languages every bio is translated into, a few per page.
   after(async () => {

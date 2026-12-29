@@ -2,7 +2,12 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { getAuthOptions } from '@/lib/auth-options'
 import { getFeed } from '@/server/feed/feed-service'
-import { serializePostsPage } from '@/server/feed/feed-post-loader'
+import {
+  readViewerDisplayLanguage,
+  serializePostsPage,
+  startSerializerReads,
+  type SerializerReads,
+} from '@/server/feed/feed-post-loader'
 
 export const runtime = 'nodejs'
 
@@ -32,8 +37,16 @@ export async function GET(request: NextRequest) {
     return json({ error: 'invalid_limit' }, { status: 400 })
   }
 
-  const result = await getFeed(viewerId, cursor, limit, { language: displayLanguage ?? request.headers.get('accept-language') })
-  const posts = await serializePostsPage(result.posts, { viewerId, rawDisplayLanguage: displayLanguage })
+  // Asked for with the ranking, so the page need not wait for it.
+  const viewerLanguage = readViewerDisplayLanguage(viewerId)
+  viewerLanguage.catch(() => undefined)
+  const reader = { viewerId, rawDisplayLanguage: displayLanguage, viewerLanguage }
+  let reads: SerializerReads | undefined
+  const result = await getFeed(viewerId, cursor, limit, {
+    language: displayLanguage ?? request.headers.get('accept-language'),
+    onPage: (postIds, authorIds) => { reads = startSerializerReads(postIds, authorIds, reader) },
+  })
+  const posts = await serializePostsPage(result.posts, reader, reads)
 
   return json({ posts, nextCursor: result.nextCursor })
 }

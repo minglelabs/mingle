@@ -54,20 +54,24 @@ export function setListedCallReconcileDepsForTests(next: Partial<Deps> | null) {
   lastCheckedAt.clear();
 }
 
-/** `channelIds` null = every room with a live call (the live-room search). */
-export async function reconcileListedLiveCalls(channelIds: string[] | null): Promise<void> {
-  if (channelIds && channelIds.length === 0) return;
+/**
+ * `channelIds` null = every room with a live call (the live-room search).
+ * Answers which of them had one, so a list without any need not ask again;
+ * null when that could not be told.
+ */
+export async function reconcileListedLiveCalls(channelIds: string[] | null): Promise<string[] | null> {
+  if (channelIds && channelIds.length === 0) return [];
   const config = deps.readConfig();
-  if (!config) return;
+  if (!config) return null;
   let liveChannelIds: string[];
   try {
     liveChannelIds = await deps.findLiveCallChannelIds(channelIds);
   } catch {
-    return;
+    return null;
   }
   const now = deps.now();
   const due = liveChannelIds.filter((id) => now - (lastCheckedAt.get(id) ?? 0) >= LISTED_CALL_RECONCILE_INTERVAL_MS);
-  if (due.length === 0) return;
+  if (due.length === 0) return liveChannelIds;
   for (const id of due) lastCheckedAt.set(id, now);
   if (lastCheckedAt.size > 2000) {
     for (const [key, at] of lastCheckedAt) {
@@ -86,4 +90,5 @@ export async function reconcileListedLiveCalls(channelIds: string[] | null): Pro
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(resolve, LISTED_CALL_RECONCILE_BUDGET_MS); })]);
   if (timer) clearTimeout(timer);
+  return liveChannelIds;
 }

@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
+import { sendJsonGzipped, shouldGzipJson } from './json-gzip.mjs';
 
 const DEFAULT_PUBLIC_PORT = 8080;
 const DEFAULT_APP_PORT = 3000;
@@ -214,7 +215,13 @@ function proxyHttpToService(req, res, targetPort, label) {
     path: req.url,
     headers: upstreamHeaders,
   }, (upstreamRes) => {
-    res.writeHead(upstreamRes.statusCode || 502, stripHopByHopHeaders(upstreamRes.headers));
+    const statusCode = upstreamRes.statusCode || 502;
+    const headers = stripHopByHopHeaders(upstreamRes.headers);
+    if (shouldGzipJson({ method: req.method, acceptEncoding: req.headers['accept-encoding'], statusCode, headers })) {
+      sendJsonGzipped(upstreamRes, res, statusCode, headers);
+      return;
+    }
+    res.writeHead(statusCode, headers);
     upstreamRes.pipe(res);
   });
 

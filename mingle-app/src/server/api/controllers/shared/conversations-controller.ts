@@ -3,7 +3,9 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth-options";
 import {
+  type ConversationChannelSummary,
   createConversationChannelForUser,
+  findDirectConversation,
   findExistingConversationWithExactMembers,
   findOrCreateDirectConversation,
   listConversationChannelsForExternalUserId,
@@ -335,31 +337,76 @@ export async function postDirectConversationResponse(request: NextRequest) {
       }
     : resolvedUser.identity;
 
+  const answerWithRoom = (conversation: ConversationChannelSummary, reused: boolean) => {
+    captureConversationProductEvent({
+      request,
+      distinctId: trackingHints.externalUserId,
+      event: reused ? "mingle_conversation_reused" : "mingle_conversation_created",
+      memberCount: 2,
+      roomType: "direct",
+    });
+    const response = NextResponse.json({ conversation, reused }, { status: reused ? 200 : 201 });
+    applyTrackingCookies(request, response, trackingHints);
+    return response;
+  };
+  const answerWithError = (error: unknown) => {
+    if (error instanceof Error && error.message === "target_user_not_found") {
+      return NextResponse.json({ error: "target_user_not_found" }, { status: 404 });
+    }
+    if (error instanceof Error && error.message === "invalid_target_user") {
+      return NextResponse.json({ error: "invalid_target_user" }, { status: 400 });
+    }
+    if (error instanceof Error && error.message === "target_user_blocked") {
+      return NextResponse.json({ error: "target_user_blocked" }, { status: 403 });
+    }
+    console.error("[conversations/direct] create_failed", error);
+    return NextResponse.json({ error: "conversation_channel_create_conflict" }, { status: 409 });
+  };
+
+  // Mostly the two have a room already: it is looked for once and opened. It
+  // used to be looked for and put together twice, with every question to the
+  // database waiting for the one before it (owner, 2026-12-29).
+  if (!force) {
+    try {
+      const existing = await findDirectConversation({ userId: resolvedUser.userId, targetUserId });
+      if (existing) return answerWithRoom(existing, true);
+    } catch (error) {
+      return answerWithError(error);
+    }
+  }
+
   // The first-message gate, then one new person a day (see @/server/daily-new-chat-limit). Only a first
   // room with someone counts: a person there is already a room with, whoever
-  // opened it, is never "new". A failed check lets the room through.
+  // opened it, is never "new". A failed check lets the room through. They only
+  // read, so they start together and are heard in this order.
   let dmOpenQuote: DmOpenQuote | null = null;
   try {
-    const existingRoom = await findExistingConversationWithExactMembers({
+    const existingRoom = findExistingConversationWithExactMembers({
       userId: resolvedUser.userId,
       otherUserIds: [targetUserId],
     });
-    if (!existingRoom) {
+    const blockedForMen = isNewRoomBlockedForMen(resolvedUser.userId, targetUserId);
+    const firstMessageNeeds = readFirstMessageNeeds(resolvedUser.userId, [targetUserId]);
+    const newChatLimit = checkDailyNewChatLimit(resolvedUser.userId, targetUserId);
+    const openQuote = quoteDmOpen(resolvedUser.userId, targetUserId);
+    // One that fails after the answer is known has nobody waiting for it.
+    for (const check of [blockedForMen, firstMessageNeeds, newChatLimit, openQuote]) check.catch(() => undefined);
+    if (!(await existingRoom)) {
       // She does not take new rooms from men (see @/server/male-dm-block).
-      if (await isNewRoomBlockedForMen(resolvedUser.userId, targetUserId)) {
+      if (await blockedForMen) {
         return NextResponse.json({ error: "recipient_blocks_men" }, { status: 403 });
       }
       // Phone number and a face-verified photo first, unless they follow you (see @/server/first-message-gate).
-      const needs = await readFirstMessageNeeds(resolvedUser.userId, [targetUserId]);
+      const needs = await firstMessageNeeds;
       if (needs.length > 0) {
         return NextResponse.json({ error: "first_message_setup", needs }, { status: 403 });
       }
-      const dailyLimit = await checkDailyNewChatLimit(resolvedUser.userId, targetUserId);
+      const dailyLimit = await newChatLimit;
       if (!dailyLimit.allowed) {
         return NextResponse.json({ error: "daily_new_chat_limit", limit: dailyLimit.limit }, { status: 429 });
       }
       // A man opening a room with a woman pays Hash, given back if she does not write (see @/server/dm-open-charge).
-      dmOpenQuote = await quoteDmOpen(resolvedUser.userId, targetUserId);
+      dmOpenQuote = await openQuote;
       if (dmOpenQuote) {
         const { coins, refundHours, balance } = dmOpenQuote;
         if (balance < coins) {
@@ -383,17 +430,7 @@ export async function postDirectConversationResponse(request: NextRequest) {
       force,
     });
   } catch (error) {
-    if (error instanceof Error && error.message === "target_user_not_found") {
-      return NextResponse.json({ error: "target_user_not_found" }, { status: 404 });
-    }
-    if (error instanceof Error && error.message === "invalid_target_user") {
-      return NextResponse.json({ error: "invalid_target_user" }, { status: 400 });
-    }
-    if (error instanceof Error && error.message === "target_user_blocked") {
-      return NextResponse.json({ error: "target_user_blocked" }, { status: 403 });
-    }
-    console.error("[conversations/direct] create_failed", error);
-    return NextResponse.json({ error: "conversation_channel_create_conflict" }, { status: 409 });
+    return answerWithError(error);
   }
   if (dmOpenQuote && !conversationResult.reused) {
     const channelId = (conversationResult.conversation as { id?: unknown } | null)?.id;
@@ -402,21 +439,7 @@ export async function postDirectConversationResponse(request: NextRequest) {
         .catch((error) => console.error("[conversations/direct] dm_open_charge_failed", error instanceof Error ? error.message : "unknown"));
     }
   }
-  captureConversationProductEvent({
-    request,
-    distinctId: trackingHints.externalUserId,
-    event: conversationResult.reused
-      ? "mingle_conversation_reused"
-      : "mingle_conversation_created",
-    memberCount: 2,
-    roomType: "direct",
-  });
-  const response = NextResponse.json({
-    conversation: conversationResult.conversation,
-    reused: conversationResult.reused,
-  }, { status: conversationResult.reused ? 200 : 201 });
-  applyTrackingCookies(request, response, trackingHints);
-  return response;
+  return answerWithRoom(conversationResult.conversation, conversationResult.reused);
 }
 
 // Lets the conversation LIST screen (not any one open room) subscribe to a

@@ -44,7 +44,7 @@ vi.mock("@/lib/app-conversations", () => ({
 }));
 
 vi.mock("@/server/profile-bio", () => ({
-  getPublishedBioText: async (_id: string, bio: string | null) => bio,
+  getPublishedBioText: async (_id: string, bio: string | null) => bio, readPublishedBioText: async () => undefined,
   updateProfileWithBio: async (_id: string, _bio: unknown, update: (tx: unknown) => Promise<unknown>) => ({ profile: await update({ user: { update: mockUserUpdate } }), versionId: null }),
   runBioVersion: vi.fn(),
 }));

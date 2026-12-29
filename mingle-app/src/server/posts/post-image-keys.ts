@@ -31,6 +31,19 @@ export function isOwnedPostImageKey(key: unknown, userId: string): key is string
   return UUID_JPG.test(key.slice(ownerPrefix.length))
 }
 
+/**
+ * A short, stable tag for an object key (FNV-1a, base 36): the `v` of a
+ * photo's address, so a replaced photo has a new address.
+ */
+export function postImageVersion(objectKey: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < objectKey.length; i += 1) {
+    hash ^= objectKey.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(36)
+}
+
 export type ImageKeyInput =
   | { kind: 'absent' }
   | { kind: 'clear' }

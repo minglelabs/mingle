@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/prisma', () => ({ prisma: {} }))
-vi.mock('./profile-bio', () => ({ getPublishedBioText: async (_id: string, bio: string | null) => bio }))
+vi.mock('./profile-bio', () => ({ getPublishedBioText: async (_id: string, bio: string | null) => bio, readPublishedBioText: async () => undefined }))
 
 import { calculateProfileAge, serializeUserProfile, userProfileSelect } from './user-profile'
 

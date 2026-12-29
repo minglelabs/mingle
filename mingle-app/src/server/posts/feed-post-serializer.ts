@@ -24,6 +24,7 @@ import type {
   FeedPostImageDto,
   FeedPostTranslationState,
 } from '@/lib/feed-post-dto'
+import { postImageVersion } from '@/server/posts/post-image-keys'
 import { isUntranslatedCopy } from '@/server/translation/untranslated-copy'
 
 // ---------------------------------------------------------------------------
@@ -98,7 +99,7 @@ export type SerializerPostRow = {
   imageWidth?: number | null
   imageHeight?: number | null
   /** The 2nd to 10th photo, by position. Optional: a caller that does not select them shows one photo. */
-  extraImages?: Array<{ position: number; imageWidth: number | null; imageHeight: number | null }>
+  extraImages?: Array<{ position: number; imageObjectKey?: string; imageWidth: number | null; imageHeight: number | null }>
   visibility: string
   deletedAt: Date | null
   likeCount: number
@@ -207,7 +208,7 @@ export function serializePostImage(
   return {
     // Versioned by the stored object, so a replaced photo is a new URL and
     // never comes from a cache of the old one.
-    url: `/api/posts/${encodeURIComponent(postId)}/image?v=${imageVersion(imageObjectKey)}`,
+    url: `/api/posts/${encodeURIComponent(postId)}/image?v=${postImageVersion(imageObjectKey)}`,
     width: valid ? imageWidth : null,
     height: valid ? imageHeight : null,
   }
@@ -219,28 +220,18 @@ export function serializePostImages(
   imageObjectKey: string,
   imageWidth: number | null | undefined,
   imageHeight: number | null | undefined,
-  extraImages: ReadonlyArray<{ position: number; imageWidth: number | null; imageHeight: number | null }>,
+  extraImages: ReadonlyArray<{ position: number; imageObjectKey?: string; imageWidth: number | null; imageHeight: number | null }>,
 ): FeedPostImageDto[] {
   const first = serializePostImage(postId, imageObjectKey, imageWidth, imageHeight)!
   const rest = [...extraImages].sort((a, b) => a.position - b.position).map((image) => {
     const valid = isPositiveInt(image.imageWidth) && isPositiveInt(image.imageHeight)
     return {
-      url: `/api/posts/${encodeURIComponent(postId)}/image?index=${image.position}`,
+      url: `/api/posts/${encodeURIComponent(postId)}/image?index=${image.position}${image.imageObjectKey ? `&v=${postImageVersion(image.imageObjectKey)}` : ''}`,
       width: valid ? image.imageWidth : null,
       height: valid ? image.imageHeight : null,
     }
   })
   return [first, ...rest]
-}
-
-/** A short, stable tag for an object key (FNV-1a, base 36). */
-function imageVersion(objectKey: string): string {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < objectKey.length; i += 1) {
-    hash ^= objectKey.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193) >>> 0
-  }
-  return hash.toString(36)
 }
 
 function isPositiveInt(value: number | null | undefined): value is number {

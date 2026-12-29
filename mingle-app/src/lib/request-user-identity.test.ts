@@ -35,6 +35,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import {
+  forgetKnownUser,
   requestAllowsLegacyAnonymousUser,
   resolveOrCreateUserIdForRequest,
   resolveTrackingExternalUserId,
@@ -44,6 +45,7 @@ import {
 describe("request user identity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    forgetKnownUser("user_session_real");
     mockEnsureTrackingContext.mockReturnValue({
       externalUserId: "anon_generated",
       sessionKey: "sess_generated",
@@ -101,6 +103,44 @@ describe("request user identity", () => {
       select: { id: true },
     });
     expect(mockUpsertTrackedUser).not.toHaveBeenCalled();
+  });
+
+  it("asks for an account once within a few seconds, and again once it was deleted", async () => {
+    mockUserFindUnique.mockResolvedValue({ id: "user_session_real" });
+    const read = () => resolveOrCreateUserIdForRequest({
+      request: new NextRequest("https://mingle.example/api/ios/v2.0.0/conversations"),
+      session: { user: { id: "user_session_real" } },
+    });
+    expect((await read()).userId).toBe("user_session_real");
+    expect((await read()).userId).toBe("user_session_real");
+    expect(mockUserFindUnique).toHaveBeenCalledTimes(1);
+
+    forgetKnownUser("user_session_real");
+    mockUserFindUnique.mockResolvedValue(null);
+    expect((await read()).userId).toBe("");
+    // An account that is not there is looked for every time.
+    expect((await read()).userId).toBe("");
+    expect(mockUserFindUnique).toHaveBeenCalledTimes(3);
+  });
+
+  it("looks an account up again after fifteen seconds", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      mockUserFindUnique.mockResolvedValue({ id: "user_session_real" });
+      const read = () => resolveOrCreateUserIdForRequest({
+        request: new NextRequest("https://mingle.example/api/ios/v2.0.0/conversations"),
+        session: { user: { id: "user_session_real" } },
+      });
+      await read();
+      vi.setSystemTime(Date.now() + 14_000);
+      await read();
+      expect(mockUserFindUnique).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 1_000);
+      await read();
+      expect(mockUserFindUnique).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("fails closed when a session references a missing account", async () => {

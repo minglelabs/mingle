@@ -123,20 +123,53 @@ export async function runBioVersion(versionId: string, translate: BioTranslator 
   } finally { await settleVersion(versionId, true) }
 }
 
+type BioVersion = Prisma.ProfileBioVersionGetPayload<{ include: { translations: true } }>
+
+/**
+ * A member's bio state with the versions it points at and their translations:
+ * two reads. Asked for one by one it was ten, each several trips over the
+ * network, on every profile opened (2026-12-29). A version past its deadline
+ * is closed (and published) first, as settleVersion does, and read again.
+ */
+async function readBio(userId: string): Promise<{ current: BioVersion | null; published: BioVersion | null } | null> {
+  const read = async () => {
+    const state = await prisma.profileBioState.findUnique({ where: { userId } })
+    if (!state) return null
+    const ids = [...new Set([state.currentVersionId, state.publishedVersionId].filter((id): id is string => Boolean(id)))]
+    const versions = ids.length > 0
+      ? await prisma.profileBioVersion.findMany({ where: { id: { in: ids } }, include: { translations: true } })
+      : []
+    const find = (id: string | null) => versions.find(version => version.id === id) ?? null
+    return { current: find(state.currentVersionId), published: find(state.publishedVersionId) }
+  }
+  const bio = await read()
+  if (!bio?.current || bio.current.status === 'complete' || bio.current.deadlineAt.getTime() > Date.now()) return bio
+  await settleVersion(bio.current.id)
+  return read()
+}
+
 export async function getBioSnapshot(userId: string, viewerId: string, locale: string, requestedLanguage?: string): Promise<ProfileBioSnapshot | null> {
-  const user = await prisma.user.findUnique({ where: { id: userId, isActive: true }, select: { bio: true } })
+  const [user, viewer, state] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId, isActive: true }, select: { bio: true } }),
+    prisma.user.findUnique({ where: { id: viewerId }, select: { defaultDisplayLanguage: true, primaryLanguages: true, defaultConversationLanguages: true } }),
+    readBio(userId),
+  ])
   if (!user) return null
-  const viewer = await prisma.user.findUnique({ where: { id: viewerId }, select: { defaultDisplayLanguage: true, primaryLanguages: true, defaultConversationLanguages: true } })
   const language = requestedLanguage || resolveBioDisplayLanguage(viewer?.defaultDisplayLanguage, viewer?.primaryLanguages ?? [], viewer?.defaultConversationLanguages ?? [], locale)
-  let state = await prisma.profileBioState.findUnique({ where: { userId } })
-  if (state?.currentVersionId) await settleVersion(state.currentVersionId)
-  state = await prisma.profileBioState.findUnique({ where: { userId } })
-  const version = state?.publishedVersionId ? await prisma.profileBioVersion.findUnique({ where: { id: state.publishedVersionId } }) : null
-  if (version) await prisma.profileBioTranslation.updateMany({ where: { versionId: version.id, status: 'running', deadlineAt: { lte: new Date() } }, data: { status: 'failed', text: null } })
-  const translation = version ? await prisma.profileBioTranslation.findUnique({ where: { versionId_language: { versionId: version.id, language } } }) : null
-  const sourceTask = version ? await prisma.profileBioTranslation.findUnique({ where: { versionId_language: { versionId: version.id, language: SOURCE_TASK } } }) : null
-  const draftVersion = state?.currentVersionId ? await prisma.profileBioVersion.findUnique({ where: { id: state.currentVersionId }, include: { translations: true } }) : null
-  const translatedRows = version ? await prisma.profileBioTranslation.findMany({ where: { versionId: version.id, status: 'succeeded', text: { not: null }, NOT: { language: SOURCE_TASK } }, select: { language: true }, orderBy: { language: 'asc' } }) : []
+  const version = state?.published ?? null
+  const draftVersion = state?.current ?? null
+  // A translation nobody finished in time has failed: said so here, and written down.
+  const now = Date.now()
+  const isOverdue = (row: { status: string; deadlineAt: Date }) => row.status === 'running' && row.deadlineAt.getTime() <= now
+  if (version?.translations.some(isOverdue)) {
+    await prisma.profileBioTranslation.updateMany({ where: { versionId: version.id, status: 'running', deadlineAt: { lte: new Date(now) } }, data: { status: 'failed', text: null } })
+  }
+  const rows = (version?.translations ?? []).map(row => (isOverdue(row) ? { ...row, status: 'failed', text: null } : row))
+  const translation = rows.find(row => row.language === language) ?? null
+  const sourceTask = rows.find(row => row.language === SOURCE_TASK) ?? null
+  const translatedRows = rows
+    .filter(row => row.status === 'succeeded' && row.text !== null && row.language !== SOURCE_TASK)
+    .sort((a, b) => (a.language < b.language ? -1 : 1))
   return {
     translatedLanguages: translatedRows.map(row => row.language),
     versionId: version?.id ?? null, original: state ? version?.sourceText ?? '' : user.bio ?? '', sourceLanguage: version?.sourceLanguage ?? null,
@@ -211,12 +244,13 @@ export async function requestBioTranslation(userId: string, language: string) {
   }
 }
 
+/** The published bio; undefined for a member who never edited theirs (the plain `bio` column is it). */
+export async function readPublishedBioText(userId: string): Promise<string | null | undefined> {
+  const bio = await readBio(userId)
+  return bio ? bio.published?.sourceText ?? null : undefined
+}
+
 export async function getPublishedBioText(userId: string, fallback: string | null): Promise<string | null> {
-  let state = await prisma.profileBioState.findUnique({ where: { userId } })
-  if (!state) return fallback
-  if (state.currentVersionId) await settleVersion(state.currentVersionId)
-  state = await prisma.profileBioState.findUnique({ where: { userId } })
-  if (!state?.publishedVersionId) return null
-  const version = await prisma.profileBioVersion.findUnique({ where: { id: state.publishedVersionId }, select: { sourceText: true } })
-  return version?.sourceText ?? null
+  const text = await readPublishedBioText(userId)
+  return text === undefined ? fallback : text
 }
