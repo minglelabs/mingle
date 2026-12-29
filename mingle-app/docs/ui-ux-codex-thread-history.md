@@ -6960,3 +6960,12 @@ Owner: "실 사용자간 대화량도 보여줘. 근데 사용량/성능에서 �
   feeds the small faces of members who are not in a voice talk, on the voice talk panel, so those show now as well.
 - `clientApiNamespace` also reads what sessionStorage kept: an app that had been running since before 2026-12-29-voice-room-plain-chat-again
   has nothing in localStorage yet.
+
+## 2026-12-29-top-posts-uncheck
+
+- Owner: "그거 앱에서 뺄수도 있어야 해. 그러니까 탐색탭 검색 누르면 운영진에게는 선택 버튼 눌러서 체크 할 때 뺼 수 있어야해. 이미 선택되어 있는
+  경우는 체크 되어 있어야 하는거지."
+- "선택" on a grid (search, a profile, liked and commented posts) starts with every post seen first checked, read anew from the server.
+  A new check adds the post for 한국인 / 외국인 / 모두; a check taken off takes it out for both, and the tile says "빼기" until it is saved.
+  Posts that keep their check, also those not on this grid, stay as they were. One press saves both kinds.
+- Changing only who an already chosen post is for stays in the post's "⋯" menu.

@@ -36,6 +36,32 @@ function load(): void {
     .finally(() => { loading = null; });
 }
 
+/** Reads the pools again (another staff member may have changed them); what was known when that fails. */
+export async function reloadTopPosts(): Promise<TopPosts | null> {
+  await loading;
+  try {
+    const response = await fetch(ENDPOINT, { cache: "no-store" });
+    if (response.ok) publish(await response.json());
+  } catch {
+    // Offline: the pools as last read.
+  }
+  return current;
+}
+
+/** Every post in a pool: the tiles that are checked when picking starts. */
+export function allTopPosts(posts: TopPosts): Set<string> {
+  return new Set([...posts.ko, ...posts.foreign]);
+}
+
+/** What the checks on the tiles ask for: newly checked posts go in, posts that lost their check come out, the rest stays. */
+export function checkedChanges(posts: TopPosts, checked: ReadonlySet<string>): { added: string[]; removed: string[] } {
+  const before = allTopPosts(posts);
+  return {
+    added: [...checked].filter((id) => !before.has(id)),
+    removed: [...before].filter((id) => !checked.has(id)),
+  };
+}
+
 /** Throws when the change was not saved (part of a very long one may have been). */
 export async function changeTopPosts({ postIds, segments, action }: TopPostChange): Promise<TopPostChangeResult> {
   const result = { changed: 0, skipped: 0, minors: 0 };

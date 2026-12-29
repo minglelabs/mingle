@@ -4,7 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import PostGrid, { type PostGridProps } from "@/components/search/post-grid";
 import { holdNativeAndroidBackCapability, registerNativeBackHandler } from "@/lib/native-back-handler";
-import { changeTopPosts, topPostChangeMessage, topPostLabel, useTopPosts, type TopPostChange, type TopPostSegment } from "./top-posts-store";
+import { allTopPosts, changeTopPosts, checkedChanges, reloadTopPosts, topPostChangeMessage, topPostLabel, useTopPosts, type TopPostSegment } from "./top-posts-store";
 import { useGridSweep } from "./use-grid-sweep";
 
 const BOTH: readonly TopPostSegment[] = ["ko", "foreign"];
@@ -17,8 +17,9 @@ export type TopPostPickerGridProps = PostGridProps & {
 
 /**
  * `PostGrid`, with a "선택" button for staff: tap tiles or stroke across them
- * as in the phone's photo library, then put them all among the posts seen
- * first (or take them out) at once. For everyone else it is `PostGrid`.
+ * as in the phone's photo library. The posts seen first are checked from the
+ * start; a new check puts a post among them, a check taken off takes it out
+ * (owner, 2026-12-29). For everyone else it is `PostGrid`.
  */
 export default function TopPostPickerGrid({ stickyTopPx = 8, ...grid }: TopPostPickerGridProps) {
   const topPosts = useTopPosts(true);
@@ -66,12 +67,24 @@ export default function TopPostPickerGrid({ stickyTopPx = 8, ...grid }: TopPostP
     return next;
   }), []);
 
-  async function apply(action: TopPostChange["action"], segments: readonly TopPostSegment[]) {
-    if (!selected || selected.size === 0) return;
+  async function start() {
+    setMessage(null);
+    setBusy(true);
+    const pools = await reloadTopPosts();
+    setBusy(false);
+    if (pools) setSelected(allTopPosts(pools));
+  }
+
+  const { added, removed } = topPosts && selected ? checkedChanges(topPosts, selected) : { added: [], removed: [] };
+
+  /** `segments`: who the newly checked posts are for; the others keep their readers. */
+  async function apply(segments: readonly TopPostSegment[]) {
     setBusy(true);
     try {
-      const result = await changeTopPosts({ postIds: [...selected], segments, action });
-      setMessage(topPostChangeMessage(action, result));
+      const messages: string[] = [];
+      if (removed.length > 0) messages.push(topPostChangeMessage("remove", await changeTopPosts({ postIds: removed, segments: BOTH, action: "remove" })));
+      if (added.length > 0) messages.push(topPostChangeMessage("add", await changeTopPosts({ postIds: added, segments, action: "add" })));
+      setMessage(messages.join(" "));
       setSelected(null);
     } catch {
       setMessage("저장하지 못했어요. 다시 눌러 주세요.");
@@ -80,9 +93,7 @@ export default function TopPostPickerGrid({ stickyTopPx = 8, ...grid }: TopPostP
     }
   }
 
-  const count = selected?.size ?? 0;
-  const canApply = count > 0 && !busy;
-  const picksIncluded = topPosts !== null && selected !== null && [...selected].some((id) => topPosts.ko.has(id) || topPosts.foreign.has(id));
+  const summary = [added.length > 0 ? `${added.length}개 추가` : "", removed.length > 0 ? `${removed.length}개 빼기` : ""].filter(Boolean).join(" · ");
 
   return (
     <div ref={gridRef} data-qa="top-post-picker" className={picking ? "select-none [-webkit-touch-callout:none]" : undefined}>
@@ -91,7 +102,7 @@ export default function TopPostPickerGrid({ stickyTopPx = 8, ...grid }: TopPostP
         <button
           type="button"
           disabled={busy}
-          onClick={() => { setMessage(null); setSelected(picking ? null : new Set()); }}
+          onClick={() => { if (picking) setSelected(null); else void start(); }}
           data-qa="top-post-select"
           className="mt-2 h-9 rounded-full bg-black/65 px-4 text-[14px] font-semibold text-white shadow-md backdrop-blur-sm transition active:scale-95"
         >
@@ -106,6 +117,7 @@ export default function TopPostPickerGrid({ stickyTopPx = 8, ...grid }: TopPostP
         renderBadge={topPosts && picking
           ? (post) => {
               const label = topPostLabel(topPosts, post.id);
+              if (label && !selected.has(post.id)) return <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">빼기</span>;
               return label ? <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[11px] font-bold text-slate-900">{label}</span> : null;
             }
           : grid.renderBadge}
@@ -124,29 +136,36 @@ export default function TopPostPickerGrid({ stickyTopPx = 8, ...grid }: TopPostP
           >
             <div className="flex h-8 items-center justify-between">
               <p className="text-[15px] font-semibold text-slate-900" aria-live="polite">
-                {count > 0 ? `${count}개 선택` : "글을 누르거나 옆으로 쓸어서 고르세요"}
+                {summary || "체크하면 추가, 체크를 풀면 빠져요"}
               </p>
               {busy ? <Loader2 size={18} className="animate-spin text-gray-400" aria-hidden="true" /> : null}
-              {!busy && picksIncluded ? (
-                <button type="button" onClick={() => void apply("remove", BOTH)} className="h-8 rounded-full px-3 text-[14px] font-semibold text-rose-600 transition active:bg-rose-50">
-                  상위 노출에서 빼기
-                </button>
-              ) : null}
             </div>
-            <p className="mt-2 text-[12px] text-gray-500">상위 노출로 보여줄 사람</p>
-            <div className="mt-1 grid grid-cols-3 gap-2">
+            <p className="mt-2 text-[12px] text-gray-500">
+              {removed.length > 0 && added.length === 0 ? "체크를 푼 글은 한국인·외국인 모두에게서 빠져요" : "추가한 글을 보여줄 사람"}
+            </p>
+            {removed.length > 0 && added.length === 0 ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void apply(BOTH)}
+                data-qa="top-post-remove"
+                className="mt-1 h-11 w-full rounded-xl bg-rose-600 text-[14px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-35"
+              >
+                {removed.length}개 상위 노출에서 빼기
+              </button>
+            ) : <div className="mt-1 grid grid-cols-3 gap-2">
               {([["한국인", ["ko"]], ["외국인", ["foreign"]], ["모두", BOTH]] as const).map(([label, segments]) => (
                 <button
                   key={label}
                   type="button"
-                  disabled={!canApply}
-                  onClick={() => void apply("add", segments)}
+                  disabled={busy || added.length === 0}
+                  onClick={() => void apply(segments)}
                   className="h-11 rounded-xl bg-slate-900 text-[14px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-35"
                 >
                   {label}
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
         </>
       ) : null}
