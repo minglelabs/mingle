@@ -85,6 +85,11 @@ const nextConfig = {
         { source: `/api/${platform}/v2.6.4`, destination: `/api/${platform}/v2.2.0` },
         { source: `/api/${platform}/v2.6.4/:path*`, destination: `/api/${platform}/v2.2.0/:path*` },
       ]),
+      // 2.6.6: the call keeps its echo canceller, backing out of Google sign-in ends it. Same routes.
+      ...['ios', 'android'].flatMap(platform => [
+        { source: `/api/${platform}/v2.6.6`, destination: `/api/${platform}/v2.2.0` },
+        { source: `/api/${platform}/v2.6.6/:path*`, destination: `/api/${platform}/v2.2.0/:path*` },
+      ]),
       // 2.6.5: voice talk gets its connection back, and tells when it is lost. Same routes.
       ...['ios', 'android'].flatMap(platform => [
         { source: `/api/${platform}/v2.6.5`, destination: `/api/${platform}/v2.2.0` },
