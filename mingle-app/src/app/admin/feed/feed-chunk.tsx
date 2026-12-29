@@ -86,7 +86,7 @@ export async function loadFeedChunk(view: FeedView, cursor: string | null, here:
   const listedVisible = new Set(listed.length
     ? (await prisma.post.findMany({ where: { id: { in: listed }, ...visiblePostWhere(null) }, select: { id: true } })).map((post) => post.id)
     : [])
-  const starterOrder = new Map(listed.filter((id) => listedVisible.has(id)).map((id, index) => [id, index + 1]))
+  const topPosts = new Set(listed.filter((id) => listedVisible.has(id)))
 
   const postIds = feed.posts.map((post) => post.id)
   const authors = await prisma.user.findMany({
@@ -113,8 +113,8 @@ export async function loadFeedChunk(view: FeedView, cursor: string | null, here:
             const profile = adminProfileHref(post.author.id, here)
             return (
               <li key={post.id} className="rounded-2xl border border-slate-200 bg-white p-4">
-                {starterOrder.has(post.id) ? (
-                  <p className="mb-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">첫 피드 {starterOrder.get(post.id)}번</p>
+                {topPosts.has(post.id) ? (
+                  <p className="mb-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">상위 노출</p>
                 ) : null}
                 <div className="flex items-center gap-3">
                   <Link href={profile} aria-label={`${post.author.name || post.author.handle} 프로필`} className="shrink-0 rounded-full">

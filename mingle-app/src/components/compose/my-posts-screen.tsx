@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useRef, useState } from 'react'
 import { clearGridScroll } from '@/components/search/grid-scroll-store'
 import PostGrid from '@/components/search/post-grid'
+import TopPostPickerGrid from '@/components/top-posts/top-post-picker-grid'
 import { forgetGridSnapshot } from '@/components/search/search-session-cache'
 import SlideSurface from '@/components/slide-surface'
 import { composeCopy, formatComposeCopy } from '@/i18n/compose-copy'
@@ -128,6 +129,8 @@ export default function MyPostsScreen({
   }
 
   const action = actionLabel(section, copy)
+  // Staff pick posts to be seen first from the lists of other people's public posts.
+  const Grid = section === 'liked' || section === 'commented' ? TopPostPickerGrid : PostGrid
 
   return (
     <SlideSurface
@@ -169,7 +172,7 @@ export default function MyPostsScreen({
         className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-0.5 pt-0.5"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 16px)' }}
       >
-        <PostGrid
+        <Grid
           locale={locale}
           endpoint={myPostsEndpoint(section, {})}
           scrollScope={gridScope(section)}

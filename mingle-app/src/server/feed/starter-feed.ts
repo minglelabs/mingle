@@ -1,27 +1,45 @@
 import { prisma } from '@/lib/prisma'
+import { avoidConsecutiveAuthors, shuffleKey } from './feed-ranking'
 
 /**
- * The first posts a new reader sees, in an order staff chose: one list for
- * Korean readers and one for everyone else. Each listed post goes to the top
- * of the feed until the reader has seen it, so a new reader's first screens
- * are exactly these, and an existing reader is not affected once they have
- * seen them. Stored as one row of `app_admin_settings`; no row, no change.
+ * The posts staff chose to be seen first ("상위 노출"): one pool for Korean
+ * readers and one for everyone else. The posts of a pool a reader has not seen
+ * open their feed, in another random order on every refresh, so each gets its
+ * share of first places and the ones people react to can be told from the rest
+ * (owner, 2026-12-29; before that the lists had a fixed order). A post the
+ * reader has seen goes back to its ordinary place. Stored as one row of
+ * `app_admin_settings`; no row, no change.
  */
 export const STARTER_FEED_SETTING_KEY = 'feed_starter'
 
 export type StarterSegment = 'ko' | 'foreign'
 
-export type StarterFeed = Record<StarterSegment, string[]>
+export const STARTER_SEGMENTS: readonly StarterSegment[] = ['ko', 'foreign']
+
+/** Posts chosen before the time was kept count from when the random order began. */
+export const TOP_POSTS_ROTATION_START = '2026-12-29T12:00:00.000Z'
+
+export type StarterFeed = Record<StarterSegment, string[]> & {
+  /** When a post was chosen (ISO 8601), by post id: its results count from there. */
+  addedAt?: Record<string, string>
+}
 
 function postIds(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length > 0) : []
 }
 
+function parseStarterFeed(raw: unknown): StarterFeed | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const value = raw as Record<string, unknown>
+  const addedAt = value.addedAt && typeof value.addedAt === 'object' && !Array.isArray(value.addedAt)
+    ? Object.fromEntries(Object.entries(value.addedAt).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && !Number.isNaN(Date.parse(entry[1]))))
+    : {}
+  return { ko: postIds(value.ko), foreign: postIds(value.foreign), addedAt }
+}
+
 export async function loadStarterFeed(): Promise<StarterFeed | null> {
   const row = await prisma.adminSetting.findUnique({ where: { key: STARTER_FEED_SETTING_KEY }, select: { value: true } })
-  if (!row?.value || typeof row.value !== 'object' || Array.isArray(row.value)) return null
-  const value = row.value as Record<string, unknown>
-  return { ko: postIds(value.ko), foreign: postIds(value.foreign) }
+  return parseStarterFeed(row?.value)
 }
 
 export async function saveStarterFeed(feed: StarterFeed): Promise<void> {
@@ -29,6 +47,40 @@ export async function saveStarterFeed(feed: StarterFeed): Promise<void> {
     where: { key: STARTER_FEED_SETTING_KEY },
     create: { key: STARTER_FEED_SETTING_KEY, value: feed },
     update: { value: feed },
+  })
+}
+
+/** The pools after `ids` are put into, or taken out of, the pools of `segments`. */
+export function changeTopPosts(
+  feed: StarterFeed | null,
+  change: { postIds: readonly string[]; segments: readonly StarterSegment[]; action: 'add' | 'remove' },
+  now: Date,
+): StarterFeed {
+  const next: StarterFeed = { ko: [...new Set(feed?.ko ?? [])], foreign: [...new Set(feed?.foreign ?? [])] }
+  const before = new Set([...next.ko, ...next.foreign])
+  for (const segment of change.segments) {
+    const changed = new Set(change.postIds)
+    next[segment] = change.action === 'remove'
+      ? next[segment].filter((id) => !changed.has(id))
+      : [...new Set([...next[segment], ...change.postIds])]
+  }
+  // A post out of both pools forgets its time: chosen again, it starts anew.
+  const addedAt: Record<string, string> = {}
+  for (const id of new Set([...next.ko, ...next.foreign])) {
+    addedAt[id] = before.has(id) ? feed?.addedAt?.[id] ?? TOP_POSTS_ROTATION_START : now.toISOString()
+  }
+  return { ...next, addedAt }
+}
+
+/** Applies a change to the stored pools; two staff changes at once both count (the row is locked). */
+export async function updateTopPosts(change: Parameters<typeof changeTopPosts>[1]): Promise<StarterFeed> {
+  return prisma.$transaction(async (tx) => {
+    await tx.adminSetting.createMany({ data: [{ key: STARTER_FEED_SETTING_KEY, value: { ko: [], foreign: [] } }], skipDuplicates: true })
+    const rows = await tx.$queryRaw<Array<{ value: unknown }>>`
+      SELECT "value" FROM "app"."app_admin_settings" WHERE "key" = ${STARTER_FEED_SETTING_KEY} FOR UPDATE`
+    const next = changeTopPosts(parseStarterFeed(rows[0]?.value), change, new Date())
+    await tx.adminSetting.update({ where: { key: STARTER_FEED_SETTING_KEY }, data: { value: next } })
+    return next
   })
 }
 
@@ -44,14 +96,27 @@ export async function starterSegmentOfUser(userId: string): Promise<StarterSegme
 }
 
 /**
- * Moves the starter posts the reader has not seen to the front, in the
- * starter order. Posts the reader may not see (missing from `ranked`) are
- * skipped; everything else keeps its ranked order.
+ * Moves the chosen posts the reader has not seen to the front, shuffled by
+ * `seed` (the snapshot, so paging inside it stays stable) and without one
+ * author twice in a row where another post can go between. Posts the reader may
+ * not see (missing from `ranked`) are skipped; everything else keeps its order.
  */
-export function applyStarterOrder(ranked: readonly string[], starter: readonly string[], viewed: ReadonlySet<string>): string[] {
+export function applyTopPosts(
+  ranked: readonly string[],
+  chosen: readonly string[],
+  viewed: ReadonlySet<string>,
+  options: { seed: string; authorById: ReadonlyMap<string, string>; avoidFirstAuthorId?: string | null },
+): string[] {
   const present = new Set(ranked)
-  const front = [...new Set(starter)].filter((id) => present.has(id) && !viewed.has(id))
+  const front = [...new Set(chosen)]
+    .filter((id) => present.has(id) && !viewed.has(id))
+    .map((id) => ({ id, key: shuffleKey(options.seed, id) }))
+    .sort((a, b) => a.key - b.key || (a.id < b.id ? -1 : 1))
   if (front.length === 0) return [...ranked]
-  const moved = new Set(front)
-  return [...front, ...ranked.filter((id) => !moved.has(id))]
+  const spaced = avoidConsecutiveAuthors(
+    front.map(({ id }) => ({ id, authorId: options.authorById.get(id) ?? id, viewed: false, isFollowed: false, tier: 0, score: 0 })),
+    options.avoidFirstAuthorId ?? null,
+  )
+  const moved = new Set(spaced)
+  return [...spaced, ...ranked.filter((id) => !moved.has(id))]
 }

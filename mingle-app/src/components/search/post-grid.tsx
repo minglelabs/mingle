@@ -63,6 +63,8 @@ export type PostGridProps = {
   renderFooter?: (post: FeedPostDto) => ReactNode;
   /** False for a post that left the list since it was loaded. Must keep its identity between renders. */
   isInList?: (post: FeedPostDto) => boolean;
+  /** The posts being picked (staff): every tile shows whether it is in, and a tap reports it as ever. */
+  selectedIds?: ReadonlySet<string>;
   /** Say that the first page did not load, with a button to try again, instead of showing an empty grid. */
   failure?: { message: string; retryLabel: string };
 };
@@ -99,6 +101,7 @@ export default function PostGrid({
   renderBadge,
   renderFooter,
   isInList,
+  selectedIds,
   failure,
 }: PostGridProps) {
   const copy = searchCopy(locale);
@@ -292,7 +295,7 @@ export default function PostGrid({
       >
         {posts.map((post) => (
           <li key={post.id}>
-            <PostGridTile post={post} locale={locale} onSelect={onSelectPost} badge={renderBadge?.(post)} />
+            <PostGridTile post={post} locale={locale} onSelect={onSelectPost} badge={renderBadge?.(post)} selected={selectedIds?.has(post.id)} />
             {renderFooter?.(post)}
           </li>
         ))}

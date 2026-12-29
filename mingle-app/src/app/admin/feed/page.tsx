@@ -34,8 +34,7 @@ export default async function FeedPreviewPage({ searchParams }: FeedPreviewPageP
   const view = await resolveFeedView(as)
   const { viewer, starterView, latest, oldest } = view
   const starter = starterView ? await loadStarterFeed() : null
-  // Numbered as readers see them: a listed post that was taken down, deleted or
-  // made private is skipped by the feed, so it gets no number and is named apart.
+  // A chosen post that was taken down, deleted or made private is skipped by the feed: named apart.
   const listed = starterView && starter ? starter[starterView.segment] : []
   const listedVisible = new Set(listed.length
     ? (await prisma.post.findMany({ where: { id: { in: listed }, ...visiblePostWhere(null) }, select: { id: true } })).map((post) => post.id)
@@ -57,7 +56,11 @@ export default async function FeedPreviewPage({ searchParams }: FeedPreviewPageP
   return (
     <OperatorsMain>
       <h1 className="text-xl font-bold text-slate-900">피드 미리보기</h1>
-      <p className="mt-1 text-sm text-slate-500">최신 글·오래된 글은 추천과 상관없이 올라간 시각 순서(최신 먼저 / 오래된 것 먼저)입니다. 나머지는 앱 홈 피드와 같은 추천 순서입니다. 보기만 하며 조회 기록은 남지 않습니다. 신규 한국인·외국인은 막 가입한 유저가 보는 순서이고, 번호는 정해 둔 첫 피드 순서입니다. 운영 계정 글의 반응 숫자는 실사용자만 센 것이고, %는 조회 대비입니다.</p>
+      <p className="mt-1 text-sm text-slate-500">최신 글·오래된 글은 추천과 상관없이 올라간 시각 순서(최신 먼저 / 오래된 것 먼저)입니다. 나머지는 앱 홈 피드와 같은 추천 순서입니다. 보기만 하며 조회 기록은 남지 않습니다. 신규 한국인·외국인은 막 가입한 유저가 보는 순서입니다. 상위 노출 글이 먼저 나오고, 그 순서는 새로고침할 때마다 랜덤으로 바뀝니다. 운영 계정 글의 반응 숫자는 실사용자만 센 것이고, %는 조회 대비입니다.</p>
+
+      <p className="mt-3">
+        <Link href="/admin/feed/top" className="inline-flex min-h-11 items-center rounded-full border border-amber-300 bg-amber-50 px-4 text-sm font-semibold text-amber-900">상위 노출 글 성과 보기</Link>
+      </p>
 
       <nav className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pb-1" aria-label="누구의 피드로 볼지">
         <Link
@@ -100,7 +103,7 @@ export default async function FeedPreviewPage({ searchParams }: FeedPreviewPageP
 
       {starterHidden.length ? (
         <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
-          첫 피드 목록에 있지만 내려가거나 삭제돼서 안 보이는 글 {starterHidden.length}개(번호에서 빠짐): {starterHidden.map((post) => `${post.author.name ?? post.author.handle}(@${post.author.handle})`).join(', ')}
+          상위 노출에 있지만 내려가거나 삭제돼서 안 보이는 글 {starterHidden.length}개: {starterHidden.map((post) => `${post.author.name ?? post.author.handle}(@${post.author.handle})`).join(', ')}
         </p>
       ) : null}
 
