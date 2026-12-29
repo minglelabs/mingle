@@ -6851,11 +6851,17 @@ Owner: "imi라는 유저가 나한테 지금 버그를 제보해줬는데 이거
 
 - A member in Indonesia saw no profile photo, not even their own, on any Wi-Fi, since about 12-23. Everything else came.
 - Cause: profile photos live on Cloudflare's shared address (`pub-….r2.dev`), which networks in some countries block. Tested
-  from inside each country that day: about half of the networks in Indonesia, Russia and Turkey. The photos of members who
-  signed up with Google live on Google's host, which no network in China opened. Post and chat photos come from our own
-  server and were never affected.
+  from inside each country that day with a small page: it did not open on 10 of 20 networks in Indonesia (the government's
+  block page) and in 6 of 14 tries in Turkey. Russia: 8 of 44 tries, but real photos may do worse there, since Cloudflare
+  reported in June 2025 that Russian networks let only the first 16 KB of a file through; nothing newer was found.
+- China opens that address (12 of 12). What China blocks is Google's photo host (0 of 10), so only the photos of members who
+  signed up with Google and never changed theirs (125) are missing there, and always were.
+- Since when in Indonesia is unknown: the first report is from 12-24, uploaded photos have lived there since 08-15.
+  Members seen in the last 30 days: 16 connect from Indonesia, 15 from Russia, 2 from Turkey, 45 from China, of 420.
+- Post and chat photos come from our own server and were never affected.
 - Fix (web, so every app version has it): the same photos also come from our server, `/api/profile-photos/…`. Visitors from
   those countries get them there from the start; for anyone else, a photo that fails is asked from us once, and after two in a
   row that only we could load the device uses our address for a week. Everyone else keeps loading them directly.
 - The code is `src/lib/profile-photo-route.ts`; a screen that draws a profile photo needs to know nothing about it.
-- Not covered: the photo on a push (the phone loads it by itself). A bucket address of our own would cover that too.
+- Confirmed the same evening: the member who reported it opened the app and got every photo from our server.
+- Not covered: the photo on a push (the phone loads it by itself).
