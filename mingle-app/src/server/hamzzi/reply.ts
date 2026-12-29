@@ -10,8 +10,9 @@ import { HAMZZI_SYSTEM_PROMPT } from './prompt'
 
 /**
  * Writes Hamzzi's next message in a one-to-one room: a language-practice
- * buddy that also explains HashChat. Always on the Anthropic API (Claude
- * Haiku 5.5 since 2026-12-29), never the ChatGPT pool (staff decided 2026-11-19).
+ * buddy that also explains HashChat. The Claude CLI on the staff Mac writes it
+ * (Opus 5.6, llm/cli-writer.ts; owner, 2026-12-29), the Anthropic API (Claude
+ * Haiku 5.5) when that is down, never the ChatGPT pool (staff decided 2026-11-19).
  */
 export const HAMZZI_TRANSCRIPT_TURNS = 30
 export const HAMZZI_MAX_REPLY_CHARS = 800
@@ -148,6 +149,7 @@ export async function generateHamzziReply(context: HamzziReplyContext, deps: { g
     validate: validateHamzziReply,
     model: process.env.HAMZZI_REPLY_MODEL?.trim() || HAMZZI_DEFAULT_MODEL,
     provider: 'direct',
+    writer: 'claude-cli',
     temperature: 0.8,
     maxOutputTokens: 1024,
     timeoutMs: CALL_TIMEOUT_MS,
