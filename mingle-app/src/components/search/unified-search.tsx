@@ -10,7 +10,7 @@ import { searchCopy } from "@/i18n/search-copy";
 import { feedSourceEndpoint } from "@/lib/feed-routes";
 import { isSearchExcludedHandle } from "@/lib/handles";
 import type { ConnectSearchResult } from "@/components/connect-search-cache";
-import PostGrid from "./post-grid";
+import TopPostPickerGrid from "@/components/top-posts/top-post-picker-grid";
 import OpenRooms from "./open-rooms";
 import { openRoomsCopy } from "@/i18n/open-rooms-copy";
 import RoomCodeResult from "./room-code-result";
@@ -447,11 +447,12 @@ export default function UnifiedSearch({
         ) : null}
         {canBrowsePosts && !normalizedQuery && onOpenBrowsePost && shownExploreTab === "posts" ? (
           <section className="px-0.5 pt-2" aria-label={copy.postsHeading} data-qa="explore-posts">
-            <PostGrid
+            <TopPostPickerGrid
               locale={locale}
               endpoint={feedSourceEndpoint({ kind: "home" }, { limit: 18, displayLanguage })}
               displayLanguage={displayLanguage}
               scrollScope="explore-posts"
+              stickyTopPx={canBrowseRooms ? 52 : 8}
               onSelectPost={onOpenBrowsePost}
               scrollContainerRef={scrollRef}
               cacheResults
@@ -510,7 +511,7 @@ export default function UnifiedSearch({
                 {!postsEmpty ? (
                   <h2 className="px-3.5 pb-2 text-[13px] font-semibold uppercase tracking-wide text-gray-500">{copy.postsHeading}</h2>
                 ) : null}
-                <PostGrid
+                <TopPostPickerGrid
                   locale={locale}
                   endpoint={feedSourceEndpoint({ kind: "search", query: dispatchedQuery }, { limit: 18, displayLanguage })}
                   displayLanguage={displayLanguage}

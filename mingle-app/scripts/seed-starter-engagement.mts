@@ -13,7 +13,7 @@
  */
 import { prisma } from '../src/lib/prisma'
 import { markPostViewed } from '../src/server/feed/post-view'
-import { saveStarterFeed, type StarterFeed } from '../src/server/feed/starter-feed'
+import { saveStarterFeed, type StarterFeed, type StarterSegment } from '../src/server/feed/starter-feed'
 import { commentOnPostAsOperator } from '../src/server/operator-comments/comment'
 
 // Picked by the rules staff set for the starter feed (2026-10-31), mostly
@@ -22,7 +22,7 @@ import { commentOnPostAsOperator } from '../src/server/operator-comments/comment
 // 4 posts by Korean men and 3 by Korean women, the rest by foreigners living
 // in or loving Korea. Candidates written for this list are in
 // scripts/starter-feed-candidates.mts.
-const PICKS: Record<keyof StarterFeed, string[]> = {
+const PICKS: Record<StarterSegment, string[]> = {
   // Existing posts first: a published post or a latent one with a photo plan
   // is used before anything new is written for the same account and topic.
   ko: [

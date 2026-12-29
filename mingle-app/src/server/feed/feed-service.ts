@@ -33,7 +33,7 @@ import { prisma } from '@/lib/prisma'
 import { visiblePostWhere } from '@/server/posts/post-visibility'
 import { USER_IDENTITY_SELECT } from '@/server/identity/user-identity-select'
 import { AUTHOR_LANGUAGE_SELECT } from '@/server/posts/feed-post-serializer'
-import { applyStarterOrder, loadStarterFeed, starterSegmentFor, starterSegmentOfUser, type StarterSegment } from './starter-feed'
+import { applyTopPosts, loadStarterFeed, starterSegmentFor, starterSegmentOfUser, type StarterSegment } from './starter-feed'
 import {
   type FeedCursor,
   decodeCursor,
@@ -143,16 +143,17 @@ async function rankSnapshot(
     : []
   const viewed = new Set(viewedRows.map((r) => r.postId))
 
-  // After the starter posts: real people's follows, profile visits, likes and comments decide the order.
+  // After the posts staff chose to be seen first: real people's follows, profile visits, likes and comments decide the order.
   const engagement = await loadRealEngagement(postIds, snapshotAt)
   const authorById = new Map(posts.map((p) => [p.id, p.authorId]))
+  const seed = `${viewerId ?? ''}|${snapshotAt.toISOString()}`
   const ranked = rankByRealEngagement(
     posts.map((p) => ({ id: p.id, authorId: p.authorId, publishedAt: p.publishedAt, viewed: viewed.has(p.id), score: realEngagementScore(engagement.get(p.id)), realAuthor: !p.author.isOperator && !p.author.isOfficial })),
     // Seen posts come in a new order each snapshot (each refresh), fixed within it for paging.
-    { avoidFirstAuthorId, seenShuffleSeed: `${viewerId ?? ''}|${snapshotAt.toISOString()}` },
+    { avoidFirstAuthorId, seenShuffleSeed: seed },
   )
   const starter = await loadStarterFeed()
-  const ids = starter ? applyStarterOrder(ranked, starter[segment], viewed) : ranked
+  const ids = starter ? applyTopPosts(ranked, starter[segment], viewed, { seed, authorById, avoidFirstAuthorId }) : ranked
   return { ids, authorById, viewed }
 }
 
@@ -217,7 +218,7 @@ export async function getFeed(
   rawCursor: string | null,
   rawLimit: number | null,
   /**
-   * Which starter list leads the feed. Defaults to the viewer's own segment;
+   * Which pool of chosen posts leads the feed. Defaults to the viewer's own segment;
    * a signed-out reader's comes from `language` (their display language).
    */
   options: { starterSegment?: StarterSegment; language?: string | null } = {},

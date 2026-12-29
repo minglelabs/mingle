@@ -9,6 +9,7 @@ import { editPostHref } from "@/lib/feed-routes";
 import { reportCopy } from "@/i18n/report-copy";
 import ReportSheet, { type ReportTarget } from "@/components/reports/report-sheet";
 import PostAdminActions from "@/components/posts/post-admin-actions";
+import TopPostMenuRows from "@/components/top-posts/top-post-menu-rows";
 
 /**
  * The post "⋯" menu.
@@ -161,6 +162,7 @@ export default function PostActionSheet({
             )}
           </div>
 
+          {isSignedIn && post.visibility === "public" ? <TopPostMenuRows postId={post.id} /> : null}
           {!isMine && isSignedIn ? (
             <PostAdminActions
               postId={post.id}

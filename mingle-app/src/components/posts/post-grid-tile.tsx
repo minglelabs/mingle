@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { FeedPostDto } from "@/lib/feed-post-dto";
 import { resolveBackgroundPreset } from "@/lib/post-backgrounds";
@@ -30,9 +31,11 @@ export type PostGridTileProps = {
   onSelect: (postId: string) => void;
   /** Corner badge for management lists, e.g. the days left in the trash. */
   badge?: ReactNode;
+  /** Whether the tile is picked, while tiles are being picked; undefined otherwise. */
+  selected?: boolean;
 };
 
-export default function PostGridTile({ post, locale, onSelect, badge }: PostGridTileProps) {
+export default function PostGridTile({ post, locale, onSelect, badge, selected }: PostGridTileProps) {
   const preview = resolveGridTilePreview(post);
   const previewText = preview.text.trim();
   const accessibleName = previewText || searchCopy(locale).postTileLabel;
@@ -47,6 +50,8 @@ export default function PostGridTile({ post, locale, onSelect, badge }: PostGrid
       type="button"
       onClick={() => onSelect(post.id)}
       aria-label={accessibleName}
+      aria-pressed={selected}
+      data-grid-post-id={post.id}
       className="post-grid-tile relative block aspect-square w-full overflow-hidden bg-gray-100 transition active:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400"
     >
       {showImage ? (
@@ -66,6 +71,13 @@ export default function PostGridTile({ post, locale, onSelect, badge }: PostGrid
       )}
       {badge != null ? (
         <span className="pointer-events-none absolute right-1.5 top-1.5 z-10">{badge}</span>
+      ) : null}
+      {selected !== undefined ? (
+        <span className={`pointer-events-none absolute inset-0 transition ${selected ? "bg-white/40" : ""}`} aria-hidden="true">
+          <span className={`absolute bottom-1.5 end-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white shadow ${selected ? "bg-sky-500 text-white" : "bg-black/20"}`}>
+            {selected ? <Check size={15} strokeWidth={3.2} /> : null}
+          </span>
+        </span>
       ) : null}
     </button>
   );

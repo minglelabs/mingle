@@ -21,7 +21,8 @@ export function realEngagementScore(engagement: RealEngagement | undefined): num
   return engagement.follows * w.follows + engagement.profileVisits * w.profileVisits + engagement.commenters * w.commenters + engagement.likes * w.likes
 }
 
-function realPerson(column: string): Prisma.Sql {
+/** SQL condition: the person in `column` is a real one, not an operator, the official account or staff. */
+export function realPerson(column: string): Prisma.Sql {
   const ref = Prisma.raw(column)
   return Prisma.sql`NOT EXISTS (
       SELECT 1 FROM "app"."app_users" AS excluded
