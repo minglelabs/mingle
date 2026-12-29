@@ -57,9 +57,19 @@ const InviteScreen = dynamic(() => import("@/components/contacts/invite-screen")
  *   invite page with code entry (INVITE_SCREEN_OPEN_EVENT, from My Page).
  * - The contact-sync screen: opened from the My page menu and the follow list
  *   (CONTACT_SYNC_OPEN_EVENT), and once by itself in the app for someone who
- *   just signed up without an invite. It links to the invite page, where a code is typed.
+ *   just signed up without an invite, but not for a Korean without a verified
+ *   number (it would ask for one). It links to the invite page, where a code is typed.
  */
 const subscribeNever = () => () => {};
+
+/** The contacts screen comes up by itself once per account, whatever the person does with it. */
+function markPrompted(): void {
+  void fetch(buildClientApiPath("/referral"), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contactSyncPrompted: true }),
+  }).catch(() => {});
+}
 
 export default function ContactSyncHost() {
   // The portal target only exists in the browser.
@@ -160,9 +170,8 @@ export default function ContactSyncHost() {
       // to offer, and an older app shell (before the contacts module) would
       // show a dead screen and use up the one-time prompt before an update.
       if (promptSettledRef.current || !isNativeContactsSupported()) return;
-      // Korean sign-ups (2026-11-21) get the screen right after sign-up, once
-      // their number is verified (the phone gate asks again when it closes);
-      // they already tried the interpreter before signing in.
+      // Korean sign-ups (2026-11-21) get the screen right after sign-up when
+      // their number is verified; they already tried the interpreter before signing in.
       const requiredHere = isKoreanUser(localeRef.current);
       // Everyone else is first asked to say something (the first-run card on
       // the conversation list). This screen would cover that card, so it
@@ -183,6 +192,18 @@ export default function ContactSyncHost() {
         );
         const access = accessResponse.ok ? await accessResponse.json() as { allowed?: unknown } : null;
         if (access?.allowed !== true) return;
+        // Without a verified number the screen opens on "verify your number",
+        // and nobody is asked for one by itself any more (owner, 2026-12-30:
+        // "화면도 띄우지 마"). Settled for good, so it does not come up later
+        // either: My page offers the number, and its menu the contacts.
+        const phoneResponse = await fetch(buildClientApiPath("/phone"), { cache: "no-store" });
+        if (!phoneResponse.ok) return;
+        const phone = await phoneResponse.json() as { phoneE164?: unknown };
+        if (!phone.phoneE164) {
+          promptSettledRef.current = true;
+          markPrompted();
+          return;
+        }
       }
       promptSettledRef.current = true;
       setPrompt(true);
@@ -190,12 +211,7 @@ export default function ContactSyncHost() {
       setScreenMounted(true);
       setScreenOpen(true);
       captureMingleClientEvent("mingle_first_run_step", { step: requiredHere ? "contact_sync_required_shown" : "contact_sync_prompt_shown" });
-      // Shown once per account, whatever the person does with it.
-      void fetch(buildClientApiPath("/referral"), {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contactSyncPrompted: true }),
-      }).catch(() => {});
+      markPrompted();
     } catch {
       // Tried again on the next launch.
     } finally {

@@ -182,6 +182,19 @@ describe('sign-in by phone number', () => {
     delete process.env.SENDON_SENDER
   })
 
+  // 9 of the 12 texts lost in two weeks went to a foreign number typed after +82, and the app said "sent" (2026-12-30).
+  it('says at once that no text reaches a +82 number that is not a mobile one', async () => {
+    process.env.SOLAPI_API_KEY = 'k'
+    process.env.SOLAPI_API_SECRET = 's'
+    process.env.SOLAPI_SENDER = '0212345678'
+    for (const phone of ['+829012345678', '+82212345678', '+82101234567']) {
+      await expect(startPhoneSignIn(phone, { clientKey: 'a' }), phone).rejects.toMatchObject({ code: 'invalid_phone' })
+      await expect(startPhoneVerification('me', phone), phone).rejects.toMatchObject({ code: 'invalid_phone' })
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(mocks.requestCreate).not.toHaveBeenCalled()
+  })
+
   it('uses Solapi for Korean numbers when Sendon is not set up', async () => {
     process.env.SOLAPI_API_KEY = 'k'
     process.env.SOLAPI_API_SECRET = 's'

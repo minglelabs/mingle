@@ -1,9 +1,10 @@
 /**
- * Korean sign-ups (owner, 2026-11-21): the first sign-in option is the phone
- * number, an account without a verified number verifies it after sign-in (the
- * server's PHONE_REQUIRED, Korean by default: PHONE_REQUIRED_LOCALES), and the
- * contact sync screen must be passed right after sign-up (allowed or refused in
- * the system dialog).
+ * Korean sign-ups. The phone number is one of the ways to sign in and nothing
+ * asks for it (owner, 2026-12-30; it led the sign-in screen and was required
+ * from 2026-11-21): My page offers to verify it. Someone who signs up with a
+ * number passes the contact sync screen right after (allowed or refused in the
+ * system dialog). The server can still require a number (PHONE_REQUIRED, off
+ * since 2026-12-29; Korean by default: PHONE_REQUIRED_LOCALES).
  *
  * "Korean" is asked right after the language on the first screen ("한국인이신가요?",
  * many Koreans pick English), kept on the device and saved as the profile's
