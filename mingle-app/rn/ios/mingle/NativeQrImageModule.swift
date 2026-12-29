@@ -106,6 +106,28 @@ class NativeQrImageModule: NSObject {
         saveData()
     }
 
+    /// The Favorites album as Photos names it, for the app's gallery (owner, 2026-12-29).
+    /// Null without favorites, or without access to the whole library.
+    @objc(favoritesAlbum:rejecter:)
+    func favoritesAlbum(
+        _ resolve: @escaping RCTPromiseResolveBlock,
+        rejecter _: @escaping RCTPromiseRejectBlock
+    ) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let favorites = PHAssetCollection.fetchAssetCollections(
+                with: .smartAlbum, subtype: .smartAlbumFavorites, options: nil
+            ).firstObject
+            let options = PHFetchOptions()
+            options.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.image.rawValue)
+            guard let favorites, let title = favorites.localizedTitle else {
+                resolve(nil)
+                return
+            }
+            let count = PHAsset.fetchAssets(in: favorites, options: options).count
+            resolve(count > 0 ? ["title": title, "count": count] : nil)
+        }
+    }
+
     /// Looks for faces in a photo on the phone (Vision); the photo never leaves it.
     /// Resolves the number of faces and the width of the largest one as a share of the photo's width.
     @objc(detectFaces:resolver:rejecter:)

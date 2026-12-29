@@ -14,6 +14,7 @@ import {
   FlatList,
   Image,
   Modal,
+  NativeModules,
   PanResponder,
   Platform,
   Pressable,
@@ -48,7 +49,13 @@ export type PhotoGalleryLabels = {
   cameraDenied?: string;
 };
 
-export type PhotoGalleryRequest = { requestId: string; max: number; labels: PhotoGalleryLabels };
+export type PhotoGalleryRequest = {
+  requestId: string;
+  max: number;
+  /** One photo for a profile picture: no "text only", and the camera starts with the front one. */
+  profile?: boolean;
+  labels: PhotoGalleryLabels;
+};
 
 export type PhotoGalleryAnswer =
   | { requestId: string; type: 'picked'; photos: Array<{ dataUrl: string; name: string }> }
@@ -160,6 +167,18 @@ async function readAlbums(): Promise<GalleryAlbum[]> {
   }
 }
 
+/** The phone's Favorites, by the name Photos gives it; null without any (or on an app build that cannot tell). */
+async function readFavorites(): Promise<GalleryAlbum | null> {
+  try {
+    const native = (NativeModules as { NativeQrImageModule?: { favoritesAlbum?: () => Promise<{ title?: unknown; count?: unknown } | null> } }).NativeQrImageModule;
+    const found = await native?.favoritesAlbum?.();
+    if (typeof found?.title !== 'string' || !found.title || typeof found.count !== 'number') return null;
+    return { title: found.title, count: found.count, type: 'SmartAlbum' };
+  } catch {
+    return null;
+  }
+}
+
 export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }: {
   request: PhotoGalleryRequest | null;
   onAnswer: (answer: PhotoGalleryAnswer) => void;
@@ -180,6 +199,8 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
   const albumRef = useRef<GalleryAlbum | null>(null);
   const [albums, setAlbums] = useState<GalleryAlbum[] | null>(null);
   const [albumListOpen, setAlbumListOpen] = useState(false);
+  // One tap from the grid (owner, 2026-12-29: people keep the photos of themselves they like there).
+  const [favorites, setFavorites] = useState<GalleryAlbum | null>(null);
   // The camera, from the grid's first tile: 'off', asking for access, on, or refused.
   const [camera, setCamera] = useState<'off' | 'asking' | 'on' | 'denied'>('off');
   const [cameraBack, setCameraBack] = useState(true);
@@ -189,6 +210,7 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
   const requestId = galleryRequest?.requestId ?? null;
   const max = Math.max(1, galleryRequest?.max ?? 10);
   const labels = galleryRequest?.labels;
+  const profile = galleryRequest?.profile === true;
 
   const loadPage = useCallback(async (after: string | null) => {
     if (loadingRef.current) return;
@@ -229,7 +251,9 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
     setAlbum(null);
     setAlbums(null);
     setAlbumListOpen(false);
+    setFavorites(null);
     setCamera('off');
+    setCameraBack(!profile);
     setFocusId(null);
     setCursor(null);
     setHasMore(true);
@@ -239,6 +263,7 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
       if (cancelled) return;
       setAccess(next);
       if (next === 'denied') return;
+      void readFavorites().then((found) => { if (!cancelled) setFavorites(found); });
       void loadPage(null).then(() => {
         // Right after the access prompt the first read can come back empty: once more, shortly after.
         if (!cancelled) setTimeout(() => { if (!cancelled) void loadPage(null); }, 700);
@@ -247,7 +272,7 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
     return () => {
       cancelled = true;
     };
-  }, [loadPage, requestId]);
+  }, [loadPage, profile, requestId]);
 
   const byId = useMemo(() => new Map(photos.map((entry) => [entry.node.id, entry])), [photos]);
   const focus = (focusId ? byId.get(focusId) : null) ?? photos[0] ?? null;
@@ -403,6 +428,7 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
   }, [loadPage]);
 
   const canFinish = picked.length > 0;
+  const showsFavorites = favorites !== null && album?.type === 'SmartAlbum' && album.title === favorites.title;
 
   // Nothing at all until the web asks (no idle Modal in the tree).
   if (!galleryRequest) return null;
@@ -428,9 +454,11 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
             <Pressable accessibilityRole="button" onPress={() => { void openSettings(); }} style={styles.settings}>
               <Text style={styles.settingsText}>{labels?.openSettings}</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" onPress={skip} style={styles.skipWide}>
-              <Text style={styles.skipText}>{labels?.skip}</Text>
-            </Pressable>
+            {labels?.skip ? (
+              <Pressable accessibilityRole="button" onPress={skip} style={styles.skipWide}>
+                <Text style={styles.skipText}>{labels.skip}</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : access === 'checking' ? (
           <View style={styles.denied}><ActivityIndicator color={ACCENT} /></View>
@@ -526,6 +554,19 @@ export default function PhotoGalleryModal({ request: galleryRequest, onAnswer }:
                     <Text style={styles.recent} numberOfLines={1}>{album?.title ?? labels?.recent}</Text>
                     <Text style={styles.albumChevron}>▾</Text>
                   </Pressable>
+                  {favorites ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: showsFavorites }}
+                      onPress={() => showAlbum(showsFavorites ? null : favorites)}
+                      hitSlop={8}
+                      style={[styles.favorites, showsFavorites && styles.favoritesOn]}
+                      testID="photo-gallery-favorites"
+                    >
+                      <Text style={[styles.favoritesText, showsFavorites && styles.favoritesTextOn]} numberOfLines={1}>{`♥ ${favorites.title}`}</Text>
+                    </Pressable>
+                  ) : null}
+                  <View style={styles.listBarGap} />
                   {/* With photos picked it is "next" (owner, 2026-12-04: "text only" there dropped the picked photos). */}
                   {canFinish ? (
                     <Pressable accessibilityRole="button" onPress={() => { void finish(); }} disabled={busy} hitSlop={8} style={[styles.skipPill, styles.nextPill]} testID="photo-gallery-next">
@@ -678,6 +719,11 @@ const styles = StyleSheet.create({
   listBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
   recent: { color: INK, fontSize: 17, fontWeight: '700', flexShrink: 1 },
   albumButton: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, marginRight: 12, minHeight: 40, paddingRight: 8 },
+  favorites: { flexShrink: 1, minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(15,23,42,0.14)' },
+  favoritesOn: { backgroundColor: INK, borderColor: INK },
+  favoritesText: { color: INK, fontSize: 14, fontWeight: '700' },
+  favoritesTextOn: { color: '#ffffff' },
+  listBarGap: { flexGrow: 1, minWidth: 8 },
   albumChevron: { color: INK, fontSize: 14, fontWeight: '700' },
   albumSheet: { backgroundColor: '#ffffff', zIndex: 30, elevation: 30 },
   cameraTile: { flex: 1, backgroundColor: '#fff7ed', alignItems: 'center', justifyContent: 'center', gap: 4 },

@@ -14,7 +14,7 @@ describe('onboarding photo screen', () => {
     expect(modal).toContain(': !photoDataUrl ? "pick"')
     expect(modal).toContain(': selfieAsked && !faceVerified ? "verify"')
     expect(modal).toContain('{photoAction === "pick"\n              ? extraCopy.photoPick')
-    expect(modal).toContain(': photoAction === "verify" ? () => setSelfieOpen(true)')
+    expect(modal).toContain(': photoAction === "verify" ? openSelfieCheck')
   })
 
   it('has no second pick or verify button, and waits for the button before the selfie', () => {

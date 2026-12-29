@@ -1,5 +1,6 @@
 package com.minglelabs.mingle.rn
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import com.facebook.react.ReactActivity
@@ -39,6 +40,20 @@ class MainActivity : ReactActivity() {
       NativePushNotificationModule.recordPendingPushTap(applicationContext, intent)
       NativeShareTargetModule.recordIncomingShare(intent)
     }
+  }
+
+  /** Every way of starting an activity for a result ends here, the WebView's file chooser included. */
+  @Deprecated("Deprecated in Java")
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    for (gallery in PhotoPickerIntents.replacementsFor(intent)) {
+      try {
+        super.startActivityForResult(gallery, requestCode, options)
+        return
+      } catch (_: ActivityNotFoundException) {
+        // Not on this phone: the next one, and the file browser last.
+      }
+    }
+    super.startActivityForResult(intent, requestCode, options)
   }
 
   /**

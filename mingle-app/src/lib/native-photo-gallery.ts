@@ -77,7 +77,7 @@ function resultOf(detail: NativePhotosDetail | null): NativePhotoGalleryResult {
 }
 
 /** Opens the app's gallery and waits for how it closed: photos picked, text only, closed, or access refused. */
-export function openNativePhotoGallery(max: number, labels: NativePhotoGalleryLabels): Promise<NativePhotoGalleryResult> {
+export function openNativePhotoGallery(max: number, labels: NativePhotoGalleryLabels, options: { profile?: boolean } = {}): Promise<NativePhotoGalleryResult> {
   const requestId = `photos-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => finish(null), GALLERY_TIMEOUT_MS)
@@ -103,7 +103,7 @@ export function openNativePhotoGallery(max: number, labels: NativePhotoGalleryLa
     }
     window.addEventListener(NATIVE_PHOTOS_EVENT, handle)
     ;(window as GalleryWindow).ReactNativeWebView?.postMessage?.(
-      JSON.stringify({ type: 'native_photo_gallery_open', payload: { requestId, max, labels } }),
+      JSON.stringify({ type: 'native_photo_gallery_open', payload: { requestId, max, labels, ...(options.profile ? { profile: true } : {}) } }),
     )
   })
 }
@@ -116,7 +116,9 @@ export function openNativePhotoGallery(max: number, labels: NativePhotoGalleryLa
  */
 export async function pickProfilePhotoFromAppGallery(labels: NativePhotoGalleryLabels): Promise<File | null | 'unavailable'> {
   if (!isNativePhotoGalleryAvailable()) return 'unavailable'
-  const result = await openNativePhotoGallery(1, { ...labels, skip: '' })
+  // Apps up to 2.6.6 show the skip button whatever it says, and "Text only" when it says nothing
+  // (2026-12-29): there it closes the gallery. Later ones leave it out for a profile photo.
+  const result = await openNativePhotoGallery(1, { ...labels, skip: labels.close }, { profile: true })
   if (result.outcome === 'denied') return 'unavailable'
   return result.files?.[0] ?? null
 }

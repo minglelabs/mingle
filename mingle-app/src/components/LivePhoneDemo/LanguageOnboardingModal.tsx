@@ -625,6 +625,12 @@ export default function LanguageOnboardingModal({
     }
   };
 
+  // Counted apart from the photo itself (2026-12-29).
+  const openSelfieCheck = () => {
+    if (logSteps) reportOnboardingStep("selfie-check", { start: true });
+    setSelfieOpen(true);
+  };
+
   // The photo screen has one button (owner, 2026-12-04): choose a photo, then
   // verify the face (men), then continue. Tapping the photo changes it.
   const photoAction: "pick" | "verify" | null = step !== "profile-photo" ? null
@@ -1416,7 +1422,7 @@ export default function LanguageOnboardingModal({
             type="button"
             onClick={
               photoAction === "pick" ? () => void openPhotoPicker()
-                : photoAction === "verify" ? () => setSelfieOpen(true)
+                : photoAction === "verify" ? openSelfieCheck
                   : handleStepNext
             }
             data-qa={photoAction === "pick" ? "onboarding-photo-cta-pick" : photoAction === "verify" ? "onboarding-face-check" : "onboarding-next"}
