@@ -35,4 +35,9 @@ describe('operator openers (owner, 2026-12-17)', () => {
     expect(sql).toContain('JOIN app.app_users AS op ON op.id = theirs.user_id AND op.is_operator = true')
     expect(openerRequestId('cm_abc.123')).toBe('opener-cmabc123')
   })
+
+  it('counts a member who signed up with only a phone number', () => {
+    const sql = buildOpenerCandidatesSql(new Date('2026-12-29T03:00:00.000Z')).sql.replace(/\s+/g, ' ')
+    expect(sql).toContain('(u.password_hash IS NOT NULL OR u.phone_verified_at IS NOT NULL OR EXISTS (SELECT 1 FROM app.auth_accounts')
+  })
 })

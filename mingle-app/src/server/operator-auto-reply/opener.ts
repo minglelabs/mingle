@@ -18,6 +18,8 @@ import { getAutoReplySettings } from './settings'
  *
  * - Members who joined 1 hour to 3 days ago, real accounts, with no room
  *   with an operator account yet (the team's welcome rooms do not count).
+ *   A phone number alone is a real account: most Koreans sign up that way and
+ *   none of them got a hello until 2026-12-29.
  * - One hello per member, ever (claimed in `app_event_logs`).
  * - From an operator account of the other side (a Korean member hears from
  *   a foreigner and the other way round), never one either side blocked, and
@@ -123,7 +125,8 @@ export function buildOpenerCandidatesSql(now: Date): Prisma.Sql {
       AND left(lower(u.handle), 5) <> 'anon_'
       AND u.created_at <= ${sqlUtcTimestamp(newest)}
       AND u.created_at > ${sqlUtcTimestamp(oldest)}
-      AND (u.password_hash IS NOT NULL OR EXISTS (SELECT 1 FROM app.auth_accounts AS a WHERE a.user_id = u.id))
+      AND (u.password_hash IS NOT NULL OR u.phone_verified_at IS NOT NULL
+        OR EXISTS (SELECT 1 FROM app.auth_accounts AS a WHERE a.user_id = u.id))
       AND NOT EXISTS (
         SELECT 1 FROM app.app_event_logs AS sent
         WHERE sent.user_id = u.id AND sent.event_type = ${OPENER_EVENT_TYPE}
