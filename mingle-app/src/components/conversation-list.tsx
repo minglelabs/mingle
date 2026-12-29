@@ -15,6 +15,7 @@ import PublicUserProfileScreen from "@/components/public-user-profile-screen";
 import SlideSurface from "@/components/slide-surface";
 import { storeAppLocale } from "@/components/app-locale-preference-sync";
 import { buildClientApiPath, clientApiNamespace } from "@/lib/api-contract";
+import { keptDateTimeFormat } from "@/lib/kept-intl-format";
 import { createSpacedRefresh } from "@/lib/spaced-refresh";
 import { RoomMemberFace, RoomMemberPhotoCluster } from "@/components/room-member-photos";
 import { NATIVE_CONVERSATION_SHARE_EVENT } from "@/lib/native-conversation-share-overlay";
@@ -501,6 +502,22 @@ function countPersistedConversationUtterances(rawValue: string | null): number {
   }
 }
 
+// Every message in any room asks for the counts of all rooms: a room whose kept
+// messages are the same text as before is not read through again.
+const countedConversationUtterances = new Map<string, { rawValue: string; messageCount: number }>();
+
+function countPersistedConversationUtterancesOnce(conversationId: string, rawValue: string | null): number {
+  if (!rawValue) {
+    countedConversationUtterances.delete(conversationId);
+    return 0;
+  }
+  const counted = countedConversationUtterances.get(conversationId);
+  if (counted?.rawValue === rawValue) return counted.messageCount;
+  const messageCount = countPersistedConversationUtterances(rawValue);
+  countedConversationUtterances.set(conversationId, { rawValue, messageCount });
+  return messageCount;
+}
+
 function readPersistedConversationMessageCount(conversationId: string): number {
   if (typeof window === "undefined") return 0;
 
@@ -510,7 +527,7 @@ function readPersistedConversationMessageCount(conversationId: string): number {
       10,
     );
     const normalizedPersistedMessageCount = normalizeConversationStatsValue(persistedMessageCount);
-    const snapshotMessageCount = countPersistedConversationUtterances(window.localStorage.getItem(
+    const snapshotMessageCount = countPersistedConversationUtterancesOnce(conversationId, window.localStorage.getItem(
       buildStorageKey(LEGACY_SINGLE_ROOM_UTTERANCES_KEY, conversationId),
     ));
     return Math.max(normalizedPersistedMessageCount, snapshotMessageCount);
@@ -1040,17 +1057,9 @@ function formatConversationTime(isoTimestamp: string, locale: string): string {
   const isSameDay = timestamp.toDateString() === now.toDateString();
 
   try {
-    if (isSameDay) {
-      return new Intl.DateTimeFormat(locale, {
-        hour: "numeric",
-        minute: "2-digit",
-      }).format(timestamp);
-    }
-
-    return new Intl.DateTimeFormat(locale, {
-      month: "numeric",
-      day: "numeric",
-    }).format(timestamp);
+    return keptDateTimeFormat(locale, isSameDay
+      ? { hour: "numeric", minute: "2-digit" }
+      : { month: "numeric", day: "numeric" }).format(timestamp);
   } catch {
     return isSameDay
       ? timestamp.toLocaleTimeString()
@@ -1651,7 +1660,8 @@ type SearchOverlayProps = {
   open: boolean;
   transitionMode: SearchOverlayTransitionMode;
   onClose: () => void;
-  conversations: ConversationItem[];
+  conversations: ConversationChannelSummary[];
+  toConversationItem: (conversation: ConversationChannelSummary) => ConversationItem;
   copy: ReturnType<typeof getConversationDictionary>;
   onSelectConversation: (item: ConversationItem) => void;
   actionDisabled?: boolean;
@@ -1662,6 +1672,7 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
   transitionMode,
   onClose,
   conversations,
+  toConversationItem,
   copy,
   onSelectConversation,
   actionDisabled = false,
@@ -1771,16 +1782,21 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
     onClose();
   }, [blurInput, onClose, persistRecentSearch, query]);
 
+  const isSearching = normalizeSearchTerm(query) !== "";
+  const searchable = useMemo(
+    () => (isSearching ? conversations.map(toConversationItem) : []),
+    [conversations, isSearching, toConversationItem],
+  );
   const filtered = useMemo(() => {
     const normalizedQuery = normalizeSearchTerm(query).toLocaleLowerCase();
     if (!normalizedQuery) return [];
 
-    return conversations.filter(
+    return searchable.filter(
       (conversation) =>
         conversation.title.toLocaleLowerCase().includes(normalizedQuery)
         || conversation.preview.toLocaleLowerCase().includes(normalizedQuery),
     );
-  }, [conversations, query]);
+  }, [query, searchable]);
 
   const handleSubmit = useCallback((event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -2538,33 +2554,40 @@ export default function ConversationList({
     };
   }, [authenticatedUserId, goToExploreAfterSignUp, languageOnboardingPhase, sessionStatus]);
 
-  const conversationItems = useMemo(
-    () => sortConversationsForDisplay(conversations.filter(isChatListConversation), conversationSortMode).map((conversation) => (
-      mapConversationSummaryToItem(
-        conversation,
-        locale,
-        timeLabelsReady,
-        {
-          ...copy,
-          unreadMessagesLabel: copy.notificationsUnreadSectionLabel,
-        },
-        conversationLocalStats[conversation.id],
-        conversationInterimPreviews[conversation.id],
-      )
-    )).map((item) => (item.id === liveConversationId ? { ...item, sttLive: true } : item)),
-    [
-      liveConversationId,
-      conversationInterimPreviews,
-      conversationLocalStats,
-      conversationSortMode,
-      conversations,
-      copy,
+  const listedConversations = useMemo(
+    () => sortConversationsForDisplay(conversations.filter(isChatListConversation), conversationSortMode),
+    [conversationSortMode, conversations],
+  );
+  const toConversationItem = useCallback((conversation: ConversationChannelSummary): ConversationItem => {
+    const item = mapConversationSummaryToItem(
+      conversation,
       locale,
       timeLabelsReady,
-    ],
+      {
+        ...copy,
+        unreadMessagesLabel: copy.notificationsUnreadSectionLabel,
+      },
+      conversationLocalStats[conversation.id],
+      conversationInterimPreviews[conversation.id],
+    );
+    return item.id === liveConversationId ? { ...item, sttLive: true } : item;
+  }, [
+    liveConversationId,
+    conversationInterimPreviews,
+    conversationLocalStats,
+    copy,
+    locale,
+    timeLabelsReady,
+  ]);
+  // Only the rows that are drawn. An account in 813 rooms made all of them anew
+  // five times over to open one room, and again at every message in any of them:
+  // the phone stood still for half a second (owner, 2026-12-29).
+  const conversationItems = useMemo(
+    () => listedConversations.slice(0, conversationRowWindow).map(toConversationItem),
+    [conversationRowWindow, listedConversations, toConversationItem],
   );
 
-  const hasMoreConversationRows = conversationItems.length > conversationRowWindow;
+  const hasMoreConversationRows = listedConversations.length > conversationRowWindow;
   useEffect(() => {
     if (!hasMoreConversationRows) return;
     const sentinel = conversationRowWindowSentinelRef.current;
@@ -6182,7 +6205,8 @@ export default function ConversationList({
           open={showSearch}
           transitionMode={searchTransitionMode}
           onClose={() => closeSearchOverlay({ transitionMode: "animate", syncHistory: "back" })}
-          conversations={conversationItems}
+          conversations={listedConversations}
+          toConversationItem={toConversationItem}
           copy={copy}
           onSelectConversation={handleOpenConversation}
           actionDisabled={conversationSelectionDisabled}
@@ -6327,7 +6351,7 @@ export default function ConversationList({
             <div className="flex flex-col items-center py-16 text-gray-400">
               <Loader2 size={28} className="animate-spin" />
             </div>
-          ) : conversationItems.length === 0 ? (
+          ) : listedConversations.length === 0 ? (
             <div
               className="flex flex-col items-center px-6 py-16 text-center text-gray-400"
               style={{
@@ -6355,7 +6379,7 @@ export default function ConversationList({
             <div className="border-t border-gray-100">
               {/* Someone with only a room or two has nobody to talk to yet:
                   the way to bring a friend in sits right on top of the list. */}
-              {conversationItems.length <= INVITE_TICKET_BANNER_MAX_CONVERSATIONS ? (
+              {listedConversations.length <= INVITE_TICKET_BANNER_MAX_CONVERSATIONS ? (
                 <div className="border-b border-gray-100 px-4 py-3">
                   <button
                   type="button"
@@ -6368,7 +6392,7 @@ export default function ConversationList({
                 </button>
                 </div>
               ) : null}
-              {conversationItems.slice(0, conversationRowWindow).map((item) => (
+              {conversationItems.map((item) => (
                 <div key={item.id}>
                   <ConversationRow
                     item={item}
