@@ -650,7 +650,7 @@ const authOptionsBase: Omit<NextAuthOptions, "providers"> = {
       }
       // The app renews its session right after a phone check folded this
       // sign-in into another account (docs/one-account-per-person.md): from
-      // here on the session is that account's.
+      // here on the session is that account's. Also after a new name.
       if (trigger === "update" && typeof token.sub === "string" && token.sub.trim()) {
         const merged = await resolveMergedUser(token.sub.trim()).catch(() => null);
         if (merged) {
@@ -658,6 +658,10 @@ const authOptionsBase: Omit<NextAuthOptions, "providers"> = {
           token.email = normalizeEmail(merged.email) ?? undefined;
           token.name = normalizeName(merged.name) ?? "HashChat User";
           token.externalUserId = merged.externalUserId ?? undefined;
+        } else {
+          // Renewed after the name was typed in (@/lib/account-name-step).
+          const named = await prisma.user.findUnique({ where: { id: token.sub.trim() }, select: { name: true } }).catch(() => null);
+          token.name = normalizeName(named?.name) ?? token.name;
         }
       }
       if (typeof user?.email === "string") {

@@ -7084,3 +7084,13 @@ Owner: "실 사용자간 대화량도 보여줘. 근데 사용량/성능에서 �
   - Someone every account sleeps on or skips hears from one of them the same night: at once when they wrote to two or more, after two hours when a member of under 14 days wrote to one. Before, this waited for the morning.
   - A night reply is a few words, starts no new topic, does not bring up being awake or sleepy, and does not say good night twice. Follow-ups and first messages of operator accounts still wait until they are up.
   - Replayed on the times of the last ten nights (no texts read): about 160 of 176 people would have heard back the same night, 39 of the 42 who joined that day.
+
+## 2026-12-30-name-after-phone-sign-up — 전화번호로 가입하면 이름을 묻는다
+
+- 대표: "전화번호로 가입한 사람한테도 이름을 묻는 단계를 하나 추가할까? 전화번호로 묻고 나서 그냥 폼 하나만 있는 화면을 만드는 거야. 그 화면에서 … 바로 자동으로 포커스 돼서 키보드 올라와야 되고, … 다음으로 넘어가기 버튼이라든지 그런 게 가리면 안 되고, 바깥 부분 누르면 키보드 내려가야 되고 …"
+- 애플, 구글, 이메일은 이름이 같이 오지만 번호에는 이름이 없어 "HashChat User"로 남았다. 이날 그런 계정이 17개였고 모두 번호로 가입한 사람이다.
+- 인증번호를 맞히면 곧바로 이름 칸 하나만 있는 화면이 뜬다 (`src/components/onboarding/name-step.tsx`). 건너뛰기는 없다. 저장하면 앱이 열린다. 이미 이름이 있는 사람이 번호로 로그인하면 묻지 않는다.
+- 이 화면에서 앱을 껐거나 전에 이름 없이 가입한 사람은 다음에 앱을 열 때 묻는다 (`name-step-host.tsx`, `src/lib/account-name-step.ts`).
+- 키보드: 저절로 올라온다. 버튼은 늘 키보드 바로 위에 있다. 칸 밖을 누르면 내려간다. 버튼을 눌러도 먼저 내려가지 않는다. 키보드의 완료 키로도 저장된다. 저장에 실패하면 적은 이름과 키보드가 그대로 남는다.
+- 연락처 화면과 "알림 켜기"는 이름을 적은 뒤에 뜬다. 번호 로그인은 이제 이 화면 아래에서 홈을 먼저 열지 않는다 (`src/lib/phone-code-sign-in.ts`): 가입 직후 한 번만 보이는 것들이 이름 화면 뒤에서 지나가 버리기 때문이다.
+- 갤럭시 S9에서 찾은 것: 인증번호 칸을 보이려고 크롬이 화면을 아래로 옮긴 채여서 제목과 입력칸이 위로 잘렸다. 화면을 지금 보이는 영역의 맨 위에 맞춘다.

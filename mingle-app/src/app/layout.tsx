@@ -28,6 +28,7 @@ import LastSignInMethodRecorder from "@/components/last-sign-in-method-recorder"
 import { AuthSessionProvider } from "@/components/auth-session-provider";
 import MobileCanvasShell from "@/components/mobile-canvas-shell";
 import OnBody from "@/components/on-body";
+import NameStepHost from "@/components/onboarding/name-step-host";
 import NativeBannerRouteGuard from "@/components/native-banner-route-guard";
 import UiDiagnosticsProbe from "@/components/ui-diagnostics-probe";
 import HydrationMark from "@/components/hydration-mark";
@@ -181,6 +182,7 @@ export default async function RootLayout({
                   <FirstMessageGate />
                   <DmOpenCoinsGate />
                   <PushPermissionPrompt />
+                  <NameStepHost />
                   <NativeShareInboxReceiver />
                 </OnBody>
                 {/* These three go to <body> by themselves. */}
