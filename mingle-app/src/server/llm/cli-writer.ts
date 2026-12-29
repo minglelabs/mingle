@@ -8,8 +8,10 @@ import { prisma } from '@/lib/prisma'
  * `app_llm_cli_jobs` and waits; `scripts/claude-cli-writer.mts` on the Mac
  * takes it, runs `claude -p` and writes the answer back.
  *
- * Someone is waiting for each of these, so the server never waits long: with
- * no sign of the Mac, or no answer in time, the caller's API model writes it.
+ * While the Mac is off or asleep a reply waits until it is back (owner,
+ * 2026-12-29: "맥이 꺼지거나 잠들면 대답을 켜질때까지 늦게 하는거로 하자"). Only when it
+ * has been gone for `CLI_GONE_MS`, or this one reply cannot be had from the
+ * CLI, does the API write it (Claude Haiku 5.5): `planCliReply`.
  * A row holds members' words and is deleted as soon as it is answered or given up.
  */
 export const CLI_WRITER_KEY = 'claude_cli_writer'
@@ -17,6 +19,10 @@ export const CLI_WRITER_KEY = 'claude_cli_writer'
 export const CLI_BEAT_MS = 15_000
 /** … and counts as gone this long after its last word. */
 export const CLI_ALIVE_MS = 45_000
+/** Gone this long, the API answers; also the longest one reply waits past its time. */
+export const CLI_GONE_MS = 2 * 60 * 60_000
+/** The CLI had this many goes at one reply and never wrote a usable one. */
+export const CLI_MAX_MISSES = 3
 /** A request nobody took by now will not be taken. */
 export const CLI_CLAIM_WAIT_MS = 8_000
 export const CLI_ANSWER_WAIT_MS = 45_000
@@ -26,12 +32,64 @@ const POLL_MS = 500
 
 export type CliTextRequest = { instructions: string; input: unknown; schema: unknown; effort: string }
 
-export async function cliWriterAlive(now: Date = new Date()): Promise<boolean> {
-  const row = await prisma.adminSetting.findUnique({ where: { key: CLI_WRITER_KEY }, select: { value: true } })
-  const seen = (row?.value as { seenAt?: unknown } | null)?.seenAt
+/** `away`: off, asleep or resting after failures, for less than `CLI_GONE_MS`. `gone`: longer, or never there. */
+export async function cliWriterState(now: Date = new Date()): Promise<'alive' | 'away' | 'gone'> {
+  const row = await prisma.adminSetting.findUnique({ where: { key: CLI_WRITER_KEY }, select: { value: true, updatedAt: true } })
+  if (!row) return 'gone'
+  const seen = (row.value as { seenAt?: unknown } | null)?.seenAt
   const age = typeof seen === 'string' ? now.getTime() - Date.parse(seen) : NaN
   // The two clocks may differ a little.
-  return age > -CLI_ALIVE_MS && age < CLI_ALIVE_MS
+  if (age > -CLI_ALIVE_MS && age < CLI_ALIVE_MS) return 'alive'
+  // The row's own time says when the Mac last said anything, also its goodbye.
+  return now.getTime() - row.updatedAt.getTime() < CLI_GONE_MS ? 'away' : 'gone'
+}
+
+const MISSES_KEY = Symbol.for('mingle.claudeCli.misses.v1')
+const MAX_TRACKED_MISSES = 2_000
+
+/** reply key -> times the CLI took it and wrote nothing usable (process-local). */
+function missesByReply(): Map<string, number> {
+  const holder = globalThis as typeof globalThis & { [MISSES_KEY]?: Map<string, number> }
+  holder[MISSES_KEY] ??= new Map()
+  return holder[MISSES_KEY]
+}
+
+/** Who writes this reply now: the CLI, the API, or nobody yet. `waitedMs`: how long past its time it is. Never throws. */
+export async function planCliReply(key: string, waitedMs: number, now: Date = new Date()): Promise<'cli' | 'api' | 'later'> {
+  try {
+    const misses = missesByReply().get(key) ?? 0
+    const late = waitedMs >= CLI_GONE_MS
+    if (misses >= CLI_MAX_MISSES || (misses > 0 && late)) return 'api'
+    const state = await cliWriterState(now)
+    if (state === 'alive') return 'cli'
+    return state === 'gone' || late ? 'api' : 'later'
+  } catch {
+    return 'later'
+  }
+}
+
+/** The CLI wrote nothing this time; the reply is tried again on a later run. */
+export class CliReplyMissed extends Error {
+  readonly code = 'cli_missed'
+
+  constructor(readonly reason: string) {
+    super('cli_missed')
+    this.name = 'CliReplyMissed'
+  }
+}
+
+/** Counts a miss, unless the Mac simply was not there to take it. */
+export function noteCliMiss(key: string, error: CliReplyMissed): void {
+  if (error.reason === 'not_there') return
+  const map = missesByReply()
+  const misses = (map.get(key) ?? 0) + 1
+  map.delete(key)
+  map.set(key, misses)
+  while (map.size > MAX_TRACKED_MISSES) map.delete(map.keys().next().value as string)
+}
+
+export function __resetCliMissesForTests(): void {
+  missesByReply().clear()
 }
 
 /** Called by the Mac; `seenAt: null` says at once that it stopped. */
@@ -40,15 +98,15 @@ export async function markCliWriter(seenAt: Date | null): Promise<void> {
   await prisma.adminSetting.upsert({ where: { key: CLI_WRITER_KEY }, create: { key: CLI_WRITER_KEY, value }, update: { value } })
 }
 
-/** The answer's JSON text, or null when the CLI did not write one. Never throws. */
+/** The answer's JSON text. Throws `CliReplyMissed` when the CLI did not write one. */
 export async function requestCliText(
   request: CliTextRequest,
   options: { pollMs?: number; claimWaitMs?: number; answerWaitMs?: number } = {},
-): Promise<string | null> {
+): Promise<string> {
   let id: string | null = null
   let reason = 'timeout'
   try {
-    if (!(await cliWriterAlive())) return null
+    if ((await cliWriterState()) !== 'alive') throw new CliReplyMissed('not_there')
     const started = Date.now()
     id = (await prisma.llmCliJob.create({
       data: {
@@ -68,15 +126,15 @@ export async function requestCliText(
         break
       }
       if (job.state === 'waiting' && Date.now() - started >= (options.claimWaitMs ?? CLI_CLAIM_WAIT_MS)) {
-        reason = 'not_taken'
+        reason = 'not_there'
         break
       }
     }
   } catch (error) {
-    reason = error instanceof Error ? error.name : 'unknown'
+    reason = error instanceof CliReplyMissed ? error.reason : error instanceof Error ? error.name : 'unknown'
   } finally {
     if (id) await prisma.llmCliJob.deleteMany({ where: { id } }).catch(() => {})
   }
-  console.warn('[claude-cli] left_to_api', { reason })
-  return null
+  console.warn('[claude-cli] missed', { reason })
+  throw new CliReplyMissed(reason)
 }

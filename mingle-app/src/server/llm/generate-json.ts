@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { GoogleGenerativeAI, type ResponseSchema } from '@google/generative-ai'
 import { chatgptPoolChat, chatgptPoolKey } from '@/server/chatgpt-pool/client'
-import { requestCliText } from '@/server/llm/cli-writer'
+import { CliReplyMissed, requestCliText } from '@/server/llm/cli-writer'
 import { handoffDir, requestHandoff } from '@/server/llm/handoff'
 import { isOpenAITextModel, OPENAI_TEXT_MODEL, OpenAIChatError, openaiChat } from '@/server/llm/openai-chat'
 
@@ -26,7 +26,7 @@ export const DEFAULT_JSON_MODEL = OPENAI_TEXT_MODEL
  * Every operator text (posts, comments, replies to real people, chat
  * replies, persona drafts, translations) and Hamzzi run on Claude Haiku 5.5
  * on the Anthropic API (owner, 2026-12-29; Opus 5.6 before) whenever Claude
- * Code on the staff Mac does not write it (./cli-writer.ts for chat,
+ * Code on the staff Mac has been gone too long to write it (./cli-writer.ts for chat,
  * operator-automation/claude-code-writer.ts for posts and comments), never the
  * ChatGPT pool (staff decided 2026-11-22; the pool only draws photos).
  */
@@ -77,8 +77,9 @@ export type GenerateJsonRequest<T> = {
   /** `direct`: skip the ChatGPT pool and call the model's own API even when CHATGPT_POOL_KEY is set. */
   provider?: 'direct'
   /**
-   * `claude-cli`: written by the Claude CLI on the staff Mac (Opus 5.6) while
-   * that is up; `model` on its API only writes what the CLI did not.
+   * `claude-cli`: written by the Claude CLI on the staff Mac (Opus 5.6) and by
+   * nothing else: throws `CliReplyMissed` when it did not. The caller decides
+   * between this and the API first (`planCliReply`).
    */
   writer?: 'claude-cli'
 }
@@ -260,30 +261,25 @@ async function generateJsonWithHandoff<T>(request: GenerateJsonRequest<T>, dir: 
   return parseAndValidate(answer, request.validate)
 }
 
-/** The CLI's checked answer, or null when the API has to write it after all. */
-async function generateJsonWithCli<T>(request: GenerateJsonRequest<T>): Promise<{ value: T } | null> {
+async function generateJsonWithCli<T>(request: GenerateJsonRequest<T>): Promise<T> {
   const answer = await requestCliText({
     instructions: `${request.instructions.trim()}\n\n${DATA_RULE}`,
     input: request.input ?? null,
     schema: toClaudeJsonSchema(request.responseSchema),
     effort: request.effort ?? 'low',
   })
-  if (answer === null) return null
   try {
-    return { value: parseAndValidate(answer, request.validate) }
+    return parseAndValidate(answer, request.validate)
   } catch {
     console.warn('[claude-cli] unusable_answer')
-    return null
+    throw new CliReplyMissed('unusable')
   }
 }
 
 export async function generateJson<T>(request: GenerateJsonRequest<T>): Promise<T> {
   const handoff = handoffDir()
   if (handoff) return generateJsonWithHandoff(request, handoff)
-  if (request.writer === 'claude-cli') {
-    const written = await generateJsonWithCli(request)
-    if (written) return written.value
-  }
+  if (request.writer === 'claude-cli') return generateJsonWithCli(request)
   if (request.provider !== 'direct' && resolveJsonProvider() === 'chatgpt-pool') return generateJsonWithPool(request)
   const modelId = resolveJsonModel(request.model)
   if (isClaudeModel(modelId)) return generateJsonWithClaude(request, modelId)

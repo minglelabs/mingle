@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { writeAdminAudit } from '@/server/admin/audit'
 import type { AdminContext } from '@/server/admin/guard'
+import { CliReplyMissed, noteCliMiss, planCliReply } from '@/server/llm/cli-writer'
 import { sendOperatorMessage } from '@/server/operator-inbox/send'
 import { seededRandom } from '@/server/operator-avatars/taxonomy'
 import { sqlUtcTimestamp } from '@/server/operator-posts/sql'
@@ -46,6 +47,8 @@ import { operatorSleepState, sleepAdjustedDue, sleptOnSkips } from './sleep'
  * - The request id is derived from the answered message, so two runs (or two
  *   replicas) can never answer the same message twice.
  * - A message that fails 3 times in this process is left to staff.
+ * - While the staff Mac that writes them is off or asleep, due messages wait
+ *   for it, about two hours at most (`llm/cli-writer.ts`); no attempt is used.
  */
 export const AUTO_REPLY_MAX_ROOMS_PER_RUN = 20
 /** Rooms read per run to find the due ones: most waiting rooms are not due yet. */
@@ -92,6 +95,8 @@ export type AutoReplyCandidate = {
   locationCountry?: string | null
   /** It came due while the account slept: answered as a morning reply. */
   sleptOn?: boolean
+  /** When the answer was due: how long it has waited for the staff Mac since. */
+  dueAt?: Date
 }
 
 /** Whether this message, if answered, is answered within 1-3 minutes: a first message in the room, or a member of under a day. */
@@ -219,6 +224,8 @@ export type AutoReplyRunSummary = {
   declined: number
   skipped: number
   failed: number
+  /** Due, but the staff Mac that writes them is off or asleep. */
+  waiting: number
 }
 
 const STATE_KEY = Symbol.for('mingle.operatorAutoReply.attempts.v1')
@@ -352,12 +359,14 @@ async function latestMessageId(sessionKey: string): Promise<string | null> {
   return latest?.id ?? null
 }
 
-type Outcome = 'sent' | 'declined' | 'skipped' | 'failed'
+type Outcome = 'sent' | 'declined' | 'skipped' | 'failed' | 'waiting'
 
 /** Answer one candidate. Never throws. */
 export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: Date = new Date()): Promise<Outcome> {
   const used = attemptsByMessage().get(candidate.messageId) ?? 0
   if (used >= AUTO_REPLY_MAX_ATTEMPTS) return 'skipped'
+  const plan = await planCliReply(candidate.messageId, candidate.dueAt ? now.getTime() - candidate.dueAt.getTime() : 0, now)
+  if (plan === 'later') return 'waiting'
   recordAttempt(candidate.messageId, used + 1)
   try {
     const context = await loadAutoReplyContext({
@@ -370,7 +379,7 @@ export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: D
       return 'skipped'
     }
     const model = resolveAutoReplyModel()
-    const text = await generateAutoReply(context, { model, sleptOn: candidate.sleptOn === true })
+    const text = await generateAutoReply(context, { model, sleptOn: candidate.sleptOn === true, writer: plan === 'cli' ? 'claude-cli' : undefined })
     if (!text) {
       // The model left this one to staff; do not ask again.
       recordAttempt(candidate.messageId, AUTO_REPLY_MAX_ATTEMPTS)
@@ -399,11 +408,16 @@ export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: D
         fast: autoReplyFastPath(candidate),
         rescue: candidate.rescue === true,
         sleptOn: candidate.sleptOn === true,
-        model,
+        model: plan === 'cli' ? 'claude-cli' : model,
       },
     })
     return 'sent'
   } catch (error) {
+    if (error instanceof CliReplyMissed) {
+      noteCliMiss(candidate.messageId, error)
+      recordAttempt(candidate.messageId, used)
+      return 'waiting'
+    }
     // Never the message text: the code or error name only.
     console.warn('[operator-auto-reply] reply_failed', {
       conversationId: candidate.conversationId,
@@ -418,7 +432,7 @@ export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: D
 export async function runOperatorAutoReplies(options: { now?: () => Date } = {}): Promise<AutoReplyRunSummary> {
   const now = options.now ?? (() => new Date())
   const settings = await getAutoReplySettings()
-  const summary: AutoReplyRunSummary = { enabled: settings.enabled, candidates: 0, ignored: 0, rescued: 0, sent: 0, declined: 0, skipped: 0, failed: 0 }
+  const summary: AutoReplyRunSummary = { enabled: settings.enabled, candidates: 0, ignored: 0, rescued: 0, sent: 0, declined: 0, skipped: 0, failed: 0, waiting: 0 }
   if (!settings.enabled || !settings.enabledAt) return summary
 
   const checkedAt = now()
@@ -430,9 +444,13 @@ export async function runOperatorAutoReplies(options: { now?: () => Date } = {})
   const due = waiting.filter((candidate) => isAutoReplyDue(candidate, checkedAt, settings.delayMinutes))
   const answered = due
     .filter((candidate) => !autoReplyLeftUnanswered(candidate, settings.delayMinutes))
-    .map((candidate) => ({ ...candidate, sleptOn: autoReplyDueAt(candidate, settings.delayMinutes).sleptOn }))
+    .map((candidate) => ({ ...candidate, ...autoReplyDueAt(candidate, settings.delayMinutes) }))
   const rescued = autoReplyRescues(waiting, checkedAt, settings.delayMinutes)
-    .map((candidate) => ({ ...candidate, rescue: true, sleptOn: autoReplyDueAt(candidate, settings.delayMinutes).sleptOn }))
+    .map((candidate) => {
+      const { dueAt, sleptOn } = autoReplyDueAt(candidate, settings.delayMinutes)
+      // A rescue comes well after the time it was first due.
+      return { ...candidate, rescue: true, sleptOn, dueAt: new Date(dueAt.getTime() + AUTO_REPLY_RESCUE_SINGLE_WAIT_MS) }
+    })
   const candidates = [...answered, ...rescued]
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
     .slice(0, AUTO_REPLY_MAX_ROOMS_PER_RUN)

@@ -11,7 +11,7 @@ import { prisma } from '@/lib/prisma'
  * the server writes everything on time again.
  *
  * Chat replies and Hamzzi are not part of this: someone waits for them, so
- * each goes to the Claude CLI at once (src/server/llm/cli-writer.ts).
+ * each goes to the Claude CLI the moment it is due (src/server/llm/cli-writer.ts).
  */
 export const CLAUDE_CODE_WRITER_KEY = 'operator_claude_code_writer'
 /** One run every two hours, plus the scheduler's delay and the run itself. */

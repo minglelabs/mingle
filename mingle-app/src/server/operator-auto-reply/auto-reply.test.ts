@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
   send: vi.fn(),
   generateJson: vi.fn(),
+  plan: vi.fn(),
 }))
 
 vi.mock('@/lib/prisma', () => ({
@@ -24,6 +25,7 @@ vi.mock('@/lib/prisma', () => ({
     $queryRaw: mocks.queryRaw,
   },
 }))
+vi.mock('@/server/llm/cli-writer', async (original) => ({ ...(await original<object>()), planCliReply: mocks.plan }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: mocks.audit }))
 vi.mock('@/server/operator-inbox/send', () => ({ sendOperatorMessage: mocks.send }))
 vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: mocks.generateJson }))
@@ -42,6 +44,7 @@ import {
   AUTO_REPLY_MAX_WIDTH,
   type AutoReplyContext,
 } from './generate'
+import { CliReplyMissed } from '@/server/llm/cli-writer'
 import { describeLocalTime } from './sleep'
 import { normalizeAutoReplySettings, parseAutoReplyDelayMinutes, updateAutoReplySettings } from './settings'
 import {
@@ -229,6 +232,7 @@ describe('auto-reply worker', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     __resetAutoReplyAttemptsForTests()
+    mocks.plan.mockResolvedValue('api')
     mocks.userFindFirst.mockResolvedValue({
       name: 'Mina', handle: 'mina', bio: null, birthDate: null, nationality: null, locationCity: null, locationCountry: null, primaryLanguages: ['pt'], createdAt: NOW,
     })
@@ -395,6 +399,24 @@ describe('auto-reply worker', () => {
     expect(await autoReplyToCandidate(candidate, NOW)).toBe('skipped')
     expect(mocks.generateJson).toHaveBeenCalledTimes(1)
     expect(mocks.send).not.toHaveBeenCalled()
+  })
+
+  // Owner, 2026-12-29: "맥이 꺼지거나 잠들면 대답을 켜질때까지 늦게 하는거로 하자".
+  it('waits for the staff Mac without using up an attempt, then has the CLI write it', async () => {
+    mocks.settingFindUnique.mockResolvedValue({ value: { enabled: true, delayMinutes: 5, enabledAt: '2026-10-02T09:00:00.000Z' } })
+    mocks.queryRaw.mockResolvedValue([candidate])
+    mocks.plan.mockResolvedValue('later')
+    for (let i = 0; i < 5; i += 1) expect(await runOperatorAutoReplies({ now: () => NOW })).toMatchObject({ candidates: 1, waiting: 1, failed: 0 })
+    expect(mocks.generateJson).not.toHaveBeenCalled()
+    // How long past its due time it is goes along, so one reply never waits for ever.
+    expect(mocks.plan.mock.calls[0]).toEqual(['msg9', expect.any(Number), NOW])
+    expect(mocks.plan.mock.calls[0][1]).toBeGreaterThan(0)
+
+    mocks.plan.mockResolvedValue('cli')
+    mocks.generateJson.mockRejectedValueOnce(new CliReplyMissed('failed'))
+    expect(await autoReplyToCandidate(candidate, NOW)).toBe('waiting')
+    expect(await autoReplyToCandidate(candidate, NOW)).toBe('sent')
+    expect(mocks.generateJson.mock.calls.at(-1)![0]).toMatchObject({ writer: 'claude-cli' })
   })
 
   it('gives up on a message after three failures', async () => {

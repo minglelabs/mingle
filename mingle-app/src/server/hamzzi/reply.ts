@@ -140,7 +140,7 @@ export function validateHamzziReply(value: unknown): RawReply {
 type GenerateFn = <T>(request: GenerateJsonRequest<T>) => Promise<T>
 
 /** One model call. Throws `LlmError`; an empty `text` means "leave this one alone". */
-export async function generateHamzziReply(context: HamzziReplyContext, deps: { generate?: GenerateFn } = {}): Promise<HamzziReply> {
+export async function generateHamzziReply(context: HamzziReplyContext, deps: { generate?: GenerateFn; writer?: 'claude-cli' } = {}): Promise<HamzziReply> {
   const generate = deps.generate ?? generateJson
   const raw = await generate({
     instructions: HAMZZI_SYSTEM_PROMPT,
@@ -149,7 +149,7 @@ export async function generateHamzziReply(context: HamzziReplyContext, deps: { g
     validate: validateHamzziReply,
     model: process.env.HAMZZI_REPLY_MODEL?.trim() || HAMZZI_DEFAULT_MODEL,
     provider: 'direct',
-    writer: 'claude-cli',
+    writer: deps.writer,
     temperature: 0.8,
     maxOutputTokens: 1024,
     timeoutMs: CALL_TIMEOUT_MS,

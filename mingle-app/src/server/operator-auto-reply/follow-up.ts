@@ -4,6 +4,7 @@ import { writeAdminAudit } from '@/server/admin/audit'
 import type { AdminContext } from '@/server/admin/guard'
 import { sendOperatorMessage } from '@/server/operator-inbox/send'
 import { sqlUtcTimestamp } from '@/server/operator-posts/sql'
+import { CliReplyMissed, noteCliMiss, planCliReply } from '@/server/llm/cli-writer'
 import { generateAutoReply, loadAutoReplyContext, resolveAutoReplyModel } from './generate'
 import { getAutoReplySettings } from './settings'
 import { operatorSleepState } from './sleep'
@@ -161,11 +162,15 @@ async function latestMessageId(sessionKey: string): Promise<string | null> {
 export type FollowUpRunSummary = { enabled: boolean; candidates: number; sent: number; skipped: number; failed: number }
 
 async function followUpOne(candidate: FollowUpCandidate, now: Date): Promise<'sent' | 'skipped' | 'failed'> {
+  const cliKey = `follow-up:${candidate.latestMessageId}`
   try {
+    // Nobody waits for this one: while the staff Mac is off it is looked at again on a later run.
+    const plan = await planCliReply(cliKey, 0, now)
+    if (plan === 'later') return 'skipped'
     const context = await loadAutoReplyContext({ operatorUserId: candidate.operatorUserId, sessionKey: candidate.sessionKey, now })
     if (!context) return 'skipped'
     const model = resolveAutoReplyModel()
-    const text = await generateAutoReply(context, { model, followUp: true })
+    const text = await generateAutoReply(context, { model, followUp: true, writer: plan === 'cli' ? 'claude-cli' : undefined })
     if (!text) return 'skipped'
     // Someone wrote while the model was thinking: the room is not quiet any more.
     if ((await latestMessageId(candidate.sessionKey)) !== candidate.latestMessageId) return 'skipped'
@@ -181,10 +186,14 @@ async function followUpOne(candidate: FollowUpCandidate, now: Date): Promise<'se
       operatorUserId: candidate.operatorUserId,
       targetType: 'message',
       targetId: result.messageId,
-      metadata: { conversationId: candidate.conversationId, quietMs: now.getTime() - new Date(candidate.latestAt).getTime(), model },
+      metadata: { conversationId: candidate.conversationId, quietMs: now.getTime() - new Date(candidate.latestAt).getTime(), model: plan === 'cli' ? 'claude-cli' : model },
     })
     return 'sent'
   } catch (error) {
+    if (error instanceof CliReplyMissed) {
+      noteCliMiss(cliKey, error)
+      return 'skipped'
+    }
     console.warn('[operator-follow-up] failed', {
       conversationId: candidate.conversationId,
       error: error instanceof Error ? (error as { code?: string }).code ?? error.name : 'unknown',

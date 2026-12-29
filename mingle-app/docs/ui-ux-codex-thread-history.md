@@ -6811,3 +6811,10 @@ Owner: "시점만 옮겨줘. 1번으로 하는게 어때? 아니면 답장 받�
 - The store's rating sheet now comes when a member leaves a one-to-one room for the chat list and the other person has answered them there (first reply). Before: 20 s after a launch, 2 days after joining, 10 messages sent.
 - Not on sending: nobody has answered yet, and iOS shows the sheet at most 3 times a year. Automatic greetings and official accounts do not count as a reply; operator accounts do.
 - One prompt at a time: the notification sheet and the contact screen go first, then the rating comes after the next room. Still once per 90 days, and no Hash for a rating (both stores forbid it).
+
+## 2026-12-29 — Chat replies wait for the staff Mac
+
+Owner: "맥이 꺼지거나 잠들면 대답을 켜질때까지 늦게 하는거로 하자. 그리고 너무 오랫동안 맥이 꺼져 있으면, API가 답하되 haiku 5.5로 답하자."
+
+- Replies of operator accounts and Hamzzi that come due while the Mac is off or asleep wait and go out when it is back. Before, the API wrote them at once.
+- "Too long" is 2 hours: from then on Claude Haiku 5.5 on the API answers, on time, until the Mac is back. One reply is never more than 2 hours past its time because of the Mac, and a reply the CLI failed at three times also goes to the API.
