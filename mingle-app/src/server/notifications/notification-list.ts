@@ -14,6 +14,7 @@
  * carries its badge flag so the panel labels it.
  */
 
+import { resolveNationalityCountry } from "@/lib/nationality";
 import { isTeamNotificationType } from "@/lib/user-notification-types";
 import {
   serializeListUserIdentity,
@@ -22,7 +23,13 @@ import {
 } from "@/server/identity/list-user-identity";
 
 /** An actor on the wire: badge flags (official / operator) only when true. */
-export type NotificationActor = ListUserIdentity<string | null>;
+export type NotificationActor = ListUserIdentity<string | null> & {
+  /** The flag on the photo (their own choice, else the one of their first language). Absent when unknown. */
+  nationalityCountry?: string;
+};
+
+/** Selected next to `USER_IDENTITY_SELECT` for the flag on the actor's photo. */
+export const NOTIFICATION_ACTOR_FLAG_SELECT = { nationalityCountry: true, primaryLanguages: true } as const;
 
 export type RawNotificationRow = {
   id: string;
@@ -35,8 +42,11 @@ export type RawNotificationRow = {
   targetId?: string | null;
   readAt: Date | string | null;
   createdAt: Date | string;
-  /** Selected with `USER_IDENTITY_SELECT`; extra columns are dropped. Null for a team notification. */
-  actor: ListUserIdentityRow<string | null> | null;
+  /** Selected with `USER_IDENTITY_SELECT` + `NOTIFICATION_ACTOR_FLAG_SELECT`; extra columns are dropped. Null for a team notification. */
+  actor: (ListUserIdentityRow<string | null> & {
+    nationalityCountry?: string | null;
+    primaryLanguages?: string[];
+  }) | null;
 };
 
 export type NotificationListItem = {
@@ -68,7 +78,8 @@ export type NotificationListItem = {
 const GROUPED_TYPES = new Set(["post_like", "comment_like"]);
 
 function serializeActor(actor: NonNullable<RawNotificationRow["actor"]>): NotificationActor {
-  return serializeListUserIdentity(actor);
+  const country = resolveNationalityCountry(actor.nationalityCountry ?? null, actor.primaryLanguages ?? []);
+  return { ...serializeListUserIdentity(actor), ...(country ? { nationalityCountry: country } : {}) };
 }
 const MAX_ACTORS_PER_GROUP = 3;
 

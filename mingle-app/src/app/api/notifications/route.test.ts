@@ -257,7 +257,9 @@ describe("/api/notifications route", () => {
 
     expect(body.notifications[0].actors).toEqual([{ id: "op", handle: "op.h", name: "op", image: null }]);
     expect(body.notifications[1].actors).toEqual([{ id: "member", handle: "member.h", name: "member", image: null }]);
-    expect(mockNotificationFindMany.mock.calls[0][0].select.actor).toEqual({ select: USER_IDENTITY_SELECT });
+    expect(mockNotificationFindMany.mock.calls[0][0].select.actor).toEqual({
+      select: { ...USER_IDENTITY_SELECT, nationalityCountry: true, primaryLanguages: true },
+    });
   });
 
   it("requires an authenticated viewer when marking read", async () => {
