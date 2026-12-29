@@ -38,6 +38,10 @@ export function feedSourceCacheKey(source: FeedSource): string {
       return `author:${source.authorId}`;
     case "search":
       return `search:${source.query}`;
+    case "mine":
+      return `mine:${source.section}`;
+    case "post":
+      return "post";
   }
 }
 

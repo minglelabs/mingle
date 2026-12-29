@@ -18,10 +18,10 @@ type FeedViewerClientProps = {
 };
 
 /**
- * Host for the author / search viewer: the same cards and the same glass tab
- * bar as the home feed, without the feed header. `router.back()` (the back
- * chevron, native back gesture / hardware back) returns to the profile grid or
- * search results the viewer was opened from.
+ * Host for the post viewer: the same cards and the same glass tab bar as the
+ * home feed, without the feed header. `router.back()` (the back chevron, native
+ * back gesture / hardware back) returns to the grid, the search results or the
+ * notifications the viewer was opened from.
  */
 export default function FeedViewerClient({ locale, source, startPostId, tabBar, menuLabel, dictionary, appleOAuthEnabled, googleOAuthEnabled }: FeedViewerClientProps) {
   return (

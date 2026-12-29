@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Opens and leaves rooms and the profile of a new follower the way the app
- * does, in a real browser engine, and fails when one does not open or lies
- * hidden behind another screen, the way back does not lead to the screen
- * before it, or either of them asks the server for the page again.
+ * Opens and leaves rooms, the profile of a new follower, the notifications and
+ * the lists of the My page menu the way the app does, in a real browser engine,
+ * and fails when one does not open or lies hidden behind another screen, the
+ * way back does not lead to the screen before it, or either of them asks the
+ * server for the page again.
  *
- *   node scripts/qa-room-navigation.mjs [--base <url>] [--engine webkit|chrome]
+ *   node scripts/qa-room-navigation.mjs [--base <url>] [--engine webkit|chrome] [--only <part of a name>]
  *
  * webkit is the engine of the iPhone app, chrome (the installed Google Chrome)
  * the one of the Android app. The server's page is turned into the one a
@@ -20,7 +21,8 @@
  * Why it exists: the same complaint (a notification that opens nothing, a
  * swipe back that stops halfway or shows the room again) came back several
  * times, each time from another cause (docs/ui-ux-codex-thread-history.md,
- * 2026-12-24-notification-tap-and-back, 2026-12-24-follower-over-the-screen).
+ * 2026-12-24-notification-tap-and-back, 2026-12-24-follower-over-the-screen,
+ * 2026-12-29 My page lists and the way back to the notifications).
  */
 import { createRequire } from 'node:module'
 import { WEBVIEW_NAVIGATION_BRIDGE_SCRIPT } from '../rn/src/nativeNavigationBridge.ts'
@@ -78,6 +80,26 @@ const FOLLOWER_POST = {
   likedByMe: false, followingAuthor: false, isMine: false, publishedAt: new Date().toISOString(),
   visibility: 'public', deletedAt: null,
 }
+const COMMENT = {
+  id: 'comment_new', postId: 'post_talked', authorId: FOLLOWER.id, parentId: null, replyToUserId: null, bodyVersion: 1,
+  sourceText: 'what a view', sourceLanguage: 'en', image: null, displayText: null, displayLanguage: 'en',
+  translationState: 'same_language', likeCount: 0, isDeleted: false, edited: false, createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(), author: { id: FOLLOWER.id, handle: FOLLOWER.handle, name: FOLLOWER.name, image: null },
+  replyToUser: null, replyCount: 0, liked: false, replies: [],
+}
+/** Enough of them to scroll: the three that are opened come in the middle. */
+const NOTIFICATIONS = Array.from({ length: 40 }, (_, index) => {
+  const [type, postId, commentId] = {
+    19: ['follow', null, null], 20: ['post_like', 'post_liked', null], 21: ['comment', COMMENT.postId, COMMENT.id],
+  }[index] ?? ['post_like', `post_other_${index}`, null]
+  const isNina = index >= 19 && index <= 21
+  const actor = isNina ? FOLLOWER : { id: `user_${index}`, handle: `person.${index}`, name: `Person ${index}` }
+  return {
+    id: `note_${index}`, type, postId, commentId, isRead: true, createdAt: new Date(Date.now() - index * 3_600_000).toISOString(),
+    actors: [{ id: actor.id, handle: actor.handle, name: actor.name, image: null }], actorCount: 1,
+    groupKey: `row:note_${index}`, actorIds: [actor.id], isFollowing: false,
+  }
+})
 const CALL = {
   id: 'call_new', status: 'ringing', role: 'author', conversationId: 'roomCall',
   ringEndsAt: new Date(Date.now() + 600_000).toISOString(),
@@ -107,7 +129,7 @@ async function answerAsSignedIn(route, listIsLate) {
 }
 
 /** Runs in the page before any of its own scripts. */
-function signedInPage({ listed, known, follower, post, call, session, noNavigationApi, coldStartPath }) {
+function signedInPage({ listed, known, follower, post, comment, notifications, call, session, noNavigationApi, coldStartPath }) {
   const day = new Date().toISOString().slice(0, 10)
   for (const [key, value] of Object.entries({
     'mingle_demo_language_onboarding_confirmed_v1': '1',
@@ -117,9 +139,12 @@ function signedInPage({ listed, known, follower, post, call, session, noNavigati
     'mingle.pushPrompt.asked': '1',
     'mingle.pushPrompt.deviceRegistered': '1',
     'mingle.webInstallPrompt.day': day,
+    'mingle:feed-swipe-hint-done': '1',
   })) localStorage.setItem(key, value)
   if (noNavigationApi) Object.defineProperty(window, 'navigation', { value: undefined, configurable: true })
 
+  /** The same post in every list and by itself: its text is its id. */
+  const postOf = (id) => ({ ...post, id, sourceText: id, likedByMe: id.startsWith('post_mine') })
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   const realFetch = window.fetch
   window.fetch = async function fetchStub(input, init) {
@@ -127,9 +152,22 @@ function signedInPage({ listed, known, follower, post, call, session, noNavigati
     if (url.origin !== location.origin) return json({})
     if (!url.pathname.startsWith('/api/')) return realFetch.call(this, input, init)
     if (url.pathname === '/api/auth/session') return json(session)
-    if (url.pathname.endsWith(`/users/${follower.id}`)) return json(follower)
-    if (url.pathname.endsWith(`/users/${follower.id}/posts`)) return json({ posts: [post], nextCursor: null })
+    if ([follower.id, follower.handle].some((name) => url.pathname.endsWith(`/users/${name}`))) return json(follower)
+    if (url.pathname.endsWith(`/users/${follower.id}/posts`)) {
+      return json({ posts: Array.from({ length: 30 }, (_, n) => postOf(`post_new_${n}`)), nextCursor: null })
+    }
     if (url.pathname.endsWith('/post-calls')) return json(window.__qaRing ? { listening: true, call } : {})
+    if (url.pathname.endsWith('/notifications')) return json({ notifications, unreadCount: 0, nextCursor: null, readBefore: null })
+    if (url.pathname.endsWith('/feed')) return json({ posts: [0, 1, 2].map((n) => postOf(`post_feed_${n}`)), nextCursor: null })
+    if (url.pathname.endsWith('/account/activity-posts')) {
+      const from = Number(url.searchParams.get('cursor') ?? 0)
+      const to = Math.min(75, from + Number(url.searchParams.get('limit')))
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      return json({ posts: Array.from({ length: to - from }, (_, n) => postOf(`post_mine_${from + n}`)), nextCursor: to < 75 ? String(to) : null })
+    }
+    if (url.pathname.endsWith('/comments')) return json({ comments: [comment], commentCount: 1, displayLanguage: 'en' })
+    const [, postId] = url.pathname.match(/\/posts\/([^/]+)$/) ?? []
+    if (postId) return json({ post: postOf(postId) })
     // A message to the follower: the room the list does not have yet.
     if (url.pathname.endsWith('/conversations/direct')) return json({ conversation: known[known.length - 1], reused: false })
     const match = url.pathname.match(/\/conversations(?:\/([^/]+))?(\/.*)?$/)
@@ -165,6 +203,10 @@ function signedInPage({ listed, known, follower, post, call, session, noNavigati
 }
 
 const roomPath = (conversationId) => `/en/conversations?conversation=${conversationId}`
+const SIGNED_IN_PAGES = new Set(['conversations', 'feed', 'mypage', 'notifications'].map((page) => `/en/${page}`))
+/** A post out of a list or a notification, on a page of its own. */
+const POST_PAGE = '/en/posts/viewer'
+const MENU = 'Menu and settings'
 
 async function openPhone(browser, { listIsLate = false, ...options } = {}) {
   const context = await browser.newContext({
@@ -172,9 +214,10 @@ async function openPhone(browser, { listIsLate = false, ...options } = {}) {
   })
   // What the page does not answer itself is dropped here.
   await context.route((url) => url.origin !== base.origin || url.pathname.startsWith('/api/'), (route) => route.abort())
-  await context.route((url) => url.origin === base.origin && url.pathname === '/en/conversations', (route) => answerAsSignedIn(route, listIsLate))
+  await context.route((url) => url.origin === base.origin && SIGNED_IN_PAGES.has(url.pathname), (route) => answerAsSignedIn(route, listIsLate))
   await context.addInitScript(signedInPage, {
-    listed: LISTED, known: KNOWN, follower: FOLLOWER, post: FOLLOWER_POST, call: CALL, session: SESSION, ...options,
+    listed: LISTED, known: KNOWN, follower: FOLLOWER, post: FOLLOWER_POST, comment: COMMENT, notifications: NOTIFICATIONS,
+    call: CALL, session: SESSION, ...options,
   })
   const page = await context.newPage()
   // The app wraps the history once a page has loaded.
@@ -185,7 +228,7 @@ async function openPhone(browser, { listIsLate = false, ...options } = {}) {
     const isDocument = request.isNavigationRequest() && request.frame() === page.mainFrame()
     // Tab links are fetched ahead of time (prefetch); that holds nothing up.
     const isPageData = url.searchParams.has('_rsc') && !request.headers()['next-router-prefetch']
-    const isOfAScreen = url.pathname.endsWith('/conversations') || url.pathname === FOLLOWER_PATH
+    const isOfAScreen = url.pathname === new URL(page.url()).pathname || url.pathname === FOLLOWER_PATH
     if (isDocument || (isPageData && isOfAScreen)) asked.pages += 1
   })
 
@@ -244,10 +287,16 @@ async function openPhone(browser, { listIsLate = false, ...options } = {}) {
       await this.expect('Nina', under, 'notification of a new follower')
     },
     async swipeBack(to = 'list') {
+      // A finger that moved taps nothing; the mouse that stands in for it would.
+      await page.evaluate(() => {
+        window.__qaNoTap ??= (event) => { event.preventDefault(); event.stopPropagation() }
+        window.addEventListener('click', window.__qaNoTap, true)
+      })
       await page.mouse.move(6, 420)
       await page.mouse.down()
       for (let x = 6; x <= 300; x += 21) { await page.mouse.move(x, 421); await sleep(12) }
       await page.mouse.up()
+      await page.evaluate(() => window.removeEventListener('click', window.__qaNoTap, true))
       await until(to)
       await sleep(900)
     },
@@ -257,6 +306,49 @@ async function openPhone(browser, { listIsLate = false, ...options } = {}) {
       await until(to)
       await sleep(900)
     },
+    /** Opens a tab of the bar at the bottom. */
+    async openTab(label, path) {
+      await this.openList()
+      await page.locator(`nav [aria-label="${label}"]`).first().tap({ timeout: 4000 })
+      await this.see(path)
+      await sleep(900)
+    },
+    /** The screen in front: the name of what lies over the page, or the page's own path. */
+    async see(screen, step = `open ${screen}`) {
+      const inFront = () => page.evaluate(() => {
+        const surface = document.elementFromPoint(innerWidth / 2, innerHeight / 2)
+          ?.closest('[data-slide-surface][aria-label], [role=dialog][aria-label], [role=main][aria-label]')
+        if (surface && Math.abs(surface.getBoundingClientRect().x) > 1) return 'moving'
+        return surface?.getAttribute('aria-label') ?? location.pathname
+      })
+      const until = Date.now() + 8000
+      let now = await inFront()
+      while (now !== screen && Date.now() < until) { await sleep(60); now = await inFront() }
+      if (now !== screen) throw new Error(`${step}: expected ${screen}, got ${now}`)
+      await sleep(500)
+      if ((now = await inFront()) !== screen) throw new Error(`${step}: ${screen} did not stay, got ${now}`)
+      const alerts = await page.evaluate(() => window.__qaAlerts)
+      if (alerts.length) throw new Error(`${step}: ${alerts}`)
+    },
+    /** The post in the middle of the screen. */
+    async seePost(id) {
+      await page.waitForFunction((wanted) => (
+        document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[data-foreground-tone]')?.innerText.startsWith(wanted)
+      ), id, { timeout: 8000, polling: 60 }).catch(() => { throw new Error(`the post ${id} is not in front`) })
+    },
+    /** The way back of the phone: a swipe from the edge, the iPhone's own on the page of a post; Android's button. */
+    async goBack(to) {
+      const isPostPage = new URL(page.url()).pathname === POST_PAGE
+      if (platform === 'ios' && !isPostPage) await this.swipeBack()
+      else if (platform === 'ios' || !await page.evaluate(() => window.__MINGLE_HANDLE_NATIVE_BACK__())) await page.evaluate(() => { history.back() })
+      await this.see(to, `back to ${to}`)
+    },
+    /** How far the list in front is scrolled; with a number it is scrolled there first. */
+    scrolled: (name, to) => page.evaluate(([label, top]) => {
+      const list = [...document.querySelectorAll(`[aria-label="${label}"] .overflow-y-auto`)].find((element) => element.scrollHeight > element.clientHeight)
+      if (list && top !== null) list.scrollTop = top
+      return list ? Math.round(list.scrollTop) : -1
+    }, [name, to ?? null]),
     /** What is on screen, in the address and on the history entry must agree. */
     async expect(where, id, step) {
       const now = await shown()
@@ -281,7 +373,91 @@ async function coldStart(phone, id, title) {
   await phone.expect('Charlie', 'roomC', 'next room')
 }
 
+/** From the notifications to a profile, a post and a comment, and back to them at the same place each time. */
+async function throughNotifications(phone, under) {
+  const row = (text) => phone.page.getByRole('button', { name: text, exact: true }).first()
+  const place = await phone.scrolled('Notifications', 1100)
+  if (place < 1000) throw new Error(`the notifications do not scroll (${place})`)
+  const backToThem = async (step) => {
+    await phone.goBack('Notifications')
+    const now = await phone.scrolled('Notifications')
+    if (Math.abs(now - place) > 2) throw new Error(`${step}: the notifications were at ${place}, now at ${now}`)
+  }
+  await row('Nina followed you.').tap()
+  await phone.see('Nina')
+  phone.asked.pages = 0
+  await backToThem('back from the profile')
+  await row('Nina liked your post.').tap()
+  await phone.see(POST_PAGE)
+  await phone.seePost('post_liked')
+  await backToThem('back from the post')
+  await row('Nina commented on your post.').tap()
+  await phone.page.getByText('what a view').first().waitFor({ timeout: 8000 })
+  await sleep(900)
+  // The comments of the post, then their author, who lies over them.
+  await phone.page.getByRole('button', { name: /Nina/ }).last().tap()
+  await phone.see('Nina', 'the author of the comment')
+  await phone.swipeBack()
+  await phone.page.getByText('what a view').first().waitFor({ state: 'visible', timeout: 5000 })
+  if (platform === 'android') await phone.goBack(POST_PAGE)
+  await backToThem('back from the comment')
+  if (under) {
+    await phone.goBack(under)
+  }
+}
+
 const checks = {
+  'the notifications over the feed, and back to them from what they open': async (phone) => {
+    await phone.openTab('Feed', '/en/feed')
+    await phone.page.locator('header button[aria-label^="Notifications"]').first().tap()
+    await phone.see('Notifications')
+    await throughNotifications(phone, '/en/feed')
+  },
+  'the notifications over the chats, and back to them from what they open': async (phone) => {
+    await phone.openList()
+    await phone.page.locator('header button[aria-label^="Notifications"]').first().tap()
+    await phone.see('Notifications')
+    await throughNotifications(phone, '/en/conversations')
+  },
+  'the notifications as a page, and back to them from what they open': async (phone) => {
+    await phone.page.goto(LIST_URL.replace('/en/conversations', '/en/notifications'), { waitUntil: 'commit' })
+    await phone.see('Notifications')
+    await throughNotifications(phone, null)
+  },
+  'a list of the My page menu: more by scrolling, a post, and all the way back': async (phone) => {
+    await phone.openTab('My', '/en/mypage')
+    await phone.page.locator('button[aria-label="Menu"]').first().tap()
+    await phone.see(MENU)
+    await phone.page.getByTestId('menu-liked-posts').tap()
+    await phone.see('Liked posts')
+    const tiles = phone.page.locator('[aria-label="Liked posts"] .post-grid-tile')
+    for (let tries = 0; tries < 40 && await tiles.count() < 75; tries += 1) { await phone.scrolled('Liked posts', 100_000); await sleep(150) }
+    if (await tiles.count() !== 75) throw new Error(`scrolling to the end shows ${await tiles.count()} of 75 posts`)
+    const place = await phone.scrolled('Liked posts', 1500)
+    await sleep(300)
+    await tiles.nth(40).tap()
+    await phone.see(POST_PAGE)
+    await phone.seePost('post_mine_40')
+    phone.asked.pages = 0
+    await phone.goBack('Liked posts')
+    const now = await phone.scrolled('Liked posts')
+    if (Math.abs(now - place) > 2) throw new Error(`back from the post: the list was at ${place}, now at ${now}`)
+    await phone.goBack(MENU)
+    await phone.goBack('/en/mypage')
+  },
+  'the page loaded again with a list of the My page menu open': async (phone) => {
+    await phone.openTab('My', '/en/mypage')
+    await phone.page.locator('button[aria-label="Menu"]').first().tap()
+    await phone.see(MENU)
+    await phone.page.getByTestId('menu-commented-posts').tap()
+    await phone.see('Posts you commented on')
+    await phone.page.reload({ waitUntil: 'commit' })
+    await phone.see('Posts you commented on', 'loaded again')
+    await sleep(1500)
+    phone.asked.pages = 0
+    await phone.goBack(MENU)
+    await phone.goBack('/en/mypage')
+  },
   'the app opened by a notification': (phone) => coldStart(phone, 'roomB', 'Bravo'),
   'the app opened by a notification from a room the list does not have yet': (phone) => coldStart(phone, 'roomZ', 'Zulu'),
   'a notification opens its room from the list, and a swipe leads back': async (phone) => {
@@ -448,9 +624,11 @@ const checks = {
   'a post of the follower, and back to the follower and to the list': async (phone) => {
     await phone.openList()
     await phone.openFollower()
-    await phone.page.locator(`${FOLLOWER_SURFACE} .post-grid-tile`).first().tap()
+    // Far down: placed by a height the posts did not have yet, the one after it opened.
+    await phone.page.locator(`${FOLLOWER_SURFACE} .post-grid-tile`).nth(27).tap()
     await phone.page.waitForURL(/\/posts\/viewer/, { timeout: 15_000 })
     await phone.until('list')
+    await phone.seePost('post_new_27')
     await sleep(700)
     phone.asked.pages = 0
     // On this page the swipe is the iPhone's own.
@@ -510,7 +688,8 @@ const browser = engine === 'chrome'
   ? await playwright.chromium.launch({ headless: true, channel: 'chrome', args: ['--mute-audio'] })
   : await playwright.webkit.launch({ headless: true })
 let failed = 0
-const waiting = Object.entries(checks)
+const chosen = Object.entries(checks).filter(([name]) => name.includes(option('only', '')))
+const waiting = [...chosen]
 // Eight phones at a time: with all of them at once a page loads as slowly as on no phone.
 await Promise.all(Array.from({ length: 8 }, async () => {
   for (let next = waiting.shift(); next; next = waiting.shift()) {
@@ -527,5 +706,5 @@ await Promise.all(Array.from({ length: 8 }, async () => {
   }
 }))
 await browser.close()
-console.log(`${engine}: ${Object.keys(checks).length - failed} of ${Object.keys(checks).length} passed (${base.origin})`)
+console.log(`${engine}: ${chosen.length - failed} of ${chosen.length} passed (${base.origin})`)
 process.exit(failed ? 1 : 0)

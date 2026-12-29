@@ -143,7 +143,9 @@ import { DEFAULT_HEIGHT_CM, normalizeHeightCm } from "@/lib/profile-height";
 import ProfileHeightWheel, { NO_HEIGHT } from "@/components/profile-height-wheel";
 import dynamic from "next/dynamic";
 const SelfieVerifyScreen = dynamic(() => import("@/components/selfie-verify-screen"), { ssr: false });
-import { myPostsHref, postViewerHref, type MyPostsSection } from "@/lib/feed-routes";
+import { isMyPostsSection, postViewerHref, type MyPostsSection } from "@/lib/feed-routes";
+import { useHistorySurface } from "@/lib/use-history-surface";
+import MyPostsScreen, { startMyPostsAnew } from "@/components/compose/my-posts-screen";
 import ComposeOverlay from "@/components/compose/compose-overlay";
 import PublishStatusBanner from "@/components/compose/publish-status-banner";
 import { clearPublishJob, onPublishSuccess } from "@/components/compose/publish-store";
@@ -259,6 +261,7 @@ const MY_PAGE_PROFILE_SHARE_SURFACE_ID = "profile-share";
 const MY_PAGE_FOLLOW_LIST_SURFACE_ID = "follow-list";
 const MY_PAGE_PUBLIC_PROFILE_SURFACE_ID = "public-profile";
 const MY_PAGE_MANAGEMENT_SURFACE_ID = "management";
+const MY_PAGE_POSTS_SURFACE_ID = "my-posts";
 
 type BlockedUserRecord = {
   id: string;
@@ -403,6 +406,7 @@ function ProfileSettingsPanel({
   sessionStatus,
   exploreHidden,
   onExploreHiddenChange,
+  onPostRestored,
 }: {
   dictionary: AppDictionary;
   locale: AppLocale;
@@ -421,6 +425,7 @@ function ProfileSettingsPanel({
   sessionStatus: SessionStatus;
   exploreHidden: boolean;
   onExploreHiddenChange: (hidden: boolean) => void;
+  onPostRestored: () => void;
 }) {
   // 전화번호 인증 from the menu (owner, 2026-11-25): the number on the account,
   // read when the menu opens; the sheet offers +82 only until worldwide SMS exists.
@@ -497,19 +502,27 @@ function ProfileSettingsPanel({
   const [isDeactivating, setIsDeactivating] = useState(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const managementCopy = useMemo(() => resolveProfileManagementCopy(locale), [locale]);
-  const postsRouter = useRouter();
   const postsMenu = useMemo(() => composeCopy(locale), [locale]);
   const contactSyncCopy = useMemo(() => resolveContactSyncCopy(locale), [locale]);
   const activityPostsCopy = useMemo(() => resolveActivityPostsCopy(locale), [locale]);
-  const goToMyPosts = useCallback(
-    (section: MyPostsSection) => {
-      // The menu stays open underneath: closing it is a history back, which
-      // cancels the navigation started right after it (nothing opened). Back
-      // from the list returns to the menu.
-      postsRouter.push(myPostsHref(locale, section));
-    },
-    [locale, postsRouter],
+  // A list of posts lies over the menu, like the menu's other screens. As a page
+  // of its own it could not be swiped back: the app leaves the swipe on every
+  // My page address to the page (owner, 2026-12-29).
+  const { value: myPostsValue, open: openMyPostsSurface, close: closeMyPosts } = useHistorySurface(
+    MY_PAGE_SETTINGS_SCOPE,
+    MY_PAGE_POSTS_SURFACE_ID,
   );
+  const openMyPostsSection = isMyPostsSection(myPostsValue) ? myPostsValue : null;
+  // The list opened last: drawn while it slides away, and a new one with each tap in the menu.
+  const [myPosts, setMyPosts] = useState({ section: openMyPostsSection, opening: 0 });
+  if (openMyPostsSection && openMyPostsSection !== myPosts.section) {
+    setMyPosts({ ...myPosts, section: openMyPostsSection });
+  }
+  const goToMyPosts = useCallback((section: MyPostsSection) => {
+    startMyPostsAnew(section);
+    setMyPosts(({ opening }) => ({ section, opening: opening + 1 }));
+    openMyPostsSurface(section);
+  }, [openMyPostsSurface]);
   const copy = {
     title: dictionary.profile.menuSettingsTitle,
     blocked: dictionary.profile.blockedUsersLabel,
@@ -956,6 +969,7 @@ function ProfileSettingsPanel({
       open={open}
       onClose={onClose}
       ariaLabel={copy.title}
+      slideInOnMount={false}
       className="keyboard-safe fixed inset-0 z-[90] flex min-h-0 w-full flex-col bg-white text-slate-950"
       style={{ touchAction: "pan-y" }}
     >
@@ -1451,6 +1465,18 @@ function ProfileSettingsPanel({
             </div>
           </motion.div>
         </motion.div>
+      ) : null}
+      {myPosts.section ? (
+        <MyPostsScreen
+          key={myPosts.opening}
+          locale={locale}
+          section={myPosts.section}
+          open={open && openMyPostsSection !== null}
+          onClose={closeMyPosts}
+          // Not opened from the menu since the page came up: a post opened from it was left.
+          slideInOnMount={myPosts.opening > 0}
+          onRestored={onPostRestored}
+        />
       ) : null}
       <SlideSurface
         open={open && managementPage !== null}
@@ -2758,6 +2784,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         sessionStatus={sessionStatus}
         exploreHidden={profile.exploreHidden === true}
         onExploreHiddenChange={(exploreHidden) => setProfile((current) => ({ ...current, exploreHidden }))}
+        onPostRestored={() => setPostsVersion((current) => current + 1)}
       />
       <ProfileShareScreen
         dictionary={dictionary}
@@ -2781,6 +2808,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         locale={locale}
         userId={publicProfileSurface?.value ?? ""}
         open={Boolean(publicProfileSurface?.value)}
+        slideInOnMount={false}
         onStartDirectConversation={startDirectConversationFromMyPageProfile}
         onClose={() => {
           if (!publicProfileSurface?.value) return;

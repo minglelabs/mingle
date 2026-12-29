@@ -44,12 +44,17 @@ describe("postGridReducer", () => {
     expect(isSettledEmpty(failed)).toBe(true);
   });
 
-  it("a failed next page keeps shown tiles and stops paging", () => {
+  it("a failed next page keeps the shown tiles and can be asked for again", () => {
     const loaded = postGridReducer(initialPostGridState, { type: "pageLoaded", append: false, posts: [post("a")], cursor: "c" });
     const failed = postGridReducer(loaded, { type: "pageFailed", append: true });
     expect(failed.posts.map((p) => p.id)).toEqual(["a"]);
-    expect(failed.cursor).toBeNull();
-    expect(failed.status).toBe("ready");
+    expect(failed).toMatchObject({ cursor: "c", status: "ready", moreFailed: true });
+
+    const again = postGridReducer(failed, { type: "moreRequested" });
+    expect(again).toMatchObject({ cursor: "c", moreFailed: false });
+    const next = postGridReducer(again, { type: "pageLoaded", append: true, posts: [post("b")], cursor: null });
+    expect(next).toMatchObject({ cursor: null, moreFailed: false });
+    expect(next.posts.map((p) => p.id)).toEqual(["a", "b"]);
   });
 
   it("appends without duplicates", () => {

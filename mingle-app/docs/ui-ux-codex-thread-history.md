@@ -6865,3 +6865,23 @@ Owner: "imi라는 유저가 나한테 지금 버그를 제보해줬는데 이거
 - The code is `src/lib/profile-photo-route.ts`; a screen that draws a profile photo needs to know nothing about it.
 - Confirmed the same evening: the member who reported it opened the app and got every photo from our server.
 - Not covered: the photo on a push (the phone loads it by itself).
+
+## 2026-12-29 My page lists, and the way back to the notifications
+
+Owner: "마이페이지 햄버거메뉴에서 좋아요한글/댓글단글 등등 전부 페이지 UI 이상해 1. 상단탭 꺽쇠 너무 작고 2. iOS엣지 스와이프백으로 뒤로가기가 안됨
+3. 더보기 버튼을 눌러 더보기하는데 그러지말고 그냥 탐색탭 게시물 그리드처럼 스크롤 저절로 되어야함", "알림 하나 눌러서 프로필 보거나 했을 떄 ios
+엣지 스와이프백으로 뒤로가기하니까 알림화면 떠야하는데 … 그 알림화면을 눌렀던 위치의 화면만 뜨더라".
+
+- Liked posts, commented posts, archive, trash and hidden posts are one screen over the My page menu now, with the bar the menu's
+  other screens have, the swipe from the left edge, and the Explore tab's grid (more posts by themselves near the end).
+  They were a page of their own with a text "‹"; the app leaves the swipe on every My page address to the page, and that page had none.
+- A post opened from one of these lists opens full screen like one from a profile, at that post in the order of the list, and going
+  back leads to the same place in the list. A like taken back there takes the post out of the liked list.
+- What a notification opens now lies over the notifications, wherever the bell was tapped (feed, chats): the profile over them, the
+  post on a page of its own, with the comments open when it is about a comment. Going back shows the notifications at the same
+  place. Before, the feed forgot that they were open, and the chat list closed them and switched to the feed.
+- Why it was lost: "the notifications are open" lived in the page's state, and the page is built anew on the way back. Such a screen
+  now has a history entry of its own that alone says whether it is open (`src/lib/use-history-surface.ts`).
+- Found on the way: a post some 20 or more down a grid (a profile, Explore) opened the one after it. The position was set before
+  the posts had their measured height; the wider the difference on a phone, the earlier it began.
+- `scripts/qa-room-navigation.mjs` covers all of this in the iPhone's and Android's engine (26 checks, `--only` runs some of them).

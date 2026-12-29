@@ -7,8 +7,8 @@
  * Google, on Google's photo host. The app opens in countries that block those
  * two, so everything showed there except the photos (a member in Indonesia,
  * 2026-12-29). Asked from inside each country that day: `r2.dev` did not open
- * on half of the networks in Indonesia (the government's block page), Russia
- * (the connection hangs) and Turkey, Google's host on none in China.
+ * on half of the networks in Indonesia (the government's block page), in 6 of 14
+ * tries in Turkey and 8 of 44 in Russia, Google's host on none in China.
  *
  * So `/api/profile-photos/<source>/<path>` hands out the same photo from our
  * server, and the inline script below (in the root layout, before anything

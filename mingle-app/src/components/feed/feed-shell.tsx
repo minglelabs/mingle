@@ -35,9 +35,12 @@ import {
 } from "@/components/feed/feed-restore-state";
 import PostActionSheet from "@/components/posts/post-action-sheet";
 import { FeedGlyphToneContext } from "@/components/feed/feed-glyph-tone";
+import { myPostsCopy } from "@/components/compose/my-posts-copy";
 import { feedCopy } from "@/i18n/feed-copy";
 import type { FeedSource } from "@/lib/feed-routes";
-import { feedHref, userProfileHref } from "@/lib/feed-routes";
+import { feedHref, notifiedPostHref, userProfileHref } from "@/lib/feed-routes";
+import { openProfileOverCurrentScreen } from "@/lib/native-profile-link-overlay";
+import { useHistorySurface } from "@/lib/use-history-surface";
 import { buildNativeAwareTabHref, buildNativeAwareTabPath } from "@/lib/tab-navigation";
 import type { AppDictionary, AppLocale } from "@/i18n";
 import { NATIVE_PUSH_TAP_EVENT, parseNativePushTapRequest } from "@/lib/native-push-tap";
@@ -46,7 +49,7 @@ import { useUnreadNotifications } from "@/components/notifications/use-unread-no
 import { ChevronLeft, Loader2, Menu, SquarePen } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 type FeedShellProps = {
   locale: string;
@@ -160,9 +163,11 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const source = useMemo(() => sourceProp ?? HOME_SOURCE, [sourceCacheKey]);
 
-  // Deep link (home feed only): ?postId=&commentId=
-  const deepLinkPostId = !isViewer ? searchParams.get("postId") : null;
-  const deepLinkCommentId = !isViewer ? searchParams.get("commentId") : null;
+  // A link to one post, maybe to a comment on it (?postId=&commentId=): on the
+  // home feed, and on the viewer of the post a notification is about.
+  const opensLinkedPost = !isViewer || source.kind === "post";
+  const deepLinkPostId = opensLinkedPost ? searchParams.get("postId") : null;
+  const deepLinkCommentId = opensLinkedPost ? searchParams.get("commentId") : null;
   // The home feed is a tab root: every in-place URL change keeps the native
   // shell keys AND the tab-root marker, or iOS starts offering an edge-swipe
   // "back" into an older copy of the same feed.
@@ -242,7 +247,11 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
   const [initialCommentId, setInitialCommentId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  // The notifications keep a history entry, so that going back from the post or
+  // the profile opened there comes back to them (owner, 2026-12-29).
+  const notificationsSurface = useHistorySurface("feed", "notifications");
+  const notificationsOpen = notificationsSurface.value !== null;
+  const { open: openNotificationsSurface, close: closeNotifications } = notificationsSurface;
   const [composeOpen, setComposeOpen] = useState(false);
 
   // Signed out: the sign-in gate's return path while it is open.
@@ -273,12 +282,7 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
   useEffect(() => {
     if (!scrollEl) return;
     const measure = () => {
-      const h = scrollEl.clientHeight;
-      if (h <= 0) return;
-      setMeasuredHeight((prev) => (prev === h ? prev : h));
-      // Keep the active card snapped when the container resizes (keyboard, rotation).
-      const target = activeIndexRef.current * h;
-      if (Math.abs(scrollEl.scrollTop - target) > 1) scrollEl.scrollTop = target;
+      if (scrollEl.clientHeight > 0) setMeasuredHeight(scrollEl.clientHeight);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -286,6 +290,15 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
     observer.observe(scrollEl);
     return () => observer.disconnect();
   }, [scrollEl]);
+
+  // Keep the active card snapped when the container resizes (keyboard, rotation).
+  // Only once the cards have the new height: moved before that, a card far down
+  // the list snapped to the one after it.
+  useLayoutEffect(() => {
+    if (!scrollEl || !measuredHeight) return;
+    const target = activeIndexRef.current * measuredHeight;
+    if (Math.abs(scrollEl.scrollTop - target) > 1) scrollEl.scrollTop = target;
+  }, [measuredHeight, scrollEl]);
 
   // A list being loaded starts over: its linked or remembered post is placed
   // first. Kept, the old position opened the new list as many cards down as the
@@ -307,6 +320,7 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
       setRestoreReady(true);
     };
     if (targetIndex > 0) {
+      if (!measuredHeight) return;
       const frame = requestAnimationFrame(() => {
         scrollEl.scrollTop = targetIndex * cardPixelHeight();
         setActive(targetIndex);
@@ -316,7 +330,7 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
     }
     finish();
     return undefined;
-  }, [restoreReady, phase, posts.length, scrollEl, startPlan.kind, startIndex, restoreSession, cardPixelHeight, setActive]);
+  }, [restoreReady, phase, posts.length, scrollEl, startPlan.kind, startIndex, restoreSession, measuredHeight, cardPixelHeight, setActive]);
 
   // ── Persist the active post + per-post expand state ──
   const persistRestore = useCallback(() => {
@@ -379,8 +393,14 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
     setCommentPostId(hit.postId);
     setInitialCommentId(hit.commentId);
     // Drop `commentId` from the URL so a later re-render / return cannot reopen it.
+    if (isViewer) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("commentId");
+      window.history.replaceState(null, "", url);
+      return;
+    }
     router.replace(homeFeedUrl({ postId: hit.postId }), { scroll: false });
-  }, [commentLatch, posts, phase, scrollEl, deepLinkPostId, deepLinkUnavailable, refresh, showLinkedPost, router, homeFeedUrl]);
+  }, [commentLatch, posts, phase, scrollEl, deepLinkPostId, deepLinkUnavailable, refresh, showLinkedPost, router, homeFeedUrl, isViewer]);
 
   // The same post linked again without a comment (a like): the address does not
   // change, so nothing above runs, and the reader may be on another post by now.
@@ -392,20 +412,20 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
     if (!showLinkedPost(deepLinkPostId)) refresh();
   }, [deepLinkPostId, phase, showLinkedPost, refresh]);
   useEffect(() => {
-    if (!deepLinkPostId) return;
+    if (!deepLinkPostId || isViewer) return;
     const onPushTap = (event: Event) => {
       const request = parseNativePushTapRequest((event as CustomEvent<unknown>).detail);
       if (!request) return;
       const target = new URL(request.path, window.location.origin);
       if (target.pathname !== `/${locale}/feed` || target.searchParams.get("commentId")) return;
       if (target.searchParams.get("postId") === deepLinkPostId) {
-        setNotificationsOpen(false);
+        if (notificationsOpen) closeNotifications();
         reopenLinkedPost();
       }
     };
     window.addEventListener(NATIVE_PUSH_TAP_EVENT, onPushTap);
     return () => window.removeEventListener(NATIVE_PUSH_TAP_EVENT, onPushTap);
-  }, [deepLinkPostId, locale, reopenLinkedPost]);
+  }, [closeNotifications, deepLinkPostId, isViewer, locale, notificationsOpen, reopenLinkedPost]);
 
   // Notify the linked-post-gone / remembered-post-gone case.
   useEffect(() => {
@@ -506,34 +526,24 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
 
   // The bell slides the notification panel in over the feed (same panel and
   // motion as the conversation list), instead of navigating to a new route.
-  const openNotifications = useCallback(() => setNotificationsOpen(true), []);
-  const closeNotifications = useCallback(() => {
-    setNotificationsOpen(false);
-    notifications.refresh();
-  }, [notifications]);
+  const openNotifications = useCallback(() => openNotificationsSurface(), [openNotificationsSurface]);
+  const { refresh: refreshUnread } = notifications;
+  const notificationsWereOpenRef = useRef(notificationsOpen);
+  useEffect(() => {
+    if (notificationsWereOpenRef.current && !notificationsOpen) refreshUnread();
+    notificationsWereOpenRef.current = notificationsOpen;
+  }, [notificationsOpen, refreshUnread]);
   const openNotificationProfile = useCallback(
     (userId: string) => {
-      const id = userId.trim();
-      if (!id) return;
-      router.push(buildNativeAwareTabPath(`/${locale}/users/${encodeURIComponent(id)}`, searchParams));
+      openProfileOverCurrentScreen(userId, () => {
+        router.push(buildNativeAwareTabPath(`/${locale}/users/${encodeURIComponent(userId)}`, searchParams));
+      });
     },
     [router, locale, searchParams],
   );
   const openNotificationPost = useCallback(
-    (postId: string, commentId: string | null) => {
-      const id = postId.trim();
-      if (!id) return;
-      setNotificationsOpen(false);
-      if (id === deepLinkPostId && !commentId?.trim()) {
-        reopenLinkedPost();
-        return;
-      }
-      // feedHref pins this post first; with a commentId its comment sheet opens on it.
-      // Replace, not push: the comment sheet is a sheet over the home tab, not
-      // a new screen, so it must not leave a feed entry to swipe "back" into.
-      router.replace(homeFeedUrl({ postId: id, commentId: commentId?.trim() || null }), { scroll: false });
-    },
-    [router, homeFeedUrl, deepLinkPostId, reopenLinkedPost],
+    (postId: string, commentId: string | null) => router.push(notifiedPostHref(locale, postId, commentId)),
+    [router, locale],
   );
 
   // ── Pull to refresh: drag down on the first card of the home feed ──
@@ -670,12 +680,18 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
   );
 
   // The viewer is left by swiping past its first or last post, or from the left edge.
+  // An app that was closed on a post opens there again, with nothing to go back to: then the feed.
+  const leaveViewer = useCallback(() => {
+    if (window.history.length > 1) router.back();
+    else router.replace(homeFeedUrl(), { scroll: false });
+  }, [router, homeFeedUrl]);
+
   useViewerExit({
     feed: scrollEl,
     enabled: isViewer && !anyOverlayOpen && phase === "ready",
     moreBelow: freeLockIndex !== null || hasMore || loadingMore || Boolean(loadMoreError),
     reducedMotion,
-    onExit: () => router.back(),
+    onExit: leaveViewer,
   });
 
   // Signed-out viewers get FREE_VIEW_LIMIT distinct posts a day (remembered
@@ -883,8 +899,10 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
     </>
   );
 
+  // Keyed: the loading, the empty and the loaded feed hold it at different
+  // places, and it must stay the same panel from one to the next.
   const notificationPanel = !isViewer && dictionary ? (
-    <>
+    <Fragment key="panels">
     {composePanel}
     <NotificationPanel
       open={notificationsOpen}
@@ -895,7 +913,7 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
       onOpenProfile={openNotificationProfile}
       onOpenPost={openNotificationPost}
     />
-    </>
+    </Fragment>
   ) : composePanel;
 
   // ── Render states ──
@@ -916,17 +934,26 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
   const renderTabBar = (tone: "light" | "dark") =>
     tabBar ? <FeedGlyphToneContext.Provider value={tone}>{tabBar}</FeedGlyphToneContext.Provider> : null;
 
+  // Opened for one post (from a notification, or from one of the viewer's own
+  // lists): without it there is nothing to stay for.
+  const opensOnePost = source.kind === "post" || source.kind === "mine";
+  const leaveWhenNothingLeft = (isGone: (post: { id: string; author: { id: string } }) => boolean) => {
+    if (opensOnePost && posts.every(isGone)) leaveViewer();
+  };
+
   // The viewer keeps the bar of the screen it was opened from, laid over the
   // card: My page's own bar (compose, name, menu) for the viewer's own posts,
   // otherwise a back chevron and the author's name.
   const viewerAuthorId = source.kind === "author" ? source.authorId : null;
   const viewerIsOwnPosts = Boolean(viewerId) && viewerAuthorId === viewerId;
   const viewerTitle =
-    source.kind === "author"
+    source.kind === "author" || source.kind === "post"
       ? posts[0]?.author.name ?? (viewerIsOwnPosts ? session?.user?.name ?? "" : "")
       : source.kind === "search"
         ? source.query
-        : "";
+        : source.kind === "mine"
+          ? myPostsCopy(source.section, locale).title
+          : "";
   const openMyPageMenu = useCallback(() => {
     const path = buildNativeAwareTabPath(`/${locale}/mypage`, searchParams, { tabRoot: true });
     router.push(`${path}${path.includes("?") ? "&" : "?"}menu=1`);
@@ -950,7 +977,7 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
             <SquarePen size={22} strokeWidth={2} aria-hidden="true" />
           </button>
         ) : (
-          <button type="button" onClick={() => router.back()} className={button} aria-label={copy.closeImage}>
+          <button type="button" onClick={leaveViewer} className={button} aria-label={copy.closeImage}>
             <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
           </button>
         )}
@@ -1031,15 +1058,17 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
         {lightHeader}
         {viewerBack}
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
-          <p className="text-base font-semibold text-slate-800">{copy.emptyTitle}</p>
-          <button
-            type="button"
-            onClick={openCompose}
-            className="inline-flex min-h-12 items-center gap-2 rounded-full bg-primary px-6 text-[15px] font-bold text-primary-foreground shadow-[0_6px_16px_rgba(15,23,42,0.16)] transition active:scale-95"
-          >
-            <SquarePen size={18} strokeWidth={2.2} aria-hidden="true" />
-            {copy.emptyAction}
-          </button>
+          <p className="text-base font-semibold text-slate-800">{opensOnePost ? copy.postUnavailable : copy.emptyTitle}</p>
+          {opensOnePost ? null : (
+            <button
+              type="button"
+              onClick={openCompose}
+              className="inline-flex min-h-12 items-center gap-2 rounded-full bg-primary px-6 text-[15px] font-bold text-primary-foreground shadow-[0_6px_16px_rgba(15,23,42,0.16)] transition active:scale-95"
+            >
+              <SquarePen size={18} strokeWidth={2.2} aria-hidden="true" />
+              {copy.emptyAction}
+            </button>
+          )}
         </div>
         {publishBanner}
         {notificationPanel}
@@ -1237,7 +1266,8 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
             goToLogin(commentPostId);
             return;
           }
-          router.push(userProfileHref(locale, authorId));
+          // Over the comments, which are still open on the way back.
+          openProfileOverCurrentScreen(authorId, () => router.push(userProfileHref(locale, authorId)));
         }}
       />
 
@@ -1257,12 +1287,14 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
           onPostRemoved={(postId) => {
             dropPost(postId);
             setActionPostId(null);
+            leaveWhenNothingLeft((post) => post.id === postId);
             // A link to the removed post must not bring it back on return.
-            if (postId === deepLinkPostId) router.replace(homeFeedUrl(), { scroll: false });
+            if (!isViewer && postId === deepLinkPostId) router.replace(homeFeedUrl(), { scroll: false });
           }}
           onAuthorBlocked={(authorId) => {
             dropAuthor(authorId);
             setActionPostId(null);
+            leaveWhenNothingLeft((post) => post.author.id === authorId);
           }}
           onRequireLogin={() => goToLogin(actionPostId)}
           onPostEdited={(postId) => window.location.assign(feedHref(locale, { postId }))}
