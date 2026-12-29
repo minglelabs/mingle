@@ -28,7 +28,6 @@ import {
 import { isSupportedLocale } from "@/i18n/config";
 import { prisma } from "@/lib/prisma";
 import { captureMingleEvent } from "@/lib/posthog-server";
-import { checkDailyNewChatLimit } from "@/server/daily-new-chat-limit";
 import { chargeDmOpen, quoteDmOpen, type DmOpenQuote } from "@/server/dm-open-charge";
 import { isNewRoomBlockedForMen } from "@/server/male-dm-block";
 import { readFirstMessageNeeds, readFirstMessageNeedsForInvitees } from "@/server/first-message-gate";
@@ -375,10 +374,11 @@ export async function postDirectConversationResponse(request: NextRequest) {
     }
   }
 
-  // The first-message gate, then one new person a day (see @/server/daily-new-chat-limit). Only a first
-  // room with someone counts: a person there is already a room with, whoever
-  // opened it, is never "new". A failed check lets the room through. They only
-  // read, so they start together and are heard in this order.
+  // The first-message gate, then the price. Only a first room with someone
+  // counts: a person there is already a room with, whoever opened it, is never
+  // "new". How many new people in a day is not limited (owner, 2026-12-30). A
+  // failed check lets the room through. They only read, so they start together
+  // and are heard in this order.
   let dmOpenQuote: DmOpenQuote | null = null;
   try {
     const existingRoom = findExistingConversationWithExactMembers({
@@ -387,10 +387,9 @@ export async function postDirectConversationResponse(request: NextRequest) {
     });
     const blockedForMen = isNewRoomBlockedForMen(resolvedUser.userId, targetUserId);
     const firstMessageNeeds = readFirstMessageNeeds(resolvedUser.userId, [targetUserId]);
-    const newChatLimit = checkDailyNewChatLimit(resolvedUser.userId, targetUserId);
     const openQuote = quoteDmOpen(resolvedUser.userId, targetUserId);
     // One that fails after the answer is known has nobody waiting for it.
-    for (const check of [blockedForMen, firstMessageNeeds, newChatLimit, openQuote]) check.catch(() => undefined);
+    for (const check of [blockedForMen, firstMessageNeeds, openQuote]) check.catch(() => undefined);
     if (!(await existingRoom)) {
       // She does not take new rooms from men (see @/server/male-dm-block).
       if (await blockedForMen) {
@@ -400,10 +399,6 @@ export async function postDirectConversationResponse(request: NextRequest) {
       const needs = await firstMessageNeeds;
       if (needs.length > 0) {
         return NextResponse.json({ error: "first_message_setup", needs }, { status: 403 });
-      }
-      const dailyLimit = await newChatLimit;
-      if (!dailyLimit.allowed) {
-        return NextResponse.json({ error: "daily_new_chat_limit", limit: dailyLimit.limit }, { status: 429 });
       }
       // A man opening a room with a woman pays Hash, given back if she does not write (see @/server/dm-open-charge).
       dmOpenQuote = await openQuote;

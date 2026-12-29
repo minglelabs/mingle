@@ -36,7 +36,7 @@ import { sanitizeInterestLanguages } from "@/lib/interest-languages";
 import ProfileShareScreen from "@/components/profile-share-screen";
 import SlideSurface from "@/components/slide-surface";
 import CoinGiftSheet from "@/components/coins/coin-gift-sheet";
-import { fillHomeCount, resolveHomeCopy } from "@/i18n/home-copy";
+import { resolveHomeCopy } from "@/i18n/home-copy";
 import HashSeedIcon from "@/components/coins/hash-seed-icon";
 import { getCoinCopy } from "@/i18n/coin-copy";
 import { isCoinBillingActive, useCoinWallet } from "@/lib/coin-wallet-client";
@@ -306,8 +306,6 @@ export default function PublicUserProfileScreen({
   const [actionError, setActionError] = useState(false);
   const [isMessagePending, setIsMessagePending] = useState(false);
   const [messageError, setMessageError] = useState(false);
-  /** Set when the server says today's new people are used up: the number allowed per day. */
-  const [dailyLimit, setDailyLimit] = useState<number | null>(null);
   const [recipientBlocksMen, setRecipientBlocksMen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -537,14 +535,6 @@ export default function PublicUserProfileScreen({
     const paid = await passDmOpenCoins(response, (extra) => send(extra));
     if (!paid) throw new Error("dm_open_cancelled");
     response = paid;
-    if (response.status === 429) {
-      // The free daily number of new people is used up (server/daily-new-chat-limit).
-      const limited = await response.json().catch(() => ({})) as { error?: string; limit?: number };
-      if (limited.error === "daily_new_chat_limit") {
-        setDailyLimit(typeof limited.limit === "number" && limited.limit > 0 ? limited.limit : 1);
-        throw new Error("daily_new_chat_limit");
-      }
-    }
     if (!response.ok) throw new Error("direct_conversation_failed");
     const data = await response.json() as {
       conversation?: ConversationChannelSummary;
@@ -572,7 +562,6 @@ export default function PublicUserProfileScreen({
     if (isOwnProfile || !profile || isMessagePending || profile.isBlocked || profile.staffBlockedByUser) return;
     if (!(await requestProfileBasics())) return;
     setMessageError(false);
-    setDailyLimit(null);
     // The phone has the room already: the question about it comes up at once.
     const known = sessionUserId
       ? findKnownDirectRoom({ apiNamespace: clientApiNamespace, authenticatedUserId: sessionUserId }, profile.id)
@@ -590,7 +579,7 @@ export default function PublicUserProfileScreen({
       }
       await openDirectConversation(conversation);
     } catch (error) {
-      if (!(error instanceof Error && (error.message === "daily_new_chat_limit" || error.message === "first_message_setup" || error.message === "recipient_blocks_men" || error.message === "dm_open_cancelled"))) setMessageError(true);
+      if (!(error instanceof Error && (error.message === "first_message_setup" || error.message === "recipient_blocks_men" || error.message === "dm_open_cancelled"))) setMessageError(true);
     } finally {
       setIsMessagePending(false);
     }
@@ -600,12 +589,11 @@ export default function PublicUserProfileScreen({
     if (!existingConversation || isMessagePending) return;
     setIsMessagePending(true);
     setMessageError(false);
-    setDailyLimit(null);
     try {
       await openDirectConversation(existingConversation);
       setExistingConversation(null);
     } catch (error) {
-      if (!(error instanceof Error && (error.message === "daily_new_chat_limit" || error.message === "first_message_setup" || error.message === "recipient_blocks_men" || error.message === "dm_open_cancelled"))) setMessageError(true);
+      if (!(error instanceof Error && (error.message === "first_message_setup" || error.message === "recipient_blocks_men" || error.message === "dm_open_cancelled"))) setMessageError(true);
     } finally {
       setIsMessagePending(false);
     }
@@ -615,13 +603,12 @@ export default function PublicUserProfileScreen({
     if (isMessagePending) return;
     setIsMessagePending(true);
     setMessageError(false);
-    setDailyLimit(null);
     try {
       const { conversation } = await requestDirectConversation(true);
       await openDirectConversation(conversation);
       setExistingConversation(null);
     } catch (error) {
-      if (!(error instanceof Error && (error.message === "daily_new_chat_limit" || error.message === "first_message_setup" || error.message === "recipient_blocks_men" || error.message === "dm_open_cancelled"))) setMessageError(true);
+      if (!(error instanceof Error && (error.message === "first_message_setup" || error.message === "recipient_blocks_men" || error.message === "dm_open_cancelled"))) setMessageError(true);
     } finally {
       setIsMessagePending(false);
     }
@@ -895,11 +882,6 @@ export default function PublicUserProfileScreen({
               {recipientBlocksMen ? (
                 <p className="mt-2 text-center text-[13px] leading-relaxed text-slate-700" role="status" data-qa="profile-recipient-blocks-men">
                   {resolvePeopleSafetyCopy(locale).recipientBlocksMen}
-                </p>
-              ) : null}
-              {dailyLimit !== null ? (
-                <p className="mt-2 text-center text-[13px] leading-relaxed text-slate-700" role="status" data-qa="profile-daily-limit">
-                  {fillHomeCount(resolveHomeCopy(locale).dailyLimit, dailyLimit)}
                 </p>
               ) : null}
               {!isOwnProfile && (moreOpen || profile.isBlocked) ? (

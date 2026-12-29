@@ -8,7 +8,6 @@ const m = vi.hoisted(() => ({
   findOrCreate: vi.fn(),
   blockedForMen: vi.fn(),
   needs: vi.fn(),
-  dailyLimit: vi.fn(),
   quote: vi.fn(),
   charge: vi.fn(),
 }));
@@ -34,7 +33,6 @@ vi.mock("@/lib/request-user-identity", () => ({
 }));
 vi.mock("@/server/male-dm-block", () => ({ isNewRoomBlockedForMen: m.blockedForMen }));
 vi.mock("@/server/first-message-gate", () => ({ readFirstMessageNeeds: m.needs }));
-vi.mock("@/server/daily-new-chat-limit", () => ({ checkDailyNewChatLimit: m.dailyLimit }));
 vi.mock("@/server/dm-open-charge", () => ({ quoteDmOpen: m.quote, chargeDmOpen: m.charge }));
 
 import { postDirectConversationResponse } from "./conversations-controller";
@@ -59,7 +57,6 @@ describe("POST /conversations/direct (message this person)", () => {
     m.findOrCreate.mockResolvedValue({ conversation: { id: "new-room" }, reused: false });
     m.blockedForMen.mockResolvedValue(false);
     m.needs.mockResolvedValue([]);
-    m.dailyLimit.mockResolvedValue({ allowed: true });
     m.quote.mockResolvedValue(null);
     m.charge.mockResolvedValue(undefined);
   });
@@ -67,7 +64,7 @@ describe("POST /conversations/direct (message this person)", () => {
   it("opens the room the two have, and asks nothing else", async () => {
     m.findDirectConversation.mockResolvedValue({ id: "old-room" });
     expect(await answer(await open())).toEqual({ status: 200, conversation: { id: "old-room" }, reused: true });
-    for (const other of [m.findExisting, m.findOrCreate, m.blockedForMen, m.needs, m.dailyLimit, m.quote, m.charge]) {
+    for (const other of [m.findExisting, m.findOrCreate, m.blockedForMen, m.needs, m.quote, m.charge]) {
       expect(other).not.toHaveBeenCalled();
     }
   });
@@ -80,7 +77,7 @@ describe("POST /conversations/direct (message this person)", () => {
 
   it("does not look for a room when a new one was asked for, and lets it through between two who have one", async () => {
     m.findExisting.mockResolvedValue({ id: "old-room" });
-    m.dailyLimit.mockResolvedValue({ allowed: false, limit: 3 });
+    m.needs.mockResolvedValue(["face_photo"]);
     expect((await answer(await open({ force: true }))).status).toBe(201);
     expect(m.findDirectConversation).not.toHaveBeenCalled();
     expect(m.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({ force: true }));
@@ -101,23 +98,20 @@ describe("POST /conversations/direct (message this person)", () => {
     m.findExisting.mockReturnValue(new Promise((resolve) => { release = resolve; }));
     const pending = open();
     await vi.waitFor(() => expect(m.quote).toHaveBeenCalledTimes(1));
-    for (const check of [m.blockedForMen, m.needs, m.dailyLimit]) expect(check).toHaveBeenCalledTimes(1);
+    for (const check of [m.blockedForMen, m.needs]) expect(check).toHaveBeenCalledTimes(1);
     expect(m.findOrCreate).not.toHaveBeenCalled();
     release(null);
     expect((await pending).status).toBe(201);
   });
 
-  it("hears them in the old order: who she takes messages from, what is missing, how many today, the price", async () => {
+  it("hears them in the old order: who she takes messages from, what is missing, the price", async () => {
     m.blockedForMen.mockResolvedValue(true);
     m.needs.mockResolvedValue(["face_photo"]);
-    m.dailyLimit.mockResolvedValue({ allowed: false, limit: 3 });
     m.quote.mockResolvedValue({ coins: 100, refundHours: 48, balance: 20 });
     expect(await answer(await open())).toEqual({ status: 403, error: "recipient_blocks_men" });
     m.blockedForMen.mockResolvedValue(false);
     expect(await answer(await open())).toEqual({ status: 403, error: "first_message_setup", needs: ["face_photo"] });
     m.needs.mockResolvedValue([]);
-    expect(await answer(await open())).toEqual({ status: 429, error: "daily_new_chat_limit", limit: 3 });
-    m.dailyLimit.mockResolvedValue({ allowed: true });
     expect(await answer(await open())).toEqual({ status: 402, error: "dm_open_coins_short", coins: 100, refundHours: 48, balance: 20 });
     m.quote.mockResolvedValue({ coins: 100, refundHours: 48, balance: 500 });
     expect(await answer(await open())).toEqual({ status: 402, error: "dm_open_price", coins: 100, refundHours: 48, balance: 500 });
@@ -135,11 +129,19 @@ describe("POST /conversations/direct (message this person)", () => {
     expect(m.charge).not.toHaveBeenCalled();
   });
 
+  // Owner, 2026-12-30: a man could write to three new women a day until then.
+  it("does not count how many new people somebody writes to in a day", async () => {
+    m.quote.mockResolvedValue({ coins: 100, refundHours: 48, balance: 5000 });
+    for (const targetUserId of ["mina", "sora", "yuna", "hana", "jisu", "nari"]) {
+      expect((await answer(await open({ targetUserId, acceptDmOpenCoins: 100 }))).status, targetUserId).toBe(201);
+    }
+    expect(m.findOrCreate).toHaveBeenCalledTimes(6);
+  });
+
   it("lets the room through when a check fails, and a late failure harms nothing", async () => {
-    m.dailyLimit.mockRejectedValue(new Error("database"));
+    m.quote.mockRejectedValue(new Error("database"));
     expect((await answer(await open())).status).toBe(201);
     m.blockedForMen.mockResolvedValue(true);
-    m.quote.mockRejectedValue(new Error("database"));
     expect((await answer(await open())).status).toBe(403);
   });
 });

@@ -91,8 +91,8 @@ describe('first message gate: the app side', () => {
     const direct = controller.slice(controller.indexOf('export async function postDirectConversationResponse'))
     expect(direct).toContain('readFirstMessageNeeds(resolvedUser.userId, [targetUserId])')
     expect(direct).toContain('error: "first_message_setup", needs')
-    // Only for a first room: heard inside the no-existing-room branch, before the daily limit.
-    const heard = ['if (!(await existingRoom))', 'await firstMessageNeeds', 'await newChatLimit'].map((step) => direct.indexOf(step))
+    // Only for a first room: heard inside the no-existing-room branch, before the price.
+    const heard = ['if (!(await existingRoom))', 'await firstMessageNeeds', 'await openQuote'].map((step) => direct.indexOf(step))
     expect(Math.min(...heard)).toBeGreaterThan(0)
     expect(heard).toEqual([...heard].sort((a, b) => a - b))
 

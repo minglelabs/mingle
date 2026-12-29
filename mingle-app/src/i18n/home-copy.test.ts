@@ -14,7 +14,6 @@ describe("home copy", () => {
       }
       for (const category of BAN_NOTICE_CATEGORIES) expect(copy.banCategory[category].trim(), `${locale}.${category}`).not.toBe("");
       expect(copy.banStrip).toContain("{count}");
-      expect(copy.dailyLimit).toContain("{count}");
     }
   });
 
