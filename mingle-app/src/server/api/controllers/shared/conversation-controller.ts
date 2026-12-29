@@ -41,6 +41,7 @@ import { sanitizeSttLanguageSelection } from "@/lib/stt-languages";
 import { mintConversationRealtimeToken, mintConversationLiveWriterToken, notifyConversationMessage } from "@/server/conversation-realtime";
 import { resolveAccountBadge } from "@/lib/account-badge";
 import { prisma } from "@/lib/prisma";
+import { revealDeletedMessagesForStaff } from "@/server/staff-deleted-messages";
 import { readFirstMessageNeedsForInvitees } from "@/server/first-message-gate";
 
 export const runtime = "nodejs";
@@ -339,7 +340,10 @@ export async function getConversationResponse(
         sessionKey: resolvedUser.tracking.sessionKey,
       }
     : resolvedUser.identity;
-  const response = NextResponse.json(conversationState);
+  const utterances = await revealDeletedMessagesForStaff({
+    conversationId, viewerId: resolvedUser.userId, utterances: conversationState.utterances,
+  });
+  const response = NextResponse.json({ ...conversationState, utterances });
   applyTrackingCookies(request, response, trackingHints);
   return response;
 }

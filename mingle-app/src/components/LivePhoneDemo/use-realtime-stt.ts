@@ -21,6 +21,7 @@ import { mergeVoiceTalkNotices, normalizeVoiceTalkNotices, type VoiceTalkNotice 
 import { isWordlessVoiceMessage, normalizeVoiceMessage } from '@/lib/voice-message'
 import { normalizeHashRushMessage } from '@/lib/hash-rush-message'
 import { normalizeMessageReplyReference, type MessageReplyReference } from '@/lib/message-reply'
+import { isSameDeletedMessageContent, normalizeDeletedMessageContent } from '@/lib/deleted-message-content'
 import { MESSAGE_RECALLED_EVENT, normalizeRecalledMessageIds, type MessageRecalledEventDetail } from '@/lib/message-recall'
 import { MESSAGE_RETRANSLATED_EVENT, applyRetranslationToUtterance, type MessageRetranslatedEventDetail } from '@/lib/message-retranslate'
 import { parseSttServerError } from '@/lib/stt-server-error'
@@ -1196,9 +1197,11 @@ export function normalizeConversationHydrationUtterances(
       // carry the sender's badge the same way.
       const speakerBadge = readAccountBadgeKind(record.speakerBadge)
       const replyTo = normalizeMessageReplyReference(record.replyTo)
+      const deletedContent = record.recalled === true ? normalizeDeletedMessageContent(record.deletedContent) : undefined
       return normalizeStoredUtterance({
         id: typeof record.id === 'string' ? record.id : '',
         ...(record.recalled === true ? { recalled: true } : {}),
+        ...(deletedContent ? { deletedContent } : {}),
         ...(record.sentByViewer === true ? { sentByViewer: true } : {}),
         ...(normalizeConversationMessageImage(record.image) ? { image: normalizeConversationMessageImage(record.image) } : {}),
         ...(normalizeVoiceMessage(record.voiceMessage) ? { voiceMessage: normalizeVoiceMessage(record.voiceMessage) } : {}),
@@ -2476,6 +2479,7 @@ function areUtterancesEqual(left: Utterance, right: Utterance): boolean {
   return (
     left.id === right.id
     && left.recalled === right.recalled
+    && isSameDeletedMessageContent(left.deletedContent, right.deletedContent)
     && left.sentByViewer === right.sentByViewer
     && left.speaker === right.speaker
     && left.speakerAvatarSeed === right.speakerAvatarSeed
@@ -2714,6 +2718,8 @@ export function toRecalledUtterance(utterance: Utterance): Utterance {
   return {
     id: utterance.id,
     recalled: true,
+    // Staff only; the server sends it to nobody else.
+    ...(utterance.deletedContent ? { deletedContent: utterance.deletedContent } : {}),
     originalText: '',
     originalLang: utterance.originalLang,
     translations: {},
@@ -2778,9 +2784,13 @@ export function mergeServerHydrationUtteranceWithRoomLanguages(
   const existingRaw = store.utterances.find((item) => item.id === utterance.id)
   if (utterance.recalled) {
     // Keep a local bubble where it already sits; a placeholder never merges content.
-    return recallUtterancesInStoreState(existingRaw ? store : {
-      ...store, utterances: appendOrReplaceUtterance(store.utterances, toRecalledUtterance(utterance)),
-    }, new Set([utterance.id]))
+    const { deletedContent } = utterance
+    const placed = !existingRaw
+      ? { ...store, utterances: appendOrReplaceUtterance(store.utterances, toRecalledUtterance(utterance)) }
+      : deletedContent && !isSameDeletedMessageContent(existingRaw.deletedContent, deletedContent)
+        ? { ...store, utterances: store.utterances.map((item) => (item.id === utterance.id ? { ...item, deletedContent } : item)) }
+        : store
+    return recallUtterancesInStoreState(placed, new Set([utterance.id]))
   }
   const normalizedServerUtterance = normalizeStoredUtterance(utterance, [
     ...(existingRaw?.targetLanguages || []),

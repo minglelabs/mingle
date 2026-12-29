@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { after, NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { mayReadMessageFile } from '@/server/staff-deleted-messages'
 import { getConversationSessionKeyForMember, isMessageSenderBlockedInConversation, materializePendingConversationInvitees, listChannelMemberUserIdsBySessionKey } from '@/lib/app-conversations'
 import { CONVERSATION_IMAGE_MAX_BYTES } from '@/lib/conversation-image'
 import { putConversationImage, getConversationImage, deleteConversationImage } from '@/server/conversation-image-storage'
@@ -117,7 +118,8 @@ export async function postConversationImage(request: NextRequest, conversationId
 export async function readConversationImage(_request: NextRequest, conversationId: string, messageId: string) {
   const scope = await authorize(conversationId)
   if (scope instanceof NextResponse) return scope
-  const message = await prisma.appMessage.findFirst({ where: { id: messageId, sessionKey: scope.sessionKey, OR: [{ isDeleted: null }, { isDeleted: false }] }, select: { metadata: true } })
+  const message = await prisma.appMessage.findFirst({ where: { id: messageId, sessionKey: scope.sessionKey }, select: { isDeleted: true, metadata: true } })
+  if (!await mayReadMessageFile(message, scope.userId)) return NextResponse.json({ error: 'not_found' }, { status: 404 })
   const image = storedImage(message?.metadata)
   if (!image) return NextResponse.json({ error: 'not_found' }, { status: 404 })
   try {

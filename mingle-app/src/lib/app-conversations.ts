@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { normalizeMessageReplyReference, toRecalledMessageReplyReference, type MessageReplyReference } from "@/lib/message-reply";
 import { normalizeConversationMessageImage, type ConversationMessageImage } from '@/lib/conversation-image';
+import type { DeletedMessageContent } from '@/lib/deleted-message-content';
 import { normalizeVoiceCallMessage, type VoiceCallMessage } from '@/lib/voice-call-message';
 import { voiceTalkNoticesSinceJoining, type VoiceTalkNotice } from '@/lib/voice-talk-notice';
 import { readVoiceTalkNotices } from '@/server/voice/voice-talk-presence';
@@ -130,6 +131,8 @@ export type ConversationHydrationUtterance = {
   // The sender unsent this message: an empty placeholder that keeps its place
   // and sender in the timeline, with no text, translations or photo.
   recalled?: true;
+  // Staff only: what the unsent message said (@/server/staff-deleted-messages).
+  deletedContent?: DeletedMessageContent;
   // The viewer's own message. speakerUserId cannot say so: it is withheld for
   // turns sent while the room was still solo, whoever is reading them now.
   sentByViewer?: true;

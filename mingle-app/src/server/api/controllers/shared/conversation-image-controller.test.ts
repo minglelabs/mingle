@@ -180,7 +180,10 @@ describe('conversation images', () => {
     m.get.mockResolvedValue(new Uint8Array([1, 2, 3]))
     const response = await readConversationImage(new NextRequest(url), 'room', 'db-image')
     expect(response.status).toBe(200); expect(response.headers.get('content-type')).toBe('image/jpeg'); expect(response.headers.get('cache-control')).toBe('private, no-store')
-    expect(m.findFirst.mock.calls[0][0].where).toEqual({ id: 'db-image', sessionKey: 'session', OR: [{ isDeleted: null }, { isDeleted: false }] })
+    expect(m.findFirst.mock.calls[0][0].where).toEqual({ id: 'db-image', sessionKey: 'session' })
+    // Deleted, and not unsent: nobody opens it (unsent ones: staff-deleted-messages.test).
+    m.findFirst.mockResolvedValueOnce({ isDeleted: true, metadata: { image: { objectKey: 'conversation-images/key.jpg', sha256: 'hash', width: 32, height: 64 } } })
+    expect((await readConversationImage(new NextRequest(url), 'room', 'db-image')).status).toBe(404)
     m.member.mockResolvedValue(null)
     expect((await readConversationImage(new NextRequest(url), 'room', 'db-image')).status).toBe(404)
     expect(m.get).toHaveBeenCalledTimes(1)
