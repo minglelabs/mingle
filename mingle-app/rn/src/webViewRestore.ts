@@ -45,7 +45,7 @@ const WEB_RESTORE_ROUTE_QUERY_KEYS: Record<string, string[]> = {
   // The feed keeps its own position (active post) in web storage; a
   // `postId` deep link is one-shot and must not be replayed.
   feed: [],
-  'posts/viewer': ['kind', 'authorId', 'q', 'postId'],
+  'posts/viewer': ['kind', 'authorId', 'q', 'section', 'postId'],
   connect: [],
   'connect/search/people': ['q'],
   notifications: [],

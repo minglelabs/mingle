@@ -4,6 +4,7 @@ import { buildClientApiPath } from "@/lib/api-contract";
 import type { FeedPostDto, FeedPostListResponse, FeedPostResponse } from "@/lib/feed-post-dto";
 import { feedSourceEndpoint, postEndpoint, type FeedSource } from "@/lib/feed-routes";
 import { onPublishSuccess } from "@/components/compose/publish-store";
+import { updateGridSnapshots } from "@/components/search/search-session-cache";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   appendCyclePage,
@@ -90,6 +91,8 @@ type UseFeedSourceReturn = FeedSourceState & {
 
 /** Max extra pages the viewer fetches to find the selected post in list order. */
 export const VIEWER_START_MAX_PAGES = 10;
+/** The most the list endpoints give at once (`MAX_LIST_LIMIT`). */
+const VIEWER_OWN_LIST_PAGE_LIMIT = 50;
 
 export type ViewerStartResult = {
   posts: FeedPostDto[];
@@ -106,24 +109,29 @@ export type ViewerStartResult = {
  * grid order. If the selected post is not on the first page, follow the cursor
  * (bounded) until it is found. Only if it never appears (e.g. it dropped out of
  * the list between grid and viewer) is it placed first as a fallback.
+ *
+ * `startPost` is null when only the list has it: a post the viewer hid is not
+ * given out by its own address.
  */
 export async function resolveViewerStart(
-  startPost: FeedPostDto,
+  startPostId: string,
+  startPost: FeedPostDto | null,
   firstPage: FeedPostListResponse,
   fetchNext: (cursor: string) => Promise<FeedPostListResponse>,
   maxExtraPages: number = VIEWER_START_MAX_PAGES,
 ): Promise<ViewerStartResult> {
   let posts = firstPage.posts;
   let nextCursor = firstPage.nextCursor;
-  let index = posts.findIndex((p) => p.id === startPost.id);
+  let index = posts.findIndex((p) => p.id === startPostId);
   let pagesFetched = 0;
   while (index === -1 && nextCursor && pagesFetched < maxExtraPages) {
     const page = await fetchNext(nextCursor);
     pagesFetched += 1;
     posts = appendPage(posts, page.posts);
     nextCursor = page.nextCursor;
-    index = posts.findIndex((p) => p.id === startPost.id);
+    index = posts.findIndex((p) => p.id === startPostId);
   }
+  if (!startPost) return { posts, nextCursor, startIndex: Math.max(0, index), prepended: false };
   if (index === -1) {
     return { posts: prependDeepLinkPost(startPost, posts), nextCursor, startIndex: 0, prepended: true };
   }
@@ -272,6 +280,16 @@ async function fetchList(endpoint: `/${string}`, signal: AbortSignal): Promise<F
   };
 }
 
+/** One page of the source's list. What a notification is about has no list around it. */
+async function fetchSourcePage(
+  source: FeedSource,
+  page: Parameters<typeof feedSourceEndpoint>[1],
+  signal: AbortSignal,
+): Promise<FeedPostListResponse> {
+  if (source.kind === "post") return { posts: [], nextCursor: null };
+  return fetchList(feedSourceEndpoint(source, page), signal);
+}
+
 async function fetchOne(
   postId: string,
   displayLanguage: string | null,
@@ -373,7 +391,7 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
     let unmounted = false;
     void (async () => {
       try {
-        const first = await fetchList(feedSourceEndpoint(source, { limit, displayLanguage }), controller.signal);
+        const first = await fetchSourcePage(source, { limit, displayLanguage }, controller.signal);
         if (unmounted || generation !== generationRef.current) return;
         staleSavedAtRef.current = null;
         cursorRef.current = first.nextCursor;
@@ -408,28 +426,33 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
       try {
         const pinnedId = deepLinkPostId ?? restorePostId ?? null;
         const anchorId = pinnedId ?? startPostId ?? null;
+        const isMine = source.kind === "mine";
         const anchorPromise = anchorId
-          ? fetchOne(anchorId, displayLanguage, controller.signal, anchorId === deepLinkPostId)
+          ? fetchOne(
+            anchorId,
+            displayLanguage,
+            controller.signal,
+            anchorId === deepLinkPostId || (isMine && source.section === "trash"),
+          )
           : Promise.resolve(null);
 
-        const listPromise = fetchList(
-          feedSourceEndpoint(source, { limit, displayLanguage }),
-          controller.signal,
-        );
+        // The post tapped far down in one of the viewer's own lists comes with fewer, bigger pages.
+        const startLimit = isMine ? VIEWER_OWN_LIST_PAGE_LIMIT : limit;
+        const listPromise = fetchSourcePage(source, { limit: startLimit, displayLanguage }, controller.signal);
 
         const [anchor, first] = await Promise.all([anchorPromise, listPromise]);
         if (generation !== generationRef.current) return;
 
-        if (!pinnedId && startPostId && anchor) {
+        if (!pinnedId && startPostId && (anchor || isMine)) {
           // Viewer: keep grid / search order and open at the selected post.
-          const start = await resolveViewerStart(anchor, first, (cursor) =>
-            fetchList(feedSourceEndpoint(source, { cursor, limit, displayLanguage }), controller.signal),
+          const start = await resolveViewerStart(startPostId, anchor, first, (cursor) =>
+            fetchSourcePage(source, { cursor, limit: startLimit, displayLanguage }, controller.signal),
           );
           if (generation !== generationRef.current) return;
           cursorRef.current = start.nextCursor;
           setHasMore(Boolean(start.nextCursor));
           setList(
-            start.prepended ? createCycleList(start.posts.slice(1), anchor) : createCycleList(start.posts),
+            start.prepended && anchor ? createCycleList(start.posts.slice(1), anchor) : createCycleList(start.posts),
           );
           setStartIndex(start.startIndex);
           visibleIndexRef.current = start.startIndex;
@@ -490,8 +513,9 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
 
     void (async () => {
       try {
-        const page = await fetchList(
-          feedSourceEndpoint(source, { cursor: cursorRef.current, limit, displayLanguage }),
+        const page = await fetchSourcePage(
+          source,
+          { cursor: cursorRef.current, limit, displayLanguage },
           controller.signal,
         );
         if (generation !== generationRef.current) return;
@@ -562,7 +586,7 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
     setLoadingMore(false);
     const controller = new AbortController();
     try {
-      const first = await fetchList(feedSourceEndpoint(source, { limit, displayLanguage }), controller.signal);
+      const first = await fetchSourcePage(source, { limit, displayLanguage }, controller.signal);
       if (generation !== generationRef.current) return false;
       staleSavedAtRef.current = null;
       setStaleRefreshDone(true);
@@ -582,6 +606,7 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
   }, [source, displayLanguage, limit, listCacheKey]);
 
   const applyPatch = useCallback((postId: string, patch: Partial<FeedPostDto>) => {
+    updateGridSnapshots((post) => (post.id === postId ? { ...post, ...patch } : post));
     setList((prev) => patchCycleList(prev, postId, patch));
   }, []);
 
@@ -591,11 +616,13 @@ export function useFeedSource(options: UseFeedSourceOptions): UseFeedSourceRetur
 
   const dropPost = useCallback((postId: string) => {
     pruneFeedListCache((kept) => removeFromCycleList(kept, postId));
+    updateGridSnapshots((post) => (post.id === postId ? null : post));
     setList((prev) => removeFromCycleList(prev, postId));
   }, []);
 
   const dropAuthor = useCallback((authorId: string) => {
     pruneFeedListCache((kept) => removeAuthorFromCycleList(kept, authorId));
+    updateGridSnapshots((post) => (post.author.id === authorId ? null : post));
     setList((prev) => removeAuthorFromCycleList(prev, authorId));
   }, []);
 

@@ -18,6 +18,7 @@ import type { AppDictionary, AppLocale } from "@/i18n";
 import type { ConversationChannelSummary } from "@/lib/app-conversations";
 import { getConversationDictionary } from "@/i18n/conversations";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { announceFollowChange } from "@/lib/follow-change-event";
 import { requestPushPromptAfterFollow } from "@/lib/push-prompt";
 import { PROFILE_FROM_POST_QUERY_KEY } from "@/lib/feed-routes";
 import { useIsPostingFeedSupported } from "@/components/feed/use-posting-feed-guard";
@@ -96,6 +97,8 @@ type PublicUserProfileScreenProps = {
   zIndex?: number;
   /** "instant": there at once instead of sliding in. */
   transitionMode?: "animate" | "instant";
+  /** See SlideSurface: false where the screen stays mounted while it is closed. */
+  slideInOnMount?: boolean;
 };
 
 type PublicUserProfile = {
@@ -291,6 +294,7 @@ export default function PublicUserProfileScreen({
   onStartDirectConversation,
   zIndex,
   transitionMode,
+  slideInOnMount,
 }: PublicUserProfileScreenProps) {
   const { data: session, status: sessionStatus } = useSession();
   const router = useRouter();
@@ -481,6 +485,7 @@ export default function PublicUserProfileScreen({
       );
       if (!response.ok) throw new Error("follow_failed");
       setProfile((current) => current ? { ...current, isFollowing: nextIsFollowing } : current);
+      announceFollowChange({ userId: profile.id, isFollowing: nextIsFollowing });
       if (nextIsFollowing) requestPushPromptAfterFollow();
     } catch {
       setActionError(true);
@@ -506,6 +511,7 @@ export default function PublicUserProfileScreen({
         isBlocked: nextIsBlocked,
         isFollowing: nextIsBlocked ? false : current.isFollowing,
       } : current);
+      if (nextIsBlocked) announceFollowChange({ userId: profile.id, isFollowing: false });
     } catch {
       setActionError(true);
     } finally {
@@ -713,6 +719,7 @@ export default function PublicUserProfileScreen({
         nativeBackPriority={40}
         zIndex={zIndex}
         transitionMode={transitionMode}
+        slideInOnMount={slideInOnMount}
         className="fixed inset-0 z-[110] flex min-h-0 w-full flex-col overflow-hidden bg-white text-slate-950"
         style={{ touchAction: "pan-y" }}
       >

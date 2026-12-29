@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { FeedPostListResponse } from "@/lib/feed-post-dto";
+import { Loader2, RotateCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import type { FeedPostDto, FeedPostListResponse } from "@/lib/feed-post-dto";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { searchCopy } from "@/i18n/search-copy";
 import PostGridTile from "@/components/posts/post-grid-tile";
@@ -13,13 +14,13 @@ import {
   planScrollRestore,
   postGridReducer,
 } from "./post-grid-state";
-import { readGridSnapshot, rememberGridSnapshot } from "./search-session-cache";
+import { forgetGridSnapshot, readGridSnapshot, rememberGridSnapshot } from "./search-session-cache";
 
 /**
  * A 3-column post grid (Instagram-style) with cursor pagination and scroll
- * restoration. Shared by the profile grid (my page + other profiles) and the
- * unified-search post results — the thumbnail rule and the layout live in one
- * place so the two surfaces cannot drift.
+ * restoration. Shared by the profile grid (my page + other profiles), the
+ * unified-search post results and the My page menu's lists — the thumbnail rule
+ * and the layout live in one place so the surfaces cannot drift.
  *
  * The caller supplies the list endpoint (built with `feedSourceEndpoint`); the
  * grid owns fetching, infinite scroll, empty state and scroll memory. Tile
@@ -27,7 +28,7 @@ import { readGridSnapshot, rememberGridSnapshot } from "./search-session-cache";
  */
 export type PostGridProps = {
   locale: string;
-  /** Endpoint string from `feedSourceEndpoint` (author or search). */
+  /** Endpoint string from `feedSourceEndpoint` / `myPostsEndpoint`. */
   endpoint: `/${string}`;
   /** Optional displayLanguage query param to append for translation policy. */
   displayLanguage?: string | null;
@@ -56,6 +57,14 @@ export type PostGridProps = {
    * so back-navigation restores the same tiles without a refetch.
    */
   cacheResults?: boolean;
+  /** Corner badge of a tile, e.g. the days left in the trash. */
+  renderBadge?: (post: FeedPostDto) => ReactNode;
+  /** Something under a tile, e.g. the button that takes the post out of the list. */
+  renderFooter?: (post: FeedPostDto) => ReactNode;
+  /** False for a post that left the list since it was loaded. Must keep its identity between renders. */
+  isInList?: (post: FeedPostDto) => boolean;
+  /** Say that the first page did not load, with a button to try again, instead of showing an empty grid. */
+  failure?: { message: string; retryLabel: string };
 };
 
 const PAGE_SIZE = 18;
@@ -87,10 +96,15 @@ export default function PostGrid({
   keepPreviousWhileLoading = false,
   onLoadingChange,
   cacheResults = false,
+  renderBadge,
+  renderFooter,
+  isInList,
+  failure,
 }: PostGridProps) {
   const copy = searchCopy(locale);
   const [state, dispatch] = useReducer(postGridReducer, initialPostGridState);
-  const { posts, cursor, status } = state;
+  const { cursor, status, moreFailed } = state;
+  const posts = useMemo(() => (isInList ? state.posts.filter(isInList) : state.posts), [isInList, state.posts]);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const requestSeqRef = useRef(0);
@@ -122,7 +136,6 @@ export default function PostGrid({
       });
     } catch {
       if (requestSeqRef.current !== seq) return;
-      // A failed fetch settles quietly (empty on the first page); no retry UI.
       dispatch({ type: "pageFailed", append: Boolean(pageCursor) });
     }
   }, [endpoint, displayLanguage]);
@@ -148,8 +161,10 @@ export default function PostGrid({
 
   // Remember what is shown, so returning to this scope shows the same tiles.
   useEffect(() => {
-    if (!cacheResults || status !== "ready" || posts.length === 0) return;
-    rememberGridSnapshot(scrollScope, { posts, cursor });
+    if (!cacheResults || status !== "ready") return;
+    // The last post was taken out: the copy that still has it must not come back.
+    if (posts.length === 0) forgetGridSnapshot(scrollScope);
+    else rememberGridSnapshot(scrollScope, { posts, cursor });
   }, [cacheResults, status, posts, cursor, scrollScope]);
 
   // Restore scroll after back-navigation: load pages until the saved offset
@@ -162,7 +177,7 @@ export default function PostGrid({
       const plan = planScrollRestore({
         saved,
         maxScrollTop: maxScrollTopOf(container),
-        hasMore: Boolean(cursor),
+        hasMore: Boolean(cursor) && !moreFailed,
         pagesLoaded: restorePagesRef.current,
       });
       if (plan === "loadMore") {
@@ -176,7 +191,7 @@ export default function PostGrid({
       else window.scrollTo({ top: saved });
     });
     return () => cancelAnimationFrame(frame);
-  }, [status, posts.length, cursor, fetchPage, scrollContainerRef]);
+  }, [status, posts.length, cursor, moreFailed, fetchPage, scrollContainerRef]);
 
   // Remember scroll position as the user scrolls.
   useEffect(() => {
@@ -204,6 +219,7 @@ export default function PostGrid({
     if (!cursor || loadingMoreRef.current || status !== "ready") return;
     loadingMoreRef.current = true;
     setIsLoadingMore(true);
+    dispatch({ type: "moreRequested" });
     try {
       await fetchPage(cursor);
     } finally {
@@ -239,7 +255,26 @@ export default function PostGrid({
     return <div className="min-h-[30vh]" aria-hidden="true" />;
   }
 
-  if (posts.length === 0) {
+  if (status === "error" && failure) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 py-10 text-center" role="alert">
+        <p className="text-[14px] text-gray-500">{failure.message}</p>
+        <button
+          type="button"
+          onClick={() => {
+            dispatch({ type: "sourceChanged", keepPrevious: false });
+            void fetchPage(null);
+          }}
+          className="min-h-11 rounded-full bg-gray-100 px-5 text-[14px] font-semibold text-slate-900 transition active:bg-gray-200"
+        >
+          {failure.retryLabel}
+        </button>
+      </div>
+    );
+  }
+
+  // With every tile so far out of the list, the pages after them still come.
+  if (posts.length === 0 && !cursor) {
     // Let a coordinating parent decide the message (e.g. combined "no results").
     if (onEmptyStateChange) return null;
     return (
@@ -252,18 +287,30 @@ export default function PostGrid({
   return (
     <div aria-busy={status === "refreshing" || undefined}>
       <ul
-        className="grid grid-cols-3 gap-0.5"
+        className={`grid grid-cols-3 gap-x-0.5 ${renderFooter ? "gap-y-3" : "gap-y-0.5"}`}
         aria-label={copy.profileGridLabel}
       >
         {posts.map((post) => (
           <li key={post.id}>
-            <PostGridTile post={post} locale={locale} onSelect={onSelectPost} />
+            <PostGridTile post={post} locale={locale} onSelect={onSelectPost} badge={renderBadge?.(post)} />
+            {renderFooter?.(post)}
           </li>
         ))}
       </ul>
       {cursor ? (
-        <div ref={sentinelRef} className="flex justify-center py-4 text-gray-400" aria-hidden={!isLoadingMore}>
-          {isLoadingMore ? <span className="text-[13px]">{copy.loadMore}…</span> : <span className="h-px w-full" />}
+        <div ref={sentinelRef} className="flex min-h-11 items-center justify-center py-4 text-gray-400">
+          {isLoadingMore ? <Loader2 size={18} className="animate-spin" aria-label={copy.loadMore} /> : null}
+          {/* Scrolling here again tries again by itself; the button is for a grid too short to scroll. */}
+          {moreFailed && !isLoadingMore ? (
+            <button
+              type="button"
+              onClick={() => void loadMore()}
+              aria-label={copy.loadMore}
+              className="flex h-11 w-11 items-center justify-center rounded-full transition active:bg-gray-100"
+            >
+              <RotateCw size={18} aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

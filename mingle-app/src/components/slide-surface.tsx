@@ -35,6 +35,12 @@ type SlideSurfaceProps = {
   zIndex?: number;
   nativeBackPriority?: number;
   transitionMode?: "animate" | "instant";
+  /**
+   * False for a surface that stays mounted while it is closed. Mounted open, it
+   * was open when its page was left, so it is there at once on the way back
+   * instead of coming in once more. Later it slides as ever.
+   */
+  slideInOnMount?: boolean;
   canClose?: boolean;
   onTouchStart?: (event: ReactTouchEvent<HTMLElement>) => void;
   onTouchEnd?: (event: ReactTouchEvent<HTMLElement>) => void;
@@ -117,6 +123,7 @@ export default function SlideSurface({
   zIndex,
   nativeBackPriority = 20,
   transitionMode = "animate",
+  slideInOnMount = true,
   canClose = true,
   onTouchStart,
   onTouchEnd,
@@ -338,7 +345,7 @@ export default function SlideSurface({
 
   const surface = (
     <motion.main
-      initial={{ x: open && transitionMode === "instant" ? 0 : "100%" }}
+      initial={{ x: open && (transitionMode === "instant" || !slideInOnMount) ? 0 : "100%" }}
       animate={motionControls}
       drag="x"
       dragControls={dragControls}

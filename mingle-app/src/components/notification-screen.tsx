@@ -2,9 +2,10 @@
 
 import NotificationPanel from "@/components/notification-panel";
 import type { AppDictionary, AppLocale } from "@/i18n";
-import { feedHref } from "@/lib/feed-routes";
+import { notifiedPostHref } from "@/lib/feed-routes";
+import { openProfileOverCurrentScreen } from "@/lib/native-profile-link-overlay";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
-import { buildNativeAwareTabHref, buildNativeAwareTabPath } from "@/lib/tab-navigation";
+import { buildNativeAwareTabPath } from "@/lib/tab-navigation";
 import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
@@ -33,31 +34,14 @@ export default function NotificationScreen({ dictionary, locale }: NotificationS
   }, [conversationsHref, router]);
 
   const handleOpenProfile = useCallback((userId: string) => {
-    const normalizedUserId = userId.trim();
-    if (!normalizedUserId) return;
-
-    const profileHref = buildNativeAwareTabPath(
-      `/${locale}/users/${encodeURIComponent(normalizedUserId)}`,
-      searchParams,
-    );
-    router.push(profileHref);
+    openProfileOverCurrentScreen(userId, () => {
+      router.push(buildNativeAwareTabPath(`/${locale}/users/${encodeURIComponent(userId)}`, searchParams));
+    });
   }, [locale, router, searchParams]);
 
   const handleOpenPost = useCallback((postId: string, commentId: string | null) => {
-    const normalizedPostId = postId.trim();
-    if (!normalizedPostId) return;
-
-    // feedHref opens the feed at this post; with a commentId the feed opens the
-    // comment sheet on that comment and expands its collapsed replies.
-    // The feed is the home tab root: replace, so the home tab never gets a
-    // "back" into this screen or an older feed.
-    const postHref = buildNativeAwareTabHref(
-      feedHref(locale, { postId: normalizedPostId, commentId: commentId?.trim() || null }),
-      searchParams,
-      { tabRoot: true },
-    );
-    router.replace(postHref);
-  }, [locale, router, searchParams]);
+    router.push(notifiedPostHref(locale, postId, commentId));
+  }, [locale, router]);
 
   useNativeBannerSuppression();
 

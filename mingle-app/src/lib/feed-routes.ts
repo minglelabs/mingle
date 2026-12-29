@@ -14,6 +14,10 @@ export type FeedSource =
   | { kind: 'explore' }
   | { kind: 'author'; authorId: string }
   | { kind: 'search'; query: string }
+  // One of the viewer's own lists from the My page menu (liked, archive, ...).
+  | { kind: 'mine'; section: MyPostsSection }
+  // Only the post it is opened at: what a notification is about.
+  | { kind: 'post' }
 
 function withQuery(path: string, params: Record<string, string | null | undefined>): string {
   const query = new URLSearchParams()
@@ -33,7 +37,11 @@ export function feedHref(locale: string, target?: { postId?: string | null; comm
   return withQuery(`/${locale}/feed`, { postId: target?.postId, commentId: target?.commentId })
 }
 
-/** Full-screen viewer limited to one author's posts or one search's post results, starting at `startPostId`. */
+/**
+ * Full-screen viewer over one list (an author's posts, a search's results, one
+ * of the viewer's own lists), starting at `startPostId`. Going back returns to
+ * the screen it was opened from.
+ */
 export function postViewerHref(
   locale: string,
   source: Exclude<FeedSource, { kind: 'home' }>,
@@ -46,7 +54,20 @@ export function postViewerHref(
       return withQuery(`/${locale}/posts/viewer`, { kind: 'search', q: source.query, postId: startPostId })
     case 'explore':
       return withQuery(`/${locale}/posts/viewer`, { kind: 'explore', postId: startPostId })
+    case 'mine':
+      return withQuery(`/${locale}/posts/viewer`, { kind: 'mine', section: source.section, postId: startPostId })
+    case 'post':
+      return withQuery(`/${locale}/posts/viewer`, { kind: 'post', postId: startPostId })
   }
+}
+
+/**
+ * The post a notification is about, in the viewer, so that going back returns
+ * to the notifications. With `commentId` its comments open on that comment.
+ */
+export function notifiedPostHref(locale: string, postId: string, commentId: string | null): string {
+  const href = postViewerHref(locale, { kind: 'post' }, postId)
+  return commentId ? `${href}&${new URLSearchParams({ commentId })}` : href
 }
 
 /** Compose entry: "new post" + the account's drafts. With `draftId`, that draft opens in the editor. */
@@ -71,11 +92,11 @@ export function editPostHref(locale: string, postId: string): string {
 }
 
 /** liked / commented: other people's posts the viewer liked or commented on. */
-export type MyPostsSection = 'archived' | 'trash' | 'hidden' | 'liked' | 'commented'
+const MY_POSTS_SECTIONS = ['archived', 'trash', 'hidden', 'liked', 'commented'] as const
+export type MyPostsSection = (typeof MY_POSTS_SECTIONS)[number]
 
-/** The author's archive, trash (30-day restore) and the viewer's hidden-posts list. */
-export function myPostsHref(locale: string, section: MyPostsSection): string {
-  return `/${locale}/mypage/posts/${section}`
+export function isMyPostsSection(value: unknown): value is MyPostsSection {
+  return MY_POSTS_SECTIONS.includes(value as MyPostsSection)
 }
 
 /** Unified notification center (follows, likes, comments, replies, report results). */
@@ -94,7 +115,7 @@ export function searchPeopleHref(locale: string, query: string): string {
 // ---------------------------------------------------------------------------
 
 export function feedSourceEndpoint(
-  source: FeedSource,
+  source: Exclude<FeedSource, { kind: 'post' }>,
   page: { cursor?: string | null; limit?: number | null; displayLanguage?: string | null },
 ): `/${string}` {
   const shared = {
@@ -110,6 +131,8 @@ export function feedSourceEndpoint(
       return withQuery(`/users/${encodeURIComponent(source.authorId)}/posts`, shared) as `/${string}`
     case 'search':
       return withQuery('/search/posts', { q: source.query, ...shared }) as `/${string}`
+    case 'mine':
+      return myPostsEndpoint(source.section, page)
   }
 }
 

@@ -7,11 +7,16 @@ import FollowStatusIndicator from "@/components/follow-status-indicator";
 import { resolveNotificationCopy, type NotificationCopy } from "@/i18n/notification-copy";
 import { resolveTeamNotificationCopy, resolveTeamNotificationText } from "@/i18n/team-notification-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { FOLLOW_CHANGE_EVENT, type FollowChange } from "@/lib/follow-change-event";
 import { formatHandle } from "@/lib/handles";
 import { isTeamNotificationType, TEAM_NOTIFICATION_TYPES, type TeamNotificationType } from "@/lib/user-notification-types";
 import ProfileFeedbackContent from "@/components/profile-feedback-content";
 import SlideSurface from "@/components/slide-surface";
-import { mergeNotificationPage } from "@/components/notifications/notification-pages";
+import {
+  mergeNotificationPage,
+  refreshNotificationPages,
+  type NotificationPages,
+} from "@/components/notifications/notification-pages";
 import { markNotificationsReadOptimistically } from "@/components/notifications/notification-read-sync";
 import AccountBadge from "@/components/posts/account-badge";
 import { resolveContactJoinedCopy } from "@/i18n/contact-joined-copy";
@@ -21,7 +26,7 @@ import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge"
 import { resolveLivePhoneDemoFeedbackCopy } from "@/components/LivePhoneDemo/live-phone-demo.feedback-copy";
 import { ArrowLeft, Check, Loader2, MessageSquareText, UserRound } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 type NotificationType =
   | "follow"
@@ -42,10 +47,12 @@ type NotificationPanelProps = {
   /** "instant" for the dedicated route (no slide-in over a blank page). */
   transitionMode?: "animate" | "instant";
   onClose: () => void;
+  /** Gets the person's id, never the handle: a handle may have dots, which the profile overlay does not take. */
   onOpenProfile: (userId: string) => void;
   /**
    * Open a post (and optionally its comment thread) for like/comment/reply
-   * notifications. Omitted in contexts that only surface follows.
+   * notifications. Omitted in contexts that only surface follows. The panel
+   * stays open under it: going back comes back to the list.
    */
   onOpenPost?: (postId: string, commentId: string | null) => void;
   onUnreadCountChange?: (count: number) => void;
@@ -83,12 +90,27 @@ type NotificationRecord = {
 
 const PAGE_SIZE = 50;
 
-type NotificationPage = {
-  items: NotificationRecord[];
+type NotificationPage = NotificationPages<NotificationRecord> & {
   unreadCount: number;
-  nextCursor: string | null;
   readBefore: string | null;
 };
+
+const NO_NOTIFICATIONS: NotificationPages<NotificationRecord> = { items: [], nextCursor: null };
+
+/**
+ * The list as it was when something was opened from it. Its history entry
+ * carries the mark, so coming back to that entry shows the same rows at the
+ * same place at once, and opening the notifications anew starts at the top.
+ */
+type LeftList = { mark: number; userId: string; pages: NotificationPages<NotificationRecord>; scrollTop: number };
+const LEFT_LIST_HISTORY_KEY = "__mingle_notifications_left";
+let leftList: LeftList | null = null;
+
+function readLeftList(userId: string | null): LeftList | null {
+  if (typeof window === "undefined" || !leftList || leftList.userId !== userId) return null;
+  const state: unknown = window.history.state;
+  return isRecord(state) && state[LEFT_LIST_HISTORY_KEY] === leftList.mark ? leftList : null;
+}
 
 const NOTIFICATION_TYPES: ReadonlySet<string> = new Set([
   "follow",
@@ -245,24 +267,40 @@ export default function NotificationPanel({
   const teamCopy = useMemo(() => resolveTeamNotificationCopy(locale), [locale]);
   const feedbackCopy = useMemo(() => resolveLivePhoneDemoFeedbackCopy(locale), [locale]);
   const { data: session } = useSession();
+  const viewerId = session?.user?.id ?? null;
+  // Open from the start: something opened from the list was left.
+  const [returnedTo] = useState(() => (open ? readLeftList(viewerId) : null));
+  const keepsPlaceRef = useRef(returnedTo !== null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const [expandedTeamNotificationId, setExpandedTeamNotificationId] = useState<string | null>(null);
   // Feedback thread opened from a reply notification. The id outlives `open`
   // so the surface keeps its content while it slides out.
   const [feedbackThreadId, setFeedbackThreadId] = useState<string | null>(null);
   const [isFeedbackThreadOpen, setIsFeedbackThreadOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [pages, setPages] = useState(returnedTo?.pages ?? NO_NOTIFICATIONS);
+  const { items: notifications, nextCursor } = pages;
+  const updateNotifications = useCallback((update: (notification: NotificationRecord) => NotificationRecord) => {
+    setPages((current) => ({ ...current, items: current.items.map(update) }));
+  }, []);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
-  const [hasLoaded, setHasLoaded] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(returnedTo !== null);
   const [loadError, setLoadError] = useState(false);
   const [pendingFollowIds, setPendingFollowIds] = useState<Set<string>>(() => new Set());
   const [followErrorId, setFollowErrorId] = useState<string | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const loadMoreAbortRef = useRef<AbortController | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      keepsPlaceRef.current = false;
+      return;
+    }
+    if (listRef.current) listRef.current.scrollTop = keepsPlaceRef.current ? returnedTo?.scrollTop ?? 0 : 0;
+  }, [open, returnedTo]);
 
   const updateUnreadCount = useCallback((nextCount: number) => {
     const normalizedCount = Math.max(0, Math.floor(nextCount));
@@ -274,9 +312,7 @@ export default function NotificationPanel({
   // read — always, even when no unread row is visible (hidden/blocked rows
   // must not keep the dot on). The dot clears at once, before the PATCH ends.
   const markAllNotificationsAsRead = useCallback((readBefore: string | null) => {
-    setNotifications((current) => current.map((notification) => (
-      notification.isRead ? notification : { ...notification, isRead: true }
-    )));
+    updateNotifications((notification) => (notification.isRead ? notification : { ...notification, isRead: true }));
     updateUnreadCount(0);
     const request = fetch(buildClientApiPath("/notifications"), {
       method: "PATCH",
@@ -287,7 +323,7 @@ export default function NotificationPanel({
     void request.catch(() => {
       // The panel remains optimistically read; the next refresh reconciles it.
     });
-  }, [updateUnreadCount]);
+  }, [updateNotifications, updateUnreadCount]);
 
   const loadNotifications = useCallback(async (): Promise<{ unreadCount: number; readBefore: string | null } | null> => {
     if (!enabled || !open) return null;
@@ -307,8 +343,9 @@ export default function NotificationPanel({
       if (!response.ok) throw new Error("notifications_load_failed");
 
       const page = parsePage(await response.json());
-      setNotifications(page.items);
-      setNextCursor(page.nextCursor);
+      const newest = { items: page.items, nextCursor: page.nextCursor };
+      const keepsPlace = keepsPlaceRef.current;
+      setPages((current) => (keepsPlace ? refreshNotificationPages(current, newest) : newest));
       setLoadMoreError(false);
       updateUnreadCount(page.unreadCount);
       setHasLoaded(true);
@@ -326,7 +363,7 @@ export default function NotificationPanel({
     if (!enabled || !open) {
       abortControllerRef.current?.abort();
       if (!enabled) {
-        setNotifications([]);
+        setPages(NO_NOTIFICATIONS);
         setHasLoaded(false);
         setLoadError(false);
         updateUnreadCount(0);
@@ -366,8 +403,7 @@ export default function NotificationPanel({
       // Older pages were all created before the entry snapshot, which entry
       // already marked read.
       const olderItems = page.items.map((item) => (item.isRead ? item : { ...item, isRead: true }));
-      setNotifications((current) => mergeNotificationPage(current, olderItems));
-      setNextCursor(page.nextCursor);
+      setPages((current) => ({ items: mergeNotificationPage(current.items, olderItems), nextCursor: page.nextCursor }));
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       setLoadMoreError(true);
@@ -416,12 +452,19 @@ export default function NotificationPanel({
     if (!open) setIsFeedbackThreadOpen(false);
   }, [open]);
 
-  const handleOpenNotification = useCallback((notification: NotificationRecord) => {
+  const rememberLeftList = () => {
+    if (!viewerId) return;
+    leftList = { mark: Date.now(), userId: viewerId, pages, scrollTop: listRef.current?.scrollTop ?? 0 };
+    window.history.replaceState({ ...window.history.state, [LEFT_LIST_HISTORY_KEY]: leftList.mark }, "");
+  };
+
+  const handleOpenNotification = (notification: NotificationRecord) => {
     const primaryActor = notification.actors[0] ?? null;
+    rememberLeftList();
     switch (notification.type) {
       case "follow":
       case "contact_joined":
-        if (primaryActor) onOpenProfile(primaryActor.handle || primaryActor.id);
+        if (primaryActor) onOpenProfile(primaryActor.id);
         return;
       case "post_like":
         if (notification.postId) onOpenPost?.(notification.postId, null);
@@ -442,7 +485,19 @@ export default function NotificationPanel({
         handleToggleTeamNotification(notification);
         return;
     }
-  }, [handleToggleTeamNotification, onOpenPost, onOpenProfile]);
+  };
+
+  // Followed or unfollowed on the profile over the list: its row says so on the way back.
+  useEffect(() => {
+    const onFollowChange = (event: Event) => {
+      const { userId, isFollowing } = (event as CustomEvent<FollowChange>).detail;
+      updateNotifications((notification) => (
+        notification.actors[0]?.id === userId ? { ...notification, isFollowing } : notification
+      ));
+    };
+    window.addEventListener(FOLLOW_CHANGE_EVENT, onFollowChange);
+    return () => window.removeEventListener(FOLLOW_CHANGE_EVENT, onFollowChange);
+  }, [updateNotifications]);
 
   const handleFollowBack = useCallback(async (notification: NotificationRecord) => {
     const actor = notification.actors[0];
@@ -458,9 +513,7 @@ export default function NotificationPanel({
       );
       if (!response.ok) throw new Error("follow_failed");
 
-      setNotifications((current) => current.map((item) => (
-        item.id === notification.id ? { ...item, isFollowing: true } : item
-      )));
+      updateNotifications((item) => (item.id === notification.id ? { ...item, isFollowing: true } : item));
     } catch {
       setFollowErrorId(notification.id);
     } finally {
@@ -470,7 +523,7 @@ export default function NotificationPanel({
         return next;
       });
     }
-  }, [pendingFollowIds]);
+  }, [pendingFollowIds, updateNotifications]);
 
   const unreadNotifications = notifications.filter((notification) => !notification.isRead);
   const readNotifications = notifications.filter((notification) => notification.isRead);
@@ -634,6 +687,7 @@ export default function NotificationPanel({
       open={open}
       onClose={onClose}
       transitionMode={transitionMode}
+      slideInOnMount={false}
       ariaLabel={copy.title}
       className="fixed inset-0 z-[100] flex min-h-0 w-full flex-col bg-white text-slate-950 shadow-2xl"
       style={{ touchAction: "pan-y" }}
@@ -658,6 +712,7 @@ export default function NotificationPanel({
             </header>
 
             <div
+              ref={listRef}
               data-restore-scroll="notifications"
               className="min-h-0 flex-1 overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
               style={{

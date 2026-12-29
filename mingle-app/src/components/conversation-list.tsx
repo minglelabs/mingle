@@ -250,11 +250,11 @@ import { PUSH_PROMPT_CLOSED_EVENT, holdPushPrompt, markPushPromptOnLanding, requ
 import AppTopHeader from "@/components/app-top-header";
 import { useIsPostingFeedSupported } from "@/components/feed/use-posting-feed-guard";
 import { useUnreadNotifications } from "@/components/notifications/use-unread-notifications";
-import { feedHref } from "@/lib/feed-routes";
+import { notifiedPostHref } from "@/lib/feed-routes";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import { feedCopy } from "@/i18n/feed-copy";import { getSpeakerAvatar } from "@/components/LivePhoneDemo/speaker-avatar";
 import { exploreHref } from "@/lib/home-routes";
-import { buildNativeAwareTabHref, buildNativeAwareTabPath, clearTopLevelTabSwitch, markTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
+import { buildNativeAwareTabPath, clearTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
 import { displayRoomTitle, ROYCE_ROOM_TITLE } from "@/lib/royce-room-title";
 import { localizeFixedMessagePreview } from "@/i18n/fixed-message-preview-copy";
 
@@ -6622,39 +6622,7 @@ export default function ConversationList({
               dictionary={dictionary}
               onClose={() => closeConversationSurface({ id: CONVERSATION_NOTIFICATIONS_SURFACE_ID })}
               onOpenProfile={openConversationProfile}
-              onOpenPost={(postId, commentId) => {
-                // Going to the feed is a switch to the home tab: replace with
-                // the tab-root marker, like the bottom tab bar, so the home tab
-                // has no edge-swipe "back" into the conversations tab.
-                const goToPost = () => {
-                  markTopLevelTabSwitch();
-                  router.replace(
-                    buildNativeAwareTabHref(
-                      feedHref(locale, { postId, commentId }),
-                      new URL(window.location.href).searchParams,
-                      { tabRoot: true },
-                    ),
-                  );
-                };
-                // Closing the panel is a history.back(), which lands after a
-                // replace made right away and undid it: the tap stayed on the
-                // conversation list (owner, 2026-12-07). Go once the back is done.
-                const panelInHistory = readSlideSurfaceHistoryForScope(CONVERSATION_SURFACE_SCOPE, window.history.state)
-                  .some((surface) => surface.id === CONVERSATION_NOTIFICATIONS_SURFACE_ID);
-                if (panelInHistory) {
-                  let done = false;
-                  const go = () => {
-                    if (done) return;
-                    done = true;
-                    window.removeEventListener("popstate", go);
-                    goToPost();
-                  };
-                  window.addEventListener("popstate", go);
-                  window.setTimeout(go, 400);
-                }
-                closeConversationSurface({ id: CONVERSATION_NOTIFICATIONS_SURFACE_ID });
-                if (!panelInHistory) goToPost();
-              }}
+              onOpenPost={(postId, commentId) => router.push(notifiedPostHref(locale, postId, commentId))}
               onUnreadCountChange={setUnreadNotificationCount}
             />
             <PublicUserProfileScreen
@@ -6662,6 +6630,7 @@ export default function ConversationList({
               locale={locale}
               userId={conversationProfileId ?? ""}
               open={Boolean(conversationProfileId)}
+              slideInOnMount={false}
               onStartDirectConversation={startDirectConversationFromProfile}
               onClose={() => {
                 if (!conversationProfileId) return;

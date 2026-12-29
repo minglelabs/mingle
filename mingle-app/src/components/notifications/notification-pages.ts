@@ -73,3 +73,20 @@ export function mergeNotificationPage<T extends MergeableNotification>(existing:
   }
   return result
 }
+
+export type NotificationPages<T> = { items: T[]; nextCursor: string | null }
+
+/**
+ * The newest page, read again under a list that was left for a post or a
+ * profile and is on screen again: its first rows as they are now, and the older
+ * ones as they were, so the reader's place in it does not move.
+ */
+export function refreshNotificationPages<T extends MergeableNotification>(
+  shown: NotificationPages<T>,
+  newest: NotificationPages<T>,
+): NotificationPages<T> {
+  const last = newest.items[newest.items.length - 1]
+  const older = last && newest.nextCursor ? shown.items.filter((item) => item.createdAt < last.createdAt) : []
+  if (older.length === 0) return newest
+  return { items: mergeNotificationPage(newest.items, older), nextCursor: shown.nextCursor }
+}

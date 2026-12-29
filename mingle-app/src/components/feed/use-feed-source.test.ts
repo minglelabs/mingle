@@ -44,7 +44,7 @@ const page = (pageIds: string[], nextCursor: string | null = null): FeedPostList
 describe("resolveViewerStart (profile grid / search viewer)", () => {
   it("keeps grid order and starts at the selected post", async () => {
     const fetchNext = vi.fn();
-    const result = await resolveViewerStart(post("p3"), page(["p1", "p2", "p3", "p4", "p5"], "c1"), fetchNext);
+    const result = await resolveViewerStart("p3", post("p3"), page(["p1", "p2", "p3", "p4", "p5"], "c1"), fetchNext);
 
     expect(ids(result.posts)).toEqual(["p1", "p2", "p3", "p4", "p5"]);
     expect(result.startIndex).toBe(2);
@@ -57,7 +57,7 @@ describe("resolveViewerStart (profile grid / search viewer)", () => {
 
   it("uses the fresh single-post payload in place", async () => {
     const fresh = post("p2", { likeCount: 9 });
-    const result = await resolveViewerStart(fresh, page(["p1", "p2", "p3"]), vi.fn());
+    const result = await resolveViewerStart("p2", fresh, page(["p1", "p2", "p3"]), vi.fn());
     expect(result.posts[1]).toBe(fresh);
     expect(result.startIndex).toBe(1);
   });
@@ -68,7 +68,7 @@ describe("resolveViewerStart (profile grid / search viewer)", () => {
       .mockResolvedValueOnce(page(["p3", "p4"], "c2"))
       .mockResolvedValueOnce(page(["p5", "p6"], "c3"));
 
-    const result = await resolveViewerStart(post("p5"), page(["p1", "p2"], "c1"), fetchNext);
+    const result = await resolveViewerStart("p5", post("p5"), page(["p1", "p2"], "c1"), fetchNext);
 
     expect(fetchNext.mock.calls.map((c) => c[0])).toEqual(["c1", "c2"]);
     expect(ids(result.posts)).toEqual(["p1", "p2", "p3", "p4", "p5", "p6"]);
@@ -78,7 +78,7 @@ describe("resolveViewerStart (profile grid / search viewer)", () => {
 
   it("falls back to placing the post first when it is not in the list", async () => {
     const fetchNext = vi.fn().mockResolvedValueOnce(page(["p3"], null));
-    const result = await resolveViewerStart(post("x"), page(["p1", "p2"], "c1"), fetchNext);
+    const result = await resolveViewerStart("x", post("x"), page(["p1", "p2"], "c1"), fetchNext);
 
     expect(ids(result.posts)).toEqual(["x", "p1", "p2", "p3"]);
     expect(result.startIndex).toBe(0);
@@ -86,10 +86,21 @@ describe("resolveViewerStart (profile grid / search viewer)", () => {
     expect(result.nextCursor).toBeNull();
   });
 
+  it("opens a post only the list has (one the viewer hid) with the list's own copy", async () => {
+    const fetchNext = vi.fn().mockResolvedValueOnce(page(["p3", "p4"], null));
+    const result = await resolveViewerStart("p3", null, page(["p1", "p2"], "c1"), fetchNext);
+    expect(ids(result.posts)).toEqual(["p1", "p2", "p3", "p4"]);
+    expect(result).toMatchObject({ startIndex: 2, prepended: false });
+
+    const gone = await resolveViewerStart("x", null, page(["p1", "p2"]), vi.fn());
+    expect(ids(gone.posts)).toEqual(["p1", "p2"]);
+    expect(gone).toMatchObject({ startIndex: 0, prepended: false });
+  });
+
   it("stops paging after the bound", async () => {
     let n = 0;
     const fetchNext = vi.fn(async () => page([`q${++n}`], `c${n + 1}`));
-    const result = await resolveViewerStart(post("x"), page(["p1"], "c1"), fetchNext, 3);
+    const result = await resolveViewerStart("x", post("x"), page(["p1"], "c1"), fetchNext, 3);
 
     expect(fetchNext).toHaveBeenCalledTimes(3);
     expect(result.startIndex).toBe(0);

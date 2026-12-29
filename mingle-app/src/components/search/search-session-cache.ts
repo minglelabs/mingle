@@ -17,8 +17,8 @@ const memory = new Map<string, string>();
 
 type Envelope<T> = { savedAt: number; value: T };
 
-function write<T>(key: string, value: T): void {
-  const raw = JSON.stringify({ savedAt: Date.now(), value } satisfies Envelope<T>);
+function store<T>(key: string, envelope: Envelope<T>): void {
+  const raw = JSON.stringify(envelope);
   memory.set(key, raw);
   if (typeof window === "undefined") return;
   try {
@@ -26,6 +26,10 @@ function write<T>(key: string, value: T): void {
   } catch {
     // Quota/blocked storage: the in-memory copy still covers this session.
   }
+}
+
+function write<T>(key: string, value: T): void {
+  store(key, { savedAt: Date.now(), value });
 }
 
 function read<T>(key: string, now = Date.now()): T | null {
@@ -59,6 +63,31 @@ export function readGridSnapshot(scope: string, now?: number): GridSnapshot | nu
   const value = read<GridSnapshot>(`grid:${scope}`, now);
   if (!value || !Array.isArray(value.posts)) return null;
   return { posts: value.posts, cursor: typeof value.cursor === "string" ? value.cursor : null };
+}
+
+/** The grid is opened anew (from a menu), not returned to: it starts from the server's list. */
+export function forgetGridSnapshot(scope: string): void {
+  memory.delete(`grid:${scope}`);
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(`${PREFIX}:grid:${scope}`);
+  } catch {
+    // Storage blocked: there was only the in-memory copy.
+  }
+}
+
+/**
+ * A post was changed or taken away in the viewer: a grid that is returned to
+ * shows it as `update` gives it back, or no more when that is null.
+ */
+export function updateGridSnapshots(update: (post: FeedPostDto) => FeedPostDto | null): void {
+  for (const [key, raw] of memory) {
+    if (!key.startsWith("grid:")) continue;
+    const { savedAt, value } = JSON.parse(raw) as Envelope<GridSnapshot>;
+    const posts = value.posts.map(update);
+    if (posts.every((post, index) => post === value.posts[index])) continue;
+    store(key, { savedAt, value: { ...value, posts: posts.filter((post) => post !== null) } });
+  }
 }
 
 export type PeopleSnapshot = { query: string; people: ConnectSearchResult[]; hasMore: boolean };

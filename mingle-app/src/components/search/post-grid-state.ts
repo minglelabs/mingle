@@ -16,38 +16,44 @@ export type PostGridState = {
   posts: FeedPostDto[];
   cursor: string | null;
   status: PostGridStatus;
+  /** The page after the last tile did not come; its cursor is kept for another try. */
+  moreFailed: boolean;
 };
 
 export type PostGridAction =
   | { type: "sourceChanged"; keepPrevious: boolean }
   | { type: "restored"; posts: FeedPostDto[]; cursor: string | null }
+  | { type: "moreRequested" }
   | { type: "pageLoaded"; append: boolean; posts: FeedPostDto[]; cursor: string | null }
   | { type: "pageFailed"; append: boolean };
 
-export const initialPostGridState: PostGridState = { posts: [], cursor: null, status: "loading" };
+export const initialPostGridState: PostGridState = { posts: [], cursor: null, status: "loading", moreFailed: false };
 
 export function postGridReducer(state: PostGridState, action: PostGridAction): PostGridState {
   switch (action.type) {
     case "sourceChanged":
       if (action.keepPrevious && state.posts.length > 0) {
-        return { posts: state.posts, cursor: null, status: "refreshing" };
+        return { posts: state.posts, cursor: null, status: "refreshing", moreFailed: false };
       }
       return initialPostGridState;
     case "restored":
-      return { posts: action.posts, cursor: action.cursor, status: "ready" };
+      return { posts: action.posts, cursor: action.cursor, status: "ready", moreFailed: false };
+    case "moreRequested":
+      return state.moreFailed ? { ...state, moreFailed: false } : state;
     case "pageLoaded": {
-      if (!action.append) return { posts: action.posts, cursor: action.cursor, status: "ready" };
+      if (!action.append) return { posts: action.posts, cursor: action.cursor, status: "ready", moreFailed: false };
       const seen = new Set(state.posts.map((post) => post.id));
       return {
         posts: [...state.posts, ...action.posts.filter((post) => !seen.has(post.id))],
         cursor: action.cursor,
         status: "ready",
+        moreFailed: false,
       };
     }
     case "pageFailed":
       // A failed next page keeps what is shown; a failed first page settles empty.
-      if (action.append) return { ...state, cursor: null, status: "ready" };
-      return { posts: [], cursor: null, status: "error" };
+      if (action.append) return { ...state, status: "ready", moreFailed: true };
+      return { posts: [], cursor: null, status: "error", moreFailed: false };
   }
 }
 
