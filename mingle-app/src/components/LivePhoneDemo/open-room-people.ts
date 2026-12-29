@@ -7,7 +7,8 @@ export type OpenRoomMember = { id: string; name: string | null; image: string | 
  * The people in the room right now, others first and the viewer last. While
  * the server has not said who is here (presence null) only the viewer is
  * known to be. Someone present whose profile has not loaded yet is still
- * drawn, without a name.
+ * drawn, without a name. Alone in the room there is nobody to show: no row
+ * (it was taken for a voice talk still running, owner, 2026-12-29).
  */
 export function resolveOpenRoomPeople(input: {
   members: readonly OpenRoomMember[]
@@ -18,6 +19,7 @@ export function resolveOpenRoomPeople(input: {
   const byId = new Map(input.members.map((member) => [member.id, member]))
   const here = new Set(input.presence ?? [])
   if (viewerId) here.add(viewerId)
+  if (![...here].some((id) => id !== viewerId)) return []
   const people = [...here].map((id) => byId.get(id) ?? { id, name: null, image: null })
   return [
     ...people.filter((person) => person.id !== viewerId),

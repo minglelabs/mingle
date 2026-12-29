@@ -6949,3 +6949,14 @@ Owner: "실 사용자간 대화량도 보여줘. 근데 사용량/성능에서 �
   gone. They are kept in localStorage too, and `clientApiNamespace` reads them there when the address still lacks them.
 - `scripts/qa-room-navigation.mjs` has the check "a voice room keeps its stage when its page is loaded again" (it failed on production
   before this, in WebKit and Chrome).
+
+## 2026-12-29-open-room-people-row
+
+- Owner, after a voice talk had ended in an open room with two members: "야 보이스톡 종료됐는데 상단 패널 왜 남아 있어?", "아니 근데 왜 내 얼굴
+  프사 안떠? 사람 두명짜리잖아 그리고 ㅡㅡ", "다 고쳐".
+- What was left is the open room's row of the people who have it open now, with only the viewer in it. It is shown only when somebody
+  else is there too, then with everybody (two people: 2).
+- No photo in it was ever drawn: the members route names a person `userId`, the row read `id` and dropped everybody. The same reader
+  feeds the small faces of members who are not in a voice talk, on the voice talk panel, so those show now as well.
+- `clientApiNamespace` also reads what sessionStorage kept: an app that had been running since before 2026-12-29-voice-room-plain-chat-again
+  has nothing in localStorage yet.

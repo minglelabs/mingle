@@ -42,6 +42,14 @@ describe('the app stays the app when a page loads anew', () => {
     expect(new URL(asked ?? '', 'https://app.example').searchParams.get('apiNamespace')).toBe('ios/v2.6.5')
   })
 
+  it('makes what an app that is already running had kept last', () => {
+    const session = new Map<string, string>()
+    const lasting = new Map<string, string>()
+    load(`/ko/feed?${APP}`, session)
+    load('/ko/voice', session, { lasting })
+    expect(load('/ko/voice', new Map(), { lasting })).not.toBeNull()
+  })
+
   it('does not loop when a redirect drops them again', () => {
     const storage = new Map<string, string>()
     load(`/ko/feed?${APP}`, storage)

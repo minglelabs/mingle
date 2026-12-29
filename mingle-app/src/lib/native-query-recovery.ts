@@ -37,6 +37,7 @@ s.setItem(${JSON.stringify(NATIVE_QUERY_STORAGE_KEY)},kept.toString());
 return;}
 var saved=s.getItem(${JSON.stringify(NATIVE_QUERY_STORAGE_KEY)})||(p&&p.getItem(${JSON.stringify(NATIVE_QUERY_STORAGE_KEY)}));
 if(!saved)return;
+if(p&&!p.getItem(${JSON.stringify(NATIVE_QUERY_STORAGE_KEY)}))try{p.setItem(${JSON.stringify(NATIVE_QUERY_STORAGE_KEY)},saved);}catch(e){}
 var here=l.pathname+l.search,last=JSON.parse(s.getItem(${JSON.stringify(RESTORED_STORAGE_KEY)})||"null"),now=Date.now();
 if(last&&last.here===here&&now-last.at<${RESTORE_GUARD_MS})return;
 s.setItem(${JSON.stringify(RESTORED_STORAGE_KEY)},JSON.stringify({here:here,at:now}));
