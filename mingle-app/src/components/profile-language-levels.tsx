@@ -8,13 +8,19 @@ function shortCode(code: string): string {
 }
 
 /** 1-5 filled dots, the rest empty. */
-export function LanguageLevelDots({ level, className = "" }: { level: number; className?: string }) {
+export function LanguageLevelDots({ level, dotClass = "h-[5px] w-[5px]", emptyClass = "bg-gray-200", className = "" }: {
+  level: number;
+  dotClass?: string;
+  /** The colour of the empty ones, for the ground they are on. */
+  emptyClass?: string;
+  className?: string;
+}) {
   return (
     <span className={`flex items-center gap-[3px] ${className}`} aria-hidden="true">
       {Array.from({ length: LANGUAGE_LEVEL_COUNT }, (_, index) => (
         <span
           key={index}
-          className={`h-[5px] w-[5px] rounded-full ${index < level ? "bg-amber-500" : "bg-gray-200"}`}
+          className={`rounded-full ${dotClass} ${index < level ? "bg-amber-500" : emptyClass}`}
         />
       ))}
     </span>

@@ -22,6 +22,14 @@ describe("ProfileGenderAgeBadge", () => {
     expect(html).toContain('aria-label="Male, 31 years old"');
   });
 
+  it("is bigger next to the big name under an enlarged photo", () => {
+    expect(render({ gender: "female", age: 24, heightCm: 165, locale: "ko" })).toContain("h-[18px]");
+    const large = render({ gender: "female", age: 24, heightCm: 165, locale: "ko", large: true });
+    expect(large).toContain("h-[22px]");
+    expect(large).not.toContain("h-[18px]");
+    expect(large).toContain('aria-label="여성, 24세, 165cm"');
+  });
+
   it("falls back to a gray age pill without a gender, and to nothing without either", () => {
     expect(render({ gender: null, age: 40, locale: "ko" })).toContain('data-gender="unknown"');
     expect(render({ gender: "female", locale: "ko" })).toContain('aria-label="여성"');

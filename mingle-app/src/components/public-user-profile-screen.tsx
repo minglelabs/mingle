@@ -49,12 +49,7 @@ import AccountBadge from "@/components/posts/account-badge";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { isDuplicateReportBody } from "@/components/reports/report-response";
 import { reportCopy } from "@/i18n/report-copy";
-import {
-  STT_LANGUAGE_OPTIONS,
-  canonicalizeSttLanguageCode,
-  getSttLanguageDisplayName,
-  sanitizeSttLanguageSelection,
-} from "@/lib/stt-languages";
+import { sanitizeSttLanguageSelection } from "@/lib/stt-languages";
 import {
   AlertTriangle,
   Check,
@@ -278,11 +273,6 @@ function VerificationChips({ faceVerified, phoneVerified, locale }: { faceVerifi
       ))}
     </div>
   );
-}
-
-function getLanguageOption(value: string | null | undefined) {
-  const normalized = typeof value === "string" ? canonicalizeSttLanguageCode(value) : "";
-  return STT_LANGUAGE_OPTIONS.find((option) => option.code === normalized) ?? null;
 }
 
 export default function PublicUserProfileScreen({
@@ -677,10 +667,7 @@ export default function PublicUserProfileScreen({
     profile?.nationality ? [profile.nationality] : [],
   );
   const nationalityCountry = resolveNationalityCountry(profile?.nationalityCountry, primaryLanguages);
-  const languageOption = getLanguageOption(primaryLanguages[0] ?? profile?.nationality);
-  const languageName = languageOption
-    ? getSttLanguageDisplayName(languageOption.code, locale) ?? languageOption.englishName
-    : null;
+  const interestLanguages = sanitizeInterestLanguages(profile?.interestLanguages, primaryLanguages);
   const handleOpenProfileShare = useCallback(() => {
     if (!profile) return;
     if (typeof window !== "undefined" && !hasProfileShareHistoryEntry(profileShareHistoryId)) {
@@ -760,15 +747,19 @@ export default function PublicUserProfileScreen({
               image={profile.image}
               alt={nameLabel}
               country={nationalityCountry}
-              language={languageOption?.code}
+              gender={profile.gender}
+              age={profile.age}
+              heightCm={profile.heightCm}
+              memberNumber={profile.memberNumber}
+              primaryLanguages={primaryLanguages}
+              interestLanguages={interestLanguages}
+              location={isOwnProfile ? null : profile.location}
               name={name}
               nameBadge={repeatedNameBadge}
               handle={profile.handle}
               bio={bio}
               bioUserId={profile.id}
               locale={locale}
-              languageLabel={dictionary.profile.primaryLanguagesLabel}
-              languageName={languageName}
               closeLabel={dictionary.profile.settingsCloseLabel}
               onClose={() => setShowProfileImagePreview(false)}
             />
@@ -814,7 +805,7 @@ export default function PublicUserProfileScreen({
                 <VerificationChips faceVerified={profile.faceVerified === true} phoneVerified={profile.phoneVerified === true} locale={locale} />
                 <ProfileLanguageLevels
                   primaryLanguages={primaryLanguages}
-                  interestLanguages={sanitizeInterestLanguages(profile.interestLanguages, primaryLanguages)}
+                  interestLanguages={interestLanguages}
                   locale={locale}
                   className="mt-2.5"
                 />

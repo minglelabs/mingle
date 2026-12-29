@@ -2165,12 +2165,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
   const [locationPermission, setLocationPermission] = useState<NativeLocationPermission | "checking">(
     () => "checking",
   );
-  const locationPermissionRef = useRef<NativeLocationPermission | "checking">(locationPermission);
   const locationPermissionSyncVersionRef = useRef(0);
-
-  useEffect(() => {
-    locationPermissionRef.current = locationPermission;
-  }, [locationPermission]);
 
   const sessionUserId = session?.user?.id ?? "";
   const currentAccountRef = useRef(sessionUserId);
@@ -2208,6 +2203,8 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
     [profile.nationality, profile.primaryLanguages],
   );
   const nationalityCountry = resolveNationalityCountry(profile.nationalityCountry, primaryLanguages);
+  // On the profile only while this phone allows its location; whether it does may be known later than the place.
+  const visibleLocation = locationPermission === "granted" ? profile.location : null;
   const signOutCallbackUrl = buildNativeAwareTabPath(`/${locale}`, searchParams, {
     skipConversationRestore: true,
     tabRoot: true,
@@ -2427,9 +2424,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
           ),
           interestLanguages: sanitizeInterestLanguages(data.interestLanguages),
           defaultConversationLanguages: sanitizeSttLanguageSelection(data.defaultConversationLanguages),
-          location: locationPermissionRef.current !== "granted"
-            ? null
-            : normalizeProfileLocation(data.location),
+          location: normalizeProfileLocation(data.location),
           birthDate: parseProfileBirthDate(data.birthDate),
           gender: normalizeProfileGender(data.gender),
           age: typeof data.age === "number" ? data.age : null,
@@ -2463,7 +2458,6 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
     const syncVersion = ++locationPermissionSyncVersionRef.current;
     const nextPermission = await checkProfileLocationPermission();
     if (syncVersion !== locationPermissionSyncVersionRef.current) return;
-    locationPermissionRef.current = nextPermission;
     setLocationPermission(nextPermission);
     if (nextPermission === "granted") {
       try {
@@ -2522,14 +2516,12 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
     if (!response.ok) throw new Error("location_save_failed");
     const data = await response.json() as { location?: unknown };
     const savedLocation = normalizeProfileLocation(data.location) ?? nextLocation;
-    locationPermissionRef.current = "granted";
     setLocationPermission("granted");
     setProfile((current) => ({ ...current, location: savedLocation }));
   }, []);
 
   const handleClearLocation = useCallback(async (context?: { requestId?: string }) => {
     locationPermissionSyncVersionRef.current += 1;
-    locationPermissionRef.current = "denied";
     setLocationPermission("denied");
     setProfile((current) => ({ ...current, location: null }));
     const response = await patchProfileLocation(
@@ -2823,6 +2815,13 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         image={profileImageUrl}
         alt={name}
         country={nationalityCountry}
+        gender={profile.gender}
+        age={profile.age}
+        heightCm={profile.heightCm}
+        memberNumber={profile.memberNumber}
+        primaryLanguages={primaryLanguages}
+        interestLanguages={profile.interestLanguages ?? NO_INTEREST_LANGUAGES}
+        location={visibleLocation}
         name={name}
         handle={profile.handle}
         bio={bio}
@@ -2933,7 +2932,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
               </button>
             ) : null}
             <ProfileLocation
-              profileLocation={locationPermission === "granted" ? profile.location : null}
+              profileLocation={visibleLocation}
               locale={locale}
               isOwnProfile
               onSaveLocation={handleSaveLocation}

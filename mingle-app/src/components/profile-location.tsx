@@ -16,12 +16,14 @@ import {
 import {
   buildGoogleMapsEmbedUrl,
   normalizeProfileLocation,
+  profileLocationLabel,
   reverseGeocodeProfileLocation,
   type ProfileLocationRecord,
 } from "@/lib/profile-location";
+import { useLocalizedProfileLocation } from "@/lib/use-localized-profile-location";
 import SlideSurface from "@/components/slide-surface";
 import { ArrowLeft, LocateFixed, Loader2, MapPin } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 type ProfileLocationProps = {
@@ -60,13 +62,6 @@ async function withProfileLocationTimeout<T>(
   }
 }
 
-function locationLabel(
-  location: Pick<ProfileLocationRecord, "city" | "country"> | null,
-): string {
-  if (!location) return "";
-  return [location.city, location.country].filter(Boolean).join(", ");
-}
-
 export default function ProfileLocation({
   profileLocation,
   locale,
@@ -80,31 +75,13 @@ export default function ProfileLocation({
   const [isRequesting, setIsRequesting] = useState(false);
   const [permission, setPermission] = useState<NativeLocationPermission>("unknown");
   const [error, setError] = useState<string | null>(null);
-  const [localizedLocation, setLocalizedLocation] = useState<ProfileLocationRecord | null>(profileLocation);
+  const displayLocation = useLocalizedProfileLocation(profileLocation, locale);
   const requestSequenceRef = useRef(0);
 
   const setMapOpen = useCallback((open: boolean) => {
     setIsMapOpen(open);
     onMapOpenChange?.(open);
   }, [onMapOpenChange]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!profileLocation) {
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    void reverseGeocodeProfileLocation(profileLocation, locale).then((localized) => {
-      if (cancelled) return;
-      setLocalizedLocation({ ...profileLocation, ...localized });
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [locale, profileLocation]);
 
   const clearStoredLocation = useCallback(async (requestId?: string) => {
     if (!onClearLocation) return;
@@ -179,7 +156,6 @@ export default function ProfileLocation({
         requestId,
         durationMs: Date.now() - saveStartedAtMs,
       });
-      setLocalizedLocation(nextLocation);
       setPermission("granted");
       setMapOpen(true);
       finishLocationRequest(null);
@@ -298,13 +274,7 @@ export default function ProfileLocation({
     setMapOpen(true);
   }, [setMapOpen]);
 
-  const displayLocation = profileLocation
-    && localizedLocation
-    && localizedLocation.latitude === profileLocation.latitude
-    && localizedLocation.longitude === profileLocation.longitude
-    ? localizedLocation
-    : profileLocation;
-  const displayLabel = locationLabel(displayLocation);
+  const displayLabel = profileLocationLabel(displayLocation);
   const embedUrl = displayLocation ? buildGoogleMapsEmbedUrl(displayLocation, locale) : null;
   const canOpenSettings = isNativeLocationBridgeAvailable() && (permission === "denied" || permission === "blocked");
 
