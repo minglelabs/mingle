@@ -34,7 +34,7 @@ const base = new URL(option('base', 'https://mingle-2-0-0-production.up.railway.
 const engine = option('engine', 'webkit')
 const platform = engine === 'chrome' ? 'android' : 'ios'
 const LIST_URL = `${base.origin}/en/conversations?nativeStt=1&nativeUi=1&nativeAuth=1`
-  + `&apiNamespace=${platform}/v2.6.5&nativePlatform=${platform}&nativeClientVersion=2.6.5`
+  + `&apiNamespace=${platform}/v2.6.6&nativePlatform=${platform}&nativeClientVersion=2.6.6`
 const USER_AGENT = platform === 'ios'
   ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
   : 'Mozilla/5.0 (Linux; Android 14; SM-S921N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36'
