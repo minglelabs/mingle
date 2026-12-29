@@ -1,10 +1,11 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { loadDirectExits, type DirectExit } from '../direct-exits'
 
 /**
  * Staff-only activity report for one account (staff, 2026-11-23): what the
  * person has done in the app, aggregated from rows the app already keeps.
- * Nothing new is logged. Every source is read through an index on the
+ * Nothing new is logged; "탈퇴 직행" is explained in `src/server/direct-exits.ts`. Every source is read through an index on the
  * account's own id, so one report is a handful of index scans even on the
  * small prod database.
  *
@@ -22,15 +23,18 @@ export const USER_ACTIVITY_METRICS = [
   { key: 'post_likes_received', label: '받은 게시물 좋아요', group: '피드' },
   { key: 'comments_received', label: '받은 댓글', group: '피드' },
   { key: 'posts_viewed', label: '본 게시물', group: '피드' },
+  { key: 'exits_after_post', label: '이 사람 글 보고 탈퇴 직행', group: '피드' },
   { key: 'followers', label: '팔로워', group: '관계' },
   { key: 'following', label: '팔로잉', group: '관계' },
   { key: 'profiles_viewed', label: '다른 프로필 방문', group: '관계' },
   { key: 'profile_visits_received', label: '내 프로필 방문받음', group: '관계' },
+  { key: 'exits_after_profile', label: '이 프로필 보고 탈퇴 직행', group: '관계' },
   { key: 'blocks', label: '차단함', group: '관계' },
   { key: 'reports_filed', label: '신고함', group: '관계' },
   { key: 'reports_received', label: '신고받음', group: '관계' },
   { key: 'rooms_joined', label: '대화방 참여', group: '대화' },
   { key: 'messages_sent', label: '보낸 메시지', group: '대화' },
+  { key: 'exits_after_room', label: '함께 있던 대화방에서 탈퇴 직행', group: '대화' },
   { key: 'voice_messages', label: '음성으로 보낸 메시지', group: '대화' },
   { key: 'voice_seconds', label: '음성 통역 시간', group: '대화', unit: 'seconds' },
   { key: 'calls', label: '음성 통화 참여', group: '대화' },
@@ -158,6 +162,21 @@ function roomsWithOthersSql(userId: string): Prisma.Sql {
       AND EXISTS (SELECT 1 FROM app.app_messages m WHERE m.session_key = c.session_key AND m.user_id <> ${userId} AND m.is_deleted IS NOT TRUE)`
 }
 
+const EXIT_METRICS = { post: 'exits_after_post', profile: 'exits_after_profile', room: 'exits_after_room' } as const
+
+/** The people who left right after this person's post, profile or a room with them, as metric rows. */
+export function directExitMetricRows(exits: readonly DirectExit[], userId: string, now: Date): MetricRow[] {
+  return (['post', 'profile', 'room'] as const).flatMap((kind) => {
+    const times = exits
+      .filter((exit) => exit.kind === kind && exit.aboutUserIds.includes(userId))
+      .map((exit) => exit.exitAt.getTime())
+      .sort((a, b) => a - b)
+    if (times.length === 0) return []
+    const within = (days: number) => times.filter((at) => at > now.getTime() - days * 86_400_000).length
+    return [{ metric: EXIT_METRICS[kind], total: times.length, last7: within(7), last30: within(30), first: new Date(times[0]), last: new Date(times[times.length - 1]) }]
+  })
+}
+
 function iso(value: Date | null | undefined): string | null {
   return value ? value.toISOString() : null
 }
@@ -199,6 +218,7 @@ export async function loadUserActivityStats(userId: string): Promise<UserActivit
   if (!user) return null
   // One after another: the prod database is small, and each is a few index scans.
   const metricRows = await prisma.$queryRaw<MetricRow[]>(metricSql(user.id))
+  const exitRows = directExitMetricRows(await loadDirectExits(), user.id, new Date())
   const partnerRows = await prisma.$queryRaw<Array<Omit<UserActivityPartner, 'last'> & { last: Date | null; rooms: number }>>(partnerSql(user.id))
   const [rooms] = await prisma.$queryRaw<Array<{ rooms: number }>>(roomsWithOthersSql(user.id))
   const wallet = await prisma.appCoinWallet.findUnique({ where: { userId: user.id }, select: { balanceMicro: true } })
@@ -222,7 +242,7 @@ export async function loadUserActivityStats(userId: string): Promise<UserActivit
       totalUsageSec: user.totalUsageSec,
       hashBalance: wallet ? Math.round((Number(wallet.balanceMicro) / MICRO) * 10) / 10 : null,
     },
-    metrics: shapeMetrics(metricRows),
+    metrics: shapeMetrics([...metricRows, ...exitRows]),
     conversations: {
       roomsWithOthers: rooms?.rooms ?? 0,
       partners: partnerRows.length,

@@ -113,7 +113,7 @@ export async function OperatorPostStatsTableCard({ dashboardPromise }: { dashboa
 export function OperatorPostStatsSection({ load }: { load: OperatorPostStatsDashboardLoad }) {
   return (
     <div className="space-y-3">
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
         <Suspense fallback={<StatTilePlaceholder label={POST_COUNT_LABEL} />}>
           <OperatorPostCountTile totalsPromise={load.countTotals} />
         </Suspense>

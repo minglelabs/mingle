@@ -85,7 +85,7 @@ function RoomCard({ row }: { row: AdminRoomListRow }) {
           </>
         )}
       </div>
-      <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+      <dl className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
         <div>
           <dt className="text-slate-500">STT</dt>
           <dd className="font-semibold tabular-nums text-slate-900">{formatSttDuration(row.sttSeconds)}</dd>
@@ -93,6 +93,10 @@ function RoomCard({ row }: { row: AdminRoomListRow }) {
         <div>
           <dt className="text-slate-500">메시지</dt>
           <dd className="font-semibold tabular-nums text-slate-900">{row.messageCount.toLocaleString("ko-KR")}개</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">탈퇴 직행</dt>
+          <dd className={`font-semibold tabular-nums ${row.exits > 0 ? "text-rose-700" : "text-slate-900"}`}>{row.exits}명</dd>
         </div>
         <div>
           <dt className="text-slate-500">만든 때</dt>

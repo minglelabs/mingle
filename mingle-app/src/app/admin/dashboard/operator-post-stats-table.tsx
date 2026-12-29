@@ -113,7 +113,7 @@ export function OperatorPostStatsTable({ rows }: { rows: OperatorPostStatsListRo
       </ul>
 
       <div className="hidden overflow-x-auto sm:block">
-        <table className="w-full min-w-[760px] text-left text-sm">
+        <table className="w-full min-w-[840px] text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
               <th className="px-3 py-2" scope="col">글</th>

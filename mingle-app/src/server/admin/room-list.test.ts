@@ -1,10 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ findMany: vi.fn(), groupBy: vi.fn() }));
+const m = vi.hoisted(() => ({ findMany: vi.fn(), groupBy: vi.fn(), exits: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
   prisma: { appConversationChannel: { findMany: m.findMany }, appMessage: { groupBy: m.groupBy } },
 }));
+
+vi.mock("@/server/direct-exits", async (original) => ({ ...(await original<object>()), loadDirectExits: m.exits }));
 
 import { RoomListSection } from "@/app/admin/dashboard/room-list-section";
 import { ADMIN_ROOM_LIST_LIMIT, formatSttDuration, loadAdminRoomList, resolveAdminRoomKind } from "./room-list";
@@ -32,6 +34,7 @@ describe("admin room list (dashboard 대화방 tab)", () => {
   beforeEach(() => {
     m.findMany.mockReset();
     m.groupBy.mockReset();
+    m.exits.mockReset().mockResolvedValue([{ kind: "room", targetId: "pair" }, { kind: "post", targetId: "solo" }]);
   });
 
   it("reads the range's newest rooms, then counts messages only for those rooms", async () => {
@@ -53,8 +56,8 @@ describe("admin room list (dashboard 대화방 tab)", () => {
     expect(m.groupBy.mock.calls[0][0].where).toEqual({ sessionKey: { in: ["conv_solo", "conv_pair"] } });
     expect(list.truncated).toBe(false);
     const [solo, pair] = list.rows;
-    expect(solo).toMatchObject({ others: [], messageCount: 0, sttSeconds: 0, lastMessageAt: null, usedOnLaterDay: false });
-    expect(pair).toMatchObject({ messageCount: 12, sttSeconds: 200, usedOnLaterDay: true });
+    expect(solo).toMatchObject({ others: [], messageCount: 0, sttSeconds: 0, exits: 0, lastMessageAt: null, usedOnLaterDay: false });
+    expect(pair).toMatchObject({ messageCount: 12, sttSeconds: 200, exits: 1, usedOnLaterDay: true });
     expect(pair.others.map((person) => [person.id, person.isOperator, person.left])).toEqual([["b", true, false], ["c", false, true]]);
   });
 

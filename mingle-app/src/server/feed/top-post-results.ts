@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { loadDirectExits } from '../direct-exits'
 import { realEngagementScore, realPerson, type RealEngagement } from './real-engagement'
 import type { StarterSegment } from './starter-feed'
 
@@ -10,9 +11,13 @@ import type { StarterSegment } from './starter-feed'
  * the author's profile from it or follow from it. With the order random, posts
  * of one pool can be compared by these shares.
  */
-export type TopPostResult = RealEngagement & { views: number }
+export type TopPostResult = RealEngagement & {
+  views: number
+  /** Asked to delete or deactivate their account right after seeing it. No part of the score. */
+  exits: number
+}
 
-export const EMPTY_TOP_POST_RESULT: TopPostResult = Object.freeze({ views: 0, follows: 0, profileVisits: 0, likes: 0, commenters: 0 })
+export const EMPTY_TOP_POST_RESULT: TopPostResult = Object.freeze({ views: 0, follows: 0, profileVisits: 0, likes: 0, commenters: 0, exits: 0 })
 
 /** Fewer views than this say little about a post. */
 export const TOP_POST_MIN_VIEWS = 30
@@ -38,6 +43,8 @@ export async function loadTopPostResults(since: ReadonlyMap<string, Date>): Prom
   for (const id of since.keys()) results.set(id, { ko: EMPTY_TOP_POST_RESULT, foreign: EMPTY_TOP_POST_RESULT })
   if (since.size === 0) return results
   const target = [...since].map(([id, at]) => Prisma.sql`(${id}::text, ${at}::timestamp)`)
+  const exitsLoad = loadDirectExits()
+  exitsLoad.catch(() => undefined)
   const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`
     WITH target("id", "since") AS (VALUES ${Prisma.join(target)}),
     seen AS (
@@ -59,7 +66,14 @@ export async function loadTopPostResults(since: ReadonlyMap<string, Date>): Prom
   `)
   for (const { postId, ko, ...counts } of rows) {
     const entry = results.get(postId)
-    if (entry) results.set(postId, { ...entry, [ko ? 'ko' : 'foreign']: counts })
+    if (entry) results.set(postId, { ...entry, [ko ? 'ko' : 'foreign']: { ...counts, exits: 0 } })
+  }
+  for (const exit of await exitsLoad) {
+    const chosenAt = exit.kind === 'post' ? since.get(exit.targetId) : undefined
+    const entry = results.get(exit.targetId)
+    if (!entry || !chosenAt || exit.actAt < chosenAt) continue
+    const segment = exit.ko ? 'ko' : 'foreign'
+    results.set(exit.targetId, { ...entry, [segment]: { ...entry[segment], exits: entry[segment].exits + 1 } })
   }
   return results
 }

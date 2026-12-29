@@ -6976,3 +6976,10 @@ Owner: "실 사용자간 대화량도 보여줘. 근데 사용량/성능에서 �
   무저ㅣ"
 - That was the end of all posts. The feed starts over after the last one (so the feed itself never ends), and the grid drops posts it
   already shows: it asked for page after page, two a second, with nothing to add. A page with nothing new now ends the grid.
+
+## 2026-12-29-direct-exits: 글·프로필·대화 성과에 "탈퇴 직행"
+
+- 대표: "이거 상위 노출 성과뿐 아니라 모든 포스팅별 성과에 탈퇴요청으로 직행한 경우를 넣어줘야해. 아 포스팅별 성과 뿐 아니라 프로필 방문별 성과도 마찬가지. 아 대화도 마찬가지.."
+- 기준: 탈퇴나 휴면을 신청하기 전 30분 안에 마지막으로 한 일. 글을 처음 봄, 남의 프로필을 엶, 대화방에서 말하거나 읽음 중 가장 늦은 것 하나에만 센다. 운영·공식·직원 계정은 빼고, 다시 돌아온 사람도 신청했으면 센다 (`src/server/direct-exits.ts`).
+- 나오는 곳: 글 반응 줄(검수툴 피드, 검수 화면, 운영 계정 글, 앱 카드), 대시보드 운영 계정 글 성과, 상위 노출 성과(점수에는 넣지 않음), 앱 프로필의 "활동 통계"(글·프로필·대화방 3줄), 대시보드 대화방 목록.
+- 이미 본 글을 다시 본 것은 기록이 없어 잡히지 않는다. 마지막에 본 것이지 떠난 이유라는 뜻은 아니다.
