@@ -13,7 +13,7 @@ import { USER_IDENTITY_SELECT, identityBadgeFlags } from "@/server/identity/user
 import { calculateProfileAge } from "@/server/user-profile";
 import { normalizeProfileGender } from "@/lib/profile-gender";
 import { resolveNationalityCountry } from "@/lib/nationality";
-import { getMemberNumber } from "@/server/member-number";
+import { memberNumberOf } from "@/server/member-number";
 import { resolveAccountStatus } from "@/server/account-status";
 import { isStaffViewer } from "@/server/staff-viewer";
 import { readLatestAccountExitSurvey } from "@/server/account-exit-survey";
@@ -41,6 +41,7 @@ function responseJson(payload: object, init?: ResponseInit): NextResponse {
 }
 
 const userProfileSelect = {
+  memberNumber: true,
   // Identity + badge flags (official / operator).
   ...USER_IDENTITY_SELECT,
   birthDate: true,
@@ -182,9 +183,9 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     reader?.defaultConversationLanguages ?? [],
     request.nextUrl.searchParams.get("locale") ?? "en",
   ));
-  const [bio, memberNumber, readerNames] = await Promise.all([
+  const memberNumber = memberNumberOf(user);
+  const [bio, readerNames] = await Promise.all([
     getPublishedBioText(user.id, user.bio),
-    getMemberNumber(user),
     nameLanguage ? readNameTransliterations([user], nameLanguage) : Promise.resolve(new Map<string, string>()),
   ]);
   const readerName = readerNames.get(user.id) ?? null;
