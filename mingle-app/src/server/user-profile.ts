@@ -1,7 +1,7 @@
 import { hasSocialLinks, sanitizeSocialLinks, type SocialLinks } from "@/lib/social-links";
 import { getPublishedBioText } from "./profile-bio";
 import { prisma } from "@/lib/prisma";
-import { getMemberNumber } from "@/server/member-number";
+import { memberNumberOf } from "@/server/member-number";
 import { sanitizeSttLanguageSelection } from "@/lib/stt-languages";
 import { zipInterestLanguages, type InterestLanguage } from "@/lib/interest-languages";
 import { identityBadgeFlags } from "@/server/identity/user-identity-select";
@@ -17,6 +17,7 @@ export type UserProfileLocation = {
 };
 
 export const userProfileSelect = {
+  memberNumber: true,
   id: true,
   name: true,
   image: true,
@@ -258,9 +259,7 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
   });
 
   if (!profile) return null;
-  const [bio, memberNumber] = await Promise.all([
-    getPublishedBioText(userId, profile.bio),
-    getMemberNumber(profile),
-  ]);
+  const bio = await getPublishedBioText(userId, profile.bio);
+  const memberNumber = memberNumberOf(profile);
   return { ...serializeUserProfile(profile), bio, bioDraft: profile.bio, ...(memberNumber ? { memberNumber } : {}) };
 }
