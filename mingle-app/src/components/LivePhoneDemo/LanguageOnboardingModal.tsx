@@ -2,7 +2,6 @@
 
 import { pickProfilePhotoFromAppGallery } from '@/lib/native-photo-gallery'
 import { profilePhotoGalleryLabels } from '@/i18n/compose-photo-copy'
-import dynamic from "next/dynamic";
 import { readKoreanAnswer, readNationalityAnswer, writeKoreanAnswer, writeNationalityAnswer, type KoreanAnswer } from "@/lib/korean-signup";
 import { MAJOR_NATIONALITY_CODES, NATIONALITY_COUNTRY_CODES, countryFlagEmoji, getCountryDisplayName, supportedLanguageNationalityCodes } from "@/lib/nationality";
 import { PRIMARY_UI_LOCALES } from "@/i18n/mingle-locales";
@@ -15,7 +14,6 @@ import {
   BIO_MIN_LENGTH,
   bioLength,
   readPendingBio,
-  readPendingFaceSimilarity,
   readPendingPhoto,
   squarePhotoDataUrl,
   writePendingBio,
@@ -28,8 +26,6 @@ import {
 
 // The camera and face models load only when the check opens.
 // Client only (like My page): the face library has a Node build that must not reach the server.
-const SelfieVerifyScreen = dynamic(() => import("@/components/selfie-verify-screen"), { ssr: false });
-const SelfiePreloader = dynamic(() => import("@/components/selfie-preloader"), { ssr: false });
 import { Camera, Check, ChevronLeft, Loader2, Pencil, Search, ShieldCheck, X } from "lucide-react";
 import { resolveWomenSafetyCopy } from "@/i18n/women-safety-copy";
 import { createPortal } from "react-dom";
@@ -156,7 +152,7 @@ export type OnboardingStep = "language" | "bio" | "nationality" | "interest-lang
 // One pass again (owner, 2026-12-03): the whole profile is asked before
 // sign-in. Quick taps first (languages, nationality, gender, height, birth
 // date), then where they heard of the app (answered before the photo, where
-// most people would leave), then the photo with its selfie check and the
+// most people would leave), then the photo and the
 // self-introduction. The profile questions asked on the first step toward
 // strangers (PROFILE_SETUP_STEPS) stay for accounts made before this, and ask
 // nothing of a profile set up here.
@@ -224,15 +220,6 @@ export default function LanguageOnboardingModal({
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
-  // The selfie check opens right after a photo is picked (owner, 2026-11-24).
-  const [selfieOpen, setSelfieOpen] = useState(false);
-  const [faceVerified, setFaceVerified] = useState(() => readPendingFaceSimilarity() !== null);
-  // The selfie check is for men only (owner, 2026-11-25): women add a photo and go on.
-  const selfieAsked = gender !== "female";
-  // The face models take 10 s or more to get ready the first time: start as
-  // soon as the selfie check is known to come (a man), not when it opens
-  // (<SelfiePreloader /> below, browser only).
-  const preloadSelfie = gender === "male" && !faceVerified;
   // A wheel like the birth date, starting at a typical height (no keyboard).
   const [heightCm, setHeightCm] = useState<number>(draft?.heightCm ?? DEFAULT_HEIGHT_CM);
   // The wheel starts on a grey suggestion, like the birth date: the height is
@@ -540,8 +527,7 @@ export default function LanguageOnboardingModal({
   const isStepAnswered = (target: OnboardingStep): boolean => (
     target === "language" ? true
       : target === "nationality" ? Boolean(nationality)
-      // Women: the photo alone, no selfie check (owner, 2026-11-25).
-      : target === "profile-photo" ? Boolean(photoDataUrl) && (faceVerified || !selfieAsked)
+      : target === "profile-photo" ? Boolean(photoDataUrl)
       // Men: at least BIO_MIN_LENGTH characters; others may leave it empty (owner, 2026-11-25).
       : target === "bio" ? gender !== "male" || bioLength(bio) >= BIO_MIN_LENGTH
       : target === "interest-language" ? Boolean(interestCode)
@@ -613,8 +599,6 @@ export default function LanguageOnboardingModal({
       }
       if (!kept) throw new Error("photo_not_kept");
       writePendingFaceSimilarity(null);
-      setFaceVerified(false);
-      // The selfie check waits for its button ("verify"), so a wrong photo can be changed first.
       setPhotoDataUrl(dataUrl);
       setSkippedSteps((current) => current.filter((entry) => entry !== "profile-photo"));
       captureMingleClientEvent("mingle_onboarding_photo", { result: "picked" });
@@ -625,18 +609,9 @@ export default function LanguageOnboardingModal({
     }
   };
 
-  // Counted apart from the photo itself (2026-12-29).
-  const openSelfieCheck = () => {
-    if (logSteps) reportOnboardingStep("selfie-check", { start: true });
-    setSelfieOpen(true);
-  };
-
   // The photo screen has one button (owner, 2026-12-04): choose a photo, then
-  // verify the face (men), then continue. Tapping the photo changes it.
-  const photoAction: "pick" | "verify" | null = step !== "profile-photo" ? null
-    : !photoDataUrl ? "pick"
-      : selfieAsked && !faceVerified ? "verify"
-        : null;
+  // continue. Tapping the photo changes it. No selfie check, for men either (2026-12-29).
+  const photoAction: "pick" | null = step === "profile-photo" && !photoDataUrl ? "pick" : null;
 
   // The footer button: on to the next screen, or finish on the last one.
   const handleStepNext = () => {
@@ -918,7 +893,7 @@ export default function LanguageOnboardingModal({
               <h2 id={titleId} className="text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em] text-slate-950">
                 {extraCopy.photoTitle}
               </h2>
-              <p className="text-[0.92rem] leading-snug text-slate-500">{selfieAsked ? extraCopy.photoDescription : extraCopy.photoDescriptionNoSelfie}</p>
+              <p className="text-[0.92rem] leading-snug text-slate-500">{extraCopy.photoDescription}</p>
             </div>
           ) : step === "gender" ? (
             <div className="space-y-2 px-6 pb-4 pt-0 text-center">
@@ -1143,29 +1118,7 @@ export default function LanguageOnboardingModal({
                 </span>
               ) : null}
             </div>
-            {photoDataUrl && selfieAsked && faceVerified ? (
-              <p data-qa="onboarding-face-verified" className="flex items-center gap-1.5 text-[0.9rem] font-semibold text-emerald-600">
-                <Check size={16} strokeWidth={3} aria-hidden />
-                {extraCopy.faceVerified}
-              </p>
-            ) : null}
             {photoError ? <p className="text-center text-[0.85rem] text-rose-600">{extraCopy.photoFailed}</p> : null}
-            {selfieOpen && photoDataUrl ? (
-              <>
-                <SelfieVerifyScreen
-                  locale={language}
-                  hasPhoto
-                  localPhoto={photoDataUrl}
-                  onLocalMatch={(similarity) => {
-                    writePendingFaceSimilarity(similarity);
-                    setFaceVerified(true);
-                    captureMingleClientEvent("mingle_onboarding_photo", { result: "face_verified" });
-                  }}
-                  onVerified={() => undefined}
-                  onClose={() => setSelfieOpen(false)}
-                />
-              </>
-            ) : null}
           </div>
         ) : step === "gender" ? (
           <div
@@ -1410,7 +1363,6 @@ export default function LanguageOnboardingModal({
           </div>
         )}
 
-        {preloadSelfie ? <SelfiePreloader /> : null}
         <footer
           className="shrink-0 border-t border-gray-100 bg-[#fcfbf8] px-4 pt-3"
           style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom, 0px))" }}
@@ -1421,11 +1373,9 @@ export default function LanguageOnboardingModal({
           <button
             type="button"
             onClick={
-              photoAction === "pick" ? () => void openPhotoPicker()
-                : photoAction === "verify" ? openSelfieCheck
-                  : handleStepNext
+              photoAction === "pick" ? () => void openPhotoPicker() : handleStepNext
             }
-            data-qa={photoAction === "pick" ? "onboarding-photo-cta-pick" : photoAction === "verify" ? "onboarding-face-check" : "onboarding-next"}
+            data-qa={photoAction === "pick" ? "onboarding-photo-cta-pick" : "onboarding-next"}
             disabled={isConfirming || (photoAction ? photoBusy : !isStepAnswered(step))}
             aria-busy={isConfirming}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-amber-500 text-[0.95rem] font-semibold text-white shadow-[0_16px_32px_rgba(245,158,11,0.28)] transition hover:-translate-y-[1px] hover:bg-amber-600 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:opacity-70 disabled:shadow-none"
@@ -1433,8 +1383,6 @@ export default function LanguageOnboardingModal({
             {isConfirming ? <Loader2 size={16} className="animate-spin" aria-hidden /> : null}
             {photoAction === "pick"
               ? extraCopy.photoPick
-              : photoAction === "verify"
-                ? extraCopy.faceCheck
               : isLastStep && (step === "language" || step === "interest-language")
                 ? copy.confirmButtonLabel
                 : signupCopy.continueAction}

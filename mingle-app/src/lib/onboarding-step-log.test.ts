@@ -18,9 +18,7 @@ function memoryStorage() {
 
 describe('onboarding step log (owner, 2026-12-19)', () => {
   it('lists the questions in the order the onboarding asks them', () => {
-    // The men's face check is opened from the photo screen: counted, but no question of its own.
-    expect(ONBOARDING_FUNNEL_STEPS.filter((step) => step !== 'selfie-check')).toEqual([...FIRST_RUN_ONBOARDING_STEPS, 'sign-in', 'signed-in'])
-    expect(ONBOARDING_FUNNEL_STEPS[ONBOARDING_FUNNEL_STEPS.indexOf('selfie-check') - 1]).toBe('profile-photo')
+    expect(ONBOARDING_FUNNEL_STEPS).toEqual([...FIRST_RUN_ONBOARDING_STEPS, 'sign-in', 'signed-in'])
   })
 
   it('keeps one run per device until sign-in, and only the questions start one', () => {

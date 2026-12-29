@@ -2,9 +2,8 @@
  * The face models for the selfie check (Human, MIT), served from this site;
  * nothing is fetched from elsewhere. Loading them and compiling the GPU
  * shaders takes 10 s or more on a phone the first time (11 to 13 s on a
- * Galaxy S9 and an iPhone 11 Pro), so the onboarding starts it early, while
- * the person is still answering (preloadSelfieModels), and the selfie screen
- * finds it ready instead of showing "Getting ready" (owner, 2026-11-25).
+ * Galaxy S9 and an iPhone 11 Pro). Only the selfie screen loads them: the
+ * onboarding asks no selfie since 2026-12-29.
  */
 type HumanModule = typeof import("@vladmandic/human");
 export type HumanInstance = InstanceType<HumanModule["Human"]>;
@@ -14,8 +13,8 @@ const MODEL_PATH = "/models/human/";
 let humanPromise: Promise<HumanInstance> | null = null;
 
 export function loadHuman(): Promise<HumanInstance> {
-  // Only ever reached through next/dynamic with ssr: false (selfie screen,
-  // SelfiePreloader): for a server the package resolves to its Node build,
+  // Only ever reached through next/dynamic with ssr: false (selfie
+  // screen): for a server the package resolves to its Node build,
   // which needs @tensorflow/tfjs-node.
   humanPromise ??= import("@vladmandic/human").then(async ({ Human }) => {
     const human = new Human({
@@ -53,10 +52,4 @@ export function loadHuman(): Promise<HumanInstance> {
     throw error;
   });
   return humanPromise;
-}
-
-/** Starts loading early; failures are left for the selfie screen to report. */
-export function preloadSelfieModels(): void {
-  if (typeof window === "undefined") return;
-  void loadHuman().catch(() => undefined);
 }

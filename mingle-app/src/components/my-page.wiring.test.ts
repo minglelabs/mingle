@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolvePhoneGateCopy } from "@/i18n/phone-gate-copy";
-import { resolveSelfieVerifyCopy } from "@/i18n/selfie-verify-copy";
+import { PRIMARY_UI_LOCALES } from "@/i18n/mingle-locales";
 import { resolveVerificationBadgesCopy } from "@/i18n/verification-badges-copy";
+import { VERIFY_INVITE_COPY_LOCALES, resolveVerifyInviteCopy } from "@/i18n/verify-invite-copy";
 
 const page = readFileSync(join(process.cwd(), "src/components/my-page.tsx"), "utf8");
 
@@ -36,29 +36,27 @@ describe("signing out from My page (QA 12-12)", () => {
   });
 });
 
-describe("the two check buttons on My page (QA 12-12: vi and ru were cut)", () => {
-  it("let a long label take a second line instead of cutting it", () => {
-    expect(page).toContain('const CHECK_BUTTON_LABEL_CLASS = "min-w-0 text-center [overflow-wrap:anywhere] [text-wrap:balance]";');
-    for (const qa of ['data-qa="my-page-selfie-verify"', 'data-qa="my-page-phone-verify"']) {
-      const from = page.indexOf(qa);
-      const button = page.slice(from, page.indexOf("</button>", from));
-      expect(button, qa).toContain("flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-bold leading-[1.15]");
-      expect(button, qa).toContain("<span className={CHECK_BUTTON_LABEL_CLASS}>");
-      expect(button, qa).not.toContain("truncate");
-      expect(button, qa).not.toContain("flex h-10");
-    }
+describe("the two optional checks on My page", () => {
+  const checks = readFileSync(join(process.cwd(), "src/components/my-page-checks.tsx"), "utf8");
+
+  // Owner, 2026-12-29: "번호인증하기, 얼굴인증하기 인증을 하고나면 더 쉽게 친해질 수 있어요!"
+  it("sit above the edit buttons, with the reason to do them, in every app language", () => {
+    expect(page.indexOf("<MyPageChecks")).toBeGreaterThan(0);
+    expect(page.indexOf("<MyPageChecks")).toBeLessThan(page.indexOf("openMyPageSurface({ id: MY_PAGE_PROFILE_EDIT_SURFACE_ID })}"));
+    expect(resolveVerifyInviteCopy("ko")).toMatchObject({ title: "인증하면 더 쉽게 친해질 수 있어요!", face: "얼굴 인증하기", phone: "번호 인증하기" });
+    expect([...VERIFY_INVITE_COPY_LOCALES].sort()).toEqual([...PRIMARY_UI_LOCALES].sort());
   });
 
-  it("have labels with a place to break in the languages that need two lines", () => {
-    // About 122 px of text at 13 px bold: longer labels than this many letters wrap.
-    for (const locale of ["vi", "ru", "de", "fr", "es", "pt", "it", "hi"]) {
-      const labels = [
-        resolveVerificationBadgesCopy(locale).phone,
-        resolveVerificationBadgesCopy(locale).face,
-        resolvePhoneGateCopy(locale).start,
-        resolveSelfieVerifyCopy(locale).entry,
-      ];
-      for (const label of labels) {
+  // QA 12-12: vi and ru were cut.
+  it("let a long label take a second line instead of cutting it", () => {
+    expect(checks).toContain('const CHECK_BUTTON_LABEL_CLASS = "min-w-0 text-center [overflow-wrap:anywhere] [text-wrap:balance]";');
+    expect(checks).toContain("<span className={CHECK_BUTTON_LABEL_CLASS}>");
+    expect(checks).not.toContain("truncate");
+    for (const locale of PRIMARY_UI_LOCALES) {
+      if (["ko", "ja", "zh-CN", "zh-TW", "th"].includes(locale)) continue;
+      const invite = resolveVerifyInviteCopy(locale);
+      const badges = resolveVerificationBadgesCopy(locale);
+      for (const label of [invite.face, invite.phone, badges.face, badges.phone]) {
         if (label.length <= 14) continue;
         expect(label, `${locale}: ${label}`).toMatch(/[\s-]/);
       }

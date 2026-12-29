@@ -128,15 +128,14 @@ import { resolveContactSyncCopy } from "@/i18n/contact-sync-copy";
 import { resolveActivityPostsCopy } from "@/i18n/activity-posts-copy";
 import { openContactSync } from "@/lib/native-contacts";
 import PhoneVerifySheet from "@/components/contacts/phone-verify-sheet";
-import { resolveVerificationBadgesCopy } from "@/i18n/verification-badges-copy";
+import MyPageChecks from "@/components/my-page-checks";
 import { resolvePeopleSafetyCopy } from "@/i18n/people-safety-copy";
 import ProfileVisitorsSection from "@/components/profile-visitors-section";
 import { resolvePhoneFriendsCopy } from "@/i18n/phone-friends-copy";
 import { resolvePhoneGateCopy } from "@/i18n/phone-gate-copy";
 import { isKoreanUser } from "@/lib/korean-signup";
 import StaffAdminEntry from "@/components/staff-admin-entry";
-import { Archive, BarChart3, Bell, Check, Heart, MessageSquareText, ScanFace, Smartphone, ChevronLeft, ChevronRight, Contact, EyeOff, Headphones, Languages, Loader2, LogOut, Menu, MessageCircle, Pencil, Plus, Siren, SquarePen, Ticket, Trash2, UserRound, UserRoundX, X } from "lucide-react";
-import { resolveSelfieVerifyCopy } from "@/i18n/selfie-verify-copy";
+import { Archive, BarChart3, Bell, Check, Heart, MessageSquareText, Smartphone, ChevronLeft, ChevronRight, Contact, EyeOff, Headphones, Languages, Loader2, LogOut, Menu, MessageCircle, Pencil, Plus, Siren, SquarePen, Ticket, Trash2, UserRound, UserRoundX, X } from "lucide-react";
 import { resolveProfileLockedNote } from "@/i18n/profile-locked-copy";
 import { resolveProfileHeightCopy } from "@/i18n/profile-height-copy";
 import { DEFAULT_HEIGHT_CM, normalizeHeightCm } from "@/lib/profile-height";
@@ -2063,8 +2062,6 @@ function ProfileEditPanel({
   );
 }
 
-// Up to two lines, split evenly; a word longer than the line breaks rather than running out of the button.
-const CHECK_BUTTON_LABEL_CLASS = "min-w-0 text-center [overflow-wrap:anywhere] [text-wrap:balance]";
 
 export default function MyPage({ dictionary, initialProfile, locale }: MyPageProps) {
   const { data: session, status: sessionStatus } = useSession();
@@ -2958,6 +2955,14 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
             </div>
           </div>
 
+          {/* Above the edit buttons, where it is seen without scrolling (owner, 2026-12-29). */}
+          <MyPageChecks
+            locale={locale}
+            face={profile.faceVerified ?? null}
+            phone={myPhone && showMyPhoneVerify ? myPhone : null}
+            onOpenFace={() => setSelfieVerifyOpen(true)}
+            onOpenPhone={() => setMyPhoneSheetOpen(true)}
+          />
           <div className="mt-4 flex gap-2">
             <button
               type="button"
@@ -2986,39 +2991,6 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
             <Ticket size={16} strokeWidth={2.2} aria-hidden="true" />
             <span className="truncate">{resolveInviteTicketCopy(locale).inviteScreenEntry}</span>
           </button>
-          {/* The checks, one button each with its own icon: done ones are green
-              and say which check it was; the others open it (see @/lib/selfie-liveness).
-              A label too long for half the row (vi, ru) takes a second line; it is never cut. */}
-          <div className={`mt-2 grid gap-2 ${showMyPhoneVerify ? "grid-cols-2" : "grid-cols-1"}`}>
-            <button
-              type="button"
-              onClick={() => setSelfieVerifyOpen(true)}
-              disabled={profile.faceVerified === true}
-              data-qa="my-page-selfie-verify"
-              className={`flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-bold leading-[1.15] transition ${profile.faceVerified ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-slate-900 active:bg-gray-200"}`}
-            >
-              <ScanFace size={16} strokeWidth={2.2} className="shrink-0" aria-hidden="true" />
-              <span className={CHECK_BUTTON_LABEL_CLASS}>
-                {profile.faceVerified ? resolveVerificationBadgesCopy(locale).face : resolveSelfieVerifyCopy(locale).entry}
-              </span>
-              {profile.faceVerified ? <Check size={14} strokeWidth={3} className="shrink-0" aria-hidden="true" /> : null}
-            </button>
-            {showMyPhoneVerify ? (
-            <button
-              type="button"
-              onClick={() => setMyPhoneSheetOpen(true)}
-              disabled={!myPhone || myPhone.verified || !myPhone.available}
-              data-qa="my-page-phone-verify"
-              className={`flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-bold leading-[1.15] transition ${myPhone?.verified ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-slate-900 active:bg-gray-200 disabled:opacity-50"}`}
-            >
-              <Smartphone size={16} strokeWidth={2.2} className="shrink-0" aria-hidden="true" />
-              <span className={CHECK_BUTTON_LABEL_CLASS}>
-                {myPhone?.verified ? resolveVerificationBadgesCopy(locale).phone : resolvePhoneGateCopy(locale).start}
-              </span>
-              {myPhone?.verified ? <Check size={14} strokeWidth={3} className="shrink-0" aria-hidden="true" /> : null}
-            </button>
-            ) : null}
-          </div>
           {/* Women only (owner, 2026-11-25): men cannot open a new chat with her. */}
           {profile.gender === "female" ? (
             <label data-qa="my-page-block-male-dms" className="mt-2 flex cursor-pointer items-start gap-3 rounded-lg bg-gray-50 px-3 py-2.5">

@@ -9,7 +9,7 @@ import { visibleAuthorWhere } from '@/server/posts/block-visibility'
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 const account = { dormantAt: new Date(), isOperator: false, isOfficial: false, email: 'a@example.com', phoneE164: null }
-const photo = { image: 'https://cdn.example/p.jpg', imageFaceCheck: 'face', faceVerifiedAt: null, gender: 'male' }
+const photo = { image: 'https://cdn.example/p.jpg', imageFaceCheck: 'face' }
 
 describe('dormant accounts', () => {
   it('is an account put to sleep, never an operator or the official account', () => {
@@ -19,16 +19,11 @@ describe('dormant accounts', () => {
     expect(isDormantAccount({ ...account, isOfficial: true }, {} as NodeJS.ProcessEnv)).toBe(false)
   })
 
-  it('wakes a man with a photo and the selfie check, a woman with the photo alone', () => {
+  // Men had to pass the selfie check too until 2026-12-29.
+  it('wakes anyone with a photo, never one the phone found no face in', () => {
+    expect(canReleaseDormancy(photo)).toBe(true)
     expect(canReleaseDormancy({ ...photo, image: null })).toBe(false)
-    expect(canReleaseDormancy({ ...photo, image: null, gender: 'female' })).toBe(false)
-    expect(canReleaseDormancy(photo)).toBe(false)
-    expect(canReleaseDormancy({ ...photo, faceVerifiedAt: new Date() })).toBe(true)
-    expect(canReleaseDormancy({ ...photo, gender: 'female' })).toBe(true)
-    expect(canReleaseDormancy({ ...photo, gender: null })).toBe(false)
-    // A photo the phone found no face in never wakes the account.
-    expect(canReleaseDormancy({ ...photo, gender: 'female', imageFaceCheck: 'no_face' })).toBe(false)
-    expect(canReleaseDormancy({ ...photo, imageFaceCheck: 'no_face', faceVerifiedAt: new Date() })).toBe(false)
+    expect(canReleaseDormancy({ ...photo, imageFaceCheck: 'no_face' })).toBe(false)
   })
 
   // 2026-11-29: the owner chose not to put existing accounts to sleep at release.

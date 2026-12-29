@@ -6,84 +6,43 @@ import { parseFirstMessageSetupNeeds } from '@/lib/first-message-setup'
 import { MIN_FACE_WIDTH, parseNativeFaceCheckCapability, resolveFaceCheckAnswer } from '@/lib/native-face-check'
 import { isFirstMessageGateOn, parseImageFaceCheck, resolveFirstMessageNeeds, type FirstMessageGateUser } from './first-message-gate'
 
-const verified: FirstMessageGateUser = {
+const complete: FirstMessageGateUser = {
   isOperator: false,
   isOfficial: false,
   email: 'a@example.com',
-  phoneE164: '+12025550101',
-  phoneVerifiedAt: new Date('2026-11-01T00:00:00Z'),
+  phoneE164: null,
   image: 'https://images.example.com/profiles/u/1.jpg',
   imageFaceCheck: 'face',
-  faceVerifiedAt: new Date('2026-11-02T00:00:00Z'),
 }
 const env = {} as unknown as NodeJS.ProcessEnv
-const world = { worldwide: true, korea: true }
-const koreaOnly = { worldwide: false, korea: true }
-const none = { worldwide: false, korea: false }
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 describe('first message gate: what an account still needs', () => {
-  it('needs nothing with a verified number and a face-verified photo', () => {
-    expect(resolveFirstMessageNeeds(verified, { env, reach: world })).toEqual([])
-  })
-
-  it('asks men for the number, never women', () => {
-    const unverified = { ...verified, phoneE164: null, phoneVerifiedAt: null, nationalityCountry: 'KR' }
-    expect(resolveFirstMessageNeeds({ ...unverified, gender: 'male' }, { env, reach: koreaOnly })).toEqual(['phone'])
-    expect(resolveFirstMessageNeeds({ ...unverified, gender: 'female' }, { env, reach: koreaOnly })).toEqual([])
-  })
-
-  it('asks for the number when it is missing or not verified', () => {
-    expect(resolveFirstMessageNeeds({ ...verified, phoneE164: null, phoneVerifiedAt: null }, { env, reach: world })).toEqual(['phone'])
-    expect(resolveFirstMessageNeeds({ ...verified, phoneVerifiedAt: null }, { env, reach: world })).toEqual(['phone'])
-  })
-
-  it('asks the number only of people a code can reach: Korean users while only the Korean provider is set up', () => {
-    const unverified = { ...verified, phoneE164: null, phoneVerifiedAt: null }
-    expect(resolveFirstMessageNeeds({ ...unverified, nationalityCountry: 'KR' }, { env, reach: koreaOnly })).toEqual(['phone'])
-    expect(resolveFirstMessageNeeds({ ...unverified, nationalityCountry: null, primaryLanguages: ['ko'] }, { env, reach: koreaOnly })).toEqual(['phone'])
-    // A foreigner is not stopped by a number that could not get a code.
-    expect(resolveFirstMessageNeeds({ ...unverified, nationalityCountry: 'JP', primaryLanguages: ['ja'] }, { env, reach: koreaOnly })).toEqual([])
-    // With an international provider, everyone.
-    expect(resolveFirstMessageNeeds({ ...unverified, nationalityCountry: 'JP', primaryLanguages: ['ja'] }, { env, reach: world })).toEqual(['phone'])
-  })
-
-  it('skips the number while the server cannot send codes', () => {
-    expect(resolveFirstMessageNeeds({ ...verified, phoneE164: null, phoneVerifiedAt: null }, { env, reach: none })).toEqual([])
+  // Owner, 2026-12-29: neither the selfie check nor a verified number is asked of men any more.
+  it('needs nothing with a photo, without a verified number or a selfie check', () => {
+    expect(resolveFirstMessageNeeds(complete, { env })).toEqual([])
+    // Where no check runs (a browser, an older app) the photo passes.
+    for (const imageFaceCheck of ['unchecked', null]) {
+      expect(resolveFirstMessageNeeds({ ...complete, imageFaceCheck }, { env })).toEqual([])
+    }
   })
 
   it('asks for a photo when there is none or the phone found no face', () => {
-    expect(resolveFirstMessageNeeds({ ...verified, image: null, imageFaceCheck: null }, { env, reach: world })).toEqual(['face_photo'])
-    expect(resolveFirstMessageNeeds({ ...verified, image: '  ' }, { env, reach: world })).toEqual(['face_photo'])
-    expect(resolveFirstMessageNeeds({ ...verified, imageFaceCheck: 'no_face' }, { env, reach: world })).toEqual(['face_photo'])
+    expect(resolveFirstMessageNeeds({ ...complete, image: null, imageFaceCheck: null }, { env })).toEqual(['face_photo'])
+    expect(resolveFirstMessageNeeds({ ...complete, image: '  ' }, { env })).toEqual(['face_photo'])
+    expect(resolveFirstMessageNeeds({ ...complete, imageFaceCheck: 'no_face' }, { env })).toEqual(['face_photo'])
   })
 
-  it('asks for the selfie check when the photo was never verified, however it was checked', () => {
-    for (const imageFaceCheck of ['face', 'unchecked', null]) {
-      expect(resolveFirstMessageNeeds({ ...verified, imageFaceCheck, faceVerifiedAt: null }, { env, reach: world })).toEqual(['face_verify'])
-      // Women: a photo with a face is enough, no selfie check (owner, 2026-11-25).
-      expect(resolveFirstMessageNeeds({ ...verified, imageFaceCheck, faceVerifiedAt: null, gender: 'female' }, { env, reach: world })).toEqual([])
-    }
-    expect(resolveFirstMessageNeeds({ ...verified, imageFaceCheck: null }, { env, reach: world })).toEqual([])
-  })
-
-  it('asks no photo of someone writing to people who follow them; the number is still asked', () => {
-    const bare = { ...verified, phoneE164: null, phoneVerifiedAt: null, image: null, faceVerifiedAt: null }
-    expect(resolveFirstMessageNeeds(bare, { env, reach: world, followedByTargets: true })).toEqual(['phone'])
-    expect(resolveFirstMessageNeeds({ ...verified, faceVerifiedAt: null }, { env, reach: world, followedByTargets: true })).toEqual([])
-  })
-
-  it('asks for both at once, number first', () => {
-    expect(resolveFirstMessageNeeds({ ...verified, phoneE164: null, phoneVerifiedAt: null, image: null }, { env, reach: world }))
-      .toEqual(['phone', 'face_photo'])
+  it('asks no photo of someone writing to people who follow them', () => {
+    expect(resolveFirstMessageNeeds({ ...complete, image: null }, { env, followedByTargets: true })).toEqual([])
   })
 
   it('skips operators, the official account, review accounts, and everyone when switched off', () => {
-    const bare = { ...verified, phoneE164: null, phoneVerifiedAt: null, image: null }
-    expect(resolveFirstMessageNeeds({ ...bare, isOperator: true }, { env, reach: world })).toEqual([])
-    expect(resolveFirstMessageNeeds({ ...bare, isOfficial: true }, { env, reach: world })).toEqual([])
-    expect(resolveFirstMessageNeeds(bare, { env: { REVIEW_ACCOUNT_EMAILS: 'a@example.com' } as unknown as NodeJS.ProcessEnv, reach: world })).toEqual([])
-    expect(resolveFirstMessageNeeds(bare, { env: { FIRST_MESSAGE_GATE: 'off' } as unknown as NodeJS.ProcessEnv, reach: world })).toEqual([])
+    const bare = { ...complete, image: null }
+    expect(resolveFirstMessageNeeds({ ...bare, isOperator: true }, { env })).toEqual([])
+    expect(resolveFirstMessageNeeds({ ...bare, isOfficial: true }, { env })).toEqual([])
+    expect(resolveFirstMessageNeeds(bare, { env: { REVIEW_ACCOUNT_EMAILS: 'a@example.com' } as unknown as NodeJS.ProcessEnv })).toEqual([])
+    expect(resolveFirstMessageNeeds(bare, { env: { FIRST_MESSAGE_GATE: 'off' } as unknown as NodeJS.ProcessEnv })).toEqual([])
     expect(isFirstMessageGateOn(env)).toBe(true)
   })
 
@@ -98,9 +57,9 @@ describe('first message gate: what an account still needs', () => {
 
 describe('first message gate: the app side', () => {
   it('reads the refusal only for first_message_setup with known needs', () => {
-    expect(parseFirstMessageSetupNeeds(403, { error: 'first_message_setup', needs: ['phone', 'face_photo', 'face_verify', 'x'] })).toEqual(['phone', 'face_photo', 'face_verify'])
+    expect(parseFirstMessageSetupNeeds(403, { error: 'first_message_setup', needs: ['face_photo', 'x'] })).toEqual(['face_photo'])
     expect(parseFirstMessageSetupNeeds(403, { error: 'target_user_blocked' })).toBeNull()
-    expect(parseFirstMessageSetupNeeds(429, { error: 'first_message_setup', needs: ['phone'] })).toBeNull()
+    expect(parseFirstMessageSetupNeeds(429, { error: 'first_message_setup', needs: ['face_photo'] })).toBeNull()
     expect(parseFirstMessageSetupNeeds(403, { error: 'first_message_setup', needs: [] })).toBeNull()
   })
 

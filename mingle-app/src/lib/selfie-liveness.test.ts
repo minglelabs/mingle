@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { PRIMARY_UI_LOCALES } from '@/i18n/mingle-locales'
-import { resolveFirstMessageGateCopy } from '@/i18n/first-message-gate-copy'
 import { SELFIE_VERIFY_COPY_LOCALES, resolveSelfieVerifyCopy } from '@/i18n/selfie-verify-copy'
 import {
   FACE_MATCH_THRESHOLD,
@@ -109,12 +108,7 @@ describe('selfie check steps', () => {
     const screen = read('../components/selfie-verify-screen.tsx')
     expect(screen).toContain('<TurnGauge step={step} position={gauge} />')
     expect(screen).toContain('<TurnArrows step={step} />')
-    // The models moved to @/lib/selfie-human, so the onboarding can start them early.
     expect(read('./selfie-human.ts')).toContain('const MODEL_PATH = "/models/human/"')
-    // Started early, browser only: never bundled for the server (its Node build needs tfjs-node).
-    const modal = read('../components/LivePhoneDemo/LanguageOnboardingModal.tsx')
-    expect(modal).toContain('dynamic(() => import("@/components/selfie-preloader"), { ssr: false })')
-    expect(modal).not.toContain('import("@/lib/selfie-human")')
     // Only the similarity goes to the server, never a frame or a face description.
     expect(screen).toContain('JSON.stringify({ similarity })')
     for (const model of ['blazeface', 'facemesh', 'faceres']) {
@@ -131,8 +125,6 @@ describe('selfie check steps', () => {
     expect(screen).toContain('bg-white text-gray-950')
     expect(screen).not.toContain('bg-gray-950 text-white"')
     expect(read('../components/my-page.tsx')).toContain('onPhotoUploaded={(image) =>')
-    // The first-message sheet opens this screen (a photo is added here when there is none).
-    expect(read('../components/first-message-gate.tsx')).toContain('hasPhoto={!needs.includes("face_photo")}')
   })
 
   // Owner, 2026-11-20: the camera should be on before Start, and the turn should be shown, not only told.
@@ -153,13 +145,5 @@ describe('selfie check steps', () => {
     const screen = read('../components/selfie-verify-screen.tsx')
     expect(screen).toContain('context.setTransform(-1, 0, 0, 1, canvas.width, 0);')
     expect(screen).toContain('Math.max(...photo.map((embedding) => human.match.similarity(centerEmbedding, embedding)))')
-  })
-
-  it('titles the first-message sheet by how many checks it shows', () => {
-    expect(read('../components/first-message-gate.tsx')).toContain('showPhoneRow && showPhotoRow ? copy.title : copy.titleOne')
-    for (const locale of PRIMARY_UI_LOCALES) {
-      expect(resolveFirstMessageGateCopy(locale).titleOne.trim(), locale).not.toBe('')
-    }
-    expect(resolveFirstMessageGateCopy('ko').titleOne).toBe('처음 말 걸기 전에 하나만 확인할게요')
   })
 })

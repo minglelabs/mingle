@@ -1,9 +1,7 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   clearPendingBirthDate,
   clearPendingDiscoverySource,
@@ -19,12 +17,9 @@ import {
   clearPendingBio,
   clearPendingHeight,
   clearPendingPhoto,
-  clearPhotoRequired,
   dataUrlToFile,
   isPendingPhotoUploadedFor,
-  isPhotoRequiredFor,
   markPendingPhotoUploaded,
-  markPhotoRequired,
   readPendingBio,
   readPendingFaceSimilarity,
   readPendingHeight,
@@ -33,10 +28,6 @@ import {
   readPendingBlockMaleDms,
 } from "@/lib/pending-profile-extras";
 import { PENDING_PROFILE_SYNC_EVENT } from "@/lib/pending-profile-sync-event";
-import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
-
-// Loads the face library: only when it is opened, never on the server.
-const SelfieVerifyScreen = dynamic(() => import("@/components/selfie-verify-screen"), { ssr: false });
 
 export { PENDING_PROFILE_SYNC_EVENT };
 
@@ -76,27 +67,21 @@ async function sendWithRetry(send: () => Promise<Response>): Promise<SendResult>
  * Saves what the onboarding screens kept on the device: the first run before
  * the account existed, and since 2026-12-01 the profile questions asked later
  * (ProfileBasicsGate): gender, birth date, height, 관심 언어, the Korea trip,
- * where they heard of us, the self-introduction, and the profile photo with
- * its selfie check. Runs on sign-in on any page, and again when the app comes
- * back to the front or online while something is still waiting; only fills
- * what the profile does not have yet, so a returning account keeps its own.
+ * where they heard of us, the self-introduction, and the profile photo. Runs
+ * on sign-in on any page, and again when the app comes back to the front or
+ * online while something is still waiting; only fills what the profile does
+ * not have yet, so a returning account keeps its own.
  *
- * Sign-up needs a face-verified photo. When the server refuses the photo or
- * the check (not a network failure), the account is asked for another photo
- * and a selfie here, on every launch until it passes.
+ * A photo the server refuses is dropped; the selfie check is optional, on My
+ * page (owner, 2026-12-29).
  */
 export default function PendingProfileSync() {
   const { status, data } = useSession();
   const userId = (data?.user as { id?: string } | undefined)?.id ?? null;
-  const pathname = usePathname();
-  const pathLocale = pathname?.split("/")[1] ?? "";
-  const locale = isSupportedLocale(pathLocale) ? pathLocale : DEFAULT_LOCALE;
   const runningRef = useRef(false);
-  const [photoRequired, setPhotoRequired] = useState(false);
 
   useEffect(() => {
     if (status !== "authenticated" || !userId) return;
-    let cancelled = false;
 
     const run = async () => {
       if (runningRef.current) return;
@@ -162,14 +147,6 @@ export default function PendingProfileSync() {
             clearPendingPhoto();
             return;
           }
-          // Women sign up with a photo alone (owner, 2026-11-25).
-          const selfieAsked = (gender ?? profile.gender) !== "female";
-          const askForAnother = () => {
-            clearPendingPhoto();
-            if (!selfieAsked) return;
-            markPhotoRequired(userId);
-            if (!cancelled) setPhotoRequired(true);
-          };
           if (!uploadedHere) {
             const file = await dataUrlToFile(photo, "profile.jpg");
             const uploaded = await sendWithRetry(() => {
@@ -177,27 +154,25 @@ export default function PendingProfileSync() {
               form.append("file", file);
               return fetch(buildClientApiPath("/profile/image"), { method: "POST", body: form });
             });
-            if (uploaded === "rejected") return askForAnother();
+            // Refused: the account goes on without it and adds one when it first writes to someone.
+            if (uploaded === "rejected") {
+              clearPendingPhoto();
+              return;
+            }
             // Still on the phone: sent again when the app comes back.
             if (uploaded === "failed") return;
             markPendingPhotoUploaded(userId);
           }
-          // The selfie check passed against this photo during onboarding.
+          // Left by someone who passed the selfie check in an onboarding from before 2026-12-29.
           const similarity = readPendingFaceSimilarity();
-          if (similarity === null) {
-            if (!selfieAsked) {
-              clearPendingPhoto();
-              return;
-            }
-            return askForAnother();
+          if (similarity !== null) {
+            const verified = await sendWithRetry(() => fetch(buildClientApiPath("/profile/face-verification"), {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ similarity }),
+            }));
+            if (verified === "failed") return;
           }
-          const verified = await sendWithRetry(() => fetch(buildClientApiPath("/profile/face-verification"), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ similarity }),
-          }));
-          if (verified === "rejected") return askForAnother();
-          if (verified === "failed") return;
           clearPendingPhoto();
         }
       } catch {
@@ -207,9 +182,6 @@ export default function PendingProfileSync() {
       }
     };
 
-    const timer = window.setTimeout(() => {
-      if (isPhotoRequiredFor(userId)) setPhotoRequired(true);
-    }, 0);
     void run();
     const again = () => {
       if (document.visibilityState === "visible") void run();
@@ -218,25 +190,11 @@ export default function PendingProfileSync() {
     window.addEventListener("online", again);
     document.addEventListener("visibilitychange", again);
     return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
       window.removeEventListener(PENDING_PROFILE_SYNC_EVENT, again);
       window.removeEventListener("online", again);
       document.removeEventListener("visibilitychange", again);
     };
   }, [status, userId]);
 
-  if (!photoRequired || status !== "authenticated") return null;
-  return (
-    <SelfieVerifyScreen
-      locale={locale}
-      hasPhoto={false}
-      onVerified={() => {
-        clearPhotoRequired();
-        setPhotoRequired(false);
-      }}
-      // Closed for now (no camera here): asked again on the next launch.
-      onClose={() => setPhotoRequired(false)}
-    />
-  );
+  return null;
 }
