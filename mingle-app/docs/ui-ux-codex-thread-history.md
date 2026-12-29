@@ -6766,3 +6766,11 @@ UI/UX issue mentioned in planning only: the opener explicitly called out fragmen
   - Check: `scripts/qa-sign-in-languages.mjs` opens the sign-in screen in all 61 languages on a small phone, presses Google and looks for the terms and the agree button on the screen (about a minute, safe against production). Before the fix it failed for exactly ar, he, fa and ur. Run it after changing the sign-in screen or its texts.
   - Looked at the rest in Arabic beside English as a pretend member (list, room, typing, room menu, My page): all mirrored well, except the knob of on/off switches, which hung 23 px outside the switch when on (My page, room menu: `switchKnobTransform`), and the counter and dots of a post with several photos, which stayed at the first one (`photoRowIndex`, `photoRowScrollLeft`). Both fixed. Not looked at: the feed, explore and voice tabs of a signed-in Arabic member.
   - `scripts/qa-sign-in-languages.mjs` now also opens the email form in every language: signing in, a new account, a new password (the new-account form had been off the screen in Arabic too). On 2026-12-29 all 61 passed on production.
+
+## 2026-12-29 — Operator comments and posts written by Claude Code on the subscription
+
+Owner: "지금 클로드코드로 홍보용 SNS 댓글 달듯이 해시챗(이것도 SNS) 내부에서의 운영계정의 활동도 클로드코드 섭스크립션 소모로 직접 진행하자"
+
+- `scripts/operator-writer.mjs` (start / answer / next) finds the comments, replies under posts and posts that are due; the Claude Code session writes them; the app's own code does the checks, translation, notification and review queue.
+- While that task ran in the last 150 minutes the server waits 150 minutes before writing a due comment itself; posts are left to it for 26 hours. When the task stops, the server (Haiku 5.5) takes over by itself.
+- 1:1 chat replies and Hamzzi stay on the API: they are due within minutes, and Anthropic's terms want an API key for a product's answers to its users.

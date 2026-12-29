@@ -12,6 +12,7 @@ import { drawReservePostImage, referencePostKinds } from '@/server/operator-post
 import { fitReserveTextToPhoto, loadExistingReserveTexts, loadReservePersona } from '@/server/operator-post-reserve/worker'
 import { canDrawImagesHere } from '@/server/operator-avatars/generate'
 import type { ImageEngine } from '@/server/seedream/client'
+import { claudeCodeCovers, COMMENT_GRACE_MS, lastClaudeCodeRun, POSTS_GRACE_MS } from './claude-code-writer'
 import { runOperatorEngagement, type EngagementRunResult } from '@/server/operator-engagement/engagement'
 import { getAutomationSettings, getAutomationState, saveAutomationState } from './settings'
 import { isReviewQueueFull } from '@/server/operator-review/review-queue-limit'
@@ -211,7 +212,7 @@ export type AutomationRunSummary = {
   avatar: 'off' | 'waiting' | 'none' | 'generated' | 'failed'
   /** `review_full`: enough waits for staff already, nothing new is made (review-queue-limit.ts). */
   account: 'off' | 'waiting' | 'review_full' | 'target_reached' | 'created' | 'failed'
-  posts: 'off' | 'waiting' | 'review_full' | DailyPostsResult
+  posts: 'off' | 'claude_code' | 'waiting' | 'review_full' | DailyPostsResult
   engagement: 'off' | 'waiting' | EngagementRunResult | 'failed'
   avatarRefresh: 'off' | 'waiting' | 'review_full' | 'none' | 'started'
 }
@@ -228,7 +229,7 @@ export type DailyPostsResult = { accounts: number; written: number; failed: numb
  * once its photo is drawn (one at a time, so the pool is not flooded). It stops
  * as soon as enough waits for staff (review-queue-limit.ts). Never throws.
  */
-export async function writeDailyOperatorPosts(chancePercent: number, now: Date, random: () => number = Math.random, secondChancePercent = 0): Promise<DailyPostsResult> {
+export async function writeDailyOperatorPosts(chancePercent: number, now: Date, random: () => number = Math.random, secondChancePercent = 0, options: { max?: number } = {}): Promise<DailyPostsResult> {
   if (!canDrawImagesHere()) return { accounts: 0, written: 0, failed: 0, noReference: 0 }
   const accounts = await prisma.user.findMany({
     // A staff account (no persona country, e.g. @admin) is never written for.
@@ -249,7 +250,7 @@ export async function writeDailyOperatorPosts(chancePercent: number, now: Date, 
   }
   let full = false
   for (const { id, count } of picked) {
-    if (full) break
+    if (full || (options.max !== undefined && result.written + result.failed >= options.max)) break
     try {
       if (await isReviewQueueFull()) break
       const library = await referencePostKinds(id)
@@ -317,6 +318,7 @@ export async function runOperatorAutomation(options: { now?: () => Date } = {}):
   const summary: AutomationRunSummary = { avatar: 'off', account: 'off', posts: 'off', engagement: 'off', avatarRefresh: 'off' }
   if (!settings.avatars.enabled && !settings.accounts.enabled && !settings.posts.enabled && !settings.engagement.enabled && !settings.avatarRefresh.enabled) return summary
   const state = await getAutomationState()
+  const claudeCodeRun = settings.posts.enabled || settings.engagement.enabled ? await lastClaudeCodeRun().catch(() => null) : null
 
   if (settings.accounts.enabled) {
     const accountIntervalMs = WEEK_MS / settings.accounts.perWeek
@@ -338,6 +340,7 @@ export async function runOperatorAutomation(options: { now?: () => Date } = {}):
   if (settings.posts.enabled) {
     const today = koreanDay(now())
     if (state.lastPostsDay === today) summary.posts = 'waiting'
+    else if (claudeCodeCovers(claudeCodeRun, now(), POSTS_GRACE_MS)) summary.posts = 'claude_code'
     // The day is not marked: once staff have cleared the queue, the day's posts are written after all.
     else if (await isReviewQueueFull()) summary.posts = 'review_full'
     else {
@@ -352,7 +355,7 @@ export async function runOperatorAutomation(options: { now?: () => Date } = {}):
     if (!due(state.lastEngagementAt, ENGAGEMENT_INTERVAL_MS, now())) summary.engagement = 'waiting'
     else {
       await saveAutomationState({ lastEngagementAt: now().toISOString() })
-      summary.engagement = await runOperatorEngagement(now()).catch((error) => {
+      summary.engagement = await runOperatorEngagement(now(), claudeCodeCovers(claudeCodeRun, now(), COMMENT_GRACE_MS) ? { textGraceMs: COMMENT_GRACE_MS } : {}).catch((error) => {
         console.warn('[operator-automation] engagement_failed', { error: error instanceof Error ? error.name : 'unknown' })
         return 'failed' as const
       })

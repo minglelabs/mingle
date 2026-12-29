@@ -105,6 +105,12 @@ export async function commentOnPostAsOperator(
       existingComments: comments.map((comment) => comment.sourceText ?? '').filter(Boolean),
     })
     if (!generated) return { ok: false, error: 'generation_failed' }
+    // The server and the Claude Code task may both have been writing this one.
+    const commentedMeanwhile = await prisma.postComment.findFirst({
+      where: { postId: post.id, authorId: operatorUserId, parentId: null, OR: [{ isDeleted: null }, { isDeleted: false }] },
+      select: { id: true },
+    })
+    if (commentedMeanwhile) return { ok: false, error: 'already_commented' }
 
     const { detected, mixed, translationRows } = await settleCommentText(generated.text, generated.language)
     const comment = await createComment({

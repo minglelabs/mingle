@@ -117,6 +117,14 @@ describe('daily operator posts', () => {
     expect(m.generate).toHaveBeenCalledTimes(3)
   })
 
+  it('stops at the number of posts a Claude Code run asked for', async () => {
+    m.userFindMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }])
+    m.generate.mockResolvedValue([{ topic: 'food', text: '라면', language: 'ko', imagePrompt: '[scene] ramen' }])
+    const result = await writeDailyOperatorPosts(100, new Date('2026-11-01T00:00:00Z'), () => 0.5, 0, { max: 2 })
+    expect(result).toMatchObject({ written: 2, failed: 0 })
+    expect(m.generate).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps the second roll optional in settings', () => {
     const body = { avatars: { enabled: false, intervalMinutes: 10 }, accounts: { enabled: true, perWeek: 10, totalTarget: 100 }, posts: { enabled: true, chancePercent: 40 } }
     expect(parseAutomationSettings(body)).toMatchObject({ ok: true, settings: { posts: { chancePercent: 40, secondChancePercent: 0 } } })
