@@ -4,6 +4,7 @@ import { zipInterestLanguages } from '@/lib/interest-languages'
 import { getSttLanguageDisplayName, sanitizeSttLanguageSelection } from '@/lib/stt-languages'
 import { reserveLearnerPlan, reservePosterProfile } from '@/server/operator-post-reserve/generate'
 import { generateJson, type GenerateJsonRequest, OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
+import { CliReplyMissed } from '@/server/llm/cli-writer'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
 import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
 import { MOMENT_INSTRUCTIONS, MOMENT_SCHEMA, accountTone, readMoment, replyTone, toneInstruction, type Moment, type Tone } from './tone'
@@ -30,7 +31,7 @@ const COMMENT_MAX_CHARS = 200
 const MESSAGE_MAX_CHARS = 1000
 const CALL_TIMEOUT_MS = 30_000
 
-/** For what the Claude CLI on the staff Mac (Opus 5.6, llm/cli-writer.ts) does not write: the Anthropic API, Claude Haiku 5.5 (OPERATOR_AUTO_REPLY_MODEL overrides). */
+/** For when the Claude CLI on the staff Mac (Opus 5.6, llm/cli-writer.ts) has been gone too long: the Anthropic API, Claude Haiku 5.5 (OPERATOR_AUTO_REPLY_MODEL overrides). */
 export function resolveAutoReplyModel(env: NodeJS.ProcessEnv = process.env): string {
   return env.OPERATOR_AUTO_REPLY_MODEL?.trim() || OPERATOR_TEXT_MODEL
 }
@@ -403,7 +404,7 @@ export function sleepInstruction(phase: SleepPhase | undefined, sleptOn: boolean
 }
 
 /** What kind of moment the other person's latest messages are; ordinary when the call fails. */
-async function readReplyMoment(context: AutoReplyContext, generate: GenerateFn, model: string): Promise<Moment> {
+async function readReplyMoment(context: AutoReplyContext, generate: GenerateFn, model: string, writer?: 'claude-cli'): Promise<Moment> {
   try {
     return await generate({
       instructions: MOMENT_INSTRUCTIONS,
@@ -412,23 +413,26 @@ async function readReplyMoment(context: AutoReplyContext, generate: GenerateFn, 
       validate: readMoment,
       model,
       provider: 'direct',
-      writer: 'claude-cli',
+      writer,
       temperature: 0,
       maxOutputTokens: 64,
       timeoutMs: CALL_TIMEOUT_MS,
     })
-  } catch {
+  } catch (error) {
+    // The reply itself would not be written either: it waits (llm/cli-writer.ts).
+    if (error instanceof CliReplyMissed) throw error
     return 'ordinary'
   }
 }
 
-export async function generateAutoReply(context: AutoReplyContext, deps: { generate?: GenerateFn; model?: string; followUp?: boolean; sleptOn?: boolean } = {}): Promise<string> {
+/** `writer: 'claude-cli'` writes on the staff Mac or throws `CliReplyMissed`; without it the API writes (`model`). */
+export async function generateAutoReply(context: AutoReplyContext, deps: { generate?: GenerateFn; model?: string; followUp?: boolean; sleptOn?: boolean; writer?: 'claude-cli' } = {}): Promise<string> {
   const generate = deps.generate ?? generateJson
   const { sleepPhase, shape, baseTone, ...input } = context
   const ownTurns = context.transcript.filter((turn) => turn.from === 'me').length
   const model = deps.model ?? resolveAutoReplyModel()
   // The first reply is a bare hello and a follow-up answers nothing new: neither has a moment to read.
-  const moment = ownTurns === 0 || context.transcript.at(-1)?.from !== 'them' ? 'ordinary' : await readReplyMoment(context, generate, model)
+  const moment = ownTurns === 0 || context.transcript.at(-1)?.from !== 'them' ? 'ordinary' : await readReplyMoment(context, generate, model, deps.writer)
   const plainTurn = !deps.followUp && !deps.sleptOn && sleepPhase !== 'good_night' && ownTurns > 0 && moment === 'ordinary'
   const instructions = [
     buildAutoReplyInstructions(context),
@@ -444,7 +448,7 @@ export async function generateAutoReply(context: AutoReplyContext, deps: { gener
     validate: (value: unknown) => shapeAutoReply(validateAutoReply(value), context.transcript),
     model,
     provider: 'direct',
-    writer: 'claude-cli',
+    writer: deps.writer,
     temperature: 0.8,
     maxOutputTokens: 512,
     timeoutMs: CALL_TIMEOUT_MS,

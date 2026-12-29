@@ -8,10 +8,12 @@ const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   loadContext: vi.fn(),
   settings: vi.fn(),
+  plan: vi.fn(),
 }))
 
 vi.mock('@/lib/prisma', () => ({ prisma: { $queryRaw: mocks.queryRaw, appMessage: { findFirst: mocks.messageFindFirst } } }))
 vi.mock('@/server/operator-inbox/send', () => ({ sendOperatorMessage: mocks.send }))
+vi.mock('@/server/llm/cli-writer', async (original) => ({ ...(await original<object>()), planCliReply: mocks.plan }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: mocks.audit }))
 vi.mock('./settings', () => ({ getAutoReplySettings: mocks.settings }))
 vi.mock('./generate', () => ({
@@ -35,6 +37,7 @@ const room = (memberId: string, latestMessageId: string): FollowUpCandidate => (
 describe('operator follow-ups (owner, 2026-12-16: a reason to come back the next day)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.plan.mockResolvedValue('cli')
     mocks.settings.mockResolvedValue({ enabled: true, delayMinutes: 5, enabledAt: '2026-12-01T00:00:00.000Z' })
     mocks.loadContext.mockResolvedValue({ transcript: [{ from: 'me', at: 'x', text: 'hi' }] })
     mocks.generate.mockResolvedValue('did you try the tteokbokki place?')
@@ -61,8 +64,15 @@ describe('operator follow-ups (owner, 2026-12-16: a reason to come back the next
     mocks.queryRaw.mockResolvedValue([room('a', 'm1')])
     mocks.messageFindFirst.mockResolvedValue({ id: 'm1' })
     expect(await runOperatorFollowUps({ now: () => NOW })).toMatchObject({ candidates: 1, sent: 1 })
-    expect(mocks.generate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ followUp: true }))
+    expect(mocks.generate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ followUp: true, writer: 'claude-cli' }))
     expect(mocks.send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ operatorUserId: 'op_1', clientRequestId: 'followup-m1' }))
+  })
+
+  it('leaves it for a later run while the staff Mac is off', async () => {
+    mocks.queryRaw.mockResolvedValue([room('a', 'm1')])
+    mocks.plan.mockResolvedValue('later')
+    expect(await runOperatorFollowUps({ now: () => NOW })).toMatchObject({ sent: 0, skipped: 1 })
+    expect(mocks.generate).not.toHaveBeenCalled()
   })
 
   it('stays quiet when someone wrote meanwhile', async () => {

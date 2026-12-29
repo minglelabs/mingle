@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { ensureHamzziAccount, HAMZZI_USER_ID } from '@/lib/hamzzi'
+import { CliReplyMissed, noteCliMiss, planCliReply } from '@/server/llm/cli-writer'
 import { sendOfficialAccountMessage } from '@/server/operator-inbox/send'
 import { sqlUtcTimestamp } from '@/server/operator-posts/sql'
 import { generateHamzziReply, loadHamzziReplyContext } from './reply'
@@ -13,6 +14,8 @@ import { generateHamzziReply, loadHamzziReplyContext } from './reply'
  * - The request id is derived from the answered message, so two runs (or two
  *   replicas) never answer the same message twice.
  * - A message that fails 3 times in this process is given up.
+ * - While the staff Mac that writes them is off or asleep, messages wait for
+ *   it, about two hours at most (`llm/cli-writer.ts`); no attempt is used.
  * - Messages older than a day are never answered (e.g. after an outage).
  */
 export const HAMZZI_REPLY_DELAY_MS = 8_000
@@ -30,7 +33,7 @@ export type HamzziCandidate = {
   createdAt: Date
 }
 
-export type HamzziRunSummary = { candidates: number; sent: number; declined: number; skipped: number; failed: number }
+export type HamzziRunSummary = { candidates: number; sent: number; declined: number; skipped: number; failed: number; waiting: number }
 
 const STATE_KEY = Symbol.for('mingle.hamzziAutoReply.attempts.v1')
 
@@ -115,12 +118,14 @@ async function latestMessageId(sessionKey: string): Promise<string | null> {
   return latest?.id ?? null
 }
 
-type Outcome = 'sent' | 'declined' | 'skipped' | 'failed'
+type Outcome = 'sent' | 'declined' | 'skipped' | 'failed' | 'waiting'
 
 /** Answer one room. Never throws. */
-export async function replyAsHamzzi(candidate: HamzziCandidate): Promise<Outcome> {
+export async function replyAsHamzzi(candidate: HamzziCandidate, now: Date = new Date()): Promise<Outcome> {
   const used = attemptsByMessage().get(candidate.messageId) ?? 0
   if (used >= HAMZZI_MAX_ATTEMPTS) return 'skipped'
+  const plan = await planCliReply(candidate.messageId, now.getTime() - new Date(candidate.createdAt).getTime(), now)
+  if (plan === 'later') return 'waiting'
   recordAttempt(candidate.messageId, used + 1)
   try {
     const hamzzi = await ensureHamzziAccount()
@@ -129,7 +134,7 @@ export async function replyAsHamzzi(candidate: HamzziCandidate): Promise<Outcome
       recordAttempt(candidate.messageId, HAMZZI_MAX_ATTEMPTS)
       return 'skipped'
     }
-    const reply = await generateHamzziReply(context)
+    const reply = await generateHamzziReply(context, { writer: plan === 'cli' ? 'claude-cli' : undefined })
     if (!reply.text) {
       recordAttempt(candidate.messageId, HAMZZI_MAX_ATTEMPTS)
       return 'declined'
@@ -148,6 +153,11 @@ export async function replyAsHamzzi(candidate: HamzziCandidate): Promise<Outcome
     recordAttempt(candidate.messageId, HAMZZI_MAX_ATTEMPTS)
     return result.duplicate ? 'skipped' : 'sent'
   } catch (error) {
+    if (error instanceof CliReplyMissed) {
+      noteCliMiss(candidate.messageId, error)
+      recordAttempt(candidate.messageId, used)
+      return 'waiting'
+    }
     // Never the message text: the code or error name only.
     console.warn('[hamzzi] reply_failed', {
       conversationId: candidate.conversationId,
@@ -161,7 +171,7 @@ export async function replyAsHamzzi(candidate: HamzziCandidate): Promise<Outcome
 /** One worker run: up to `HAMZZI_CONCURRENCY` rooms at a time. */
 export async function runHamzziAutoReplies(options: { now?: () => Date } = {}): Promise<HamzziRunSummary> {
   const now = options.now ?? (() => new Date())
-  const summary: HamzziRunSummary = { candidates: 0, sent: 0, declined: 0, skipped: 0, failed: 0 }
+  const summary: HamzziRunSummary = { candidates: 0, sent: 0, declined: 0, skipped: 0, failed: 0, waiting: 0 }
   if (!hamzziAutoReplyEnabled()) return summary
   const candidates = await findHamzziCandidates({ now: now() })
   summary.candidates = candidates.length
@@ -170,7 +180,7 @@ export async function runHamzziAutoReplies(options: { now?: () => Date } = {}): 
     while (next < candidates.length) {
       const candidate = candidates[next]
       next += 1
-      summary[await replyAsHamzzi(candidate)] += 1
+      summary[await replyAsHamzzi(candidate, now())] += 1
     }
   })
   await Promise.all(lanes)

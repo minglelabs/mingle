@@ -10,7 +10,7 @@
  * - It gets a clean environment. ANTHROPIC_API_KEY above all must not reach
  *   it, or it would bill the API instead of the subscription.
  * - After FAILS_BEFORE_REST failures in a row (a usage limit, signed out) it
- *   says it is gone, so the server writes on the API without waiting for it.
+ *   says it is away, and the replies wait until it is back.
  * - No text is ever logged.
  */
 import { spawn } from 'node:child_process'

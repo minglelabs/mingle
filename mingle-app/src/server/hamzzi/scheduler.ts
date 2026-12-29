@@ -31,7 +31,7 @@ export function runHamzziWorker(): Promise<void> {
   state.running = (async () => {
     try {
       const summary = await runHamzziAutoReplies()
-      if (summary.candidates > 0) console.info('[hamzzi] run', summary)
+      if (summary.candidates > summary.waiting) console.info('[hamzzi] run', summary)
     } catch (error) {
       console.error('[hamzzi] run_failed', { error: error instanceof Error ? error.name : 'unknown' })
     } finally {

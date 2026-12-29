@@ -36,7 +36,7 @@ export function runOperatorAutoReplyWorker(): Promise<void> {
   state.running = (async () => {
     try {
       const summary = await runOperatorAutoReplies()
-      if (summary.candidates > 0) console.info('[operator-auto-reply] run', summary)
+      if (summary.candidates > summary.waiting) console.info('[operator-auto-reply] run', summary)
       if (Date.now() - (state.lastFollowUpAt ?? 0) >= FOLLOW_UP_EVERY_MS) {
         state.lastFollowUpAt = Date.now()
         const followUps = await runOperatorFollowUps()

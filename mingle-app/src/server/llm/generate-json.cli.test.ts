@@ -2,7 +2,8 @@ import { SchemaType } from '@google/generative-ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ cli: vi.fn(), api: vi.fn() }))
-vi.mock('@/server/llm/cli-writer', () => ({ requestCliText: mocks.cli }))
+vi.mock('@/lib/prisma', () => ({ prisma: {} }))
+vi.mock('@/server/llm/cli-writer', async (original) => ({ ...(await original<object>()), requestCliText: mocks.cli }))
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: mocks.api } } }))
 
 import { generateJson, OPERATOR_TEXT_MODEL } from './generate-json'
@@ -31,9 +32,14 @@ describe('generateJson with writer: claude-cli', () => {
     expect(mocks.api).not.toHaveBeenCalled()
   })
 
-  it.each([['no answer', null], ['an unusable answer', '{"other":1}'], ['broken JSON', '{']])('writes on the API after %s', async (_name, answer) => {
+  it.each([['an unusable answer', '{"other":1}'], ['broken JSON', '{']])('misses, and leaves the API alone, after %s', async (_name, answer) => {
     mocks.cli.mockResolvedValue(answer)
-    expect(await generateJson(request)).toBe('api')
+    await expect(generateJson(request)).rejects.toMatchObject({ code: 'cli_missed', reason: 'unusable' })
+    expect(mocks.api).not.toHaveBeenCalled()
+  })
+
+  it('writes on the API with Haiku 5.5 once the caller asks for that', async () => {
+    expect(await generateJson({ ...request, writer: undefined })).toBe('api')
     expect(mocks.api.mock.calls[0][0].model).toBe('claude-haiku-5-5')
   })
 
