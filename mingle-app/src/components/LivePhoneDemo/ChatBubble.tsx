@@ -25,6 +25,7 @@ import {
 import ChatBubbleTimestamp from './ChatBubbleTimestamp'
 import CopyableBubbleSurface from './CopyableBubbleSurface'
 import ConversationImageBubble from './ConversationImageBubble'
+import DeletedMessageForStaff from './DeletedMessageForStaff'
 import VoiceCallStartedBubble from './VoiceCallStartedBubble'
 import HashRushStartedBubble from './HashRushStartedBubble'
 import { normalizeHashRushMessage, type HashRushMessage } from '@/lib/hash-rush-message'
@@ -39,6 +40,7 @@ import { MessageReadReceipt } from './MessageReadReceipts'
 import { MessageReplyQuote, MessageReplyScope } from './MessageReply'
 import { buildMessageReplyReference } from '@/lib/message-reply'
 import { messageRecallCopy } from '@/lib/message-recall'
+import { isSameDeletedMessageContent, type DeletedMessageContent } from '@/lib/deleted-message-content'
 import type { MessageReplyReference } from '@/lib/message-reply'
 import { resolveLivePhoneDemoCopyActionCopy } from './live-phone-demo.copy-actions'
 import { resolveLivePhoneDemoTtsActionCopy } from './live-phone-demo.tts-actions'
@@ -177,6 +179,8 @@ export interface Utterance {
   // The sender unsent this message; it renders as a "deleted message"
   // placeholder and carries no text, translations or photo.
   recalled?: boolean
+  // Staff only: what the unsent message said, shown under the placeholder's words.
+  deletedContent?: DeletedMessageContent
   // The viewer sent this message, as confirmed by the server. Unlike
   // speakerUserId it is also set for turns sent while the room was solo.
   sentByViewer?: boolean
@@ -1440,6 +1444,7 @@ function ChatBubble({
   const bubbleContentSwitch = isRecalled ? (
     <div data-chat-bubble-recalled className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-[13px] italic text-slate-400">
       {messageRecallCopy(uiLocale).placeholder}
+      {utterance.deletedContent ? <DeletedMessageForStaff content={utterance.deletedContent} createdAtMs={utterance.serverCreatedAtMs ?? utterance.createdAtMs ?? 0} locale={uiLocale} /> : null}
     </div>
   ) : voiceCallMessage ? (
     <VoiceCallStartedBubble
@@ -1739,7 +1744,7 @@ function chatBubbleAreEqual(prev: ChatBubbleProps, next: ChatBubbleProps): boole
     if (pu.speakerAvatarSeed !== nu.speakerAvatarSeed) return false
     if (pu.speakerAvatarIndex !== nu.speakerAvatarIndex) return false
     if (pu.speakerName !== nu.speakerName) return false
-    if (pu.recalled !== nu.recalled) return false
+    if (pu.recalled !== nu.recalled || !isSameDeletedMessageContent(pu.deletedContent, nu.deletedContent)) return false
     if (pu.sentByViewer !== nu.sentByViewer) return false
     if (pu.speakerUserId !== nu.speakerUserId) return false
     if (pu.speakerImage !== nu.speakerImage) return false

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { after, NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { mayReadMessageFile } from '@/server/staff-deleted-messages'
 import { getConversationSessionKeyForMember, isMessageSenderBlockedInConversation, listChannelMemberUserIdsBySessionKey, materializePendingConversationInvitees } from '@/lib/app-conversations'
 import { readVoiceWavDurationMs, VOICE_MESSAGE_MAX_BYTES, VOICE_MESSAGE_MIN_MS, VOICE_MESSAGE_TEXT } from '@/lib/voice-message'
 import { voiceMessagePushTranslations } from '@/i18n/voice-message-copy'
@@ -109,7 +110,8 @@ export async function postConversationVoiceMessage(request: NextRequest, convers
 export async function readConversationVoiceMessage(conversationId: string, messageId: string) {
   const scope = await authorize(conversationId)
   if (scope instanceof NextResponse) return scope
-  const message = await prisma.appMessage.findFirst({ where: { id: messageId, sessionKey: scope.sessionKey, OR: [{ isDeleted: null }, { isDeleted: false }] }, select: { metadata: true } })
+  const message = await prisma.appMessage.findFirst({ where: { id: messageId, sessionKey: scope.sessionKey }, select: { isDeleted: true, metadata: true } })
+  if (!await mayReadMessageFile(message, scope.userId)) return NextResponse.json({ error: 'not_found' }, { status: 404 })
   const voice = readStoredVoiceMessage(message?.metadata)
   return voice ? voiceMessageResponse(voice.objectKey) : NextResponse.json({ error: 'not_found' }, { status: 404 })
 }
