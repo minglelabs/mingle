@@ -88,9 +88,7 @@ async function checkLocale(browser, locale) {
     await page.goto(`${base.origin}/${locale}/conversations`, { waitUntil: 'domcontentloaded', timeout: 45_000 })
     // "I already have an account": straight to the sign-in screen.
     await page.locator('[data-qa="onboarding-have-account"]').first().click({ timeout: 30_000 })
-    const otherWays = page.locator('[data-qa="auth-other-ways"]')
-    await otherWays.or(page.locator(GOOGLE)).first().waitFor({ timeout: 30_000 })
-    if (await otherWays.count()) await otherWays.click()
+    await page.locator(GOOGLE).first().waitFor({ timeout: 30_000 })
     // Panels slide in: looked at until it stands there twice in a row, for 2 seconds at most.
     const expectPressable = async (name, locator) => {
       let why = null

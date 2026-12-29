@@ -423,20 +423,17 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
   const [phoneSignInAvailable, setPhoneSignInAvailable] = useState<boolean | null>(null);
   // false: the server texts Korean (+82) numbers only (no international SMS provider yet).
   const [phoneSignInWorldwide, setPhoneSignInWorldwide] = useState(false);
-  // Korean sign-in (2026-11-21): the phone number leads; Apple, Google and email open under "other ways".
-  const [otherSignInOpen, setOtherSignInOpen] = useState(false);
   const [isPhoneSheetOpen, setIsPhoneSheetOpen] = useState(false);
   const phoneSignInCopy = useMemo(() => resolvePhoneSignInCopy(props.locale), [props.locale]);
-  // Someone who signed in another way before sees every option at once.
   const isKoreanSignIn = isKoreanUser(props.locale);
-  // A Korean sees the phone button from the first paint, before the server has
-  // answered (2026-11-22: the other buttons showed for a moment, then folded away).
-  // Not Korean and no international SMS (2026-11-23): no phone button at all.
+  // One of the ways to sign in, no longer the first with the others folded away
+  // under it: it read as if a Korean had to verify a number (owner, 2026-12-30).
+  // It stays for the accounts made with a number, which have no other way in.
+  // A Korean sees the button from the first paint, before the server has
+  // answered, so the others do not move. Not Korean and no international SMS
+  // (2026-11-23): no phone button at all.
   const phoneButtonShown = (phoneSignInAvailable === true && (isKoreanSignIn || phoneSignInWorldwide))
     || (phoneSignInAvailable === null && isKoreanSignIn);
-  const phoneFirstSignIn = phoneButtonShown
-    && isKoreanSignIn
-    && (lastSignInMethod === null || lastSignInMethod === "phone");
   const phoneSheetCopy = useMemo(() => ({
     ...resolvePhoneFriendsCopy(props.locale),
     sheetTitle: phoneSignInCopy.sheetTitle,
@@ -1679,33 +1676,6 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                 <div className="w-1/2 shrink-0" style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
                   {/* The "last used" badge sits on a button's top edge; room for it on the first one. */}
                   <div className={`space-y-3 ${lastSignInMethod ? "pt-2.5" : ""}`}>
-                    {phoneButtonShown ? (
-                      <button
-                        type="button"
-                        data-qa="auth-phone-button"
-                        aria-label={phoneSignInCopy.button}
-                        onClick={() => handleProviderSelect("phone")}
-                        disabled={disabled}
-                        className={`relative inline-flex w-full items-center justify-center rounded-2xl bg-[#FBBC32] font-bold text-slate-950 transition duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${phoneFirstSignIn ? "py-[1.1rem] text-[1.05rem]" : "py-[0.92rem] text-[0.95rem]"}`}
-                      >
-                        <span className="absolute start-5">
-                          <Smartphone className="h-5 w-5" aria-hidden />
-                        </span>
-                        {phoneSignInCopy.button}
-                        {lastSignInMethod === "phone" ? lastUsedBadge : null}
-                      </button>
-                    ) : null}
-                    {phoneFirstSignIn && !otherSignInOpen ? (
-                      <button
-                        type="button"
-                        data-qa="auth-other-ways"
-                        onClick={() => setOtherSignInOpen(true)}
-                        disabled={disabled}
-                        className="inline-flex w-full items-center justify-center py-2 text-[0.92rem] font-semibold text-white/75 underline underline-offset-4 transition active:text-white disabled:opacity-50"
-                      >
-                        {phoneSignInCopy.otherWays}
-                      </button>
-                    ) : (<>
                     <button
                       type="button"
                       aria-label={
@@ -1742,6 +1712,23 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                       {lastSignInMethod === "google" ? lastUsedBadge : null}
                     </button>
 
+                    {phoneButtonShown ? (
+                      <button
+                        type="button"
+                        data-qa="auth-phone-button"
+                        aria-label={phoneSignInCopy.button}
+                        onClick={() => handleProviderSelect("phone")}
+                        disabled={disabled}
+                        className="relative inline-flex w-full items-center justify-center rounded-2xl border border-white/15 bg-white/10 py-[0.92rem] text-[0.95rem] font-semibold text-white transition duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <span className="absolute start-5">
+                          <Smartphone className="h-5 w-5" aria-hidden />
+                        </span>
+                        {phoneSignInCopy.button}
+                        {lastSignInMethod === "phone" ? lastUsedBadge : null}
+                      </button>
+                    ) : null}
+
                     <button
                       type="button"
                       aria-label={props.dictionary.profile.loginEmail}
@@ -1755,7 +1742,6 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
                       {props.dictionary.profile.loginEmail}
                       {lastSignInMethod === "email" ? lastUsedBadge : null}
                     </button>
-                    </>)}
 
                     {!props.appleOAuthEnabled ? (
                       <p className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-300">

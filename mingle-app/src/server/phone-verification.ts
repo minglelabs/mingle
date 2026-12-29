@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
-import { isE164 } from '@/lib/phone-number'
+import { isE164, isKoreanMobileE164 } from '@/lib/phone-number'
 import { KoreanSmsError, koreanSmsProvider, sendKoreanSms } from '@/server/korean-sms'
 import { reportPhoneCodeSendFailure } from '@/server/phone-code-send-failure'
 import { buildSmsCodeText, checkSmsCode, issueSmsCode } from '@/server/sms-codes'
@@ -104,6 +104,14 @@ function twilioLocale(uiLocale: string | undefined): string | undefined {
 
 type CodeRoute = 'korean_sms' | 'twilio' | 'dev'
 
+/** The number as sent by the app, or a refusal: no text reaches a +82 number that is not a mobile one. */
+function readTextableNumber(rawPhone: unknown): string {
+  const phone = typeof rawPhone === 'string' ? rawPhone.trim() : ''
+  if (!isE164(phone)) throw new PhoneVerificationFailure('invalid_phone')
+  if (phone.startsWith('+82') && !isKoreanMobileE164(phone) && !isReviewPhoneNumber(phone)) throw new PhoneVerificationFailure('invalid_phone')
+  return phone
+}
+
 /** Who sends and checks the number's code, or null when nobody can. */
 function resolveCodeRoute(phone: string): CodeRoute | null {
   if (phone.startsWith('+82') && koreanSmsProvider()) return 'korean_sms'
@@ -113,8 +121,7 @@ function resolveCodeRoute(phone: string): CodeRoute | null {
 
 /** Sends a code to the number, within the daily caps. */
 export async function startPhoneVerification(userId: string, rawPhone: unknown, options: { locale?: string } = {}): Promise<void> {
-  const phone = typeof rawPhone === 'string' ? rawPhone.trim() : ''
-  if (!isE164(phone)) throw new PhoneVerificationFailure('invalid_phone')
+  const phone = readTextableNumber(rawPhone)
   if (isReviewPhoneNumber(phone)) return
   if (await isIdentityBlocked('phone', phone)) throw new PhoneVerificationFailure('blocked')
   const route = resolveCodeRoute(phone)
@@ -282,8 +289,7 @@ export function resetPhoneSignInLimits(): void {
 
 /** Sends a sign-in code to the number (no account needed). `clientKey` is the caller's address. */
 export async function startPhoneSignIn(rawPhone: unknown, options: { locale?: string; clientKey?: string; now?: number } = {}): Promise<void> {
-  const phone = typeof rawPhone === 'string' ? rawPhone.trim() : ''
-  if (!isE164(phone)) throw new PhoneVerificationFailure('invalid_phone')
+  const phone = readTextableNumber(rawPhone)
   if (isReviewPhoneNumber(phone)) return
   if (await isIdentityBlocked('phone', phone)) throw new PhoneVerificationFailure('blocked')
   const route = resolveCodeRoute(phone)

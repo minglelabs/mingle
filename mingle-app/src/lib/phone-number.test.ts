@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   callingCodeOfE164,
   hashPhoneNumber,
+  isKoreanMobileE164,
   maskE164,
   normalizePhoneNumber,
   resolveDefaultPhoneCountry,
@@ -27,6 +28,19 @@ describe('normalizePhoneNumber', () => {
     expect(normalizePhoneNumber('112', '82')).toBeNull()
     expect(normalizePhoneNumber('010-1234-5678', null)).toBeNull()
     expect(normalizePhoneNumber('+0123456789', '82')).toBeNull()
+  })
+})
+
+describe('isKoreanMobileE164', () => {
+  it('takes 010 numbers and the old 011-019 ones', () => {
+    for (const phone of ['+821012345678', '+821000000000', '+82111234567', '+821912345678']) expect(isKoreanMobileE164(phone), phone).toBe(true)
+  })
+
+  it('refuses a foreign number typed after +82, a landline, and a digit too few or too many', () => {
+    // Japan 090/080/070, Indonesia 085, Seoul 02, and 010 with 7 and 9 digits after it.
+    for (const phone of ['+829012345678', '+828012345678', '+827012345678', '+8285123456789', '+82212345678', '+82101234567', '+8210123456789', '+819012345678']) {
+      expect(isKoreanMobileE164(phone), phone).toBe(false)
+    }
   })
 })
 

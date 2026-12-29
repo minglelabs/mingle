@@ -260,6 +260,16 @@ export function isE164(value: string): boolean {
 }
 
 /**
+ * Whether a +82 number is a mobile one: 010 and eight digits, or one of the old
+ * 011-019 numbers. A text reaches no other: foreigners typed their own number
+ * after +82, it was "sent", and they waited for a code that never came (9 of
+ * the 12 texts lost in the last two weeks of 2026).
+ */
+export function isKoreanMobileE164(value: string): boolean {
+  return /^\+82(10\d{8}|1[16789]\d{7,8})$/.test(value)
+}
+
+/**
  * E.164 for a number as typed or stored in a contact, or null when it cannot
  * be one. `callingCode` is the country assumed for a number with no country
  * code (the user's own); without it only international forms are accepted.
