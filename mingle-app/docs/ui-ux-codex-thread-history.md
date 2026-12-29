@@ -6926,3 +6926,14 @@ Owner: "어드민 대시보드에서 포스팅 수도 확인할 수 있게 해�
 - Operator accounts are counted. Beside the total: posts by members, and rooms with two people or more, since 4,284 of 6,889
   rooms that day were one person interpreting alone. Deleted posts are left out (as on the SNS tab), deleted rooms are not.
 - Days are UTC like the rest of the dashboard, so "오늘" starts at 9 in the morning in Korea.
+
+## 2026-12-29 Dashboard: how much members talk to each other
+
+Owner: "실 사용자간 대화량도 보여줘. 근데 사용량/성능에서 봐야하지 않냐?"
+
+- The 사용량·성능 tab opens with "실사용자 간 대화": messages per day and in total, and how many rooms and people a day. Under it are
+  the posts and rooms, moved here from the first tab.
+- Counted: messages sent by members in rooms with two or more members; operator, official and team accounts, Hamzzi and lone
+  interpreting are out. "답장 있음" is the part in rooms where at least two members have written.
+- Read room by room through the index. The first version read the whole message table (1.6 million rows, 14 s), which is what took
+  production down in November; found from the query plan before release. One reading is shared for 10 minutes.

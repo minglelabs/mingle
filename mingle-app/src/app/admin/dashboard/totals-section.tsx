@@ -6,32 +6,38 @@ import {
   type DailyPoint,
   buildSharedScaleChartGeometries,
 } from "@/lib/admin-dashboard-metrics";
+import { loadTalk, type TalkDashboard } from "@/lib/admin-dashboard-talk";
 import { loadTotals, type Totals, type TotalsKey } from "@/lib/admin-dashboard-totals";
 import { LineChartCard, LineChartCardPlaceholder } from "./line-chart-card";
 import { StatTile, StatTilePlaceholder } from "./stat-tile";
 
-export type TotalsQueries = Record<TotalsKey, Promise<Totals>>;
+export type TotalsQueries = Record<TotalsKey, Promise<Totals>> & { talk: Promise<TalkDashboard> };
 
-const TOTALS: ReadonlyArray<{ key: TotalsKey; label: string; partLabel: string; color: string }> = [
+type TotalsDefinition = { key: TotalsKey | "talk"; label: string; partLabel: string; color: string };
+
+const TALK: TotalsDefinition = { key: "talk", label: "메시지", partLabel: "답장 있음", color: "#059669" };
+const TOTALS: ReadonlyArray<TotalsDefinition & { key: TotalsKey }> = [
   { key: "posts", label: "포스팅", partLabel: "실사용자", color: "#7c3aed" },
   { key: "rooms", label: "대화방", partLabel: "2명 이상", color: "#0284c7" },
 ];
-type TotalsDefinition = (typeof TOTALS)[number];
 
 const PART_COLOR = "#64748b";
 
 /** Starts the live queries without awaiting them; see startSnsDashboardLoad. */
-export function startTotalsLoad(range: AdminDashboardDateRange): TotalsQueries {
-  const start = (key: TotalsKey) => {
-    const load = loadTotals(key, range);
+export function startTotalsLoad(range: AdminDashboardDateRange, options: { forceRefresh: boolean }): TotalsQueries {
+  const watch = <T,>(key: string, load: Promise<T>) => {
     load.catch((error: unknown) => console.error("[admin-dashboard] totals_failed", key, error));
     return load;
   };
-  return { posts: start("posts"), rooms: start("rooms") };
+  return {
+    talk: watch("talk", loadTalk(range, options)),
+    posts: watch("posts", loadTotals("posts", range)),
+    rooms: watch("rooms", loadTotals("rooms", range)),
+  };
 }
 
 function formatCount(value: number): string {
-  return `${value.toLocaleString("ko-KR")}개`;
+  return value.toLocaleString("ko-KR");
 }
 
 function TotalsChart({ definition, title, all, part }: {
@@ -68,14 +74,18 @@ export async function TotalsBlock({ definition, load, days }: { definition: Tota
     // Logged by startTotalsLoad.
   }
   if (!totals) return <TotalsBlockPlaceholder definition={definition} status="error" />;
+  return <TotalsView definition={definition} totals={totals} days={days} />;
+}
+
+function TotalsView({ definition, totals, days }: { definition: TotalsDefinition; totals: Totals; days: number }) {
   const { all, part } = totals;
   const { label, partLabel } = definition;
   return (
     <div className="space-y-3" data-qa={`admin-totals-${definition.key}`}>
       <dl className="grid grid-cols-3 gap-3">
-        <StatTile label={`누적 ${label}`} value={formatCount(all.total)} note={`${partLabel} ${part.total.toLocaleString("ko-KR")}`} />
-        <StatTile label={`최근 ${days}일`} value={formatCount(all.range)} note={`${partLabel} ${part.range.toLocaleString("ko-KR")}`} />
-        <StatTile label="오늘" value={formatCount(all.today)} note={`${partLabel} ${part.today.toLocaleString("ko-KR")}`} />
+        <StatTile label={`누적 ${label}`} value={formatCount(all.total)} note={`${partLabel} ${formatCount(part.total)}`} />
+        <StatTile label={`최근 ${days}일`} value={formatCount(all.range)} note={`${partLabel} ${formatCount(part.range)}`} />
+        <StatTile label="오늘" value={formatCount(all.today)} note={`${partLabel} ${formatCount(part.today)}`} />
       </dl>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <TotalsChart definition={definition} title={`일일 ${label}`} all={all.daily} part={part.daily} />
@@ -98,6 +108,29 @@ function TotalsBlockPlaceholder({ definition, status }: { definition: TotalsDefi
         ))}
       </div>
     </div>
+  );
+}
+
+/** Messages like the others, and beside them in how many rooms and by how many people each day. */
+export async function TalkBlock({ load, days }: { load: Promise<TalkDashboard>; days: number }) {
+  const talk = await load.catch(() => null);
+  if (!talk) return <TotalsBlockPlaceholder definition={TALK} status="error" />;
+  return (
+    <div className="space-y-3">
+      <TotalsView definition={TALK} totals={talk.messages} days={days} />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <TotalsChart definition={TALK} title="일일 대화한 방" all={talk.rooms.all.daily} part={talk.rooms.part.daily} />
+        <TotalsChart definition={TALK} title="일일 대화한 사람" all={talk.people.all.daily} part={talk.people.part.daily} />
+      </div>
+    </div>
+  );
+}
+
+export function TalkSection({ load, days }: { load: Promise<TalkDashboard>; days: number }) {
+  return (
+    <Suspense fallback={<TotalsBlockPlaceholder definition={TALK} status="loading" />}>
+      <TalkBlock load={load} days={days} />
+    </Suspense>
   );
 }
 
