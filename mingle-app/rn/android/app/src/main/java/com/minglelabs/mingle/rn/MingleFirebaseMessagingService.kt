@@ -19,6 +19,28 @@ class MingleFirebaseMessagingService : FirebaseMessagingService() {
     NativePushNotificationModule.cacheToken(this, token)
   }
 
+  /**
+   * A push with a person's photo (server: resolvePushPhotoFields) is shown by
+   * this app, not by the system tray: the Firebase SDK draws a background
+   * notification itself and has no way to put a round photo on it. Without the
+   * notification fields the push reaches [onMessageReceived] in the background too;
+   * the words move to the data first. Every other push takes the usual way.
+   */
+  override fun handleIntent(intent: Intent) {
+    val extras = intent.extras
+    if (extras != null && !extras.getString("actorImage").isNullOrBlank() && !isAppInForeground()) {
+      // Google writes these fields under either prefix.
+      fun sent(name: String) = extras.getString("gcm.notification.$name") ?: extras.getString("gcm.n.$name") ?: ""
+      intent.putExtra("title", extras.getString("photoTitle") ?: sent("title"))
+      intent.putExtra("body", extras.getString("photoBody") ?: sent("body"))
+      intent.putExtra("tag", sent("tag"))
+      extras.keySet()
+        .filter { it.startsWith("gcm.n.") || it.startsWith("gcm.notification.") }
+        .forEach { intent.removeExtra(it) }
+    }
+    super.handleIntent(intent)
+  }
+
   override fun onMessageReceived(message: RemoteMessage) {
     // The sender unsent this message. In the background the system tray
     // rewrites the delivered notification itself (same tag); in the foreground
@@ -38,14 +60,16 @@ class MingleFirebaseMessagingService : FirebaseMessagingService() {
       return
     }
     // Same as iOS (AppDelegate willPresent): no notification while the app is
-    // on screen. Background delivery never reaches this method because every
-    // push carries a notification payload, which the system tray shows itself.
+    // on screen. In the background only a push with a person's photo comes
+    // here (see handleIntent); the system tray shows every other one itself.
     if (isAppInForeground()) return
 
     val notification = message.notification
-    val title = notification?.title?.takeIf { it.isNotBlank() } ?: message.data["title"] ?: "HashChat"
+    val title = notification?.title?.takeIf { it.isNotBlank() }
+      ?: message.data["title"]?.takeIf { it.isNotBlank() }
+      ?: "HashChat"
     val body = notification?.body?.takeIf { it.isNotBlank() }
-      ?: message.data["body"]
+      ?: message.data["body"]?.takeIf { it.isNotBlank() }
       ?: getString(R.string.push_fallback_body)
     val notificationId = message.data["notificationId"] ?: message.messageId ?: System.currentTimeMillis().toString()
 
@@ -77,8 +101,13 @@ class MingleFirebaseMessagingService : FirebaseMessagingService() {
       .setPriority(Notification.PRIORITY_HIGH)
       .setAutoCancel(true)
       .setContentIntent(pendingIntent)
+    PushPhoto.load(message.data["actorImage"])?.let { builder.setLargeIcon(it) }
 
-    getSystemService(NotificationManager::class.java).notify(notificationId.hashCode(), builder.build())
+    // The same tag and id 0 as the SDK uses, so a reminder or an unsent
+    // message replaces this notification like any other.
+    val manager = getSystemService(NotificationManager::class.java)
+    val tag = message.data["tag"]?.takeIf { it.isNotBlank() }
+    if (tag != null) manager.notify(tag, 0, builder.build()) else manager.notify(notificationId.hashCode(), builder.build())
   }
 
   // IMPORTANCE_FOREGROUND means a visible activity; the STT foreground service

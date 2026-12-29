@@ -116,7 +116,7 @@ async function notify(activity: OperatorInboxActivity): Promise<void> {
   const sender = senderUserId
     ? await prisma.user.findUnique({
         where: { id: senderUserId },
-        select: { name: true, handle: true, isOfficial: true, isOperator: true },
+        select: { name: true, handle: true, image: true, isOfficial: true, isOperator: true },
       })
     : null
   if (sender?.isOperator) return
@@ -146,6 +146,7 @@ async function notify(activity: OperatorInboxActivity): Promise<void> {
       senderLabel: senderName ? withAccountBadgeLabel(senderName, senderBadge, language) : '',
       kind: activity.kind,
     }),
+    actorImage: sender?.image,
     recipientLanguage: language,
     ...(activity.kind === 'text' && activity.preview ? { messagePreview: activity.preview } : {}),
     conversationId: room.id,

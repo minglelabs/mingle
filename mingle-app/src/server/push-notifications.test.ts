@@ -22,7 +22,9 @@ vi.mock('@/lib/prisma', () => ({
 
 import {
   pickMessagePushText,
+  buildApnsPayload,
   resolvePushCopy,
+  resolvePushPhotoFields,
   conversationMessageCollapseKey,
   sendPushNotificationForConversationMessage,
   sendPushNotificationForRecalledConversationMessage,
@@ -441,5 +443,43 @@ describe('reply reminder copy', () => {
       expect(copy.title).toContain('Mina')
       expect(copy.body).toBe('hi')
     }
+  })
+})
+
+describe('the person\'s photo on a push', () => {
+  const image = 'https://pub-1.r2.dev/profiles/a.jpg'
+
+  it('sends a chat message with the photo, the name as its title and the message alone below', () => {
+    expect(resolvePushPhotoFields(message({ actorImage: image, messagePreview: ' hi\nthere ' })))
+      .toEqual({ actorImage: image, photoTitle: 'Ada', photoBody: 'hi there' })
+  })
+
+  it('keeps the usual words for every other push, and for a reminder', () => {
+    expect(resolvePushPhotoFields(message({ type: 'follow', actorImage: image }))).toEqual({ actorImage: image })
+    expect(resolvePushPhotoFields(message({ reminder: true, actorImage: image }))).toEqual({ actorImage: image })
+  })
+
+  it('leaves the photo out when there is none, it is not a web address, or the message was unsent', () => {
+    for (const actorImage of [undefined, null, '', 'data:image/png;base64,AAAA', 'http://x.test/a.jpg', `https://x.test/${'a'.repeat(600)}`]) {
+      expect(resolvePushPhotoFields(message({ actorImage }))).toEqual({})
+    }
+    expect(resolvePushPhotoFields(message({ recalled: true, actorImage: image }))).toEqual({})
+  })
+
+  it('asks iOS to run the extension only for a push with a photo, and keeps the plain text for older apps', () => {
+    const withPhoto = JSON.parse(buildApnsPayload(message({ actorImage: image })))
+    expect(withPhoto.aps).toEqual({ alert: { title: 'New message', body: 'Ada: hi' }, sound: 'default', badge: 1, 'mutable-content': 1 })
+    expect(withPhoto).toMatchObject({ actorImage: image, photoTitle: 'Ada', photoBody: 'hi' })
+    const plain = JSON.parse(buildApnsPayload(message({})))
+    expect(plain.aps).not.toHaveProperty('mutable-content')
+    expect(plain).not.toHaveProperty('actorImage')
+  })
+
+  it('fits the longest message into the 4 KB APNs allows', () => {
+    const payload = buildApnsPayload(message({
+      actorImage: `https://x.test/${'a'.repeat(490)}`, actorLabel: '가'.repeat(60), messagePreview: 'ก'.repeat(240),
+      sessionKey: 's'.repeat(80), conversationId: 'c'.repeat(30), navigationUrl: `/ko/conversations?conversation=${'c'.repeat(30)}`,
+    }))
+    expect(Buffer.byteLength(payload)).toBeLessThan(4096)
   })
 })

@@ -55,7 +55,7 @@ async function notify(event: OperatorActivityEvent): Promise<void> {
     }),
     prisma.user.findUnique({
       where: { id: event.actorId },
-      select: { name: true, handle: true, isOfficial: true, isOperator: true },
+      select: { name: true, handle: true, image: true, isOfficial: true, isOperator: true },
     }),
   ])
   if (!recipient?.isOperator || recipient.isDeleted) return
@@ -95,6 +95,7 @@ async function notify(event: OperatorActivityEvent): Promise<void> {
       senderLabel: actorName ? withAccountBadgeLabel(actorName, actorBadge, language) : '',
       kind: preview ? 'comment' : 'comment_photo',
     }),
+    actorImage: actor.image,
     recipientLanguage: language,
     ...(preview ? { messagePreview: preview } : {}),
     navigationUrl,

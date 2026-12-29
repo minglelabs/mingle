@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0C196F9A91DB06799EAB08B3 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3BAFD6A295F732AEB96CC33 /* NotificationService.swift */; };
 		0C80B921A6F3F58F76C31292 /* libPods-mingle.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-mingle.a */; };
 		0F3556182908B52AEE4BD03C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		10593FBA5389D82CF0B0CEDF /* MingleBroadcastChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6D0FE2C8CF627193DFFBB79 /* MingleBroadcastChannel.swift */; };
@@ -20,6 +21,7 @@
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		8AE84E57B22234C771D43F48 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E807F7E23A1D4DBA6AA6DBBC /* ShareViewController.swift */; };
+		A071EC04840E5971B5A67CFB /* MinglePush.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 250D90FA6BE9A17CF04A89A1 /* MinglePush.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A1B2C3D45E6F708192A3B4C5 /* NativeAuthModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F6708192A3B4C5D6E7 /* NativeAuthModule.swift */; };
 		A8F1C3B52D4E6A7091BC23D4 /* NativeSTTModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7D9E1F32A4B6C8091DE45F6 /* NativeSTTModule.swift */; };
 		A9B5F951A7F4B3989E8581A2 /* MingleDeviceAudioReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F2C515897F2EDAF5FF58F1F /* MingleDeviceAudioReceiver.swift */; };
@@ -27,9 +29,9 @@
 		B28D8DD1EF060775B6751995 /* MingleShareInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADCAB73053733819D9175D8E /* MingleShareInbox.swift */; };
 		B2C3D4E56F708192A3B4C5D6 /* NativeAuthModuleBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6708192A3B4C5D6E7F8 /* NativeAuthModuleBridge.m */; };
 		B7C8D9E0F1A2B3C4D5E6F708 /* NativeQrImageModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6E7F8091A2B3C /* NativeQrImageModule.swift */; };
-		C0A11A0D10000000000000A1 /* NativeCallAudioModule.m in Sources */ = {isa = PBXBuildFile; fileRef = C0A11A0D10000000000000A2 /* NativeCallAudioModule.m */; };
 		B9C8D7E6F5A4B3C2D1E0F9A8 /* MingleBackgroundAudioPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9B8C7D6E5F4A3B2C1D0E9F8 /* MingleBackgroundAudioPolicy.swift */; };
 		BF25FA2153F5D81173975EC3 /* MingleBroadcastChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6D0FE2C8CF627193DFFBB79 /* MingleBroadcastChannel.swift */; };
+		C0A11A0D10000000000000A1 /* NativeCallAudioModule.m in Sources */ = {isa = PBXBuildFile; fileRef = C0A11A0D10000000000000A2 /* NativeCallAudioModule.m */; };
 		C0A1AC75000000000000B001 /* NativeContactsModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1AC75000000000000A001 /* NativeContactsModule.swift */; };
 		C0A1AC75000000000000B002 /* NativeContactsModuleBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = C0A1AC75000000000000A002 /* NativeContactsModuleBridge.m */; };
 		C3E1A7B2D4F60918A2B3C4D5 /* MingleTranslationEchoCanceller.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4F2B8C3E5A71029B3C4D5E6 /* MingleTranslationEchoCanceller.swift */; };
@@ -59,6 +61,13 @@
 			remoteGlobalIDString = 93F8E03D020F8FB146FA9303;
 			remoteInfo = MingleShare;
 		};
+		F53AEC6AB3DF6AA1366A7EC3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8886B2053EEE6C8EB8F928F5;
+			remoteInfo = MinglePush;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -70,6 +79,7 @@
 			files = (
 				1CB99352440A05B26F4FCB2B /* MingleBroadcast.appex in Embed Foundation Extensions */,
 				EFB25E6D392422A16F29BA61 /* MingleShare.appex in Embed Foundation Extensions */,
+				A071EC04840E5971B5A67CFB /* MinglePush.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -83,6 +93,7 @@
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = mingle/Info.plist; sourceTree = "<group>"; };
 		13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = mingle/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		21782B11BBD52F6305F06DBB /* pt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = pt; path = mingle/pt.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		250D90FA6BE9A17CF04A89A1 /* MinglePush.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MinglePush.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2D3396B5BD27654D9928ED61 /* ko */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ko; path = mingle/ko.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		3127024BFCD870458790E154 /* MingleShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MingleShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		33185120249EC593E58CFA58 /* ar */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ar; path = mingle/ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -90,6 +101,7 @@
 		37558EA54408FCD5C759E771 /* ja */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ja; path = mingle/ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		38DF446BC5AC519E2E510BB4 /* fr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = fr; path = mingle/fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		3B4392A12AC88292D35C810B /* Pods-mingle.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-mingle.debug.xcconfig"; path = "Target Support Files/Pods-mingle/Pods-mingle.debug.xcconfig"; sourceTree = "<group>"; };
+		46F890E643FE5AB3F5D2E7CF /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4A0DF1F2C38B282BA1EF047C /* th */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = th; path = mingle/th.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-mingle.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-mingle.release.xcconfig"; path = "Target Support Files/Pods-mingle/Pods-mingle.release.xcconfig"; sourceTree = "<group>"; };
 		5DCACB8F33CDC322A6C60F78 /* libPods-mingle.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-mingle.a"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -110,8 +122,10 @@
 		AE7A66C6C05077FFDD64B34E /* it */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = it; path = mingle/it.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		B83750719D730D4C34F40A7F /* MingleBroadcast.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MingleBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B9D5DF2DC3B2E3157233ABEF /* hi */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = hi; path = mingle/hi.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		C0A11A0D10000000000000A2 /* NativeCallAudioModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = NativeCallAudioModule.m; path = mingle/NativeCallAudioModule.m; sourceTree = "<group>"; };
 		C0A1AC75000000000000A001 /* NativeContactsModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeContactsModule.swift; path = mingle/NativeContactsModule.swift; sourceTree = "<group>"; };
 		C0A1AC75000000000000A002 /* NativeContactsModuleBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = NativeContactsModuleBridge.m; path = mingle/NativeContactsModuleBridge.m; sourceTree = "<group>"; };
+		C3BAFD6A295F732AEB96CC33 /* NotificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		C3D4E5F6708192A3B4C5D6E7 /* NativeAuthModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeAuthModule.swift; path = mingle/NativeAuthModule.swift; sourceTree = "<group>"; };
 		C7D9E1F32A4B6C8091DE45F6 /* NativeSTTModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSTTModule.swift; path = mingle/NativeSTTModule.swift; sourceTree = "<group>"; };
 		D2E3F4A55B6C7D8091EF34A5 /* NativeSTTModuleBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = NativeSTTModuleBridge.m; path = mingle/NativeSTTModuleBridge.m; sourceTree = "<group>"; };
@@ -122,7 +136,6 @@
 		DD4350731501AC72AC060026 /* BroadcastAudioConverter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BroadcastAudioConverter.swift; sourceTree = "<group>"; };
 		E0D0B9E05C526607A28873F0 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E1F2A3B4C5D6E7F8091A2B3C /* NativeQrImageModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeQrImageModule.swift; path = mingle/NativeQrImageModule.swift; sourceTree = "<group>"; };
-		C0A11A0D10000000000000A2 /* NativeCallAudioModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = NativeCallAudioModule.m; path = mingle/NativeCallAudioModule.m; sourceTree = "<group>"; };
 		E6D0FE2C8CF627193DFFBB79 /* MingleBroadcastChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MingleBroadcastChannel.swift; sourceTree = "<group>"; };
 		E6F708192A3B4C5D6E7F8091 /* NativePictureInPictureModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativePictureInPictureModule.swift; path = mingle/NativePictureInPictureModule.swift; sourceTree = "<group>"; };
 		E807F7E23A1D4DBA6AA6DBBC /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
@@ -148,6 +161,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				2313836D4D36F162D3EE14A2 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		68E2977C759976AD07C320F4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -191,6 +211,16 @@
 				72EB9C271C4D47A29FC08A06 /* InfoPlist.strings */,
 			);
 			name = mingle;
+			sourceTree = "<group>";
+		};
+		1D8F15337C1F687D3BC087BD /* MinglePush */ = {
+			isa = PBXGroup;
+			children = (
+				C3BAFD6A295F732AEB96CC33 /* NotificationService.swift */,
+				46F890E643FE5AB3F5D2E7CF /* Info.plist */,
+			);
+			name = MinglePush;
+			path = MinglePush;
 			sourceTree = "<group>";
 		};
 		275917DA742C9174DA4104C4 /* Shared */ = {
@@ -254,6 +284,7 @@
 				49ECC61D6E443C1386A16E57 /* MingleBroadcast */,
 				275917DA742C9174DA4104C4 /* Shared */,
 				73AD445CF7808B9AF4B65E36 /* MingleShare */,
+				1D8F15337C1F687D3BC087BD /* MinglePush */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -266,6 +297,7 @@
 				13B07F961A680F5B00A75B9A /* mingle.app */,
 				B83750719D730D4C34F40A7F /* MingleBroadcast.appex */,
 				3127024BFCD870458790E154 /* MingleShare.appex */,
+				250D90FA6BE9A17CF04A89A1 /* MinglePush.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -310,6 +342,7 @@
 			dependencies = (
 				29DF3F0AD7FF171E768BF2B9 /* PBXTargetDependency */,
 				C12CC1D7A86790737D95EA48 /* PBXTargetDependency */,
+				D1EAE56E496E80382283CAD8 /* PBXTargetDependency */,
 			);
 			name = mingle;
 			productName = mingle;
@@ -331,6 +364,23 @@
 			name = MingleBroadcast;
 			productName = MingleBroadcast;
 			productReference = B83750719D730D4C34F40A7F /* MingleBroadcast.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		8886B2053EEE6C8EB8F928F5 /* MinglePush */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 00CCB7FAF4F37E3F5BD03DAF /* Build configuration list for PBXNativeTarget "MinglePush" */;
+			buildPhases = (
+				01EFA044A5223D083CB8E355 /* Sources */,
+				68E2977C759976AD07C320F4 /* Frameworks */,
+				B6EE5C1DDF17FA0158430710 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MinglePush;
+			productName = MinglePush;
+			productReference = 250D90FA6BE9A17CF04A89A1 /* MinglePush.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 		93F8E03D020F8FB146FA9303 /* MingleShare */ = {
@@ -393,6 +443,7 @@
 				13B07F861A680F5B00A75B9A /* mingle */,
 				73DB73985D6CB0C5D616C255 /* MingleBroadcast */,
 				93F8E03D020F8FB146FA9303 /* MingleShare */,
+				8886B2053EEE6C8EB8F928F5 /* MinglePush */,
 			);
 		};
 /* End PBXProject section */
@@ -410,6 +461,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		35483704E38E7E51E9B27292 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B6EE5C1DDF17FA0158430710 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -527,6 +585,14 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		01EFA044A5223D083CB8E355 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0C196F9A91DB06799EAB08B3 /* NotificationService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		13B07F871A680F5B00A75B9A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -588,6 +654,12 @@
 			name = MingleShare;
 			target = 93F8E03D020F8FB146FA9303 /* MingleShare */;
 			targetProxy = B837643E248F43691F29D002 /* PBXContainerItemProxy */;
+		};
+		D1EAE56E496E80382283CAD8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = MinglePush;
+			target = 8886B2053EEE6C8EB8F928F5 /* MinglePush */;
+			targetProxy = F53AEC6AB3DF6AA1366A7EC3 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -946,6 +1018,33 @@
 			};
 			name = Release;
 		};
+		98F5A1FE89C2B4B06A2CC656 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 134;
+				DEVELOPMENT_TEAM = 3RFBMN8TKZ;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MinglePush/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.6.6;
+				PRODUCT_BUNDLE_IDENTIFIER = com.minglelabs.mingle.rn.push;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 		BCFAE47C243B0C360CAA4358 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -973,9 +1072,44 @@
 			};
 			name = Debug;
 		};
+		D7827C2DD73325E0D78CA138 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 134;
+				DEVELOPMENT_TEAM = 3RFBMN8TKZ;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MinglePush/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.6.6;
+				PRODUCT_BUNDLE_IDENTIFIER = com.minglelabs.mingle.rn.push;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		00CCB7FAF4F37E3F5BD03DAF /* Build configuration list for PBXNativeTarget "MinglePush" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				98F5A1FE89C2B4B06A2CC656 /* Release */,
+				D7827C2DD73325E0D78CA138 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "mingle" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
