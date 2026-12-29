@@ -401,7 +401,8 @@ type ChannelMemberProfile = {
   // Set once this member leaves the room (see leaveConversationChannel). Most
   // resolvers below should filter to active (leftAt: null) members — see
   // filterActiveMembers — except the ones that intentionally preserve a
-  // departed member's presence: title, avatar, and isMultiMember.
+  // departed member's presence: the title of a room everyone else has left
+  // (lastMembersToLeave) and isMultiMember.
   leftAt: Date | null;
   // Account badge flags (display only, see identityBadgeFlags). isOperator
   // also drives the hydration's operatorDisclosure.
@@ -416,6 +417,14 @@ type ChannelMemberProfile = {
 // isMultiMember) intentionally pass the unfiltered member list.
 function filterActiveMembers(members: ChannelMemberProfile[] | undefined): ChannelMemberProfile[] {
   return (members ?? []).filter((member) => !member.leftAt);
+}
+
+// Whoever was still there with the viewer until the end: the last to leave
+// (several only when they left at the same moment).
+function lastMembersToLeave(members: ChannelMemberProfile[], viewerUserId: string): ChannelMemberProfile[] {
+  const departed = members.filter((member) => member.leftAt && member.userId !== viewerUserId);
+  const lastLeftAt = Math.max(...departed.map((member) => member.leftAt?.getTime() ?? 0));
+  return departed.filter((member) => member.leftAt?.getTime() === lastLeftAt);
 }
 
 // Point-in-time membership count, for per-message bubble attribution (see
@@ -696,12 +705,12 @@ async function listUserIdsBlockedWith(viewerUserId: string | null | undefined): 
 // looking, so it's computed at read time from membership, never stored.
 // 2 members: the other person's name. 3+: every other member's name,
 // comma-joined (e.g. "a, b, c"). Solo (0-1 members) keeps the stored title.
-// Once someone has left (see leaveConversationChannel), they immediately
-// drop out of this list — the title reflects who's CURRENTLY in the room,
-// not room history, so a 2-person room whose only other member left falls
-// back to the stored/generic title (nobody left to name). A room the
-// members have manually renamed (userEditedTitleAt set) always keeps that
-// title instead — auto-naming only applies to the untouched default.
+// Once someone has left (see leaveConversationChannel), they drop out of this
+// list while others are still there. When nobody else is, the room keeps the
+// name it had, the one of whoever left last: it used to turn into "대화 7" /
+// "Conversation 1" (owner, 2026-12-30). A room the members have manually
+// renamed (userEditedTitleAt set) always keeps that title instead —
+// auto-naming only applies to the untouched default.
 function resolveViewerFacingTitle(
   storedTitle: string,
   members: ChannelMemberProfile[] | undefined,
@@ -712,11 +721,11 @@ function resolveViewerFacingTitle(
   if (userEditedTitleAt) return storedTitle;
   if (!viewerUserId || !members) return storedTitle;
   if (resolveEffectiveMemberCount(members, pendingInviteeProfiles.map((p) => p.userId)) < 2) return storedTitle;
-  const others = [
+  const present = [
     ...filterActiveMembers(members).filter((member) => member.userId !== viewerUserId),
     ...pendingInviteeProfiles,
   ];
-  if (others.length === 0) return storedTitle;
+  const others = present.length > 0 ? present : lastMembersToLeave(members, viewerUserId);
   const names = others.map((member) => member.name?.trim() || member.handle?.trim() || "").filter(Boolean);
   if (names.length === 0) return storedTitle;
   return names.join(", ");
@@ -864,9 +873,9 @@ function resolveViewerFacingPausedAt(
 
 // membersByChannelId already carries every field the list avatar needs (see
 // listChannelMembersByChannelId) — this just drops the viewer's own row and
-// the language/status fields the avatar has no use for. Same "currently in
-// the room" rule as resolveViewerFacingTitle: a departed member drops out of
-// the avatar stack immediately, not just on next room-composition change.
+// the language/status fields the avatar has no use for. Only who is in the room
+// now: a departed member drops out of the avatar stack immediately, not just on
+// next room-composition change.
 function resolveOtherMemberAvatars(
   members: ChannelMemberProfile[] | undefined,
   viewerUserId: string | null | undefined,
@@ -4222,7 +4231,7 @@ export async function refreshConversationShareSnapshot(args: {
 // (2+-member) room: removes only the caller's own presence, never the whole
 // room. The membership row is kept with leftAt set (not deleted) — see the
 // leftAt doc comment on AppConversationChannelMember — so the remaining
-// members' room title/avatar/message history stay intact
+// members' room title and message history stay intact
 // (resolveViewerFacingTitle and friends deliberately read the FULL member
 // list, not just active ones) while buildVisibleMembershipWhere makes the
 // room behave as if it doesn't exist for the caller from now on.

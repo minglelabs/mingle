@@ -445,7 +445,8 @@ describe("app-conversations", () => {
     expect(state?.conversation.title).toBe("Bob, Carol");
   });
 
-  it("falls back to the stored title once the only other member of a 2-person room has left", async () => {
+  // Owner, 2026-12-30: "상대가 나가도 conversation 1 이런 식으로 대화방 이름 바꾸지 말아줘".
+  it("keeps the other person's name on a 2-person room after they left", async () => {
     mockFindConversationFirst.mockResolvedValue({
       id: "conv-dm",
       sequenceNumber: 1,
@@ -482,10 +483,47 @@ describe("app-conversations", () => {
 
     // isMultiMember reflects ACTIVE membership (see its doc comment in
     // getConversationHydrationStateForUser) — once the only other member
-    // leaves, the room is functionally solo again: no one left to name in
-    // the title, and bubble rendering/menu action revert to solo behavior.
+    // leaves, the room is functionally solo again: bubble rendering and menu
+    // action revert to solo behavior. Its name does not change.
     expect(state?.conversation.isMultiMember).toBe(false);
-    expect(state?.conversation.title).toBe("Conversation (1)");
+    expect(state?.conversation.otherMembers).toEqual([]);
+    expect(state?.conversation.title).toBe("Bob");
+  });
+
+  it("keeps the name of whoever left last once everybody else has gone from a group", async () => {
+    mockFindConversationFirst.mockResolvedValue({
+      id: "conv-group",
+      sequenceNumber: 1,
+      title: "Conversation (1)",
+      status: "active",
+      sessionKey: "session-group",
+      selectedLanguages: ["en"],
+      speechLanguages: ["en"],
+      translationLanguagesLinked: true,
+      pendingInviteeUserIds: [],
+      createdAt: new Date("2026-04-12T08:00:00.000Z"),
+      updatedAt: new Date("2026-04-12T08:00:00.000Z"),
+      pausedAt: null,
+      userEditedTitleAt: null,
+    });
+    mockAppEventLogFindFirst.mockResolvedValue(null);
+    mockAppMessageCount.mockResolvedValue(0);
+    mockAppMessageFindMany.mockResolvedValue([]);
+    const alice = { channelId: "conv-group", userId: "user-1", selectedLanguages: [], user: { name: "Alice", handle: "alice" } };
+    const left = (userId: string, name: string | null, handle: string | null, day: string) => ({
+      channelId: "conv-group", userId, selectedLanguages: [], leftAt: new Date(`2026-04-${day}T00:00:00.000Z`), user: { name, handle },
+    });
+    const titleWith = async (...others: ReturnType<typeof left>[]) => {
+      mockChannelMemberFindMany.mockResolvedValue([alice, ...others]);
+      return (await getConversationHydrationStateForUser({ conversationId: "conv-group", userId: "user-1" }))?.conversation.title;
+    };
+
+    expect(await titleWith(left("user-2", "Bob", "bob", "15"), left("user-3", "Carol", "carol", "13"))).toBe("Bob");
+    expect(await titleWith(left("user-2", "Bob", "bob", "13"), left("user-3", "Carol", "carol", "15"))).toBe("Carol");
+    expect(await titleWith(left("user-2", "Bob", "bob", "15"), left("user-3", "Carol", "carol", "15"))).toBe("Bob, Carol");
+    // No name: the handle, and only without either the stored title.
+    expect(await titleWith(left("user-2", null, "bob", "15"))).toBe("bob");
+    expect(await titleWith(left("user-2", null, null, "15"))).toBe("Conversation (1)");
   });
 
   it("drops a departed member from a 3+ person room's title immediately", async () => {
