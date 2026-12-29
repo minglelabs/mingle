@@ -4,6 +4,7 @@ import { requireAdminApi } from '@/server/admin/guard'
 import { storeReservePostImage } from '@/server/operator-post-reserve/post-image'
 import { setReviewPostPhotos } from '@/server/operator-review/review'
 import { moveReferenceImageKey } from '@/server/reference-library/library'
+import { movePhotoSource } from '@/server/operator-post-reserve/photo-sources'
 import { moveSeedreamImage } from '@/server/seedream/drawn-images'
 import type { ReserveExtraImage } from '@/server/operator-post-reserve/extra-images'
 
@@ -58,6 +59,7 @@ export async function PUT(request: Request) {
   for (const swap of replaced.slice(0, 10)) {
     if (typeof swap.from === 'string' && typeof swap.to === 'string') {
       await moveReferenceImageKey(swap.from, swap.to).catch(() => {})
+      await movePhotoSource(swap.from, swap.to).catch(() => {})
       await moveSeedreamImage(swap.from, swap.to)
     }
   }

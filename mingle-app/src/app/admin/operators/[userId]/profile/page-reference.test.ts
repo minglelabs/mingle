@@ -14,7 +14,7 @@ vi.mock('@/lib/prisma', () => ({
 }))
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('not_found') }, useRouter: () => ({ refresh() {}, push() {}, back() {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/server/admin/guard', () => ({ requireAdmin: async () => undefined }))
-vi.mock('@/server/operator-review/review', () => ({ listReviewQueue: async () => null, postReferencesByImage: mocks.byImage }))
+vi.mock('@/server/operator-review/review', () => ({ listReviewQueue: async () => null, postPhotoOrigins: mocks.byImage }))
 vi.mock('@/server/reference-library/avatar-reference', () => ({ avatarReferencesByUser: mocks.byUser }))
 vi.mock('@/server/operator-post-stats/load', () => ({ loadOperatorPostStats: async () => new Map() }))
 vi.mock('@/server/operator-auto-reply/generate', () => ({ ageOn: () => 20 }))
@@ -40,7 +40,7 @@ describe('reference originals on an operator account page', () => {
     vi.clearAllMocks()
     mocks.user.mockResolvedValue(account())
     mocks.posts.mockResolvedValue([post('with'), post('without')])
-    mocks.byImage.mockResolvedValue(new Map([['post-images/u/with.jpg', { id: 'ref-post', objectKey: 'reference-library/p.jpg' }]]))
+    mocks.byImage.mockResolvedValue(new Map([['post-images/u/with.jpg', { reference: { id: 'ref-post', objectKey: 'reference-library/p.jpg' }, middlePhoto: null }]]))
     mocks.byUser.mockResolvedValue(new Map([['op', { id: 'ref-face', objectKey: 'reference-library/f.jpg', at: '' }]]))
   })
 

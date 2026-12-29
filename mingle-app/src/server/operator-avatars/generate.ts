@@ -10,7 +10,7 @@ import { AVATAR_SPEC_VERSION, describeAccountFace, describeAccountLook, pickAvat
 import { referenceRecreateLines, type ReferenceKind } from '@/server/reference-library/library'
 import type { ReferenceAttributes } from '@/server/reference-library/classify'
 import { referenceDirectionLines, referencePersonaLine } from '@/server/reference-library/direction'
-import { pairImages } from '@/server/operator-post-reserve/pair-images'
+import { stripImages } from '@/server/operator-post-reserve/pair-images'
 
 /**
  * AI profile photos for operator accounts: pick a photo spec from the
@@ -313,6 +313,7 @@ export async function generateOperatorAvatar(
           ...referenceRecreateLines({
             kind: library.kind, look: describeAccountFace(persona, seededRandom(`${userId}:look`)), note: library.note, poster,
             direction: referenceDirectionLines(library.attributes), persona: referencePersonaLine(persona),
+            feedback: options.feedback, staffPhoto: Boolean(options.reference),
           }),
           poster
             ? 'Vertical 3:4 image, one single photo (never two side by side). No watermarks, logos, borders or frames.'
@@ -328,8 +329,10 @@ export async function generateOperatorAvatar(
       ...(feedback ? [`Staff feedback on the previous photo of this person, to follow: ${feedback}`] : []),
       ...(options.sameFace ? [SAME_FACE_LINE] : options.reference ? ['The attached photo is a reference staff added to their feedback: use it the way the feedback says (pose, framing, outfit, place, light, mood or style). The face of anyone in it must not be copied: the person keeps the look described above.'] : []),
     ].join('\n')
-    const attachment = poster && library && options.sameFace
-      ? { bytes: await pairImages(library.reference.bytes, options.sameFace.bytes), mimeType: 'image/jpeg' }
+    // The shot, the account's current face, and a photo staff attached to their feedback, left to right.
+    const panels = library ? [library.reference, poster ? options.sameFace : undefined, options.reference].flatMap((panel) => (panel ? [panel.bytes] : [])) : []
+    const attachment = panels.length > 1
+      ? { bytes: await stripImages(panels), mimeType: 'image/jpeg' }
       : library?.reference ?? options.sameFace ?? options.reference
     const image = await requestAvatarImage(prompt, {
       fetchImpl: options.fetchImpl, reference: attachment,

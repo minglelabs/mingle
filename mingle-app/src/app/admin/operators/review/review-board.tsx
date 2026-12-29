@@ -31,7 +31,7 @@ import { createPortal } from 'react-dom'
 import { PhotoMarkupEditor } from './photo-markup-editor'
 import { refreshInPlace } from '../../_components/refresh-in-place'
 
-type Action = 'publish' | 'delete' | 'regenerate' | 'draw' | 'redraw_photo' | 'redraw_reference' | 'restore_photo'
+type Action = 'publish' | 'delete' | 'regenerate' | 'draw' | 'redraw_photo' | 'redraw_reference' | 'redraw_current' | 'restore_photo'
 
 const STAFF_LANGUAGE = 'ko'
 
@@ -442,7 +442,7 @@ function useDrawPolling(active: boolean, check: () => Promise<boolean>) {
   }, [active])
 }
 
-const DRAW_ACTIONS: readonly Action[] = ['draw', 'redraw_photo', 'redraw_reference']
+const DRAW_ACTIONS: readonly Action[] = ['draw', 'redraw_photo', 'redraw_reference', 'redraw_current']
 
 async function sendReview(kind: 'profile' | 'post', id: string, action: Action, feedback: string, image?: File | null) {
   // Photos are drawn by the engine picked on the card (ChatGPT pool unless Seedream).
@@ -745,28 +745,44 @@ function PastStatsOverlay({ stats }: { stats: OperatorPostStats }) {
   )
 }
 
+/** What a redraw looks at: the photo the post has now, another library photo, or only the written brief. */
+type RedoBase = 'current' | 'reference' | 'none'
+const REDO_BASES: ReadonlyArray<{ key: RedoBase; label: string; hint: string }> = [
+  { key: 'current', label: '현재 사진', hint: '지금 사진의 얼굴과 컨셉을 이어서 그려요. 바꿀 것만 적으면 돼요.' },
+  { key: 'reference', label: '새 레퍼런스', hint: '아직 안 쓴 레퍼런스 짤을 하나 골라, 적은 대로 바꿔서 그려요.' },
+  { key: 'none', label: '레퍼런스 없이', hint: '피드백만 보고 새로 그려요.' },
+]
+
 /**
- * On a post's photo: 사진 재제작 redraws only the photo right away (the text,
- * the persona and this photo go along); the speech-bubble button opens a
- * feedback box (text, and a pasted or picked photo) sent with the redo.
+ * On a post's photo: 사진 재제작 redraws only the photo right away (the text
+ * and the persona go along); the speech-bubble button opens a feedback box
+ * (text, a pasted or picked photo, and what to draw from) sent with the redo.
  */
-function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, onRestore, engineToggle = true }: {
+export function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, onRedoFromCurrent, onRestore, engineToggle = true, initialOpen = false }: {
   drawing: boolean
   disabled: boolean
   /** The ChatGPT/Seedream switch (post photos only). */
   engineToggle?: boolean
   onRedo: (feedback: string, image: File | null) => void
   /** 레퍼런스로: redraw from an unused reference-library photo (its direction, this account's persona). */
-  onRedoFromReference?: () => void
+  onRedoFromReference?: (feedback: string, image: File | null) => void
+  /** 현재 사진으로: redraw from the photo shown now (owner, 2026-12-29). */
+  onRedoFromCurrent?: (feedback: string, image: File | null) => void
   /** 이전 사진으로: back to the photo a redraw replaced (owner, 2026-12-29); given only when there is one. */
   onRestore?: () => void
+  /** Whether the feedback box starts open (tests). */
+  initialOpen?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initialOpen)
   const [feedback, setFeedback] = useState('')
   const [image, setImage] = useState<File | null>(null)
   const preview = useObjectUrl(image)
+  const bases = REDO_BASES.filter(({ key }) => (key === 'current' ? onRedoFromCurrent : key === 'reference' ? onRedoFromReference : true))
+  const [picked, setBase] = useState<RedoBase>(bases[0].key)
+  const base = bases.find(({ key }) => key === picked) ?? bases[0]
   const send = (withFeedback: boolean) => {
-    onRedo(withFeedback ? feedback.trim() : '', withFeedback ? image : null)
+    const redo = !withFeedback ? onRedo : base.key === 'current' ? onRedoFromCurrent! : base.key === 'reference' ? onRedoFromReference! : onRedo
+    redo(withFeedback ? feedback.trim() : '', withFeedback ? image : null)
     setOpen(false)
     setFeedback('')
     setImage(null)
@@ -798,7 +814,7 @@ function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, onRe
           <button
             type="button"
             disabled={disabled}
-            onClick={onRedoFromReference}
+            onClick={() => onRedoFromReference('', null)}
             className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 active:bg-slate-100 disabled:opacity-50"
           >
             <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />레퍼런스로 재제작
@@ -826,6 +842,25 @@ function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, onRe
       </div>
       {open ? (
         <div className="absolute inset-x-0 top-full z-10 mt-1.5 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+          {bases.length > 1 ? (
+            <div>
+              <div role="radiogroup" aria-label="무엇을 보고 그릴까요" className="flex rounded-lg bg-slate-100 p-0.5">
+                {bases.map(({ key, label }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={base.key === key}
+                    onClick={() => setBase(key)}
+                    className={`h-9 min-w-0 flex-1 whitespace-nowrap rounded-md px-1 text-xs font-semibold ${base.key === key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs leading-5 text-slate-500">{base.hint}</p>
+            </div>
+          ) : null}
           <textarea
             value={feedback}
             onChange={(event) => setFeedback(event.target.value)}
@@ -857,7 +892,7 @@ function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, onRe
           )}
           <div className="flex justify-end gap-2">
             <AdminButton onClick={() => setOpen(false)}>취소</AdminButton>
-            <AdminButton variant="primary" disabled={disabled || (!feedback.trim() && !image)} onClick={() => send(true)}>
+            <AdminButton variant="primary" disabled={disabled || (base.key === 'none' && !feedback.trim() && !image)} onClick={() => send(true)}>
               <RefreshCw className="h-4 w-4" aria-hidden="true" />사진만 재제작
             </AdminButton>
           </div>
@@ -936,32 +971,44 @@ export function ReviewPhotos({ photos, onEdited }: {
 }
 
 /**
- * The library photo a drawn photo came from, as the second column beside it
- * at the same size (tap to zoom); the label opens it in the library.
+ * What a drawn photo came from, as the second column beside it at the same
+ * size (tap to zoom): the library photo, whose label opens it in the library,
+ * and under it the middle reference, the earlier photo of the post this one
+ * was drawn from (현재 사진으로).
  */
-export function ReferenceColumn({ reference, className = '' }: { reference: ReviewReference; className?: string }) {
+export function ReferenceColumn({ reference, middlePhoto = null, className = '' }: { reference: ReviewReference | null; middlePhoto?: string | null; className?: string }) {
+  const label = 'absolute bottom-2 right-2 z-[1] whitespace-nowrap rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur'
   return (
     // Fills the row the drawn photo sets, so both columns are the same size.
     <div className={`relative min-h-40 min-w-0 ${className}`}>
-      <div className="absolute inset-0 [&_button]:h-full">
-        <ZoomableImage src={reviewImageUrl(reference.objectKey)} alt="레퍼런스 원본" className="h-full w-full rounded-xl bg-slate-100 object-cover" />
+      <div className="absolute inset-0 flex flex-col gap-2">
+        {reference ? (
+          <div className="relative min-h-0 flex-1 [&_button]:h-full">
+            <ZoomableImage src={reviewImageUrl(reference.objectKey)} alt="레퍼런스 원본" className="h-full w-full rounded-xl bg-slate-100 object-cover" />
+            <Link href={`/admin/operators/references?photo=${encodeURIComponent(reference.id)}`} className={`${label} active:bg-black/75`}>
+              레퍼런스 원본 ›
+            </Link>
+          </div>
+        ) : null}
+        {middlePhoto ? (
+          <div className="relative min-h-0 flex-1 [&_button]:h-full">
+            <ZoomableImage src={reviewImageUrl(middlePhoto)} alt="중간 레퍼런스" className="h-full w-full rounded-xl bg-slate-100 object-cover" />
+            <span className={`${label} pointer-events-none`}>중간 레퍼런스</span>
+          </div>
+        ) : null}
       </div>
-      <Link
-        href={`/admin/operators/references?photo=${encodeURIComponent(reference.id)}`}
-        className="absolute bottom-2 right-2 z-[1] rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur active:bg-black/75"
-      >
-        레퍼런스 원본 ›
-      </Link>
     </div>
   )
 }
 
-function PostCard({ post: initial, at, pinned, fromReference, reference: initialReference, pastStats, author, profileApproved, onDone }: {
+function PostCard({ post: initial, at, pinned, fromReference, reference: initialReference, middlePhoto: initialMiddlePhoto, pastStats, author, profileApproved, onDone }: {
   post: ReviewPost
   at: string
   pinned: boolean
   fromReference?: boolean
   reference?: ReviewReference | null
+  /** The earlier photo of this post the photo was drawn from. */
+  middlePhoto?: string | null
   /** What the post did while it was up, for a post taken down back into review. */
   pastStats?: OperatorPostStats | null
   author: { userId: string; name: string | null; handle: string; image: string | null; languages: string[]; interestLanguages: InterestLanguage[] }
@@ -972,6 +1019,7 @@ function PostCard({ post: initial, at, pinned, fromReference, reference: initial
   const [post, setPost] = useState(initial)
   // A 레퍼런스로 재제작 that finishes on this page brings its library photo with it.
   const [reference, setReference] = useState<ReviewReference | null>(initialReference ?? null)
+  const [middlePhoto, setMiddlePhoto] = useState<string | null>(initialMiddlePhoto ?? null)
   const [busy, setBusy] = useState<Action | null>(null)
   const [error, setError] = useState<string | null>(null)
   const sourceLanguage = post.language ?? author.languages[0] ?? null
@@ -1059,6 +1107,7 @@ function PostCard({ post: initial, at, pinned, fromReference, reference: initial
     }
     setPost(latest)
     setReference((read?.reference as ReviewReference | null | undefined) ?? null)
+    setMiddlePhoto((read?.middlePhoto as string | null | undefined) ?? null)
     if (latest.photoDrawFailed || latest.error === 'photo_draw_failed') setError(ERROR_COPY.draw_failed)
     else if (latest.photoNoReference) setError(NO_REFERENCE_WAIT)
     return true
@@ -1093,7 +1142,8 @@ function PostCard({ post: initial, at, pinned, fromReference, reference: initial
       if (action === 'restore_photo') {
         setPost(result.post as ReviewPost)
         setReference((result.reference as ReviewReference | null | undefined) ?? null)
-      } else if ((action === 'regenerate' || action === 'draw' || action === 'redraw_photo' || action === 'redraw_reference') && result.post) setPost(result.post as ReviewPost)
+        setMiddlePhoto((result.middlePhoto as string | null | undefined) ?? null)
+      } else if ((action === 'regenerate' || action === 'draw' || action === 'redraw_photo' || action === 'redraw_reference' || action === 'redraw_current') && result.post) setPost(result.post as ReviewPost)
       else onDone()
     } catch (caught) {
       const detail = (caught as Error & { detail?: string }).detail
@@ -1246,19 +1296,20 @@ function PostCard({ post: initial, at, pinned, fromReference, reference: initial
         // With a reference photo: the drawn photo and the library photo it came from side by side, the same size (staff, 2026-11-29).
         // The buttons run under both, so they never stretch the reference.
         <div className="relative">
-          <div className={reference && !post.photoDrawing ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
+          <div className={(reference || middlePhoto) && !post.photoDrawing ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
             <div className="relative min-w-0">
               <ReviewPhotos photos={photos} onEdited={post.scheduledAt ? undefined : saveEditedPhoto} />
               {pastStats && !post.photoDrawing ? <PastStatsOverlay stats={pastStats} /> : null}
             </div>
             {/* mt-2: level with the photo, which ReviewPhotos sets that far down. */}
-            {reference && !post.photoDrawing ? <ReferenceColumn reference={reference} className="mt-2" /> : null}
+            {(reference || middlePhoto) && !post.photoDrawing ? <ReferenceColumn reference={reference} middlePhoto={middlePhoto} className="mt-2" /> : null}
           </div>
           <PhotoRedoOverlay
             drawing={post.photoDrawing}
             disabled={busy !== null || working || Boolean(post.scheduledAt)}
             onRedo={(feedback, image) => void handle('redraw_photo', feedback, image)}
-            onRedoFromReference={() => void handle('redraw_reference', '')}
+            onRedoFromReference={(feedback, image) => void handle('redraw_reference', feedback, image)}
+            onRedoFromCurrent={(feedback, image) => void handle('redraw_current', feedback, image)}
             onRestore={post.previousPhotos > 0 ? () => void handle('restore_photo', '') : undefined}
           />
         </div>
@@ -1403,7 +1454,7 @@ function ProfileCard({ profile, at, pinned, image, onImage, onApproved, onDelete
             drawing={drawing}
             disabled={busy !== null}
             onRedo={(feedback, file) => void handle('regenerate', feedback, file)}
-            onRedoFromReference={() => void handle('redraw_reference', '')}
+            onRedoFromReference={(feedback, file) => void handle('redraw_reference', feedback, file)}
           />
         </div>
       ) : (
@@ -1550,6 +1601,7 @@ export function ReviewBoard({ items: initial, more, live = false }: {
             pinned={item.pinned}
             fromReference={item.fromReference}
             reference={item.reference}
+            middlePhoto={item.middlePhoto}
             pastStats={item.pastStats}
             author={{ userId, name: item.author.name, handle: item.author.handle, image: images[userId] ?? item.author.image, languages: item.author.primaryLanguages, interestLanguages: item.author.interestLanguages }}
             profileApproved={approved.has(userId)}

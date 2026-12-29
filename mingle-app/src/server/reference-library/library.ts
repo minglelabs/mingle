@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import sharp from 'sharp'
 import { prisma } from '@/lib/prisma'
 import { reserveExtraImages } from '@/server/operator-post-reserve/extra-images'
+import { listPhotoSources } from '@/server/operator-post-reserve/photo-sources'
 import { deletePostImage, getPostImage, putPostImage } from '@/server/posts/post-image-storage'
 import type { ReferenceAttributes } from './classify'
 import { isSamePhoto, referenceFingerprint } from './fingerprint'
@@ -331,9 +332,12 @@ export async function releaseAbandonedReferences(now: Date = new Date()): Promis
     const lostDrawings = items.filter((item) => item.usedBy?.kind === 'post' && !item.usedBy.imageKey && now.getTime() - Date.parse(item.usedBy.at) > 60 * 60_000)
     const avatarUses = items.filter((item) => item.usedBy?.kind === 'avatar' && item.usedBy.userId !== 'pending' && settled(item.usedBy.at))
     if (!postUses.length && !avatarUses.length && !lostDrawings.length) return 0
+    // A photo drawn again from the drawn one (현재 사진으로) still comes from the same library photo.
+    const postUseIds = new Set(postUses.map((item) => item.id))
+    const laterPhotos = postUses.length ? (await listPhotoSources()).filter((photo) => photo.referenceId && postUseIds.has(photo.referenceId)) : []
     const [rows, waiting, users] = await Promise.all([
       postUses.length
-        ? prisma.operatorPostReserve.findMany({ where: { imageObjectKey: { in: postUses.map((item) => item.usedBy!.imageKey!) } }, select: { imageObjectKey: true, state: true, postId: true } })
+        ? prisma.operatorPostReserve.findMany({ where: { imageObjectKey: { in: [...postUses.map((item) => item.usedBy!.imageKey!), ...laterPhotos.map((photo) => photo.key)] } }, select: { imageObjectKey: true, state: true, postId: true } })
         : [],
       // A redrawn photo staff can still go back to (이전 사진으로) keeps its library photo while the post waits.
       postUses.length
@@ -350,6 +354,7 @@ export async function releaseAbandonedReferences(now: Date = new Date()): Promis
       : [])
     const liveKeys = new Set(rows.filter((row) => row.state !== 'cancelled' && !(row.postId && deletedPosts.has(row.postId))).map((row) => row.imageObjectKey))
     for (const row of waiting) for (const image of reserveExtraImages(row.previousImages)) liveKeys.add(image.objectKey)
+    const liveLater = new Set(laterPhotos.filter((photo) => liveKeys.has(photo.key)).map((photo) => photo.referenceId))
     const fromLibrary = (spec: unknown) => {
       const attributes = spec && typeof spec === 'object' ? (spec as { attributes?: { source?: unknown } }).attributes : undefined
       return attributes?.source === 'reference_library'
@@ -358,7 +363,7 @@ export async function releaseAbandonedReferences(now: Date = new Date()): Promis
     const liveUsers = new Set(users.filter((user) => fromLibrary(user.operatorAccount?.avatarSpec) || fromLibrary(user.operatorAccount?.pendingAvatarSpec)).map((user) => user.id))
     const abandoned = new Set([
       ...lostDrawings.map((item) => item.id),
-      ...postUses.filter((item) => !liveKeys.has(item.usedBy!.imageKey!)).map((item) => item.id),
+      ...postUses.filter((item) => !liveKeys.has(item.usedBy!.imageKey!) && !liveLater.has(item.id)).map((item) => item.id),
       ...avatarUses.filter((item) => !liveUsers.has(item.usedBy!.userId)).map((item) => item.id),
     ])
     if (!abandoned.size) return 0
@@ -440,7 +445,12 @@ export function referenceRecreateLines(input: {
   persona?: string | null
   /** A post photo redrawn from farther away (direction.ts, widenPostShot): the framing and distance change. */
   widen?: boolean
+  /** What staff asked for with this redraw: it wins over keeping the photo as it is. */
+  feedback?: string | null
+  /** A photo staff attached to that feedback sits at the far right of the attached image. */
+  staffPhoto?: boolean
 }): string[] {
+  const feedback = input.feedback?.trim()
   const note = input.note?.trim()
   const persona = input.persona?.trim()
   const source = input.poster ? 'the LEFT photo' : 'the attached photo'
@@ -453,6 +463,8 @@ export function referenceRecreateLines(input: {
     : `Keep everything else exactly as in ${source}, as if it were the same photo: the hairstyle and hair color, the clothes and accessories, the pose, gesture and hands, every object, the place and background, the framing and crop, the camera angle and distance, the light, the colors, and any blur, grain or other flaw.`
   const wider = input.widen ? [WIDEN_LINE] : []
   const finish = [
+    ...(feedback ? [`Staff feedback for this photo, which wins over every line above; only what it does not mention stays as in ${source}: ${feedback}`] : []),
+    ...(input.staffPhoto ? [`One more photo was put at the far right of the attached image: a reference staff added to their feedback${input.poster ? ', so the poster\'s photo, called RIGHT above, is the middle one' : '; the photo meant above is the left one'}. Use it only the way the feedback says; the face of anyone in it must not appear. Output one single photo.`] : []),
     'The result must look like an ordinary, unedited phone photo with no sign of editing. Everyone in it is an adult.',
     NO_INTERFACE_LINE,
   ]

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const store = vi.hoisted(() => ({
   value: { items: [] as unknown[] } as unknown,
+  sources: [] as unknown[],
   reserves: [] as Array<{ imageObjectKey: string; state: string; postId?: string; previousImages?: unknown }>,
   deletedPosts: [] as string[],
   users: [] as Array<{ id: string; operatorAccount?: { avatarSpec: unknown } }>,
@@ -11,7 +12,7 @@ vi.mock('@/lib/prisma', () => {
   const tx = {
     adminSetting: {
       upsert: async () => ({}),
-      findUnique: async () => ({ value: store.value }),
+      findUnique: async ({ where }: { where: { key: string } }) => ({ value: where.key === 'post_photo_sources' ? { photos: store.sources } : store.value }),
       update: async ({ data }: { data: { value: unknown } }) => { store.value = data.value; return {} },
     },
     $queryRaw: async () => [],
@@ -111,6 +112,17 @@ describe('releaseAbandonedReferences', () => {
     store.value = { items: [{ ...photo('before', 'female'), usedBy: { userId: 'u1', kind: 'post', at: '2026-11-25T10:00:00.000Z', imageKey: 'post-images/u1/before.jpg' } }] }
     store.reserves = [{ imageObjectKey: 'post-images/u1/now.jpg', state: 'review', previousImages: [{ objectKey: 'post-images/u1/before.jpg', width: 1, height: 1 }] }]
     expect(await releaseAbandonedReferences(new Date('2026-11-25T12:00:00.000Z'))).toBe(0)
+  })
+
+  it('keeps the library photo of a post that went out with a photo drawn from the drawn one', async () => {
+    const usedBy = { userId: 'u1', kind: 'post', at: '2026-11-25T10:00:00.000Z', imageKey: 'k1' }
+    store.sources = [{ key: 'k2', from: 'k1', referenceId: 'first' }]
+    store.reserves = [{ imageObjectKey: 'k2', state: 'published', postId: 'p9' }]
+    store.value = { items: [{ ...photo('first', 'female'), usedBy }] }
+    expect(await releaseAbandonedReferences(new Date('2026-11-25T12:00:00.000Z'))).toBe(0)
+    store.reserves = [{ imageObjectKey: 'k2', state: 'cancelled' }]
+    expect(await releaseAbandonedReferences(new Date('2026-11-25T12:00:00.000Z'))).toBe(1)
+    store.sources = []
   })
 
   it('puts back every photo of an account deleted in review, right away', async () => {

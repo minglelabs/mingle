@@ -8,7 +8,7 @@ import { prisma } from '@/lib/prisma'
 import { zipInterestLanguages } from '@/lib/interest-languages'
 import { requireAdmin } from '@/server/admin/guard'
 import { ageOn } from '@/server/operator-auto-reply/generate'
-import { listReviewQueue, postReferencesByImage } from '@/server/operator-review/review'
+import { listReviewQueue, postPhotoOrigins } from '@/server/operator-review/review'
 import { avatarReferencesByUser } from '@/server/reference-library/avatar-reference'
 import { loadOperatorPostStats } from '@/server/operator-post-stats/load'
 import { AdminBackLink } from '../../../_components/admin-nav'
@@ -133,10 +133,10 @@ export default async function OperatorProfilePage({ params, searchParams }: Prof
   ])
 
   // The full cards (list view) carry each post's stats row.
-  const [statsByPost, references, avatarReferences] = await Promise.all([
+  const [statsByPost, origins, avatarReferences] = await Promise.all([
     loadOperatorPostStats({ postIds: view === 'list' ? published.map((post) => post.id) : [] }),
     // The library photo each drawn photo came from, as in the review tool (owner, 2026-12-29).
-    operator && view === 'list' && published.length ? postReferencesByImage() : Promise.resolve(null),
+    operator && view === 'list' && published.length ? postPhotoOrigins() : Promise.resolve(null),
     // While a new profile photo waits in review, the library's record is of that one, not of the photo shown here.
     operator && user.image && !user.operatorAccount?.pendingImage ? avatarReferencesByUser([user.id]) : Promise.resolve(null),
   ])
@@ -255,7 +255,7 @@ export default async function OperatorProfilePage({ params, searchParams }: Prof
                   />
                   {post.imageObjectKey ? (
                     // The drawn photo and the library photo it came from side by side, as on a review card.
-                    <div className={references?.has(post.imageObjectKey) ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
+                    <div className={origins?.has(post.imageObjectKey) ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
                       <div className="min-w-0">
                         <ReviewPhotos
                           photos={[
@@ -264,7 +264,7 @@ export default async function OperatorProfilePage({ params, searchParams }: Prof
                           ]}
                         />
                       </div>
-                      {references?.has(post.imageObjectKey) ? <ReferenceColumn reference={references.get(post.imageObjectKey)!} className="mt-2" /> : null}
+                      {origins?.has(post.imageObjectKey) ? <ReferenceColumn {...origins.get(post.imageObjectKey)!} className="mt-2" /> : null}
                     </div>
                   ) : null}
                   <p className="mt-2 text-xs text-slate-500">
