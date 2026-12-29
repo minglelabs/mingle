@@ -1008,7 +1008,7 @@ export async function setReviewPostText(
 }
 
 /**
- * A new text for a post in review, written by the model (Claude Opus 5.6,
+ * A new text for a post in review, written by the model (Claude Haiku 5.5,
  * never the ChatGPT pool) for the same person, language and photo,
  * with optional staff feedback. Nothing is saved: staff read it in the editor
  * and save it with setReviewPostText.

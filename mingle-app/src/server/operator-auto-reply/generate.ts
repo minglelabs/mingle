@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { zipInterestLanguages } from '@/lib/interest-languages'
 import { getSttLanguageDisplayName, sanitizeSttLanguageSelection } from '@/lib/stt-languages'
 import { reserveLearnerPlan, reservePosterProfile } from '@/server/operator-post-reserve/generate'
-import { generateJson, type GenerateJsonRequest, operatorTextModel } from '@/server/llm/generate-json'
+import { generateJson, type GenerateJsonRequest, OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
 import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
 import { MOMENT_INSTRUCTIONS, MOMENT_SCHEMA, accountTone, readMoment, replyTone, toneInstruction, type Moment, type Tone } from './tone'
@@ -30,9 +30,9 @@ const COMMENT_MAX_CHARS = 200
 const MESSAGE_MAX_CHARS = 1000
 const CALL_TIMEOUT_MS = 30_000
 
-/** The Anthropic API, never the ChatGPT pool: Opus 5.6 through 2027-01-09 (KST), Haiku 5.5 after (operatorTextModel). */
-export function resolveAutoReplyModel(env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): string {
-  return env.OPERATOR_AUTO_REPLY_MODEL?.trim() || operatorTextModel(now)
+/** The Anthropic API, never the ChatGPT pool: Claude Haiku 5.5 (OPERATOR_AUTO_REPLY_MODEL overrides). */
+export function resolveAutoReplyModel(env: NodeJS.ProcessEnv = process.env): string {
+  return env.OPERATOR_AUTO_REPLY_MODEL?.trim() || OPERATOR_TEXT_MODEL
 }
 
 export type AutoReplyContext = {

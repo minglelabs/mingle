@@ -23,7 +23,7 @@ import { isUndetectableText } from '@/server/translation/detect-source-language'
  * read like a book). The model sees who writes, who it answers, the post and
  * the thread, so the tone fits the conversation. Claude Haiku 5.5: staff
  * already write casually, so this is translation with a tone rule, not
- * writing (staff, 2026-11-23; Opus stays for text operators write themselves).
+ * writing (staff, 2026-11-23).
  */
 const CALL_TIMEOUT_MS = 60_000
 /** Root comments shown as context for a new root comment. */
