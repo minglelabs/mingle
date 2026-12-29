@@ -30,6 +30,7 @@ describe('keyboard-safe sheets', () => {
     'components/reports/report-sheet.tsx',
     'components/search/open-rooms.tsx',
     'components/onboarding/invite-gate.tsx',
+    'components/onboarding/name-step.tsx',
     'components/first-message-gate.tsx',
     'components/conversation-list.tsx',
   ])('%s ends its text-field sheet above the keyboard', (file) => {

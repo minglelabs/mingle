@@ -37,6 +37,9 @@ import { MessageRetranslateProvider } from "./LivePhoneDemo/MessageRetranslate";
 import { MessageReadReceiptsProvider } from "./LivePhoneDemo/MessageReadReceipts";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { waitForNativeDeviceIdentity } from "@/lib/native-device-identity";
+import { askForAccountName, hasOwnAccountName, readSignedInAccount } from "@/lib/account-name-step";
+import { reportOnboardingStep } from "@/lib/onboarding-step-log";
+import { signInWithPhoneCode } from "@/lib/phone-code-sign-in";
 import {
   clearNativeAuthAttempt,
   readNativeAuthAttempt,
@@ -1518,14 +1521,21 @@ const MingleHome = forwardRef<MingleHomeRef, MingleHomeProps>(function MingleHom
     try {
       // The device value lets the server sign in the account this phone already has (one account per person).
       const device = await waitForNativeDeviceIdentity().catch(() => null);
-      const deviceFields = device
+      const deviceFields: Record<string, string> = device
         ? { deviceId: device.deviceId, deviceKind: device.deviceKind, devicePlatform: device.deviceKind === "keychain" ? "ios" : "android" }
         : {};
-      const result = await signIn("phone-code", { phone, code, callbackUrl, redirect: false, ...deviceFields });
-      if (!result?.ok || result.error) return "wrong_code";
+      const result = await signInWithPhoneCode({ phone, code, ...deviceFields }, callbackUrl);
+      if (!result) return "wrong_code";
       retireNativeAuth();
       saveLastSignInMethod("phone");
-      window.location.assign(typeof result.url === "string" && result.url ? result.url : callbackUrl);
+      reportOnboardingStep("signed-in");
+      const enter = () => window.location.assign(result.url);
+      // A new account has no name yet: asked here, over this screen, before the page is loaded anew.
+      const account = await readSignedInAccount();
+      if (account && !hasOwnAccountName(account.name)) {
+        void askForAccountName(account.id).then(enter);
+        setIsPhoneSheetOpen(false);
+      } else enter();
       return null;
     } catch {
       return "generic";

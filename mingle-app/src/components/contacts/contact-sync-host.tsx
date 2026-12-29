@@ -11,6 +11,7 @@ import { hasConfirmedLanguageOnboarding } from "@/components/LivePhoneDemo/langu
 import { DEFAULT_LOCALE, resolveSupportedLocaleTag, type AppLocale } from "@/i18n/config";
 import { fillInviteTicketCopy, resolveInviteTicketCopy } from "@/i18n/invite-ticket-copy";
 import LazyOverlayBoundary from "@/components/lazy-overlay-boundary";
+import { whenAccountNameSettled } from "@/lib/account-name-step";
 import { runAfterStartup } from "@/lib/after-startup";
 import { isFirstSpeakPending } from "@/lib/first-run";
 import { appAccessQuery, isKoreanAnswerUnsynced, isKoreanUser, markKoreanAnswerSynced, readKoreanAnswer, readNationalityAnswer } from "@/lib/korean-signup";
@@ -165,6 +166,8 @@ export default function ContactSyncHost() {
     if (busyRef.current || !hasConfirmedLanguageOnboarding()) return;
     busyRef.current = true;
     try {
+      // Not over the question for a name (@/lib/account-name-step).
+      await whenAccountNameSettled();
       if (await acceptPendingInvite()) return;
       // Only an app that can read contacts gets the prompt: a browser has none
       // to offer, and an older app shell (before the contacts module) would

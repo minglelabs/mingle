@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
 import { resolvePushPromptCopy } from "@/i18n/push-prompt-copy";
+import { whenAccountNameSettled } from "@/lib/account-name-step";
 import { postNativePushRegister } from "@/lib/native-push";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
 import { PUSH_PROMPT_CLOSED_EVENT, PUSH_PROMPT_DUE_EVENT, PUSH_PROMPT_ON_LANDING_DELAY_MS, PUSH_PROMPT_REOPEN_AWAY_MS, consumePushPromptOnLanding, isNativeShell, isPushPromptAsked, isPushPromptHeld, isWebInstallPromptDue, markPushPromptAsked, markWebInstallPromptShown, releasePushPrompt, requestPushPrompt } from "@/lib/push-prompt";
@@ -50,9 +51,12 @@ export default function PushPermissionPrompt() {
       captureMingleClientEvent("mingle_push_prompt", { step: "shown" });
     };
     // Just after onboarding: the sheet opens by itself, once.
-    const landingTimer = consumePushPromptOnLanding()
-      ? window.setTimeout(() => { requestPushPrompt(); }, PUSH_PROMPT_ON_LANDING_DELAY_MS)
-      : null;
+    let landingTimer: number | null = null;
+    let left = false;
+    void whenAccountNameSettled().then(() => {
+      if (left || !consumePushPromptOnLanding()) return;
+      landingTimer = window.setTimeout(() => { requestPushPrompt(); }, PUSH_PROMPT_ON_LANDING_DELAY_MS);
+    });
     window.addEventListener(PUSH_PROMPT_DUE_EVENT, handleDue);
     // The app was left and opened again: ask now, the person may not come back tomorrow.
     let hiddenAt: number | null = null;
@@ -66,6 +70,7 @@ export default function PushPermissionPrompt() {
     };
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
+      left = true;
       if (landingTimer !== null) window.clearTimeout(landingTimer);
       window.removeEventListener(PUSH_PROMPT_DUE_EVENT, handleDue);
       document.removeEventListener("visibilitychange", handleVisibility);
