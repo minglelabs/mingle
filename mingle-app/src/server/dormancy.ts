@@ -29,21 +29,18 @@ export function isDormantAccount(user: DormancyUser, env: NodeJS.ProcessEnv = pr
 export type DormancyReleaseUser = {
   image: string | null
   imageFaceCheck: string | null
-  faceVerifiedAt: Date | null
-  gender: string | null
 }
 
-/** Whether a dormant account has done what waking it takes. */
+/** Whether a dormant account has done what waking it takes: a photo with a face (men's selfie check until 2026-12-29). */
 export function canReleaseDormancy(user: DormancyReleaseUser): boolean {
-  if (!user.image?.trim() || user.imageFaceCheck === 'no_face') return false
-  return user.gender === 'female' || user.faceVerifiedAt !== null
+  return Boolean(user.image?.trim()) && user.imageFaceCheck !== 'no_face'
 }
 
-/** Called after a photo upload and after a passed selfie check. True when the account woke up. */
+/** Called after a photo upload. True when the account woke up. */
 export async function releaseDormancyIfReady(userId: string): Promise<boolean> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { dormantAt: true, image: true, imageFaceCheck: true, faceVerifiedAt: true, gender: true },
+    select: { dormantAt: true, image: true, imageFaceCheck: true },
   })
   if (!user?.dormantAt || !canReleaseDormancy(user)) return false
   await prisma.user.updateMany({ where: { id: userId, dormantAt: { not: null } }, data: { dormantAt: null } })

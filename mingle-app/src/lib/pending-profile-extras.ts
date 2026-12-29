@@ -14,8 +14,6 @@ const BIO_KEY = "mingle.pending.bio.v1";
 const PHOTO_UPLOADED_KEY = "mingle.pending.photoUploadedFor.v1";
 // "Don't get new chats from men", switched on during onboarding (owner, 2026-11-29).
 const BLOCK_MALE_DMS_KEY = "mingle.pending.blockMaleDms.v1";
-// The account that must add another photo and pass the selfie check.
-const PHOTO_REQUIRED_KEY = "mingle.photoRequired.v1";
 
 /** The shortest self-introduction a man can sign up with (owner, 2026-11-25: 20 → 30). Women: no minimum. */
 export const BIO_MIN_LENGTH = 30;
@@ -168,31 +166,6 @@ export function isPendingPhotoUploadedFor(userId: string): boolean {
     return storage()?.getItem(PHOTO_UPLOADED_KEY) === userId;
   } catch {
     return false;
-  }
-}
-
-/** The server refused the sign-up photo or its check: this account is asked for another one. */
-export function markPhotoRequired(userId: string): void {
-  try {
-    storage()?.setItem(PHOTO_REQUIRED_KEY, userId);
-  } catch {
-    // Asked this once only.
-  }
-}
-
-export function isPhotoRequiredFor(userId: string): boolean {
-  try {
-    return storage()?.getItem(PHOTO_REQUIRED_KEY) === userId;
-  } catch {
-    return false;
-  }
-}
-
-export function clearPhotoRequired(): void {
-  try {
-    storage()?.removeItem(PHOTO_REQUIRED_KEY);
-  } catch {
-    // Harmless.
   }
 }
 

@@ -73,9 +73,9 @@ describe('the Korea trip on the profile', () => {
   it('accepts the three answers and nothing else', () => {
   })
 
-  it('is saved after sign-in, with the photo retried and refused photos asked again', () => {
+  it('is saved after sign-in, with the photo retried and refused photos dropped', () => {
     const sync = read('src/components/pending-profile-sync.tsx')
-    expect(sync).toContain('if (uploaded === "rejected") return askForAnother()')
+    expect(sync).toContain('if (uploaded === "rejected") {\n              clearPendingPhoto();')
     expect(sync).toContain('if (uploaded === "failed") return')
   })
 })

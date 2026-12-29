@@ -2,16 +2,14 @@
  * Every screen between opening the app signed out and having an account, in
  * the order they are shown (owner, 2026-12-19: "온보딩 과정에서 이탈 … 추가해").
  * The questions are FIRST_RUN_ONBOARDING_STEPS (LanguageOnboardingModal); a
- * test keeps the two in step. "selfie-check" is the men's face check, opened from
- * the photo screen once a photo is picked (2026-12-29: was it the photo or the
- * selfie they left at?).
+ * test keeps the two in step.
  */
 export const ONBOARDING_FUNNEL_STEPS = [
   "language", "interest-language",
   "nationality",
   "gender", "height", "birth-date",
   "discovery-source",
-  "profile-photo", "selfie-check", "bio",
+  "profile-photo", "bio",
   "sign-in", "signed-in",
 ] as const;
 /** "I already have an account" was tapped: no new member, left out of the funnel. */
