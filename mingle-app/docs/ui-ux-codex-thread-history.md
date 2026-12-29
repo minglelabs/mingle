@@ -6818,3 +6818,11 @@ Owner: "맥이 꺼지거나 잠들면 대답을 켜질때까지 늦게 하는거
 
 - Replies of operator accounts and Hamzzi that come due while the Mac is off or asleep wait and go out when it is back. Before, the API wrote them at once.
 - "Too long" is 2 hours: from then on Claude Haiku 5.5 on the API answers, on time, until the Mac is back. One reply is never more than 2 hours past its time because of the Mac, and a reply the CLI failed at three times also goes to the API.
+
+## 2026-12-29 검수툴: 현재 사진으로 재제작, 레퍼런스 재제작에도 피드백
+
+- Owner: "여기도 피드백 넣어서 레퍼런스로 재제작이 가능해야돼", "레퍼런스로 사진만 재제작하되, 현재 사진을 레퍼런스로 쓸 수도 있어야 돼. 원본 레퍼런스와 중간 레퍼런스가 하나씩 있는거지."
+- The feedback box first asks what to draw from: 현재 사진 (default) · 새 레퍼런스 · 레퍼런스 없이. The first two also work with no feedback written. A profile photo has only the last two.
+- 현재 사진 (`redraw_current`): the photo the post has now is attached as the reference; same face and idea, the feedback decides what changes. The text stays. Its prompt says the attached photo's drawing flaws must not carry over (photos fed back in every redraw broke up on 2026-11-24, so a plain 사진 재제작 still attaches nothing).
+- 새 레퍼런스 with feedback: before this, the feedback was dropped; now it wins over "keep the photo as it is", for post and profile photos, and a photo attached to the feedback goes along.
+- The card shows the photo, 레퍼런스 원본 and, under it, 중간 레퍼런스 (the photo it was drawn from). Kept in the admin setting `post_photo_sources` (`photo-sources.ts`); the library photo stays used while a photo drawn from its drawing is up.

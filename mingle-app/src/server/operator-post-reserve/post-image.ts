@@ -340,6 +340,48 @@ export async function withStaffReference(
   }
 }
 
+/**
+ * 현재 사진으로 재제작 (owner, 2026-12-29): the photo the post has now is the
+ * reference. The same person and the same idea in a new photo; the staff
+ * feedback says what changes. Without feedback it is another shot of the same
+ * moment. The attached photo was itself drawn, so its flaws must not carry
+ * over (photos fed back again and again broke up, staff 2026-11-24).
+ */
+export async function currentPhotoRequest(
+  stored: string,
+  current: AvatarReference,
+  options: { feedback?: string | null; postText?: string | null; place?: string | null; staffReference?: AvatarReference | null } = {},
+): Promise<{ prompt: string; reference: AvatarReference }> {
+  const { kind } = decodePostPhoto(stored)
+  const feedback = options.feedback?.trim()
+  const source = options.staffReference ? 'the LEFT photo' : 'the attached photo'
+  const lines = [
+    ...(options.staffReference
+      ? ['The attached image is two photos side by side. LEFT: the photo this post has now. RIGHT: a reference staff added to their feedback; use it the way the feedback says (pose, framing, outfit, place, light or mood), and never show the face of anyone in it. Draw one single photo, never two side by side.']
+      : []),
+    `Take a new photo on the same idea as ${source}: the same kind of shot, mood and subject, as if the same person took it for the same post.`,
+    ...(kind === 'scene'
+      ? ['No recognizable person in it.']
+      : kind === 'self_faceless' || kind === 'self_back'
+        ? [`It shows the same person as ${source} (hair, build, skin tone). Their face does not show there and must stay hidden.`]
+        : [`It shows the same person as ${source}: exactly the same face (eye shape and eyelids, nose, mouth, jawline, skin tone, apparent ethnicity and age) and the same hair color and length, so anyone would say it is the same person.`]),
+    feedback
+      ? `Staff feedback, which decides what changes and wins over every other line: ${feedback}`
+      : 'Another shot from the same moment: the same outfit and place, but clearly another pose, expression and camera angle. Never the same picture again.',
+    ...(feedback ? [`What the feedback does not mention stays in the spirit of ${source}; the pose and angle are a little different, so it is not the same picture edited.`] : []),
+    ...(options.postText?.trim() ? [`The post this photo goes with says: ${JSON.stringify(options.postText.trim())}. Nothing in the photo contradicts it, unless the feedback asks for that.`] : []),
+    ...(options.place ? [`It was taken around ${options.place}.`] : []),
+    `Draw everything fresh and clean: smeared or waxy skin, warped hands or objects, broken letters, repeated patterns, extra sharpening or noise in ${source} are flaws that must not carry over. Hands have five fingers.`,
+    'It must look like an ordinary, unedited phone photo from a real person\'s gallery. Everyone in it is an adult, fully and ordinarily dressed; no school uniforms.',
+    NO_ADDED_PROPS,
+    'Vertical 3:4 image, one single photo. No captions, stickers, watermarks, logos, borders or frames.',
+  ]
+  return {
+    prompt: lines.join('\n'),
+    reference: options.staffReference ? { bytes: await pairImages(current.bytes, options.staffReference.bytes), mimeType: 'image/jpeg' } : current,
+  }
+}
+
 /** What a photo-only redo carries besides the brief: the post's text and the photo it replaces. */
 export type RedrawContext = { postText?: string | null; previousPhoto?: AvatarReference | null }
 
@@ -502,7 +544,7 @@ async function libraryPostRequest(
   operatorUserId: string,
   description: string,
   base: { prompt: string; reference: AvatarReference | null },
-  options: { staff?: boolean } = {},
+  options: { staff?: boolean; feedback?: string | null; staffReference?: AvatarReference | null } = {},
 ): Promise<
   /** `not_applicable`: this post's photo is never drawn from the library (anime account, screenshot, profile-photo intro). */
   | { status: 'not_applicable' }
@@ -520,7 +562,8 @@ async function libraryPostRequest(
   try {
     const kind = referenceKindOf(photo)
     const shot = await loadReferenceBytes(photo)
-    if (isWritingReference(photo)) return { status: 'as_is', bytes: shot.bytes, referenceId: photo.id, summary: photo.summary?.trim() || null }
+    // Staff who ask for a change to it get it drawn.
+    if (isWritingReference(photo) && !options.feedback) return { status: 'as_is', bytes: shot.bytes, referenceId: photo.id, summary: photo.summary?.trim() || null }
     const poster = (kind === 'face' || kind === 'group') && base.reference ? base.reference : null
     // Hair stays as in the reference: only the face and visible body become the persona's.
     const look = describeAccountFace(persona, seededRandom(`${operatorUserId}:look`))
@@ -531,12 +574,15 @@ async function libraryPostRequest(
       ...referenceRecreateLines({
         kind, look, poster: Boolean(poster), fit: brief.description, note: photo.note, widen,
         direction: referenceDirectionLines(photo.attributes, widen ? { distance: WIDE_POST_DISTANCE } : {}), persona: referencePersonaLine(persona),
+        feedback: options.feedback, staffPhoto: Boolean(options.staffReference),
       }),
       ...(place ? [`It was taken around ${place}.`] : []),
       'Vertical 3:4 image, one single photo (never two side by side). No watermarks, logos, borders or frames.',
     ].join('\n')
-    const reference = poster ? { bytes: await pairImages(shot.bytes, poster.bytes), mimeType: 'image/jpeg' } : shot
-    return { status: 'ok', request: { prompt, reference }, referenceId: photo.id, summary: photo.summary?.trim() || null }
+    const panels = [shot, poster, options.staffReference].flatMap((panel) => (panel ? [panel.bytes] : []))
+    const reference = panels.length > 1 ? { bytes: await stripImages(panels), mimeType: 'image/jpeg' } : shot
+    const summary = photo.summary?.trim() || null
+    return { status: 'ok', request: { prompt, reference }, referenceId: photo.id, summary: summary && options.feedback ? `${summary} Then changed as staff asked: ${options.feedback}` : summary }
   } catch (error) {
     console.warn('[operator-post-reserve] library_request_failed', { operatorUserId, referenceId: photo.id, error: error instanceof Error ? error.name : 'unknown' })
     await releaseReferencePhoto(photo.id).catch(() => {})
@@ -559,16 +605,23 @@ export async function drawReservePostImage(
    * undrawn because no library photo fits it (staff, 2026-11-25: every
    * automatic post photo is drawn from a reference photo, never without one).
    */
-  options: { fromLibrary?: boolean; engine?: ImageEngine; onNoReference?: () => void } = {},
+  /** `current`: staff asked for a redraw from the photo the post has now. `feedback`: what they wrote, for these two. */
+  options: { fromLibrary?: boolean; current?: AvatarReference | null; feedback?: string | null; engine?: ImageEngine; onNoReference?: () => void } = {},
 ): Promise<ReservePostImage | null> {
   try {
-    const base = await reservePostImageRequest(operatorUserId, description)
+    const fromCurrent = options.current
+      ? await currentPhotoRequest(description, options.current, {
+          feedback: options.feedback, postText: context?.postText, staffReference,
+          place: decodePostPhoto(description).place ?? await reservePostPlace(operatorUserId),
+        })
+      : null
+    const base = fromCurrent ?? await reservePostImageRequest(operatorUserId, description)
     // A fresh drawing (not a staff redo) always comes from the reference library:
     // with no fitting photo, or for a post that cannot use one (an anime account, the
     // profile photo as a post), nothing is drawn (owner, 2026-12-22).
     const automatic = !staffReference && !context
     const fromLibrary = options.fromLibrary
-      ? await libraryPostRequest(operatorUserId, description, base, { staff: true })
+      ? await libraryPostRequest(operatorUserId, description, base, { staff: true, feedback: options.feedback, staffReference })
       : automatic ? await libraryPostRequest(operatorUserId, description, base) : null
     if (fromLibrary?.status === 'as_is') {
       const { referenceId, summary } = fromLibrary
@@ -590,9 +643,9 @@ export async function drawReservePostImage(
     const library = fromLibrary?.status === 'ok' ? fromLibrary : null
     const request = library
       ? library.request
-      : context
+      : fromCurrent ?? (context
         ? await withRedrawContext(base, { ...context, staffReference })
-        : staffReference ? await withStaffReference(base, staffReference) : base
+        : staffReference ? await withStaffReference(base, staffReference) : base)
     const drawn = await requestAvatarImage(request.prompt, { reference: request.reference ?? undefined, ...(options.engine === 'seedream' ? { model: SEEDREAM_IMAGE_MODEL } : {}) })
     if (!drawn.ok) {
       if (library) await releaseReferencePhoto(library.referenceId).catch(() => {})

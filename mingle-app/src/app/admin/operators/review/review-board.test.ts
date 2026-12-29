@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }))
 
-import { ReviewBoard } from './review-board'
+import { PhotoRedoOverlay, ReviewBoard } from './review-board'
 
 const profileItem: ReviewItem = {
   kind: 'profile',
@@ -27,7 +27,7 @@ const postItem: ReviewItem = {
   key: 'k-post',
   at: '2026-11-22T14:05:00.000Z',
   fromReference: false,
-  reference: null,
+  reference: null, middlePhoto: null,
   pastStats: null,
   pinned: true,
   author: { userId: 'u1', name: '민아', handle: 'mina', image: null, primaryLanguages: ['ko'], interestLanguages: [], profileState: 'pending' },
@@ -70,6 +70,22 @@ describe('ReviewBoard at phone width', () => {
     expect(render([postItem])).toContain('게시 시각 자동')
     const timed = { ...postItem, post: { ...postItem.post, publishAt: '2026-11-22T06:30:00.000Z' } }
     expect(render([timed])).toContain('게시 시각 11. 22. 오후 03:30')
+  })
+
+  it('lets staff pick what a redraw with feedback looks at', () => {
+    const redo = { drawing: false, disabled: false, initialOpen: true, onRedo: () => {}, onRedoFromReference: () => {} }
+    const post = renderToStaticMarkup(createElement(PhotoRedoOverlay, { ...redo, onRedoFromCurrent: () => {} }))
+    for (const label of ['현재 사진', '새 레퍼런스', '레퍼런스 없이']) expect(post).toContain(`>${label}<`)
+    expect(post).toMatch(/aria-checked="true"[^>]*>현재 사진</)
+    expect(renderToStaticMarkup(createElement(PhotoRedoOverlay, redo))).not.toContain('>현재 사진<')
+  })
+
+  it('shows the original and the middle reference next to the photo', () => {
+    const drawn = { ...postItem, middlePhoto: 'post-images/u1/before.jpg', reference: { id: 'r', objectKey: 'post-images/reference-library/r.jpg' }, post: { ...postItem.post, imageObjectKey: 'post-images/u1/a.jpg', imageWidth: 960, imageHeight: 1280 } }
+    const html = render([drawn])
+    expect(html).toContain('레퍼런스 원본 ›')
+    expect(html).toContain('>중간 레퍼런스<')
+    expect(render([{ ...drawn, reference: null }])).toContain('>중간 레퍼런스<')
   })
 
   it('offers 이전 사진으로 only once a redraw has replaced a photo', () => {

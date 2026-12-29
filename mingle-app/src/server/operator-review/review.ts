@@ -13,6 +13,8 @@ import { ageOn } from '@/server/operator-auto-reply/generate'
 import { canDrawImagesHere, generateOperatorAvatar, planOperatorAvatar, type AvatarReference } from '@/server/operator-avatars/generate'
 import { generateReservePosts, isKoreaCountry, pickReserveTopics, reservePosterProfile, rewriteReservePostText } from '@/server/operator-post-reserve/generate'
 import { POST_PHOTO_KINDS } from '@/server/operator-post-reserve/post-photo'
+import { listPhotoSources, markPhotoSource } from '@/server/operator-post-reserve/photo-sources'
+import { getPostImage } from '@/server/posts/post-image-storage'
 import { drawReservePostImage, libraryPhotoForPost, referencePostKinds, PHOTO_NO_REFERENCE, type RedrawContext } from '@/server/operator-post-reserve/post-image'
 import { MAX_RESERVE_EXTRA_IMAGES, reserveExtraImages, type ReserveExtraImage } from '@/server/operator-post-reserve/extra-images'
 import { decodePostPhoto } from '@/server/operator-post-reserve/post-photo'
@@ -76,7 +78,7 @@ async function releaseProfileIfCutOff(userId: string): Promise<boolean> {
  * puts the row back in review with the photo, or marked failed so the draw
  * button stays. Never throws.
  */
-async function drawPostPhotoInBackground(reserveId: string, operatorUserId: string, description: string, onDrawn: () => Promise<unknown>, onFailed: () => Promise<unknown>, staffReference?: AvatarReference, context?: RedrawContext, drawOptions?: { fromLibrary?: boolean; engine?: ImageEngine }): Promise<void> {
+async function drawPostPhotoInBackground(reserveId: string, operatorUserId: string, description: string, onDrawn: () => Promise<unknown>, onFailed: () => Promise<unknown>, staffReference?: AvatarReference, context?: RedrawContext, drawOptions?: { fromLibrary?: boolean; current?: AvatarReference; feedback?: string | null; engine?: ImageEngine }): Promise<void> {
   try {
     let noReference = false
     const image = await drawReservePostImage(operatorUserId, description, staffReference, context, { ...drawOptions, onNoReference: () => { noReference = true } })
@@ -86,6 +88,12 @@ async function drawPostPhotoInBackground(reserveId: string, operatorUserId: stri
     const before = image
       ? await prisma.operatorPostReserve.findUnique({ where: { id: reserveId }, select: { imageObjectKey: true, imageWidth: true, imageHeight: true, previousImages: true } })
       : null
+    // Drawn from the photo it replaces: that one shows as the middle reference, next to the library's original.
+    if (image && drawOptions?.current && before?.imageObjectKey) {
+      const from = before.imageObjectKey
+      const { reference } = await reviewPostOrigin(from)
+      await markPhotoSource({ key: image.objectKey, from, referenceId: reference?.id ?? null }).catch(() => {})
+    }
     const replaced = before?.imageObjectKey ? [{ objectKey: before.imageObjectKey, width: before.imageWidth, height: before.imageHeight }] : []
     await prisma.operatorPostReserve.updateMany({
       where: { id: reserveId, state: 'regenerating' },
@@ -145,11 +153,9 @@ export async function getReviewPost(reserveId: string): Promise<ReviewPost | nul
   return row ? toReviewPost(row) : null
 }
 
-/** The reference-library photo a post photo was drawn from, for its card to show after a redraw. */
-export async function reviewPostReference(imageObjectKey: string | null | undefined): Promise<ReviewReference | null> {
-  if (!imageObjectKey) return null
-  const photo = (await listReferencePhotos().catch(() => [])).find((item) => item.usedBy?.imageKey === imageObjectKey)
-  return photo ? { id: photo.id, objectKey: photo.objectKey } : null
+/** Where a post photo came from, for its card to show after a redraw. */
+export async function reviewPostOrigin(imageObjectKey: string | null | undefined): Promise<PostPhotoOrigin> {
+  return (imageObjectKey ? (await postPhotoOrigins()).get(imageObjectKey) : null) ?? { reference: null, middlePhoto: null }
 }
 
 /** A profile's review state and photo, for its card to poll while a new photo is drawn. */
@@ -178,11 +184,12 @@ const MAX_FEEDBACK_LENGTH = 1000
 /** `draw`: have the post's photo drawn by hand (in ChatGPT) without changing the text. */
 /** `redraw_photo`: draw the photo again (text untouched), with the text, persona and the photo it replaces. */
 /** `redraw_reference`: the same, drawn from an unused reference-library photo that fits the post. */
+/** `redraw_current`: drawn from the photo the post has now, changed as the feedback says. */
 /** `restore_photo`: back to the photo a redraw replaced; pressed again, the one before that, and round to the newest. */
-export type ReviewAction = 'publish' | 'delete' | 'regenerate' | 'draw' | 'redraw_photo' | 'redraw_reference' | 'restore_photo'
+export type ReviewAction = 'publish' | 'delete' | 'regenerate' | 'draw' | 'redraw_photo' | 'redraw_reference' | 'redraw_current' | 'restore_photo'
 
 export function parseReviewAction(value: unknown): ReviewAction | null {
-  return value === 'publish' || value === 'delete' || value === 'regenerate' || value === 'draw' || value === 'redraw_photo' || value === 'redraw_reference' || value === 'restore_photo' ? value : null
+  return value === 'publish' || value === 'delete' || value === 'regenerate' || value === 'draw' || value === 'redraw_photo' || value === 'redraw_reference' || value === 'redraw_current' || value === 'restore_photo' ? value : null
 }
 
 export function normalizeReviewFeedback(value: unknown): string | null {
@@ -252,18 +259,30 @@ export type ReviewAuthor = {
 /** One card of the review timeline: a new account (at sign-up) or a post (at creation). `pinned`: staff moved it up. */
 export type ReviewItem =
   | { kind: 'profile'; key: string; at: string; pinned: boolean; profile: ReviewProfile }
-  | { kind: 'post'; key: string; at: string; pinned: boolean; fromReference: boolean; reference: ReviewReference | null; pastStats: OperatorPostStats | null; post: ReviewPost; author: ReviewAuthor }
+  | { kind: 'post'; key: string; at: string; pinned: boolean; fromReference: boolean; reference: ReviewReference | null; middlePhoto: string | null; pastStats: OperatorPostStats | null; post: ReviewPost; author: ReviewAuthor }
 
 /** The reference-library photo a post photo was drawn from, for staff to compare. */
 export type ReviewReference = { id: string; objectKey: string }
 
-/** The library photo behind each reference-drawn post photo, by the drawn photo's object key (published posts keep theirs). */
-export async function postReferencesByImage(): Promise<Map<string, ReviewReference>> {
-  const byImage = new Map<string, ReviewReference>()
-  for (const photo of await listReferencePhotos().catch(() => [])) {
-    if (photo.usedBy?.kind === 'post' && photo.usedBy.imageKey) byImage.set(photo.usedBy.imageKey, { id: photo.id, objectKey: photo.objectKey })
+/**
+ * Where a post photo came from: the library photo (the original reference) and,
+ * when it was drawn again from an earlier photo of the post, that one's object
+ * key (the middle reference).
+ */
+export type PostPhotoOrigin = { reference: ReviewReference | null; middlePhoto: string | null }
+
+/** Where each reference-drawn post photo came from, by its object key (published posts keep theirs). */
+export async function postPhotoOrigins(): Promise<Map<string, PostPhotoOrigin>> {
+  const origins = new Map<string, PostPhotoOrigin>()
+  const [photos, sources] = await Promise.all([listReferencePhotos().catch(() => []), listPhotoSources().catch(() => [])])
+  const byId = new Map(photos.map((photo) => [photo.id, { id: photo.id, objectKey: photo.objectKey }]))
+  for (const photo of photos) {
+    if (photo.usedBy?.kind === 'post' && photo.usedBy.imageKey) origins.set(photo.usedBy.imageKey, { reference: byId.get(photo.id)!, middlePhoto: null })
   }
-  return byImage
+  for (const source of sources) {
+    origins.set(source.key, { reference: (source.referenceId ? byId.get(source.referenceId) : null) ?? null, middlePhoto: source.from })
+  }
+  return origins
 }
 
 export type ReviewQueue = {
@@ -431,10 +450,10 @@ export async function listReviewQueue(options: { cursor?: string; now?: Date; us
   const pastStats = publishedIds.length
     ? await loadOperatorPostStats({ postIds: publishedIds }).catch(() => new Map<string, OperatorPostStats>())
     : new Map<string, OperatorPostStats>()
-  // The library photo behind each reference-drawn post photo on this page.
-  const referenceByImage = page.some((row) => row.kind === 'post' && Number(row.ref) === 0)
-    ? await postReferencesByImage()
-    : new Map<string, ReviewReference>()
+  // Where each post photo on this page came from.
+  const originByImage = page.some((row) => row.kind === 'post' && !row.late)
+    ? await postPhotoOrigins()
+    : new Map<string, PostPhotoOrigin>()
 
   // The library photo behind each profile photo on this page.
   const avatarReferences = profileIds.length ? await avatarReferencesByUser(profileIds) : new Map<string, ReviewReference>()
@@ -475,9 +494,11 @@ export async function listReviewQueue(options: { cursor?: string; now?: Date; us
       const post = postsById.get(row.id)
       if (!post) continue
       const author = post.operatorUser
+      const origin = post.imageObjectKey ? originByImage.get(post.imageObjectKey) : undefined
       items.push({
         kind: 'post', key, at, pinned: row.rank !== UNRANKED, fromReference: row.ref === 0,
-        reference: post.imageObjectKey ? referenceByImage.get(post.imageObjectKey) ?? null : null,
+        reference: origin?.reference ?? null,
+        middlePhoto: origin?.middlePhoto ?? null,
         pastStats: post.postId ? pastStats.get(post.postId) ?? null : null,
         post: toReviewPost(post),
         author: {
@@ -653,7 +674,7 @@ export async function reviewOperatorProfile(
 }
 
 export type PostReviewResult =
-  | { ok: true; state: 'published' | 'deleted' | 'review'; postId?: string | null; post?: ReviewPost; reference?: ReviewReference | null }
+  | { ok: true; state: 'published' | 'deleted' | 'review'; postId?: string | null; post?: ReviewPost; reference?: ReviewReference | null; middlePhoto?: string | null }
   | { ok: false; error: 'not_found' | 'profile_pending' | 'photo_pending' | 'busy' | 'publish_failed' | 'regenerate_failed' | 'draw_failed' | 'no_reference' | 'seedream_unconfigured'; detail?: string }
 
 /** 게시 / 삭제 / 재제작 for a post waiting for review. */
@@ -667,7 +688,7 @@ export async function reviewOperatorPost(
   options: { reference?: AvatarReference; engine?: ImageEngine } = {},
 ): Promise<PostReviewResult> {
   const seedream = options.engine === 'seedream'
-  if (seedream && (action === 'redraw_photo' || action === 'redraw_reference' || action === 'draw') && !seedreamConfigured()) return { ok: false, error: 'seedream_unconfigured' }
+  if (seedream && (action === 'redraw_photo' || action === 'redraw_reference' || action === 'redraw_current' || action === 'draw') && !seedreamConfigured()) return { ok: false, error: 'seedream_unconfigured' }
   // Seedream draws from any server; the pool only where it is reachable.
   const drawsHere = seedream || canDrawImagesHere()
   const row = await prisma.operatorPostReserve.findUnique({
@@ -716,23 +737,31 @@ export async function reviewOperatorPost(
     if (restored.count === 0) return { ok: false, error: 'busy' }
     await audit('restore_photo')
     const post = toReviewPost({ ...row, imageObjectKey: previous.objectKey, imageWidth: previous.width, imageHeight: previous.height, previousImages: line, error: null })
-    return { ok: true, state: 'review', post, reference: await reviewPostReference(previous.objectKey) }
+    return { ok: true, state: 'review', post, ...(await reviewPostOrigin(previous.objectKey)) }
   }
 
-  if (action === 'redraw_photo' || action === 'redraw_reference') {
+  if (action === 'redraw_photo' || action === 'redraw_reference' || action === 'redraw_current') {
     // Only where this server draws (the pool, or Seedream): the old photo stays until the new one is in.
     if (!drawsHere) return { ok: false, error: 'draw_failed' }
     if (!row.imagePrompt && !row.imageObjectKey) return { ok: false, error: 'not_found' }
     const fromLibrary = action === 'redraw_reference'
     const brief = row.imagePrompt ?? '[self] A casual everyday photo of the poster that fits the post.'
-    const description = feedback ? `${brief}\nStaff feedback on the previous photo, to follow: ${feedback}` : brief
+    // A redraw from a reference carries the feedback on its own, next to what it says about that photo.
+    const description = feedback && action === 'redraw_photo' ? `${brief}\nStaff feedback on the previous photo, to follow: ${feedback}` : brief
     // Said right away when the library has nothing that fits this post (kind, gender, season).
     if (fromLibrary) {
       const library = await libraryPhotoForPost(row.operatorUserId, description)
       if (!library.available) return { ok: false, error: 'no_reference', detail: library.need }
     }
-    // The photo being replaced is never attached: fed back in redraw after redraw, photos
-    // broke up and turned strange (staff 2026-11-24). The brief, the feedback and the post's text are enough.
+    // The photo being replaced is attached only when staff pick 현재 사진으로 (owner, 2026-12-29): fed back
+    // in every redraw, photos broke up and turned strange (staff 2026-11-24).
+    let current: AvatarReference | undefined
+    if (action === 'redraw_current') {
+      if (!row.imageObjectKey) return { ok: false, error: 'not_found' }
+      const bytes = await getPostImage(row.imageObjectKey).catch(() => null)
+      if (!bytes) return { ok: false, error: 'draw_failed' }
+      current = { bytes: Buffer.from(bytes), mimeType: 'image/jpeg' }
+    }
     runningHere.add(postJob(reserveId))
     let claimed: { count: number }
     try {
@@ -750,8 +779,8 @@ export async function reviewOperatorPost(
     }
     void drawPostPhotoInBackground(
       reserveId, row.operatorUserId, description,
-      () => audit('redraw_photo', { photo: true, fromLibrary, engine: options.engine ?? 'pool' }), () => audit('redraw_photo', { photo: false, fromLibrary, engine: options.engine ?? 'pool' }),
-      fromLibrary ? undefined : options.reference, { postText: row.text }, { fromLibrary, engine: options.engine },
+      () => audit('redraw_photo', { photo: true, fromLibrary, fromCurrent: Boolean(current), engine: options.engine ?? 'pool' }), () => audit('redraw_photo', { photo: false, fromLibrary, fromCurrent: Boolean(current), engine: options.engine ?? 'pool' }),
+      options.reference, { postText: row.text }, { fromLibrary, current, feedback, engine: options.engine },
     )
     const drawing = await prisma.operatorPostReserve.findUnique({ where: { id: reserveId }, select: POST_SELECT })
     return { ok: true, state: 'review', post: toReviewPost(drawing ?? { ...row, state: 'regenerating', error: PHOTO_DRAWING }) }

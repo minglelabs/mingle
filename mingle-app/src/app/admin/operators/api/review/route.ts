@@ -6,7 +6,7 @@ import { parseImageEngine } from '@/server/seedream/client'
 import {
   getReviewPost,
   getReviewProfileState,
-  reviewPostReference,
+  reviewPostOrigin,
   normalizeReviewFeedback,
   parseReviewAction,
   reviewOperatorPost,
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
   if ((kind !== 'profile' && kind !== 'post') || !id) return json({ error: 'invalid_request' }, 400)
   if (kind === 'post') {
     const post = await getReviewPost(id)
-    return post ? json({ post, reference: await reviewPostReference(post.imageObjectKey) }) : json({ error: 'not_found' }, 404)
+    return post ? json({ post, ...(await reviewPostOrigin(post.imageObjectKey)) }) : json({ error: 'not_found' }, 404)
   }
   const profile = await getReviewProfileState(id)
   return profile ? json(profile) : json({ error: 'not_found' }, 404)
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
   const kind = body?.kind
   const id = typeof body?.id === 'string' ? body.id.trim() : ''
   const action = parseReviewAction(body?.action)
-  if ((kind !== 'profile' && kind !== 'post') || !id || !action || (kind === 'profile' && action === 'restore_photo')) return json({ error: 'invalid_request' }, 400)
+  if ((kind !== 'profile' && kind !== 'post') || !id || !action || (kind === 'profile' && (action === 'restore_photo' || action === 'redraw_current'))) return json({ error: 'invalid_request' }, 400)
   const feedback = normalizeReviewFeedback(body?.feedback)
 
   const result = kind === 'profile'

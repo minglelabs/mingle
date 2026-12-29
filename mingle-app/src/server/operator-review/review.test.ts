@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  markSource: vi.fn(async () => {}),
   accountFindUnique: vi.fn(),
   accountUpdate: vi.fn(),
   accountUpdateMany: vi.fn(),
@@ -39,6 +40,7 @@ vi.mock('@/server/reference-library/avatar-reference', () => ({
   avatarReferencesByUser: vi.fn(async () => new Map()),
 }))
 vi.mock('@/server/reference-library/library', () => ({ listReferencePhotos: vi.fn(async () => []), releaseReferencePhoto: mocks.releaseRef }))
+vi.mock('@/server/operator-post-reserve/photo-sources', () => ({ listPhotoSources: vi.fn(async () => []), markPhotoSource: mocks.markSource }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: mocks.audit }))
 vi.mock('@/server/operator-avatars/generate', () => ({ planOperatorAvatar: mocks.generateAvatar, canDrawImagesHere: mocks.canDraw, generateOperatorAvatar: mocks.drawAvatar }))
 vi.mock('@/server/operator-post-reserve/post-image', () => ({ PHOTO_NO_REFERENCE: 'photo_no_reference', drawReservePostImage: mocks.drawImage, referencePostKinds: mocks.referenceKinds, libraryPhotoForPost: vi.fn(async () => ({ available: true, need: '' })) }))
@@ -250,6 +252,20 @@ describe('where this server can draw (the ChatGPT pool)', () => {
     expect(context.previousPhoto).toBeUndefined()
     expect(mocks.generatePosts).not.toHaveBeenCalled()
     expect(mocks.reserveUpdateMany.mock.calls[1][0].data).toMatchObject({ imageObjectKey: 'posts/op1/new.jpg' })
+  })
+
+  it('redraws from the photo shown now and remembers which one it was', async () => {
+    mocks.canDraw.mockReturnValue(true)
+    const withPhoto = { ...REVIEW_POST, imagePrompt: '[self] a selfie', imageObjectKey: 'posts/op1/old.jpg' }
+    mocks.reserveFindUnique.mockResolvedValue(withPhoto)
+    mocks.drawImage.mockResolvedValue({ objectKey: 'posts/op1/new.jpg', width: 1280, height: 960 })
+    const result = await reviewOperatorPost(null, 'r1', 'redraw_current', '옷만 바꿔서')
+    expect(result).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(mocks.reserveUpdateMany).toHaveBeenCalledTimes(2))
+    const [, description, , , drawOptions] = mocks.drawImage.mock.calls[0]
+    expect(description).toBe('[self] a selfie')
+    expect(drawOptions).toMatchObject({ fromLibrary: false, feedback: '옷만 바꿔서', current: { bytes: Buffer.from('old-photo') } })
+    expect(mocks.markSource).toHaveBeenCalledWith({ key: 'posts/op1/new.jpg', from: 'posts/op1/old.jpg', referenceId: null })
   })
 
   it('keeps the photo a redraw replaced, and goes back to it', async () => {
