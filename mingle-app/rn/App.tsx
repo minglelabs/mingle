@@ -1016,6 +1016,8 @@ type NativePhotoGalleryOpenCommand = {
     requestId?: string;
     max?: number;
     labels?: Partial<PhotoGalleryLabels>;
+    /** One photo for a profile picture (2026-12-29). */
+    profile?: boolean;
   };
 };
 
@@ -3544,6 +3546,7 @@ function AppInner(): React.JSX.Element {
     setPhotoGalleryRequest({
       requestId,
       max,
+      profile: payload?.profile === true,
       labels: {
         title: text(labels.title, 'Photos'),
         next: text(labels.next, 'Next'),
@@ -3551,7 +3554,7 @@ function AppInner(): React.JSX.Element {
         limited: text(labels.limited, 'Allow more photos'),
         denied: text(labels.denied, 'Allow access to your photos to pick them here.'),
         openSettings: text(labels.openSettings, 'Open Settings'),
-        skip: text(labels.skip, 'Text only'),
+        skip: payload?.profile === true ? '' : text(labels.skip, 'Text only'),
         recent: text(labels.recent, 'Recents'),
         albums: text(labels.albums, 'Albums'),
         camera: text(labels.camera, 'Camera'),

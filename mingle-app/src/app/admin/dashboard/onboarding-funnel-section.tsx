@@ -11,6 +11,7 @@ const STEP_LABELS: Record<OnboardingFunnelRow["step"], string> = {
   "birth-date": "생년월일",
   "discovery-source": "알게 된 경로",
   "profile-photo": "프로필 사진",
+  "selfie-check": "셀피 확인 (남성만, 12-29부터)",
   bio: "자기소개",
   "sign-in": "로그인 화면",
   "signed-in": "가입 완료",
