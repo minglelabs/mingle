@@ -21,25 +21,12 @@ import { isOpenAITextModel, OPENAI_TEXT_MODEL, OpenAIChatError, openaiChat } fro
 export const DEFAULT_JSON_MODEL = OPENAI_TEXT_MODEL
 
 /**
- * Operator text runs on the Anthropic API, never the ChatGPT pool (staff
- * decided 2026-11-22; the pool only draws photos): post text on Claude Opus
- * 5.6, everything else (comments, chat replies, persona drafts, translations)
- * on Claude Haiku 5.5.
+ * Every operator text (posts, comments, replies to real people, chat
+ * replies, persona drafts, translations) and Hamzzi run on Claude Haiku 5.5
+ * on the Anthropic API (owner, 2026-12-29; Opus 5.6 before), never the
+ * ChatGPT pool (staff decided 2026-11-22; the pool only draws photos).
  */
-export const OPERATOR_POST_TEXT_MODEL = 'claude-opus-5-6'
 export const OPERATOR_TEXT_MODEL = 'claude-haiku-5-5'
-
-/**
- * Comments, replies to real people, chat auto-replies and persona drafts run
- * on Claude Opus 5.6 through 2027-01-09 (KST), Claude Haiku 5.5 after (staff
- * decided 2026-11-23: text that reads machine-made breaks a real user's
- * immersion).
- */
-export const OPERATOR_TEXT_OPUS_UNTIL = new Date('2027-01-10T00:00:00+09:00')
-
-export function operatorTextModel(now: Date = new Date()): string {
-  return now.getTime() < OPERATOR_TEXT_OPUS_UNTIL.getTime() ? OPERATOR_POST_TEXT_MODEL : OPERATOR_TEXT_MODEL
-}
 
 /** Haiku has no server-side refusal fallback; the bigger models take `fallbacks: 'default'`. */
 export function claudeSupportsServerFallback(model: string): boolean {

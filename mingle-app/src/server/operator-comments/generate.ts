@@ -1,6 +1,6 @@
 import { SchemaType, type ResponseSchema } from '@google/generative-ai'
 import { getSttLanguageDisplayName } from '@/lib/stt-languages'
-import { generateJson, type GenerateJsonRequest, OPERATOR_TEXT_OPUS_UNTIL, operatorTextModel } from '@/server/llm/generate-json'
+import { generateJson, type GenerateJsonRequest, OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
 import { IMMERSION_RULE, reserveLearnerPlan, reservePosterProfile, type LearningLanguage } from '@/server/operator-post-reserve/generate'
 import { hasContactDetails } from '@/server/operators/persona-rules'
 
@@ -20,23 +20,17 @@ export const OPERATOR_COMMENT_GENERATED_MAX_CHARS = 200
 export const OPERATOR_TOP_COMMENT_MAX_CHARS = 45
 const CALL_TIMEOUT_MS = 60_000
 /**
- * Every operator comment and reply goes to the Anthropic API, never the ChatGPT
- * pool: Opus 5.6 through 2027-01-09 (KST), Haiku 5.5 after (operatorTextModel).
+ * Every operator comment and reply runs on Claude Haiku 5.5 on the Anthropic
+ * API, never the ChatGPT pool. Comments between operator accounts
+ * (OPERATOR_COMMENT_MODEL overrides):
  */
-export const OPERATOR_COMMENT_OPUS_UNTIL = OPERATOR_TEXT_OPUS_UNTIL
-
-export function operatorCommentDefaultModel(now: Date = new Date()): string {
-  return operatorTextModel(now)
-}
-
-/** Comments between operator accounts (OPERATOR_COMMENT_MODEL overrides). */
-export function resolveOperatorCommentModel(env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): string {
-  return env.OPERATOR_COMMENT_MODEL?.trim() || operatorCommentDefaultModel(now)
+export function resolveOperatorCommentModel(env: NodeJS.ProcessEnv = process.env): string {
+  return env.OPERATOR_COMMENT_MODEL?.trim() || OPERATOR_TEXT_MODEL
 }
 
 /** Replies to a real person's comment (OPERATOR_REAL_REPLY_MODEL overrides). */
-export function resolveRealUserReplyModel(env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): string {
-  return env.OPERATOR_REAL_REPLY_MODEL?.trim() || operatorCommentDefaultModel(now)
+export function resolveRealUserReplyModel(env: NodeJS.ProcessEnv = process.env): string {
+  return env.OPERATOR_REAL_REPLY_MODEL?.trim() || OPERATOR_TEXT_MODEL
 }
 
 export const COMMENT_KINDS: ReadonlyArray<{ key: string; weight: number; brief: string }> = [

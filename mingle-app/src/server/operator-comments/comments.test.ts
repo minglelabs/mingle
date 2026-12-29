@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_OPUS_UNTIL: new Date('2027-01-10T00:00:00+09:00'), operatorTextModel: (now: Date = new Date()) => (now.getTime() < new Date('2027-01-10T00:00:00+09:00').getTime() ? 'claude-opus-5-6' : 'claude-haiku-5-5'), OPERATOR_POST_TEXT_MODEL: 'claude-opus-5-6', OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: vi.fn() }))
+vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: vi.fn() }))
 
 import { threadBlocksAutoReply } from './comment'
-import { buildCommentInstructions, cleanGeneratedComment, commentLanguageFor, generateOperatorComment, operatorCommentDefaultModel, pickCommentKind, resolveRealUserReplyModel, mixesScripts, AUTHOR_REPLY_KINDS, COMMENT_KINDS, OTHER_REPLY_KINDS } from './generate'
+import { buildCommentInstructions, cleanGeneratedComment, commentLanguageFor, generateOperatorComment, pickCommentKind, resolveOperatorCommentModel, resolveRealUserReplyModel, mixesScripts, AUTHOR_REPLY_KINDS, COMMENT_KINDS, OTHER_REPLY_KINDS } from './generate'
 
 const commenter = { id: 'op_1', name: '민지', bio: null, age: 30, city: 'Gwangju', country: 'South Korea', language: 'ko' }
 
@@ -39,13 +39,12 @@ describe('generated comments', () => {
       commenter, post: { text: '상추튀김 먹음', language: 'ko' }, existingComments: [], generate: generate as never, random: () => 0,
     })
     expect(result).toMatchObject({ text: '상추튀김 진짜 맛있죠', language: 'ko' })
-    expect(generate.mock.calls[0][0]).toMatchObject({ model: operatorCommentDefaultModel(), provider: 'direct' })
+    expect(generate.mock.calls[0][0]).toMatchObject({ model: 'claude-haiku-5-5', provider: 'direct' })
   })
 
-  it('writes on Claude Opus 5.6 through 2027-01-09 KST, then Claude Haiku 5.5', () => {
-    expect(operatorCommentDefaultModel(new Date('2026-11-23T10:00:00+09:00'))).toBe('claude-opus-5-6')
-    expect(operatorCommentDefaultModel(new Date('2027-01-09T23:59:00+09:00'))).toBe('claude-opus-5-6')
-    expect(operatorCommentDefaultModel(new Date('2027-01-10T00:00:00+09:00'))).toBe('claude-haiku-5-5')
+  it('writes on Claude Haiku 5.5 unless overridden', () => {
+    expect(resolveOperatorCommentModel({} as NodeJS.ProcessEnv)).toBe('claude-haiku-5-5')
+    expect(resolveRealUserReplyModel({} as NodeJS.ProcessEnv)).toBe('claude-haiku-5-5')
     expect(resolveRealUserReplyModel({ OPERATOR_REAL_REPLY_MODEL: 'claude-sonnet-5-5' } as unknown as NodeJS.ProcessEnv)).toBe('claude-sonnet-5-5')
   })
 
@@ -63,7 +62,7 @@ describe('generated comments', () => {
       commenter, post: { text: '상추튀김 먹음', language: 'ko' }, existingComments: [], generate: generate as never, random: () => 0,
       replyTo: { text: '맛있겠다', language: 'ko', thread: [], asPostAuthor: true }, toRealUser: true,
     })
-    expect(generate.mock.calls[0][0]).toMatchObject({ model: operatorCommentDefaultModel(), provider: 'direct' })
+    expect(generate.mock.calls[0][0]).toMatchObject({ model: 'claude-haiku-5-5', provider: 'direct' })
     const request = generate.mock.calls[0][0] as unknown as { instructions: string; input: { asLearner: boolean } }
     expect(request.instructions).toContain('(ko)')
     expect(request.input.asLearner).toBe(false)

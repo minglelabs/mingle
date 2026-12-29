@@ -19,7 +19,7 @@ vi.mock('@/lib/prisma', () => ({
 }))
 vi.mock('@/lib/hamzzi', () => ({ HAMZZI_USER_ID: 'hamzzi', ensureHamzziAccount: mocks.ensureHamzzi }))
 vi.mock('@/server/operator-inbox/send', () => ({ sendOfficialAccountMessage: mocks.send }))
-vi.mock('@/server/llm/generate-json', () => ({ generateJson: mocks.generateJson }))
+vi.mock('@/server/llm/generate-json', () => ({ generateJson: mocks.generateJson, OPERATOR_TEXT_MODEL: 'claude-haiku-5-5' }))
 
 import { generateHamzziReply, loadHamzziReplyContext, validateHamzziReply } from './reply'
 import { __resetHamzziAttemptsForTests, hamzziRequestId, replyAsHamzzi, runHamzziAutoReplies } from './worker'
@@ -112,7 +112,7 @@ describe('hamzzi worker', () => {
     })
     await expect(replyAsHamzzi(candidate)).resolves.toBe('skipped')
     expect(mocks.send).toHaveBeenCalledTimes(1)
-    expect(mocks.generateJson).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-opus-5-6', provider: 'direct' }))
+    expect(mocks.generateJson).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-haiku-5-5', provider: 'direct' }))
   })
 
   it('leaves a message alone when the model declines', async () => {

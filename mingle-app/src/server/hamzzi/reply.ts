@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { HAMZZI_USER_ID } from '@/lib/hamzzi'
 import { zipInterestLanguages } from '@/lib/interest-languages'
 import { canonicalizeSttLanguageCode, sanitizeSttLanguageSelection } from '@/lib/stt-languages'
-import { generateJson, type GenerateJsonRequest } from '@/server/llm/generate-json'
+import { generateJson, type GenerateJsonRequest, OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
 import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
 import { HAMZZI_SYSTEM_PROMPT } from './prompt'
@@ -11,13 +11,13 @@ import { HAMZZI_SYSTEM_PROMPT } from './prompt'
 /**
  * Writes Hamzzi's next message in a one-to-one room: a language-practice
  * buddy that also explains HashChat. Always on the Anthropic API (Claude
- * Opus 5.6 since 2026-12-22), never the ChatGPT pool (staff decided 2026-11-19).
+ * Haiku 5.5 since 2026-12-29), never the ChatGPT pool (staff decided 2026-11-19).
  */
 export const HAMZZI_TRANSCRIPT_TURNS = 30
 export const HAMZZI_MAX_REPLY_CHARS = 800
 const MESSAGE_MAX_CHARS = 1000
 const CALL_TIMEOUT_MS = 90_000
-export const HAMZZI_DEFAULT_MODEL = 'claude-opus-5-6'
+export const HAMZZI_DEFAULT_MODEL = OPERATOR_TEXT_MODEL
 
 export type HamzziReplyContext = {
   profile: {
