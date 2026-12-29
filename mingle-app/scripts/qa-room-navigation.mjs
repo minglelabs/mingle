@@ -65,7 +65,8 @@ function room(id, title, minutesAgo) {
 }
 const LISTED = [room('roomA', 'Alpha', 1), room('roomB', 'Bravo', 2), room('roomC', 'Charlie', 3)]
 // Zulu is not in the list: a first message from someone new.
-const KNOWN = [...LISTED, room('roomZ', 'Zulu', 4)]
+// A voice room is on the voice tab, never in the chat list.
+const KNOWN = [...LISTED, { ...room('roomV', 'Victor', 5), isPublic: true, isVoiceRoom: true }, room('roomZ', 'Zulu', 4)]
 const FOLLOWER_PATH = '/en/users/user_new'
 const FOLLOWER_SURFACE = '[role=dialog][aria-label="Nina"]'
 const FOLLOWER = {
@@ -654,6 +655,26 @@ const checks = {
     await sleep(500)
     await phone.push(FOLLOWER_PATH)
     await phone.page.waitForURL((url) => url.pathname === FOLLOWER_PATH, { timeout: 15_000 })
+    phone.asked.pages = 0
+  },
+  // The app tells its version in the first address only; without it a voice room was a plain chat.
+  'a voice room keeps its stage when its page is loaded again': async (phone) => {
+    const stage = (when) => phone.page.locator('[data-qa="voice-room-stage"]').filter({ visible: true }).first()
+      .waitFor({ timeout: 20_000 }).catch(() => { throw new Error(`${when}: no stage, only the chat`) })
+    await phone.openList()
+    await phone.push(roomPath('roomV'))
+    await stage('opened')
+    await sleep(1000)
+    // As on the phone: a screen on the way had dropped the rest of the address,
+    // and iOS had thrown the page away with its sessionStorage.
+    await phone.page.evaluate((path) => {
+      sessionStorage.clear()
+      history.replaceState(history.state, '', path)
+      location.reload()
+    }, roomPath('roomV'))
+    await sleep(1000)
+    await phone.page.locator('[data-qa="live-demo-root"]').filter({ visible: true }).first().waitFor({ timeout: 25_000 })
+    await stage('loaded again')
     phone.asked.pages = 0
   },
   'an incoming call is seen inside a room': async (phone) => {
