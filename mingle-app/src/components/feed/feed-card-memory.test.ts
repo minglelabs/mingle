@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { feedCopy } from "@/i18n/feed-copy";
 import type { FeedPostDto } from "@/lib/feed-post-dto";
 import FeedPostCard, { type FeedPostCardProps } from "./feed-post-card";
-import FeedPostView, { FeedPostPlaceholder, clampPhotoIndex } from "./feed-post-view";
+import FeedPostView, { FeedPostPlaceholder, clampPhotoIndex, photoRowIndex, photoRowScrollLeft } from "./feed-post-view";
 import { createFeedCardMemory, type FeedPostMemory } from "./feed-card-memory";
 import { restoreTranslateState, seedTranslateState } from "./use-feed-translate";
 
@@ -189,6 +189,15 @@ describe("a card mounted again after swiping back", () => {
     expect(clampPhotoIndex(-1, 3)).toBe(0);
     expect(clampPhotoIndex(Number.NaN, 3)).toBe(0);
     expect(clampPhotoIndex(1, 0)).toBe(0);
+  });
+
+  it("reads and sets the photo on screen in a right-to-left row too, where the scroll position counts down", () => {
+    expect(photoRowScrollLeft(2, 390, "ltr")).toBe(780);
+    expect(photoRowScrollLeft(2, 390, "rtl")).toBe(-780);
+    for (const at of [780, -780, -771.4]) expect(photoRowIndex(at, 390, 3)).toBe(2);
+    expect(photoRowIndex(0, 390, 3)).toBe(0);
+    expect(photoRowIndex(-5000, 390, 3)).toBe(2);
+    expect(photoRowIndex(0, 0, 3)).toBe(0);
   });
 });
 

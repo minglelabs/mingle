@@ -576,6 +576,16 @@ export function clampPhotoIndex(index: number, count: number): number {
   return Math.min(count - 1, Math.max(0, Math.round(index)));
 }
 
+/** The scroll position that shows photo `index`: a right-to-left row counts down from 0. */
+export function photoRowScrollLeft(index: number, width: number, direction: string): number {
+  return (direction === "rtl" ? -1 : 1) * index * width;
+}
+
+/** The photo on screen at a scroll position, in either reading direction. */
+export function photoRowIndex(scrollLeft: number, width: number, count: number): number {
+  return clampPhotoIndex(Math.round(Math.abs(scrollLeft) / Math.max(1, width)), count);
+}
+
 /**
  * The photos of a post side by side, one per screen: a native horizontal
  * scroll with snapping, so a sideways swipe moves between photos while a
@@ -601,7 +611,7 @@ function PhotoCarousel({
   const decodeRef = useDecodeAheadRef(decodeImage);
   useLayoutEffect(() => {
     const el = scrollerRef.current;
-    if (el && startIndex > 0) el.scrollLeft = startIndex * el.clientWidth;
+    if (el && startIndex > 0) el.scrollLeft = photoRowScrollLeft(startIndex, el.clientWidth, getComputedStyle(el).direction);
   }, [startIndex]);
   return (
     <>
@@ -611,7 +621,7 @@ function PhotoCarousel({
         data-feed-carousel
         onScroll={(e) => {
           const el = e.currentTarget;
-          const next = Math.min(images.length - 1, Math.max(0, Math.round(el.scrollLeft / Math.max(1, el.clientWidth))));
+          const next = photoRowIndex(el.scrollLeft, el.clientWidth, images.length);
           if (next === index) return;
           setIndex(next);
           onIndexChange?.(next);
