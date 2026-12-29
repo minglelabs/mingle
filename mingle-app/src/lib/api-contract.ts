@@ -1,3 +1,5 @@
+import { NATIVE_QUERY_STORAGE_KEY } from './native-query-recovery'
+
 const DEFAULT_API_NAMESPACE = ''
 const DEFAULT_API_NAMESPACE_BY_RELEASE_TARGET = {
   v1_1_0: {
@@ -152,6 +154,23 @@ function readApiNamespaceFromLocation(): string | null {
   }
 }
 
+/**
+ * Inside the app, when the address does not say which version it is and the
+ * page was not loaded again with it (native-query-recovery.ts keeps the app's
+ * parameters, and gives up on a second load within seconds): what it kept.
+ * Without this the app was taken for one before 2.5.0, with no voice talk.
+ */
+function recallAppNamespace(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    if (!(window as unknown as { ReactNativeWebView?: unknown }).ReactNativeWebView) return null
+    const kept = new URLSearchParams(window.localStorage.getItem(NATIVE_QUERY_STORAGE_KEY) ?? '')
+    return parseAllowedApiNamespace(kept.get('apiNamespace') ?? '')
+  } catch {
+    return null
+  }
+}
+
 function normalizeReleaseTarget(raw: string): string {
   return raw.trim().toLowerCase()
 }
@@ -195,7 +214,7 @@ function resolveReleaseTargetDefaultApiNamespace(): string {
 }
 
 const envNamespace = parseAllowedApiNamespace(process.env.NEXT_PUBLIC_API_NAMESPACE || '')
-const queryNamespace = readApiNamespaceFromLocation()
+const queryNamespace = readApiNamespaceFromLocation() ?? recallAppNamespace()
 const releaseTargetNamespace = parseAllowedApiNamespace(resolveReleaseTargetDefaultApiNamespace())
 
 export const clientApiNamespace = queryNamespace || envNamespace || releaseTargetNamespace || DEFAULT_API_NAMESPACE

@@ -6937,3 +6937,15 @@ Owner: "실 사용자간 대화량도 보여줘. 근데 사용량/성능에서 �
   interpreting are out. "답장 있음" is the part in rooms where at least two members have written.
 - Read room by room through the index. The first version read the whole message table (1.6 million rows, 14 s), which is what took
   production down in November; found from the query plan before release. One reading is shared for 10 minutes.
+
+## 2026-12-29-voice-room-plain-chat-again
+
+- Owner, with a screenshot of the always-open voice room drawn as a plain chat: "야 이거 보이스룸 왜 또 이렇게 나와? 상단에 보이스톡
+  패널이랑 그런거 다 떠야되는데;; 에러맞지?"
+- The app says which version it is only in the address it starts with. When a page is loaded anew from an address without it, the page
+  took the app for one before 2.5.0, which has no voice talk: no stage, no call button, no joining. That phone's requests for the room
+  went out without the version.
+- Since #1136 (2026-12-24) the first script of a page puts the parameters back, but it kept them in sessionStorage only, and that was
+  gone. They are kept in localStorage too, and `clientApiNamespace` reads them there when the address still lacks them.
+- `scripts/qa-room-navigation.mjs` has the check "a voice room keeps its stage when its page is loaded again" (it failed on production
+  before this, in WebKit and Chrome).

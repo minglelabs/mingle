@@ -3,14 +3,17 @@ import { NATIVE_QUERY_RECOVERY_SCRIPT } from './native-query-recovery'
 
 const APP = 'nativeStt=1&nativeUi=1&nativeAuth=1&apiNamespace=ios%2Fv2.6.5&nativeClientVersion=2.6.5&nativePlatform=ios'
 
+const storageOf = (map: Map<string, string>) => ({ getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => { map.set(key, value) } })
+
 /** Loads a page the way the web view does; returns the address it asks for instead, if any. */
-function load(href: string, storage: Map<string, string>, { inApp = true } = {}): string | null {
+function load(href: string, storage: Map<string, string>, { inApp = true, lasting = new Map<string, string>() } = {}): string | null {
   const url = new URL(href, 'https://app.example')
   let asked: string | null = null
   const window = {
     ...(inApp ? { ReactNativeWebView: { postMessage() {} } } : {}),
     location: { pathname: url.pathname, search: url.search, hash: url.hash, replace: (to: string) => { asked = to } },
-    sessionStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => { storage.set(key, value) } },
+    sessionStorage: storageOf(storage),
+    localStorage: storageOf(lasting),
   }
   new Function('window', NATIVE_QUERY_RECOVERY_SCRIPT)(window)
   return asked
@@ -29,6 +32,14 @@ describe('the app stays the app when a page loads anew', () => {
     expect(to.searchParams.get('nativeUi')).toBe('1')
     expect(to.searchParams.has('nativeTabRoot')).toBe(false)
     expect(load(asked ?? '', storage)).toBeNull()
+  })
+
+  // Owner, 2026-12-29: a voice room was a plain chat, hours after the app had started.
+  it('still knows the parameters when iOS has thrown sessionStorage away', () => {
+    const lasting = new Map<string, string>()
+    load(`/ko/feed?${APP}`, new Map(), { lasting })
+    const asked = load('/ko/conversations?conversation=room1', new Map(), { lasting })
+    expect(new URL(asked ?? '', 'https://app.example').searchParams.get('apiNamespace')).toBe('ios/v2.6.5')
   })
 
   it('does not loop when a redirect drops them again', () => {
