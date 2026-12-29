@@ -28,6 +28,7 @@ const COUNTS = [
   { key: 'commenters', label: '댓글' },
   { key: 'profileVisits', label: '프로필 방문' },
   { key: 'follows', label: '팔로우' },
+  { key: 'exits', label: '탈퇴 직행' },
 ] as const
 
 /** The posts staff chose to be seen first, best first, by what the people who saw them did. */
@@ -53,7 +54,7 @@ export default async function TopPostsPage({ searchParams }: { searchParams: Pro
       <Link href="/admin/feed" className="text-sm font-medium text-sky-700">피드로</Link>
       <h1 className="mt-1 text-xl font-bold text-slate-900">상위 노출 성과</h1>
       <p className="mt-1 text-sm leading-6 text-slate-500">
-        상위 노출에 넣은 뒤 처음 본 실사용자만 셉니다. 점수는 100명이 봤을 때의 반응이고 팔로우 4점, 프로필 방문과 댓글 2점, 좋아요 1점입니다. {TOP_POST_MIN_VIEWS}명 넘게 본 글끼리 비교하세요.
+        상위 노출에 넣은 뒤 처음 본 실사용자만 셉니다. 점수는 100명이 봤을 때의 반응이고 팔로우 4점, 프로필 방문과 댓글 2점, 좋아요 1점입니다. 탈퇴 직행은 이 글을 마지막으로 보고 30분 안에 탈퇴나 휴면을 신청한 사람이고 점수에는 넣지 않습니다. {TOP_POST_MIN_VIEWS}명 넘게 본 글끼리 비교하세요.
       </p>
 
       <nav className="mt-3 flex gap-2" aria-label="누구에게 보이는 글인지">
@@ -99,7 +100,7 @@ export default async function TopPostsPage({ searchParams }: { searchParams: Pro
                     <span className="font-semibold tabular-nums">{score === null ? '-' : `${score.toFixed(0)}점`}</span>
                     <span className="ml-2 text-xs tabular-nums text-slate-500">{result.views}명이 봄{few ? ' (아직 적음)' : ''}</span>
                   </p>
-                  <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-slate-600 sm:grid-cols-4">
+                  <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-slate-600 sm:grid-cols-5">
                     {COUNTS.map(({ key, label }) => (
                       <div key={key} className="flex gap-1">
                         <dt>{label}</dt>

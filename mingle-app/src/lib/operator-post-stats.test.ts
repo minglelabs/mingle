@@ -43,15 +43,15 @@ describe('operator post stats rates', () => {
 
   it('sums every count column', () => {
     const total = sumOperatorPostStats([
-      { views: 10, likes: 1, comments: 2, follows: 3, profileVisits: 4, messages: 5 },
-      { views: 20, likes: 2, comments: 0, follows: 1, profileVisits: 0, messages: 1 },
+      { views: 10, likes: 1, comments: 2, follows: 3, profileVisits: 4, messages: 5, exits: 2 },
+      { views: 20, likes: 2, comments: 0, follows: 1, profileVisits: 0, messages: 1, exits: 1 },
     ])
-    expect(total).toEqual({ views: 30, likes: 3, comments: 2, follows: 4, profileVisits: 4, messages: 6 })
+    expect(total).toEqual({ views: 30, likes: 3, comments: 2, follows: 4, profileVisits: 4, messages: 6, exits: 3 })
     expect(sumOperatorPostStats([])).toEqual(EMPTY_OPERATOR_POST_STATS)
   })
 
   it('lists views first and rates every other count', () => {
-    expect(OPERATOR_POST_STAT_KEYS).toEqual(['views', 'likes', 'comments', 'follows', 'profileVisits', 'messages'])
+    expect(OPERATOR_POST_STAT_KEYS).toEqual(['views', 'likes', 'comments', 'follows', 'profileVisits', 'messages', 'exits'])
     expect(OPERATOR_POST_RATE_KEYS).not.toContain('views')
   })
 })

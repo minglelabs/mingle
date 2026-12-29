@@ -3,6 +3,10 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 
 const { queryRaw, findMany } = vi.hoisted(() => ({ queryRaw: vi.fn(), findMany: vi.fn() }));
+vi.mock("@/server/direct-exits", async (original) => ({
+  ...(await original<object>()),
+  loadDirectExits: async () => [{ kind: "post", targetId: "p2" }],
+}));
 vi.mock("@/lib/prisma", () => ({ prisma: { $queryRaw: queryRaw, post: { findMany } } }));
 
 import type { OperatorPostStatKey } from "@/lib/operator-post-stats";
@@ -29,25 +33,26 @@ function listRow(postId: string, views: number, follows: number, publishedAt: st
     snippet: `post ${postId}`,
     photoCount: 0,
     publishedAt,
-    stats: { views, likes: 0, comments: 0, follows, profileVisits: 0, messages: 0 },
+    stats: { views, likes: 0, comments: 0, follows, profileVisits: 0, messages: 0, exits: 0 },
   };
 }
 
 describe("operator post stats in the admin tool", () => {
   it("shows every count and its share of the views", () => {
     const html = renderToString(createElement(OperatorPostStatsRow, {
-      stats: { views: 200, likes: 30, comments: 5, follows: 4, profileVisits: 12, messages: 1 },
+      stats: { views: 200, likes: 30, comments: 5, follows: 4, profileVisits: 12, messages: 1, exits: 2 },
     }));
-    for (const label of ["조회", "좋아요", "댓글", "팔로우", "프로필 방문", "메시지"]) expect(html).toContain(label);
+    for (const label of ["조회", "좋아요", "댓글", "팔로우", "프로필 방문", "메시지", "탈퇴 직행"]) expect(html).toContain(label);
     expect(html).toContain("15%"); // likes
     expect(html).toContain("2.5%"); // comments
     expect(html).toContain("6%"); // profile visits
     expect(html).toContain("0.5%"); // messages
+    expect(html).toContain("1%"); // asked to leave right after it
   });
 
   it("shows a dash instead of a rate without views, and nothing without stats", () => {
     const html = renderToString(createElement(OperatorPostStatsRow, {
-      stats: { views: 0, likes: 0, comments: 0, follows: 0, profileVisits: 1, messages: 0 },
+      stats: { views: 0, likes: 0, comments: 0, follows: 0, profileVisits: 1, messages: 0, exits: 0 },
     }));
     expect(html).toContain("-");
     expect(html).not.toContain("%");
@@ -57,7 +62,7 @@ describe("operator post stats in the admin tool", () => {
   it("totals the range with rates over the summed views", async () => {
     const totals = Promise.resolve({
       postCount: 3,
-      totals: { views: 1000, likes: 80, comments: 10, follows: 25, profileVisits: 40, messages: 5 },
+      totals: { views: 1000, likes: 80, comments: 10, follows: 25, profileVisits: 40, messages: 5, exits: 0 },
     });
     const tile = async (statKey: OperatorPostStatKey) =>
       renderToString(await OperatorPostStatTile({ statKey, totalsPromise: totals }));
@@ -94,7 +99,7 @@ describe("operator post stats in the admin tool", () => {
     releaseCandidates([]);
     await expect(load.totals).resolves.toEqual({
       postCount: 2,
-      totals: { views: 40, likes: 2, comments: 1, follows: 0, profileVisits: 4, messages: 0 },
+      totals: { views: 40, likes: 2, comments: 1, follows: 0, profileVisits: 4, messages: 0, exits: 1 },
     });
     await expect(load.dashboard).resolves.toMatchObject({ postCount: 2 });
   });

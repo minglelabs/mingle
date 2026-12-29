@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { sumOperatorPostStats, type OperatorPostStats } from '@/lib/operator-post-stats'
+import { countDirectExits, loadDirectExits, type DirectExit } from '../direct-exits'
 import { ATTRIBUTION_WINDOW_MS, countConversions, type ConversionCandidateRow } from './attribution'
 
 /**
@@ -152,7 +153,7 @@ export type OperatorPostStatsRecord = {
   stats: OperatorPostStats
 }
 
-/** The stats that come from the counts query alone; follows and messages also need the attribution query. */
+/** The stats that come from the counts query alone; follows and messages also need the attribution query, exits the list of them. */
 export const OPERATOR_POST_COUNT_STAT_KEYS = ['views', 'likes', 'comments', 'profileVisits'] as const
 export type OperatorPostCountStatKey = (typeof OPERATOR_POST_COUNT_STAT_KEYS)[number]
 
@@ -165,7 +166,8 @@ function countStatsOf(row: CountRow): Pick<OperatorPostStats, OperatorPostCountS
   }
 }
 
-function combineOperatorPostStats(counts: readonly CountRow[], candidates: readonly ConversionCandidateRow[]): OperatorPostStatsRecord[] {
+function combineOperatorPostStats(counts: readonly CountRow[], candidates: readonly ConversionCandidateRow[], directExits: readonly DirectExit[]): OperatorPostStatsRecord[] {
+  const exits = countDirectExits(directExits, 'post')
   const conversions = countConversions(candidates, counts.map((row) => row.postId))
   return counts.map((row) => {
     const counted = countStatsOf(row)
@@ -181,6 +183,7 @@ function combineOperatorPostStats(counts: readonly CountRow[], candidates: reado
         follows: credited?.follows ?? 0,
         profileVisits: counted.profileVisits,
         messages: credited?.messages ?? 0,
+        exits: exits.get(row.postId) ?? 0,
       },
     }
   })
@@ -188,8 +191,8 @@ function combineOperatorPostStats(counts: readonly CountRow[], candidates: reado
 
 async function queryOperatorPostStats(target: OperatorPostStatsTarget): Promise<OperatorPostStatsRecord[]> {
   if ('postIds' in target && target.postIds.length === 0) return []
-  const [counts, candidates] = await Promise.all([queryCounts(target), queryConversionCandidates(target)])
-  return combineOperatorPostStats(counts, candidates)
+  const [counts, candidates, exits] = await Promise.all([queryCounts(target), queryConversionCandidates(target), loadDirectExits()])
+  return combineOperatorPostStats(counts, candidates, exits)
 }
 
 /** Stats by post id, for the operator posts among `target` (other ids are absent). */
@@ -252,7 +255,7 @@ export type OperatorPostStatsTotals<K extends keyof OperatorPostStats = keyof Op
 export type OperatorPostStatsDashboardLoad = {
   /** The post count, views, likes, comments and profile visits: the counts query alone. */
   countTotals: Promise<OperatorPostStatsTotals<OperatorPostCountStatKey>>
-  /** Every stat summed, follows and messages included: both queries. */
+  /** Every stat summed, follows, messages and exits included: every query. */
   totals: Promise<OperatorPostStatsTotals>
   /** Totals and the most viewed posts with their details, for the table. */
   dashboard: Promise<OperatorPostStatsDashboard>
@@ -264,8 +267,8 @@ export function startOperatorPostStatsDashboardLoad(
 ): OperatorPostStatsDashboardLoad {
   const target = { publishedFrom: range.rangeStart, publishedTo: range.rangeEnd }
   const counts = queryCounts(target)
-  const records = Promise.all([counts, queryConversionCandidates(target)])
-    .then(([countRows, candidates]) => combineOperatorPostStats(countRows, candidates))
+  const records = Promise.all([counts, queryConversionCandidates(target), loadDirectExits()])
+    .then(([countRows, candidates, exits]) => combineOperatorPostStats(countRows, candidates, exits))
   const load: OperatorPostStatsDashboardLoad = {
     countTotals: counts.then((rows) => {
       const totals = { views: 0, likes: 0, comments: 0, profileVisits: 0 }

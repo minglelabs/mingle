@@ -1,5 +1,6 @@
 import type { AdminDashboardDateRange } from "@/lib/admin-dashboard-metrics";
 import { prisma } from "@/lib/prisma";
+import { countDirectExits, loadDirectExits } from "@/server/direct-exits";
 
 /** Rooms shown on the dashboard's 대화방 tab: the newest ones made in the range. */
 export const ADMIN_ROOM_LIST_LIMIT = 100;
@@ -29,6 +30,8 @@ export type AdminRoomListRow = {
   pendingInviteeCount: number;
   messageCount: number;
   sttSeconds: number;
+  /** People who asked to delete or deactivate their account right after this room. */
+  exits: number;
   lastMessageAt: string | null;
   /** Days (UTC) with a message other than the day it was made: "used again on another day". */
   usedOnLaterDay: boolean;
@@ -103,6 +106,8 @@ export async function loadAdminRoomList(range: AdminDashboardDateRange): Promise
   const page = rooms.slice(0, ADMIN_ROOM_LIST_LIMIT);
   if (page.length === 0) return { rows: [], truncated: false };
 
+  const exitsLoad = loadDirectExits();
+  exitsLoad.catch(() => undefined);
   const messageRows = await prisma.appMessage.groupBy({
     by: ["sessionKey"],
     where: { sessionKey: { in: page.map((room) => room.sessionKey) } },
@@ -110,6 +115,7 @@ export async function loadAdminRoomList(range: AdminDashboardDateRange): Promise
     _sum: { sttDurationMs: true },
     _max: { createdAt: true },
   });
+  const exits = countDirectExits(await exitsLoad, "room");
   const bySessionKey = new Map(messageRows.map((row) => [row.sessionKey ?? "", row]));
 
   const rows = page.map((room): AdminRoomListRow => {
@@ -129,6 +135,7 @@ export async function loadAdminRoomList(range: AdminDashboardDateRange): Promise
       pendingInviteeCount: room.pendingInviteeUserIds.length,
       messageCount: stats?._count._all ?? 0,
       sttSeconds: Math.round((stats?._sum.sttDurationMs ?? 0) / 1_000),
+      exits: exits.get(room.id) ?? 0,
       lastMessageAt: lastMessageAt ? lastMessageAt.toISOString() : null,
       usedOnLaterDay: lastMessageAt !== null && utcDayKey(lastMessageAt) > utcDayKey(room.createdAt),
     };

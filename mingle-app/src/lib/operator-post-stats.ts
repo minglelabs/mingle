@@ -21,12 +21,14 @@ export type OperatorPostStats = {
   profileVisits: number
   /** People whose first message to the author is credited to this post. */
   messages: number
+  /** People who asked to delete or deactivate their account right after seeing the post (`src/server/direct-exits.ts`). */
+  exits: number
   /** Which engine drew the operator post's photo (staff only; absent without a drawn photo). */
   photoEngine?: 'chatgpt' | 'seedream'
 }
 
 /** The counts shown as a share of the views, in display order. */
-export const OPERATOR_POST_RATE_KEYS = ['likes', 'comments', 'follows', 'profileVisits', 'messages'] as const
+export const OPERATOR_POST_RATE_KEYS = ['likes', 'comments', 'follows', 'profileVisits', 'messages', 'exits'] as const
 
 export type OperatorPostRateKey = (typeof OPERATOR_POST_RATE_KEYS)[number]
 
@@ -42,6 +44,7 @@ export const EMPTY_OPERATOR_POST_STATS: OperatorPostStats = Object.freeze({
   follows: 0,
   profileVisits: 0,
   messages: 0,
+  exits: 0,
 })
 
 /** `count / views` (0..), or null without views. Not capped at 1. */
