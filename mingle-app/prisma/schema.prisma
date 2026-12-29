@@ -39,6 +39,9 @@ model User {
   /// A woman's choice (owner, 2026-11-25): men cannot open a new 1:1 room
   /// with her. Rooms that already exist, and her writing first, are untouched.
   blockMaleDms                 Boolean   @default(false) @map("block_male_dms")
+  /// Left the explore tab (owner, 2026-12-29): not listed there, and sees
+  /// nobody there either. Search, posts and chats are untouched.
+  exploreHidden                Boolean   @default(false) @map("explore_hidden")
   /// Dormant (owner, 2026-11-25; src/server/dormancy.ts): the account had no
   /// profile photo. Left out of explore, and its owner sees only the dormant
   /// screen until a photo is added and the face check passed. Null: awake.

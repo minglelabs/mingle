@@ -3,6 +3,7 @@
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
 import { X } from "lucide-react";
 import { useState } from "react";
+import { ExploreVisibilitySwitch } from "@/components/explore/explore-visibility";
 import type { PeopleSafetyCopy } from "@/i18n/people-safety-copy";
 import { PRIMARY_UI_LOCALES } from "@/i18n/mingle-locales";
 import { getSttLanguageDisplayName } from "@/lib/stt-languages";
@@ -93,6 +94,8 @@ export default function ExploreFilterSheet({
   // The app's ad banner draws above the page: none while the sheet is open.
   useNativeBannerSuppression();
   const [draft, setDraft] = useState<ExploreFilters>(value);
+  // The sheet opens only for someone who is on the explore tab.
+  const [exploreHidden, setExploreHidden] = useState(false);
   const genders: Array<{ key: ExploreFilters["gender"]; label: string }> = [
     { key: null, label: copy.filterAll },
     { key: "female", label: copy.filterWomen },
@@ -102,7 +105,7 @@ export default function ExploreFilterSheet({
     <div className="fixed inset-0 z-[230] flex items-end bg-slate-950/40" role="dialog" aria-modal="true" aria-label={copy.filterTitle} onClick={onClose}>
       <div
         data-qa="explore-filter-sheet"
-        className="w-full rounded-t-[1.6rem] bg-white px-5 pt-4"
+        className="max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-[1.6rem] bg-white px-5 pt-4"
         style={{ paddingBottom: "max(20px, calc(env(safe-area-inset-bottom, 0px) + 12px))" }}
         onClick={(event) => event.stopPropagation()}
       >
@@ -197,6 +200,9 @@ export default function ExploreFilterSheet({
             {copy.filterApply}
           </button>
         </div>
+
+        {/* Not a filter: saved at once, so it sits apart, under the buttons (owner, 2026-12-29). */}
+        <ExploreVisibilitySwitch locale={locale} hidden={exploreHidden} onChange={setExploreHidden} className="mt-5 border-t border-gray-100 pt-4" />
       </div>
     </div>
   );

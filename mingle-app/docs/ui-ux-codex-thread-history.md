@@ -6774,3 +6774,10 @@ Owner: "지금 클로드코드로 홍보용 SNS 댓글 달듯이 해시챗(이�
 - `scripts/operator-writer.mjs` (start / answer / next) finds the comments, replies under posts and posts that are due; the Claude Code session writes them; the app's own code does the checks, translation, notification and review queue.
 - While that task ran in the last 150 minutes the server waits 150 minutes before writing a due comment itself; posts are left to it for 26 hours. When the task stops, the server (Haiku 5.5) takes over by itself.
 - 1:1 chat replies and Hamzzi stay on the API: they are due within minutes, and Anthropic's terms want an API key for a product's answers to its users.
+
+## 2026-12-29 — Leaving the explore tab without going dormant
+
+Owner: "탐색탭에 노출되고 싶지 않아하는 유저들이 좀 있어서, 그 유저들은 탐색탭이나, 마이페이지의 햄버거메뉴에서 설정을 통해 휴면하지 않아도 노출 그만하기 선택할 수 있게 해줘. 디폴트는 노출되는 거로. 대신 노출 끄는 순간 본인도 탐색은 검색밖에 못해 마찬가지로."
+
+- Switch "탐색에 내 프로필 보이기" (`User.exploreHidden`, on for everyone by default) in the My page menu and at the bottom of the explore filter sheet; saved at once.
+- Off: the person is on nobody's explore list, and their own explore tab shows no list, only why, "다시 보이기" and search. Search by name or ID, posts, comments, chats and the profile page stay as they were, for both sides.

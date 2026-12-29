@@ -60,6 +60,8 @@ type PrivateProfileResponse = UserProfile & {
   birthDate?: string | null;
   /** Only on the account's own profile: men cannot open a new 1:1 room with her. */
   blockMaleDms?: boolean;
+  /** Only on the account's own profile: left the explore tab. */
+  exploreHidden?: boolean;
   dormant?: boolean;
 };
 
@@ -237,12 +239,13 @@ export async function GET() {
 
   const privateFields = await prisma.user.findUnique({
     where: { id: userId },
-    select: { birthDate: true, blockMaleDms: true, dormantAt: true, isOperator: true, isOfficial: true, email: true, phoneE164: true },
+    select: { birthDate: true, blockMaleDms: true, exploreHidden: true, dormantAt: true, isOperator: true, isOfficial: true, email: true, phoneE164: true },
   });
   return profileResponse({
     ...profile,
     birthDate: serializePrivateBirthDate(privateFields?.birthDate),
     blockMaleDms: privateFields?.blockMaleDms === true,
+    exploreHidden: privateFields?.exploreHidden === true,
     // Dormant account (src/server/dormancy.ts): the app shows only the wake-up screen.
     dormant: privateFields ? isDormantAccount(privateFields) : false,
   });
@@ -283,6 +286,7 @@ export async function PATCH(request: NextRequest) {
     gender?: ProfileGender | null;
     heightCm?: number | null;
     blockMaleDms?: boolean;
+    exploreHidden?: boolean;
     socialLinks?: Prisma.InputJsonValue | typeof Prisma.DbNull;
     discoverySource?: DiscoverySource | null;
     usagePurpose?: UsagePurpose | null;
@@ -524,6 +528,13 @@ export async function PATCH(request: NextRequest) {
     data.blockMaleDms = body.blockMaleDms;
   }
 
+  if (Object.prototype.hasOwnProperty.call(body, "exploreHidden")) {
+    if (typeof body.exploreHidden !== "boolean") {
+      return NextResponse.json({ error: "invalid_explore_hidden" }, { status: 400 });
+    }
+    data.exploreHidden = body.exploreHidden;
+  }
+
   if (Object.prototype.hasOwnProperty.call(body, "discoverySource")) {
     if (body.discoverySource === null) {
       data.discoverySource = null;
@@ -626,7 +637,7 @@ export async function PATCH(request: NextRequest) {
     if (versionId) after(() => runBioVersion(versionId));
     const privateFields = await prisma.user.findUnique({
       where: { id: userId },
-      select: { birthDate: true, blockMaleDms: true },
+      select: { birthDate: true, blockMaleDms: true, exploreHidden: true },
     });
 
     // Google and Apple sign-ups: the welcome may still be on its way.
@@ -660,6 +671,7 @@ export async function PATCH(request: NextRequest) {
       bioDraft: updated.bio,
       birthDate: serializePrivateBirthDate(privateFields?.birthDate),
       blockMaleDms: privateFields?.blockMaleDms === true,
+      exploreHidden: privateFields?.exploreHidden === true,
     });
   } catch (error) {
     if (isHandleUniqueViolation(error)) {

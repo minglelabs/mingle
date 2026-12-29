@@ -1,5 +1,6 @@
 "use client";
 
+import { ExploreVisibilitySwitch } from "@/components/explore/explore-visibility";
 import AdBannerPositionSetting from "@/components/account/ad-banner-position-setting";
 import { checkPhotoForFace } from "@/lib/native-face-check";
 import BottomTabBar, { buildNativeAwareTabPath } from "@/components/bottom-tab-bar";
@@ -400,6 +401,8 @@ function ProfileSettingsPanel({
   defaultFeedbackEmail,
   open,
   sessionStatus,
+  exploreHidden,
+  onExploreHiddenChange,
 }: {
   dictionary: AppDictionary;
   locale: AppLocale;
@@ -416,6 +419,8 @@ function ProfileSettingsPanel({
   defaultFeedbackEmail?: string;
   open: boolean;
   sessionStatus: SessionStatus;
+  exploreHidden: boolean;
+  onExploreHiddenChange: (hidden: boolean) => void;
 }) {
   // 전화번호 인증 from the menu (owner, 2026-11-25): the number on the account,
   // read when the menu opens; the sheet offers +82 only until worldwide SMS exists.
@@ -1133,6 +1138,12 @@ function ProfileSettingsPanel({
                 <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 text-gray-400" aria-hidden="true" />
               </button>
             </div>
+            {/* On the explore tab or not, without going dormant (owner, 2026-12-29). */}
+            {sessionStatus === "authenticated" ? (
+              <div className="mt-4 rounded-2xl border border-gray-100 bg-white">
+                <ExploreVisibilitySwitch locale={locale} hidden={exploreHidden} onChange={onExploreHiddenChange} className="px-4 py-4" />
+              </div>
+            ) : null}
             <EarphoneMicrophoneSettingControl
               copy={resolveLivePhoneDemoEarphoneModeCopy(locale)}
               renderRow={({ valueLabel, open }) => (
@@ -2403,6 +2414,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
           faceVerified: data.faceVerified === true,
           memberNumber: typeof data.memberNumber === "number" ? data.memberNumber : null,
           blockMaleDms: data.blockMaleDms === true,
+          exploreHidden: data.exploreHidden === true,
           socialLinks: sanitizeSocialLinks(data.socialLinks),
         });
       })
@@ -2744,6 +2756,8 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         defaultFeedbackEmail={session?.user?.email ?? ""}
         open={showProfileSettings}
         sessionStatus={sessionStatus}
+        exploreHidden={profile.exploreHidden === true}
+        onExploreHiddenChange={(exploreHidden) => setProfile((current) => ({ ...current, exploreHidden }))}
       />
       <ProfileShareScreen
         dictionary={dictionary}

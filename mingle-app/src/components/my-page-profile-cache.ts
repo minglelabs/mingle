@@ -40,6 +40,7 @@ export type MyPageProfileRecord = {
   memberNumber?: number | null;
   /** A woman's "no new chats from men". */
   blockMaleDms?: boolean;
+  exploreHidden?: boolean;
   /** Own SNS handles shown as icons (src/lib/social-links.ts). */
   socialLinks?: SocialLinks;
 };
@@ -163,6 +164,7 @@ function normalizePersistedRecord(value: unknown, now = Date.now()): MyPageProfi
     ...(profile.isOfficial ? { isOfficial: true } : {}),
     memberNumber: optionalCount(profile.memberNumber),
     ...(profile.blockMaleDms === true ? { blockMaleDms: true } : {}),
+    ...(profile.exploreHidden === true ? { exploreHidden: true } : {}),
     socialLinks: sanitizeSocialLinks(profile.socialLinks),
   };
 }
@@ -224,6 +226,7 @@ export function writeMyPageProfileCache(userId: string, profile: MyPageProfileRe
       ...(profile.isOfficial ? { isOfficial: true } : {}),
       memberNumber: profile.memberNumber ?? null,
       ...(profile.blockMaleDms ? { blockMaleDms: true } : {}),
+      ...(profile.exploreHidden ? { exploreHidden: true } : {}),
       socialLinks: profile.socialLinks ?? {},
     },
   };
