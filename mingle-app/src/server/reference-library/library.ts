@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import sharp from 'sharp'
 import { prisma } from '@/lib/prisma'
+import { reserveExtraImages } from '@/server/operator-post-reserve/extra-images'
 import { deletePostImage, getPostImage, putPostImage } from '@/server/posts/post-image-storage'
 import type { ReferenceAttributes } from './classify'
 import { isSamePhoto, referenceFingerprint } from './fingerprint'
@@ -330,9 +331,13 @@ export async function releaseAbandonedReferences(now: Date = new Date()): Promis
     const lostDrawings = items.filter((item) => item.usedBy?.kind === 'post' && !item.usedBy.imageKey && now.getTime() - Date.parse(item.usedBy.at) > 60 * 60_000)
     const avatarUses = items.filter((item) => item.usedBy?.kind === 'avatar' && item.usedBy.userId !== 'pending' && settled(item.usedBy.at))
     if (!postUses.length && !avatarUses.length && !lostDrawings.length) return 0
-    const [rows, users] = await Promise.all([
+    const [rows, waiting, users] = await Promise.all([
       postUses.length
         ? prisma.operatorPostReserve.findMany({ where: { imageObjectKey: { in: postUses.map((item) => item.usedBy!.imageKey!) } }, select: { imageObjectKey: true, state: true, postId: true } })
+        : [],
+      // A redrawn photo staff can still go back to (이전 사진으로) keeps its library photo while the post waits.
+      postUses.length
+        ? prisma.operatorPostReserve.findMany({ where: { state: { in: ['review', 'regenerating'] }, previousImages: { not: Prisma.AnyNull } }, select: { state: true, previousImages: true } })
         : [],
       avatarUses.length
         ? prisma.user.findMany({ where: { id: { in: avatarUses.map((item) => item.usedBy!.userId) }, isDeleted: false }, select: { id: true, operatorAccount: { select: { avatarSpec: true, pendingAvatarSpec: true } } } })
@@ -344,6 +349,7 @@ export async function releaseAbandonedReferences(now: Date = new Date()): Promis
       ? (await prisma.post.findMany({ where: { id: { in: postIds }, isDeleted: true }, select: { id: true } })).map((post) => post.id)
       : [])
     const liveKeys = new Set(rows.filter((row) => row.state !== 'cancelled' && !(row.postId && deletedPosts.has(row.postId))).map((row) => row.imageObjectKey))
+    for (const row of waiting) for (const image of reserveExtraImages(row.previousImages)) liveKeys.add(image.objectKey)
     const fromLibrary = (spec: unknown) => {
       const attributes = spec && typeof spec === 'object' ? (spec as { attributes?: { source?: unknown } }).attributes : undefined
       return attributes?.source === 'reference_library'

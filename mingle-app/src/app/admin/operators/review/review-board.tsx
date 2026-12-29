@@ -10,7 +10,7 @@ import { OPERATOR_POST_STAT_KEYS, conversionRate, formatConversionRate, formatSt
 import { OPERATOR_POST_STAT_LABELS, OperatorPostStatsRow } from '../../_components/operator-post-stats-row'
 import { InfiniteMore } from '../../_components/infinite-more'
 import { loadMoreReview, loadNewestReview } from './actions'
-import { CalendarClock, Clock, ImageIcon, ImagePlus, Loader2, MessageSquarePlus, Pencil, Pin, PinOff, RefreshCw, Send, Sparkles, Trash2, X } from 'lucide-react'
+import { CalendarClock, Clock, Undo2, ImageIcon, ImagePlus, Loader2, MessageSquarePlus, Pencil, Pin, PinOff, RefreshCw, Send, Sparkles, Trash2, X } from 'lucide-react'
 import type { ReviewItem, ReviewPost, ReviewProfile, ReviewReference } from '@/server/operator-review/review'
 import { AdminButton, AdminCard, AdminChip, adminTextareaClassName } from '../../_components/ui'
 import LanguageFlag from '@/components/language-flag'
@@ -31,7 +31,7 @@ import { createPortal } from 'react-dom'
 import { PhotoMarkupEditor } from './photo-markup-editor'
 import { refreshInPlace } from '../../_components/refresh-in-place'
 
-type Action = 'publish' | 'delete' | 'regenerate' | 'draw' | 'redraw_photo' | 'redraw_reference'
+type Action = 'publish' | 'delete' | 'regenerate' | 'draw' | 'redraw_photo' | 'redraw_reference' | 'restore_photo'
 
 const STAFF_LANGUAGE = 'ko'
 
@@ -750,7 +750,7 @@ function PastStatsOverlay({ stats }: { stats: OperatorPostStats }) {
  * the persona and this photo go along); the speech-bubble button opens a
  * feedback box (text, and a pasted or picked photo) sent with the redo.
  */
-function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, engineToggle = true }: {
+function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, onRestore, engineToggle = true }: {
   drawing: boolean
   disabled: boolean
   /** The ChatGPT/Seedream switch (post photos only). */
@@ -758,6 +758,8 @@ function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, engi
   onRedo: (feedback: string, image: File | null) => void
   /** 레퍼런스로: redraw from an unused reference-library photo (its direction, this account's persona). */
   onRedoFromReference?: () => void
+  /** 이전 사진으로: back to the photo a redraw replaced (owner, 2026-12-29); given only when there is one. */
+  onRestore?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -782,6 +784,16 @@ function PhotoRedoOverlay({ drawing, disabled, onRedo, onRedoFromReference, engi
   return (
     <div className="relative mt-2">
       <div className="flex flex-wrap items-center gap-1.5">
+        {onRestore ? (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onRestore}
+            className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 active:bg-slate-100 disabled:opacity-50"
+          >
+            <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />이전 사진으로
+          </button>
+        ) : null}
         {onRedoFromReference ? (
           <button
             type="button"
@@ -1078,7 +1090,10 @@ function PostCard({ post: initial, at, pinned, fromReference, reference: initial
     setError(null)
     try {
       const result = await sendReview('post', post.id, action, feedback, image)
-      if ((action === 'regenerate' || action === 'draw' || action === 'redraw_photo' || action === 'redraw_reference') && result.post) setPost(result.post as ReviewPost)
+      if (action === 'restore_photo') {
+        setPost(result.post as ReviewPost)
+        setReference((result.reference as ReviewReference | null | undefined) ?? null)
+      } else if ((action === 'regenerate' || action === 'draw' || action === 'redraw_photo' || action === 'redraw_reference') && result.post) setPost(result.post as ReviewPost)
       else onDone()
     } catch (caught) {
       const detail = (caught as Error & { detail?: string }).detail
@@ -1229,21 +1244,23 @@ function PostCard({ post: initial, at, pinned, fromReference, reference: initial
         />
       ) : post.imageObjectKey ? (
         // With a reference photo: the drawn photo and the library photo it came from side by side, the same size (staff, 2026-11-29).
-        <div className={reference && !post.photoDrawing ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
-          <div className="relative min-w-0">
-            <div className="relative">
+        // The buttons run under both, so they never stretch the reference.
+        <div className="relative">
+          <div className={reference && !post.photoDrawing ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
+            <div className="relative min-w-0">
               <ReviewPhotos photos={photos} onEdited={post.scheduledAt ? undefined : saveEditedPhoto} />
               {pastStats && !post.photoDrawing ? <PastStatsOverlay stats={pastStats} /> : null}
             </div>
-            <PhotoRedoOverlay
-              drawing={post.photoDrawing}
-              disabled={busy !== null || working || Boolean(post.scheduledAt)}
-              onRedo={(feedback, image) => void handle('redraw_photo', feedback, image)}
-              onRedoFromReference={() => void handle('redraw_reference', '')}
-            />
+            {/* mt-2: level with the photo, which ReviewPhotos sets that far down. */}
+            {reference && !post.photoDrawing ? <ReferenceColumn reference={reference} className="mt-2" /> : null}
           </div>
-          {/* mt-2: level with the photo, which ReviewPhotos sets that far down. */}
-          {reference && !post.photoDrawing ? <ReferenceColumn reference={reference} className="mt-2" /> : null}
+          <PhotoRedoOverlay
+            drawing={post.photoDrawing}
+            disabled={busy !== null || working || Boolean(post.scheduledAt)}
+            onRedo={(feedback, image) => void handle('redraw_photo', feedback, image)}
+            onRedoFromReference={() => void handle('redraw_reference', '')}
+            onRestore={post.previousPhotos > 0 ? () => void handle('restore_photo', '') : undefined}
+          />
         </div>
       ) : post.photoDescription ? (
         // Where the photo will go: its description on white, so it is not read as the post text.
@@ -1369,16 +1386,18 @@ function ProfileCard({ profile, at, pinned, image, onImage, onApproved, onDelete
         </div>
       ) : null}
       {shownImage ? (
-        <div className={reference && !drawing ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
-        <div className="relative min-w-0">
-          <div className="relative">
-            <ZoomableImage src={shownImage} alt="프사" className="aspect-square max-h-[75svh] w-full rounded-xl bg-slate-100 object-cover" />
-            <PhotoEngineBadge id={shownImage} className="absolute left-2 top-2 z-[1]" />
-            {profile.primaryLanguages.length ? (
-              <div className="absolute bottom-2 left-2 flex gap-1 rounded-full bg-white/90 px-2 py-1 text-2xl leading-none shadow-sm">
-                {profile.primaryLanguages.map((code) => <LanguageFlag key={code} language={code} />)}
-              </div>
-            ) : null}
+        <div className="relative">
+          <div className={reference && !drawing ? 'grid grid-cols-2 items-stretch gap-2' : undefined}>
+            <div className="relative min-w-0">
+              <ZoomableImage src={shownImage} alt="프사" className="aspect-square max-h-[75svh] w-full rounded-xl bg-slate-100 object-cover" />
+              <PhotoEngineBadge id={shownImage} className="absolute left-2 top-2 z-[1]" />
+              {profile.primaryLanguages.length ? (
+                <div className="absolute bottom-2 left-2 flex gap-1 rounded-full bg-white/90 px-2 py-1 text-2xl leading-none shadow-sm">
+                  {profile.primaryLanguages.map((code) => <LanguageFlag key={code} language={code} />)}
+                </div>
+              ) : null}
+            </div>
+            {reference && !drawing ? <ReferenceColumn reference={reference} /> : null}
           </div>
           <PhotoRedoOverlay
             drawing={drawing}
@@ -1386,8 +1405,6 @@ function ProfileCard({ profile, at, pinned, image, onImage, onApproved, onDelete
             onRedo={(feedback, file) => void handle('regenerate', feedback, file)}
             onRedoFromReference={() => void handle('redraw_reference', '')}
           />
-        </div>
-          {reference && !drawing ? <ReferenceColumn reference={reference} /> : null}
         </div>
       ) : (
         <div className="flex justify-center py-6"><OperatorAvatar image={null} name={profile.name} size={160} /></div>

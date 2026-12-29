@@ -85,7 +85,7 @@ export async function POST(request: Request) {
   const kind = body?.kind
   const id = typeof body?.id === 'string' ? body.id.trim() : ''
   const action = parseReviewAction(body?.action)
-  if ((kind !== 'profile' && kind !== 'post') || !id || !action) return json({ error: 'invalid_request' }, 400)
+  if ((kind !== 'profile' && kind !== 'post') || !id || !action || (kind === 'profile' && action === 'restore_photo')) return json({ error: 'invalid_request' }, 400)
   const feedback = normalizeReviewFeedback(body?.feedback)
 
   const result = kind === 'profile'
