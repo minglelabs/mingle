@@ -62,6 +62,14 @@ describe("postGridReducer", () => {
     const second = postGridReducer(first, { type: "pageLoaded", append: true, posts: [post("b"), post("c")], cursor: null });
     expect(second.posts.map((p) => p.id)).toEqual(["a", "b", "c"]);
   });
+
+  it("ends when the feed starts over, not at an empty page or one with something new", () => {
+    const first = postGridReducer(initialPostGridState, { type: "pageLoaded", append: false, posts: [post("a"), post("b")], cursor: "c" });
+    const more = (posts: FeedPostDto[]) => postGridReducer(first, { type: "pageLoaded", append: true, posts, cursor: "d" });
+    expect(more([post("b"), post("a")])).toMatchObject({ posts: first.posts, cursor: null, status: "ready" });
+    expect(more([post("b"), post("new")]).cursor).toBe("d");
+    expect(more([]).cursor).toBe("d");
+  });
 });
 
 describe("planScrollRestore", () => {

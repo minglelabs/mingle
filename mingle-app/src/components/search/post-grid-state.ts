@@ -43,9 +43,14 @@ export function postGridReducer(state: PostGridState, action: PostGridAction): P
     case "pageLoaded": {
       if (!action.append) return { posts: action.posts, cursor: action.cursor, status: "ready", moreFailed: false };
       const seen = new Set(state.posts.map((post) => post.id));
+      const fresh = action.posts.filter((post) => !seen.has(post.id));
+      // The feed starts over after its last post and never says it has ended.
+      // A page of nothing but posts already here is that end: without this the
+      // grid asked on and on under a spinner (owner, 2026-12-29).
+      const startedOver = action.posts.length > 0 && fresh.length === 0;
       return {
-        posts: [...state.posts, ...action.posts.filter((post) => !seen.has(post.id))],
-        cursor: action.cursor,
+        posts: [...state.posts, ...fresh],
+        cursor: startedOver ? null : action.cursor,
         status: "ready",
         moreFailed: false,
       };

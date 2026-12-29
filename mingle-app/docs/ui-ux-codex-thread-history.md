@@ -6969,3 +6969,10 @@ Owner: "실 사용자간 대화량도 보여줘. 근데 사용량/성능에서 �
   A new check adds the post for 한국인 / 외국인 / 모두; a check taken off takes it out for both, and the tile says "빼기" until it is saved.
   Posts that keep their check, also those not on this grid, stay as they were. One press saves both kinds.
 - Changing only who an already chosen post is for stays in the post's "⋯" menu.
+
+## 2026-12-29-post-grid-end
+
+- Owner, on the post grid under the search field: "야 스크로하다보니까 에러난거처럼 더 스크롤이 안되는 (동그라미 돌기만하고) 상태까지 가는데 이거
+  무저ㅣ"
+- That was the end of all posts. The feed starts over after the last one (so the feed itself never ends), and the grid drops posts it
+  already shows: it asked for page after page, two a second, with nothing to add. A page with nothing new now ends the grid.
