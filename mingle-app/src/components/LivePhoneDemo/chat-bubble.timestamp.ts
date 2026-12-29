@@ -1,3 +1,5 @@
+import { keptDateTimeFormat, keptRelativeTimeFormat } from "@/lib/kept-intl-format";
+
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -14,13 +16,13 @@ function formatRelative(value: number, unit: Intl.RelativeTimeFormatUnit, locale
   // (ru, fr) render narrow past values as a bare "-10 с"; use "short" there.
   for (const style of ["narrow", "short"] as const) {
     try {
-      const formatted = new Intl.RelativeTimeFormat(locale, { style, numeric: "always" }).format(-value, unit);
+      const formatted = keptRelativeTimeFormat(locale, { style, numeric: "always" }).format(-value, unit);
       if (!/^[-\u2212]/.test(formatted.trim())) return formatted;
     } catch {
       break;
     }
   }
-  return new Intl.RelativeTimeFormat("en", { style: "narrow", numeric: "always" }).format(-value, unit);
+  return keptRelativeTimeFormat("en", { style: "narrow", numeric: "always" }).format(-value, unit);
 }
 
 function formatRelativeAgoShort(elapsedMs: number, locale: string): string {
@@ -36,9 +38,9 @@ function formatRelativeAgoShort(elapsedMs: number, locale: string): string {
 
 function formatDate(date: Date, locale: string, options: Intl.DateTimeFormatOptions): string {
   try {
-    return new Intl.DateTimeFormat(locale, options).format(date);
+    return keptDateTimeFormat(locale, options).format(date);
   } catch {
-    return new Intl.DateTimeFormat("en", options).format(date);
+    return keptDateTimeFormat("en", options).format(date);
   }
 }
 
@@ -50,7 +52,7 @@ function formatDateLine(date: Date, includeYear: boolean, locale: string): strin
 
 function formatTimeLines(date: Date, locale: string): string[] {
   try {
-    const timeLine = new Intl.DateTimeFormat(locale, {
+    const timeLine = keptDateTimeFormat(locale, {
       hour: "numeric",
       minute: "2-digit",
     }).format(date).trim();

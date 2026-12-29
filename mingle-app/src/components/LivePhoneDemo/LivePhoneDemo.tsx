@@ -139,6 +139,7 @@ import { toast } from 'sonner'
 import { buildInviteSharedLinkMessage } from '@/i18n/invite-ticket-copy'
 import { resolveInviteMessageLocale } from '@/lib/invite-message-locale'
 import { useOwnInviteCode } from '@/lib/own-invite-code'
+import { keptDateTimeFormat, keptRelativeTimeFormat } from '@/lib/kept-intl-format'
 import { RETRANSLATE_TIP_SHOWN_STORAGE_KEY, messageRetranslateCopy } from '@/lib/message-retranslate'
 import PhoneFrame from './PhoneFrame'
 import ChatBubble from './ChatBubble'
@@ -1296,7 +1297,7 @@ function formatScrollDateLabel(createdAtMs: number, locale: string): string {
 
   if (dayDelta === 0 || dayDelta === -1) {
     try {
-      return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(dayDelta, 'day')
+      return keptRelativeTimeFormat(locale, { numeric: 'auto' }).format(dayDelta, 'day')
     } catch {
       return dayDelta === 0 ? 'today' : 'yesterday'
     }
@@ -1304,7 +1305,7 @@ function formatScrollDateLabel(createdAtMs: number, locale: string): string {
 
   const sameYear = targetDate.getFullYear() === now.getFullYear()
   try {
-    return new Intl.DateTimeFormat(locale, sameYear
+    return keptDateTimeFormat(locale, sameYear
       ? { month: 'numeric', day: 'numeric', weekday: 'short' }
       : { year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' })
       .format(targetDate)
@@ -1325,7 +1326,7 @@ function formatChatDateDividerLabel(dayStartMs: number, locale: string): string 
   if (Number.isNaN(dayStartDate.getTime())) return ''
 
   try {
-    return new Intl.DateTimeFormat(locale, {
+    return keptDateTimeFormat(locale, {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
