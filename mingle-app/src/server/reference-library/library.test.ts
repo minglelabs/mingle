@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const store = vi.hoisted(() => ({
   value: { items: [] as unknown[] } as unknown,
-  reserves: [] as Array<{ imageObjectKey: string; state: string; postId?: string }>,
+  reserves: [] as Array<{ imageObjectKey: string; state: string; postId?: string; previousImages?: unknown }>,
   deletedPosts: [] as string[],
   users: [] as Array<{ id: string; operatorAccount?: { avatarSpec: unknown } }>,
 }))
@@ -105,6 +105,12 @@ describe('releaseAbandonedReferences', () => {
     expect(await releaseAbandonedReferences(new Date('2026-11-25T12:00:00.000Z'))).toBe(5)
     const used = (await listReferencePhotos()).filter((item) => item.usedBy).map((item) => item.id)
     expect(used).toEqual(['published', 'fresh', 'live-avatar'])
+  })
+
+  it('keeps the library photo of a drawing staff can still go back to', async () => {
+    store.value = { items: [{ ...photo('before', 'female'), usedBy: { userId: 'u1', kind: 'post', at: '2026-11-25T10:00:00.000Z', imageKey: 'post-images/u1/before.jpg' } }] }
+    store.reserves = [{ imageObjectKey: 'post-images/u1/now.jpg', state: 'review', previousImages: [{ objectKey: 'post-images/u1/before.jpg', width: 1, height: 1 }] }]
+    expect(await releaseAbandonedReferences(new Date('2026-11-25T12:00:00.000Z'))).toBe(0)
   })
 
   it('puts back every photo of an account deleted in review, right away', async () => {

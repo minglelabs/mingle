@@ -82,10 +82,18 @@ async function drawPostPhotoInBackground(reserveId: string, operatorUserId: stri
     const image = await drawReservePostImage(operatorUserId, description, staffReference, context, { ...drawOptions, onNoReference: () => { noReference = true } })
     // Drawn from a reference photo: the text is rewritten to go with it, before the card shows it.
     if (image?.photoDescription) await fitReserveTextToPhoto(reserveId, image.photoDescription)
+    // The photo this one replaces stays within reach (이전 사진으로).
+    const before = image
+      ? await prisma.operatorPostReserve.findUnique({ where: { id: reserveId }, select: { imageObjectKey: true, imageWidth: true, imageHeight: true, previousImages: true } })
+      : null
+    const replaced = before?.imageObjectKey ? [{ objectKey: before.imageObjectKey, width: before.imageWidth, height: before.imageHeight }] : []
     await prisma.operatorPostReserve.updateMany({
       where: { id: reserveId, state: 'regenerating' },
       data: image
-        ? { state: 'review', imageObjectKey: image.objectKey, imageWidth: image.width, imageHeight: image.height, error: null }
+        ? {
+          state: 'review', imageObjectKey: image.objectKey, imageWidth: image.width, imageHeight: image.height, error: null,
+          ...(replaced.length ? { previousImages: reserveExtraImages([...replaced, ...reserveExtraImages(before?.previousImages)]) } : {}),
+        }
         : { state: 'review', error: noReference ? PHOTO_NO_REFERENCE : PHOTO_DRAW_FAILED },
     })
     await (image ? onDrawn() : onFailed())
@@ -170,10 +178,11 @@ const MAX_FEEDBACK_LENGTH = 1000
 /** `draw`: have the post's photo drawn by hand (in ChatGPT) without changing the text. */
 /** `redraw_photo`: draw the photo again (text untouched), with the text, persona and the photo it replaces. */
 /** `redraw_reference`: the same, drawn from an unused reference-library photo that fits the post. */
-export type ReviewAction = 'publish' | 'delete' | 'regenerate' | 'draw' | 'redraw_photo' | 'redraw_reference'
+/** `restore_photo`: back to the photo a redraw replaced; pressed again, the one before that, and round to the newest. */
+export type ReviewAction = 'publish' | 'delete' | 'regenerate' | 'draw' | 'redraw_photo' | 'redraw_reference' | 'restore_photo'
 
 export function parseReviewAction(value: unknown): ReviewAction | null {
-  return value === 'publish' || value === 'delete' || value === 'regenerate' || value === 'draw' || value === 'redraw_photo' || value === 'redraw_reference' ? value : null
+  return value === 'publish' || value === 'delete' || value === 'regenerate' || value === 'draw' || value === 'redraw_photo' || value === 'redraw_reference' || value === 'restore_photo' ? value : null
 }
 
 export function normalizeReviewFeedback(value: unknown): string | null {
@@ -195,6 +204,8 @@ export type ReviewPost = {
   imageHeight: number | null
   /** The 2nd to 10th photo, after `imageObjectKey`. */
   extraImages: ReserveExtraImage[]
+  /** How many earlier photos 이전 사진으로 can go back to. */
+  previousPhotos: number
   reviewFeedback: string | null
   error: string | null
   /** The photo is queued to be drawn by hand. */
@@ -265,12 +276,12 @@ export type ReviewQueue = {
 
 const POST_SELECT = {
   id: true, text: true, language: true, topic: true, state: true, imagePrompt: true,
-  imageObjectKey: true, imageWidth: true, imageHeight: true, extraImages: true, reviewFeedback: true, error: true, releaseAt: true,
+  imageObjectKey: true, imageWidth: true, imageHeight: true, extraImages: true, previousImages: true, reviewFeedback: true, error: true, releaseAt: true,
 } as const
 
 function toReviewPost(row: {
   id: string; text: string; language: string | null; topic: string | null; state: string; imagePrompt: string | null
-  imageObjectKey: string | null; imageWidth: number | null; imageHeight: number | null; extraImages: unknown
+  imageObjectKey: string | null; imageWidth: number | null; imageHeight: number | null; extraImages: unknown; previousImages?: unknown
   reviewFeedback: string | null; error: string | null; releaseAt?: Date | null
 }): ReviewPost {
   const photo = row.imagePrompt ? decodePostPhoto(row.imagePrompt) : null
@@ -286,6 +297,7 @@ function toReviewPost(row: {
     imageWidth: row.imageWidth,
     imageHeight: row.imageHeight,
     extraImages: row.imageObjectKey ? reserveExtraImages(row.extraImages) : [],
+    previousPhotos: reserveExtraImages(row.previousImages).length,
     reviewFeedback: row.reviewFeedback,
     error: row.error,
     photoRequested: !row.imageObjectKey && row.error === PHOTO_REQUESTED,
@@ -641,7 +653,7 @@ export async function reviewOperatorProfile(
 }
 
 export type PostReviewResult =
-  | { ok: true; state: 'published' | 'deleted' | 'review'; postId?: string | null; post?: ReviewPost }
+  | { ok: true; state: 'published' | 'deleted' | 'review'; postId?: string | null; post?: ReviewPost; reference?: ReviewReference | null }
   | { ok: false; error: 'not_found' | 'profile_pending' | 'photo_pending' | 'busy' | 'publish_failed' | 'regenerate_failed' | 'draw_failed' | 'no_reference' | 'seedream_unconfigured'; detail?: string }
 
 /** 게시 / 삭제 / 재제작 for a post waiting for review. */
@@ -690,6 +702,21 @@ export async function reviewOperatorPost(
     await releaseReferenceForImage(row.imageObjectKey).catch(() => {})
     await audit('delete')
     return { ok: true, state: 'deleted' }
+  }
+
+  if (action === 'restore_photo') {
+    const [previous, ...older] = reserveExtraImages(row.previousImages)
+    if (!previous) return { ok: false, error: 'not_found' }
+    // The photo shown now goes to the end of the line, so none is lost.
+    const line = row.imageObjectKey ? [...older, { objectKey: row.imageObjectKey, width: row.imageWidth, height: row.imageHeight }] : older
+    const restored = await prisma.operatorPostReserve.updateMany({
+      where: { id: reserveId, state: 'review', imageObjectKey: row.imageObjectKey },
+      data: { imageObjectKey: previous.objectKey, imageWidth: previous.width, imageHeight: previous.height, previousImages: line, error: null },
+    })
+    if (restored.count === 0) return { ok: false, error: 'busy' }
+    await audit('restore_photo')
+    const post = toReviewPost({ ...row, imageObjectKey: previous.objectKey, imageWidth: previous.width, imageHeight: previous.height, previousImages: line, error: null })
+    return { ok: true, state: 'review', post, reference: await reviewPostReference(previous.objectKey) }
   }
 
   if (action === 'redraw_photo' || action === 'redraw_reference') {
@@ -806,6 +833,8 @@ export async function reviewOperatorPost(
         imageObjectKey: null,
         imageWidth: null,
         imageHeight: null,
+        // They went with the old text.
+        previousImages: Prisma.DbNull,
         error: drawHere ? PHOTO_DRAWING : generated.imagePrompt ? PHOTO_REQUESTED : null,
       },
       select: POST_SELECT,

@@ -33,7 +33,7 @@ const postItem: ReviewItem = {
   author: { userId: 'u1', name: '민아', handle: 'mina', image: null, primaryLanguages: ['ko'], interestLanguages: [], profileState: 'pending' },
   post: {
     id: 'p1', text: '오늘 한강 산책', language: 'ko', topic: null, state: 'review', photoKind: null, photoDescription: null,
-    imageObjectKey: null, imageWidth: null, imageHeight: null, extraImages: [], reviewFeedback: null, error: null,
+    imageObjectKey: null, imageWidth: null, imageHeight: null, extraImages: [], previousPhotos: 0, reviewFeedback: null, error: null,
     photoRequested: false, photoDrawing: false, rewriting: false, photoDrawFailed: false, photoNoReference: false, publishAt: null, scheduledAt: null,
   },
 }
@@ -70,5 +70,12 @@ describe('ReviewBoard at phone width', () => {
     expect(render([postItem])).toContain('게시 시각 자동')
     const timed = { ...postItem, post: { ...postItem.post, publishAt: '2026-11-22T06:30:00.000Z' } }
     expect(render([timed])).toContain('게시 시각 11. 22. 오후 03:30')
+  })
+
+  it('offers 이전 사진으로 only once a redraw has replaced a photo', () => {
+    const drawn = { ...postItem, post: { ...postItem.post, photoKind: 'self', photoDescription: 'a selfie', imageObjectKey: 'post-images/u1/a.jpg', imageWidth: 960, imageHeight: 1280 } }
+    expect(render([drawn])).toContain('레퍼런스로 재제작')
+    expect(render([drawn])).not.toContain('이전 사진으로')
+    expect(render([{ ...drawn, reference: { id: 'r', objectKey: 'post-images/reference-library/r.jpg' }, post: { ...drawn.post, previousPhotos: 1 } }])).toContain('이전 사진으로')
   })
 })

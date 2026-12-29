@@ -252,6 +252,34 @@ describe('where this server can draw (the ChatGPT pool)', () => {
     expect(mocks.reserveUpdateMany.mock.calls[1][0].data).toMatchObject({ imageObjectKey: 'posts/op1/new.jpg' })
   })
 
+  it('keeps the photo a redraw replaced, and goes back to it', async () => {
+    mocks.canDraw.mockReturnValue(true)
+    const old = { objectKey: 'post-images/op1/old.jpg', width: 960, height: 1280 }
+    const older = { objectKey: 'post-images/op1/older.jpg', width: 960, height: 1280 }
+    const withPhoto = { ...REVIEW_POST, imagePrompt: '[self] a selfie', imageObjectKey: old.objectKey, imageWidth: 960, imageHeight: 1280, previousImages: [older] }
+    mocks.reserveFindUnique.mockResolvedValue(withPhoto)
+    mocks.drawImage.mockResolvedValue({ objectKey: 'post-images/op1/new.jpg', width: 1280, height: 960 })
+    await reviewOperatorPost(null, 'r1', 'redraw_photo', null)
+    await vi.waitFor(() => expect(mocks.reserveUpdateMany).toHaveBeenCalledTimes(2))
+    expect(mocks.reserveUpdateMany.mock.calls[1][0].data).toMatchObject({ imageObjectKey: 'post-images/op1/new.jpg', previousImages: [old, older] })
+
+    mocks.reserveUpdateMany.mockClear()
+    const redrawn = { ...withPhoto, imageObjectKey: 'post-images/op1/new.jpg', imageWidth: 1280, imageHeight: 960, previousImages: [old, older] }
+    mocks.reserveFindUnique.mockResolvedValue(redrawn)
+    const result = await reviewOperatorPost(null, 'r1', 'restore_photo', null)
+    expect(result).toMatchObject({ ok: true, state: 'review', post: { imageObjectKey: old.objectKey, previousPhotos: 2 }, reference: null })
+    expect(mocks.reserveUpdateMany.mock.calls[0][0]).toMatchObject({
+      where: { id: 'r1', state: 'review', imageObjectKey: 'post-images/op1/new.jpg' },
+      data: { imageObjectKey: old.objectKey, previousImages: [older, { objectKey: 'post-images/op1/new.jpg', width: 1280, height: 960 }] },
+    })
+  })
+
+  it('has nothing to go back to before a redraw', async () => {
+    mocks.reserveFindUnique.mockResolvedValue({ ...REVIEW_POST, imageObjectKey: 'post-images/op1/a.jpg' })
+    await expect(reviewOperatorPost(null, 'r1', 'restore_photo', null)).resolves.toEqual({ ok: false, error: 'not_found' })
+    expect(mocks.reserveUpdateMany).not.toHaveBeenCalled()
+  })
+
   it('marks a failed background drawing so the draw button comes back', async () => {
     mocks.reserveFindUnique.mockResolvedValue({ ...REVIEW_POST, imagePrompt: '[self] a selfie' })
     mocks.drawImage.mockResolvedValue(null)

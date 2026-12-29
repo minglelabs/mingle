@@ -6795,3 +6795,11 @@ Owner, on a published post of an operator account: "여기서도 레퍼짤 원�
 Owner, about the replies of operator accounts and Hamzzi: "그거도 다 cli로 하자.. 트리거 될때마다 cli로 해줘. 모델은 opus 5.6으로."
 
 - Each chat reply is written by the Claude CLI (Opus 5.6) on the staff Mac the moment it is due; the API (Haiku 5.5) writes only what the Mac did not (docs/claude-cli-writer.md). Who answers, when, and all checks are unchanged.
+
+## 2026-12-29 — Back to the photo before a redraw
+
+Owner, on a post in review whose photo had been redrawn from another reference: "야 이거 이전 사진 복원하고 싶으면 어떻게할까?".
+
+- "이전 사진으로" under a post's photo in the review tool, shown once a redraw has replaced one. Pressed again it goes on to the older ones and round to the newest, so no photo is lost. The reference original changes with it.
+- A replaced photo keeps its library original while the post waits in review. A full 재제작 (new text) drops the earlier photos.
+- The photo buttons now run under both pictures, so the reference original keeps the same size as the drawn photo instead of being stretched and cropped.
