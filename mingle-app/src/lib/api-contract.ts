@@ -164,7 +164,10 @@ function recallAppNamespace(): string | null {
   if (typeof window === 'undefined') return null
   try {
     if (!(window as unknown as { ReactNativeWebView?: unknown }).ReactNativeWebView) return null
-    const kept = new URLSearchParams(window.localStorage.getItem(NATIVE_QUERY_STORAGE_KEY) ?? '')
+    // An app that has been running since before localStorage was used has only the other.
+    const kept = new URLSearchParams(
+      window.localStorage.getItem(NATIVE_QUERY_STORAGE_KEY) || window.sessionStorage.getItem(NATIVE_QUERY_STORAGE_KEY) || '',
+    )
     return parseAllowedApiNamespace(kept.get('apiNamespace') ?? '')
   } catch {
     return null

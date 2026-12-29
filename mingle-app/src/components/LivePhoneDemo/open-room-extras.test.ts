@@ -26,8 +26,9 @@ describe('open room: the row of people who are here now', () => {
     expect(people.map((person) => person.id)).toEqual(['a', 'me'])
   })
 
-  it('shows only the viewer while the server has not said who is here', () => {
-    expect(resolveOpenRoomPeople({ members, presence: null, viewerUserId: 'me' }).map((person) => person.id)).toEqual(['me'])
+  it('shows nobody when the viewer is alone, or the server has not said who is here', () => {
+    expect(resolveOpenRoomPeople({ members, presence: ['me'], viewerUserId: 'me' })).toEqual([])
+    expect(resolveOpenRoomPeople({ members, presence: null, viewerUserId: 'me' })).toEqual([])
   })
 
   it('draws someone who is here before their profile has loaded, and asks for the list again', () => {

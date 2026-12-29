@@ -1698,10 +1698,11 @@ export function parseRoomMemberSummaries(body: unknown): RoomMemberSummary[] {
   if (!Array.isArray(list)) return []
   const out: RoomMemberSummary[] = []
   for (const raw of list) {
-    const record = raw as { id?: unknown; name?: unknown; image?: unknown } | null
-    if (!record || typeof record.id !== 'string' || !record.id) continue
+    // The members route names the person `userId`.
+    const record = raw as { userId?: unknown; name?: unknown; image?: unknown } | null
+    if (!record || typeof record.userId !== 'string' || !record.userId) continue
     out.push({
-      id: record.id,
+      id: record.userId,
       name: typeof record.name === 'string' && record.name.trim() ? record.name.trim() : null,
       image: typeof record.image === 'string' && record.image ? record.image : null,
     })

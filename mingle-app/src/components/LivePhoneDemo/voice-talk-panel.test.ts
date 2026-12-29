@@ -227,8 +227,8 @@ describe('room members not in the call', () => {
   })
 
   it('reads the members API and drops rows without an id', () => {
-    expect(parseRoomMemberSummaries({ members: [{ id: 'a', name: ' Mina ', image: '' }, { name: 'no id' }, null] }))
-      .toEqual([{ id: 'a', name: 'Mina', image: null }])
+    expect(parseRoomMemberSummaries({ members: [{ userId: 'a', name: ' Mina ', image: 'https://photo' }, { userId: 'b', name: null, image: '' }, { name: 'no id' }, null] }))
+      .toEqual([{ id: 'a', name: 'Mina', image: 'https://photo' }, { id: 'b', name: null, image: null }])
     expect(parseRoomMemberSummaries(null)).toEqual([])
     expect(parseRoomMemberSummaries({ members: 'x' })).toEqual([])
   })
