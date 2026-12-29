@@ -30,7 +30,7 @@ const COMMENT_MAX_CHARS = 200
 const MESSAGE_MAX_CHARS = 1000
 const CALL_TIMEOUT_MS = 30_000
 
-/** The Anthropic API, never the ChatGPT pool: Claude Haiku 5.5 (OPERATOR_AUTO_REPLY_MODEL overrides). */
+/** For what the Claude CLI on the staff Mac (Opus 5.6, llm/cli-writer.ts) does not write: the Anthropic API, Claude Haiku 5.5 (OPERATOR_AUTO_REPLY_MODEL overrides). */
 export function resolveAutoReplyModel(env: NodeJS.ProcessEnv = process.env): string {
   return env.OPERATOR_AUTO_REPLY_MODEL?.trim() || OPERATOR_TEXT_MODEL
 }
@@ -412,6 +412,7 @@ async function readReplyMoment(context: AutoReplyContext, generate: GenerateFn, 
       validate: readMoment,
       model,
       provider: 'direct',
+      writer: 'claude-cli',
       temperature: 0,
       maxOutputTokens: 64,
       timeoutMs: CALL_TIMEOUT_MS,
@@ -443,6 +444,7 @@ export async function generateAutoReply(context: AutoReplyContext, deps: { gener
     validate: (value: unknown) => shapeAutoReply(validateAutoReply(value), context.transcript),
     model,
     provider: 'direct',
+    writer: 'claude-cli',
     temperature: 0.8,
     maxOutputTokens: 512,
     timeoutMs: CALL_TIMEOUT_MS,

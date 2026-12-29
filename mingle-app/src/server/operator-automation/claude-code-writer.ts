@@ -10,7 +10,8 @@ import { prisma } from '@/lib/prisma'
  * to the task. When the Mac sleeps or the task stops, the mark goes stale and
  * the server writes everything on time again.
  *
- * Chat replies and Hamzzi are not part of this: they stay on the API.
+ * Chat replies and Hamzzi are not part of this: someone waits for them, so
+ * each goes to the Claude CLI at once (src/server/llm/cli-writer.ts).
  */
 export const CLAUDE_CODE_WRITER_KEY = 'operator_claude_code_writer'
 /** One run every two hours, plus the scheduler's delay and the run itself. */

@@ -6789,3 +6789,9 @@ Owner, on a published post of an operator account: "여기서도 레퍼짤 원�
 - List view of an operator's published posts: a photo drawn from the reference library stands beside its library original, as on a review card (tap to zoom, "레퍼런스 원본 ›" opens it in the library).
 - The header has the same for the profile photo ("프사 레퍼런스 원본 ›"); not while a new profile photo waits in review, since the library then records that one.
 - On both screens the two photos of a post are now level (the original stood 8 px higher).
+
+## 2026-12-29 — Chat replies written by the Claude CLI
+
+Owner, about the replies of operator accounts and Hamzzi: "그거도 다 cli로 하자.. 트리거 될때마다 cli로 해줘. 모델은 opus 5.6으로."
+
+- Each chat reply is written by the Claude CLI (Opus 5.6) on the staff Mac the moment it is due; the API (Haiku 5.5) writes only what the Mac did not (docs/claude-cli-writer.md). Who answers, when, and all checks are unchanged.

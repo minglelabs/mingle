@@ -1335,6 +1335,23 @@ model OperatorPostReserve {
 }
 
 /// Staff-editable admin settings, one JSON value per key (e.g. `operator_auto_reply`).
+/// A chat text the Claude CLI on the staff Mac writes (src/server/llm/cli-writer.ts).
+/// Rows hold members' words, so each is deleted as soon as its answer is read.
+model LlmCliJob {
+  id           String   @id @default(cuid())
+  instructions String
+  /// JSON, as sent to the model.
+  input        String
+  schema       String
+  effort       String   @default("low")
+  /// waiting, writing, done or failed.
+  state        String   @default("waiting")
+  answer       String?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("app_llm_cli_jobs")
+}
+
 model AdminSetting {
   key                String   @id
   value              Json
