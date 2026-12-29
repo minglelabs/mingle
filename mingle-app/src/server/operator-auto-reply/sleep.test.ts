@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { nightFor, operatorSleepState, operatorTimeZone, sleepAdjustedDue, sleptOnSkips } from './sleep'
-import { autoReplyDueAt, autoReplyLeftUnanswered, type AutoReplyCandidate } from './worker'
-import { GOOD_NIGHT_INSTRUCTION, SLEPT_ON_INSTRUCTION, WIND_DOWN_INSTRUCTION, sleepInstruction } from './generate'
+import { NIGHT_ANSWER_SHARE, NIGHT_ANSWER_SHARE_NEW, nightFor, operatorSleepState, operatorTimeZone, sleepAdjustedDue, sleptOnSkips, upAtNightFor } from './sleep'
+import { autoReplyDueAt, autoReplyLeftUnanswered, autoReplyRescues, autoReplySkips, type AutoReplyCandidate } from './worker'
+import { GOOD_NIGHT_INSTRUCTION, NIGHT_INSTRUCTION, SLEPT_ON_INSTRUCTION, WIND_DOWN_INSTRUCTION, sleepInstruction } from './generate'
 
 // Owner, 2026-12-21: a Korean account answered at 3 a.m. like at noon and
 // never said good night. Accounts sleep, say good night, and drop some chats.
+// Owner, 2026-12-30: at night only the chance goes down, somebody does answer.
 
 const seoul = (iso: string) => new Date(`${iso}+09:00`)
 const account = (userId: string) => ({ userId, personaCountry: 'KR', locationCountry: 'South Korea' })
@@ -48,36 +49,79 @@ describe('operator sleep', () => {
     expect(operatorSleepState(account('op-1'), seoul('2026-12-21T12:34:00')).localTime).toBe('Mon 12:34')
   })
 
-  it('answers a message that comes due at night 5-90 minutes after waking, and drops about half of them', () => {
+  /** An id the account is, or is not, up for at night. */
+  const idFor = (up: boolean, prefix: string, more: (id: string) => boolean = () => true) =>
+    Array.from({ length: 500 }, (_, index) => `${prefix}${index}`).find((id) => upAtNightFor(id, NIGHT_ANSWER_SHARE_NEW) === up && upAtNightFor(id) === up && more(id))!
+  const NIGHT = seoul('2026-12-21T03:00:00')
+  const waiting = (over: Partial<AutoReplyCandidate>): AutoReplyCandidate => ({
+    conversationId: 'c', sessionKey: 's', operatorUserId: 'op-7', messageId: 'm', createdAt: NIGHT, senderId: 'user_1',
+    followers: 0, activeRooms: 0, unanswered: true, personaCountry: 'KR', locationCountry: 'South Korea', ...over,
+  })
+
+  it('answers part of what comes due at night there and then, more of it for someone new', () => {
     const who = account('op-7')
-    const { dueAt, sleptOn } = sleepAdjustedDue(who, 'm1', seoul('2026-12-21T03:00:00'))
-    const wakeAt = operatorSleepState(who, seoul('2026-12-21T03:00:00')).wakeAt!
+    expect(sleepAdjustedDue(who, idFor(true, 'm'), NIGHT)).toEqual({ dueAt: NIGHT, sleptOn: false })
+    const share = (chance: number) => Array.from({ length: 2000 }, (_, index) => !sleepAdjustedDue(who, `m${index}`, NIGHT, chance).sleptOn).filter(Boolean).length / 2000
+    expect(share(NIGHT_ANSWER_SHARE)).toBeCloseTo(NIGHT_ANSWER_SHARE, 1)
+    expect(share(NIGHT_ANSWER_SHARE_NEW)).toBeCloseTo(NIGHT_ANSWER_SHARE_NEW, 1)
+    // Less than by day, never nothing.
+    expect(NIGHT_ANSWER_SHARE).toBeLessThan(1)
+    expect(NIGHT_ANSWER_SHARE).toBeGreaterThan(0.3)
+  })
+
+  it('answers the rest 5-90 minutes after waking, and drops about half of them', () => {
+    const who = account('op-7')
+    const id = idFor(false, 'm')
+    const { dueAt, sleptOn } = sleepAdjustedDue(who, id, NIGHT)
+    const wakeAt = operatorSleepState(who, NIGHT).wakeAt!
     expect(sleptOn).toBe(true)
     expect(dueAt.getTime() - wakeAt.getTime()).toBeGreaterThanOrEqual(5 * 60_000)
     expect(dueAt.getTime() - wakeAt.getTime()).toBeLessThanOrEqual(90 * 60_000)
-    expect(sleepAdjustedDue(who, 'm1', seoul('2026-12-21T15:00:00')).sleptOn).toBe(false)
+    expect(sleepAdjustedDue(who, id, seoul('2026-12-21T15:00:00')).sleptOn).toBe(false)
     const dropped = Array.from({ length: 1000 }, (_, index) => sleptOnSkips(`m${index}`)).filter(Boolean).length
     expect(dropped).toBeGreaterThan(400)
     expect(dropped).toBeLessThan(600)
   })
 
-  it('pushes a new member\'s 3 a.m. message to the morning, where the fast path would answer at once', () => {
-    const candidate: AutoReplyCandidate = {
-      conversationId: 'c', sessionKey: 's', operatorUserId: 'op-7', messageId: 'night-1', createdAt: seoul('2026-12-21T03:00:00'),
-      followers: 0, activeRooms: 0, unanswered: true, personaCountry: 'KR', locationCountry: 'South Korea',
-    }
-    const { dueAt, sleptOn } = autoReplyDueAt(candidate, 30)
-    expect(sleptOn).toBe(true)
-    expect(dueAt.getTime()).toBeGreaterThan(seoul('2026-12-21T06:00:00').getTime())
-    expect(typeof autoReplyLeftUnanswered(candidate, 30)).toBe('boolean')
+  it('answers a new member at 3 a.m. within minutes when it is up for them, else in the morning', () => {
+    const now = autoReplyDueAt(waiting({ messageId: idFor(true, 'night-') }), 30)
+    expect(now.sleptOn).toBe(false)
+    expect(now.dueAt.getTime() - NIGHT.getTime()).toBeLessThanOrEqual(3 * 60_000)
+    const asleep = waiting({ messageId: idFor(false, 'night-') })
+    expect(autoReplyDueAt(asleep, 30).sleptOn).toBe(true)
+    expect(autoReplyDueAt(asleep, 30).dueAt.getTime()).toBeGreaterThan(seoul('2026-12-21T06:00:00').getTime())
     // Without a place to live nothing changes.
-    expect(autoReplyDueAt({ ...candidate, personaCountry: null, locationCountry: null }, 30).sleptOn).toBe(false)
+    expect(autoReplyDueAt({ ...asleep, personaCountry: null, locationCountry: null }, 30).sleptOn).toBe(false)
   })
 
-  it('tells the model to wind down, say good night, or answer as a morning reply', () => {
+  it('has one account answer the same night when all of them sleep on or skip what someone wrote', () => {
+    const later = (minutes: number) => new Date(NIGHT.getTime() + minutes * 60_000)
+    const sleptOn = waiting({ messageId: idFor(false, 'a', (id) => !autoReplySkips({ messageId: id, followers: 0, activeRooms: 0 })) })
+    const skipped = waiting({ messageId: idFor(true, 'b', (id) => autoReplySkips({ messageId: id, followers: 0, activeRooms: 0 })), operatorUserId: 'op-8', sessionKey: 's2', createdAt: later(1) })
+    expect(autoReplyRescues([sleptOn, skipped], later(5), 30)).toEqual([sleptOn])
+    // Not before the time of each has come.
+    expect(autoReplyRescues([sleptOn, skipped], later(1.5), 30)).toEqual([])
+    // One of them is about to answer: no need.
+    const answers = waiting({ messageId: idFor(true, 'c', (id) => !autoReplySkips({ messageId: id, followers: 0, activeRooms: 0 })), operatorUserId: 'op-9', sessionKey: 's3' })
+    expect(autoReplyRescues([sleptOn, answers], later(5), 30)).toEqual([])
+    // Heard from someone since: no second one.
+    expect(autoReplyRescues([sleptOn, skipped].map((room) => ({ ...room, lastOperatorReplyAt: later(4) })), later(5), 30)).toEqual([])
+    // A single room: a member of under 14 days, after two hours.
+    const newcomer = { ...sleptOn, senderJoinedAt: later(-5) }
+    expect(autoReplyRescues([newcomer], later(5), 30)).toEqual([])
+    expect(autoReplyRescues([newcomer], later(121), 30)).toEqual([newcomer])
+    // Awake again, its morning reply is on the way: nothing to rescue yet.
+    const wakeAt = operatorSleepState(account('op-7'), NIGHT).wakeAt!
+    const kept = { ...newcomer, messageId: idFor(false, 'd', (id) => !autoReplySkips({ messageId: id, followers: 0, activeRooms: 0 }) && !sleptOnSkips(id)) }
+    expect(autoReplyLeftUnanswered(kept, 30)).toBe(false)
+    expect(autoReplyRescues([kept], new Date(wakeAt.getTime() + 60_000), 30)).toEqual([])
+  })
+
+  it('tells the model to wind down, say good night, answer at night, or answer as a morning reply', () => {
     expect(sleepInstruction('awake', false)).toBeNull()
     expect(sleepInstruction('winding_down', false)).toBe(WIND_DOWN_INSTRUCTION)
     expect(sleepInstruction('good_night', false)).toBe(GOOD_NIGHT_INSTRUCTION)
+    expect(sleepInstruction('asleep', false)).toBe(NIGHT_INSTRUCTION)
     expect(sleepInstruction('awake', true)).toBe(SLEPT_ON_INSTRUCTION)
   })
 })

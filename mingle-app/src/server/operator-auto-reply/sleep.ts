@@ -8,9 +8,12 @@ import { seededRandom } from '@/server/operator-avatars/taxonomy'
  *
  * - Within the hour before bed it winds down, and in the last 20 minutes it
  *   says good night (`./generate.ts`).
- * - Asleep, it answers nothing. A message that comes due while it sleeps is
- *   answered some time after it wakes, as a morning reply, and about half of
- *   them never are ("새벽에 답장 잘 못하고 막 끊겨도 돼").
+ * - At night it answers less, not nothing (owner, 2026-12-30: "잘 시간에도 확률만
+ *   낮아지지 답장은 해야 될 거 아니냐"; from 12-22 to 12-29, when it answered
+ *   nothing, 1 of the 80 people who wrote between 1 and 6 a.m. heard back
+ *   before 7). A message that comes due while it sleeps is answered there and
+ *   then `NIGHT_ANSWER_SHARE` of the time. The others are answered some time
+ *   after it wakes, as a morning reply, and about half of those never are.
  * - Follow-ups and openers wait until it is up.
  *
  * Where the account lives: the profile's country, else the persona's. An
@@ -128,7 +131,17 @@ export function operatorSleepState(
   return { phase, localTime: clock.label, wakeAt: null }
 }
 
-/** A message that came due during the night waits until this long after waking. */
+/** The share of the messages that come due at night which the account is up for, of those it would answer by day... */
+export const NIGHT_ANSWER_SHARE = 0.6
+/** ...and when it is the person's first message in the room, or their first day here. */
+export const NIGHT_ANSWER_SHARE_NEW = 0.85
+
+/** Whether the account is up for this message although it is night there (fixed per message). */
+export function upAtNightFor(messageId: string, share: number = NIGHT_ANSWER_SHARE): boolean {
+  return seededRandom(`night-answer:${messageId}`)() < share
+}
+
+/** A message it was not up for waits until this long after waking. */
 const AFTER_WAKE_MIN_MS = 5 * 60_000
 const AFTER_WAKE_MAX_MS = 90 * 60_000
 /** The share of those the account never gets back to. */
@@ -136,16 +149,17 @@ export const SLEPT_ON_SKIP = 0.5
 
 /**
  * When a message that would come due at `dueAt` is really answered: then, or,
- * when the account is asleep at that time, 5-90 minutes after it wakes.
+ * when the account sleeps through it, 5-90 minutes after it wakes.
  * `sleptOn` marks the morning case.
  */
 export function sleepAdjustedDue(
   account: { userId: string; locationCountry?: string | null; personaCountry?: string | null },
   messageId: string,
   dueAt: Date,
+  nightShare: number = NIGHT_ANSWER_SHARE,
 ): { dueAt: Date; sleptOn: boolean } {
   const state = operatorSleepState(account, dueAt)
-  if (state.phase !== 'asleep' || !state.wakeAt) return { dueAt, sleptOn: false }
+  if (state.phase !== 'asleep' || !state.wakeAt || upAtNightFor(messageId, nightShare)) return { dueAt, sleptOn: false }
   const random = seededRandom(`sleep-wake:${messageId}`)
   return { dueAt: new Date(state.wakeAt.getTime() + AFTER_WAKE_MIN_MS + random() * (AFTER_WAKE_MAX_MS - AFTER_WAKE_MIN_MS)), sleptOn: true }
 }

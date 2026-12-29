@@ -8,7 +8,7 @@ import { seededRandom } from '@/server/operator-avatars/taxonomy'
 import { sqlUtcTimestamp } from '@/server/operator-posts/sql'
 import { generateAutoReply, loadAutoReplyContext, resolveAutoReplyModel } from './generate'
 import { getAutoReplySettings } from './settings'
-import { operatorSleepState, sleepAdjustedDue, sleptOnSkips } from './sleep'
+import { NIGHT_ANSWER_SHARE, NIGHT_ANSWER_SHARE_NEW, operatorSleepState, sleepAdjustedDue, sleptOnSkips, upAtNightFor } from './sleep'
 
 /**
  * Answers for staff when they did not: a one-to-one room whose latest message
@@ -36,9 +36,10 @@ import { operatorSleepState, sleepAdjustedDue, sleptOnSkips } from './sleep'
  *   days needs only one room, once its message has waited 2 hours (owner's
  *   goal of 2026-12-16: 7 of the 18 new members who heard back from nobody
  *   had written to an operator account).
- * - The account sleeps (`./sleep.ts`): nothing while it is asleep; a
- *   message that comes due then is answered after it wakes, or about half
- *   the time never.
+ * - The account sleeps (`./sleep.ts`): a message that comes due then is less
+ *   likely to be answered at once, and otherwise waits for the morning. The
+ *   rule above holds at night too: someone every account sleeps on hears from
+ *   one of them the same night.
  * - Only 1:1 rooms with an active operator account, only messages that
  *   arrived after auto-reply was turned on, and never ones older than a day.
  * - A staff reply (or any operator message) makes the room's latest message
@@ -144,15 +145,28 @@ function sleepAccount(candidate: AutoReplyCandidate) {
   return { userId: candidate.operatorUserId, personaCountry: candidate.personaCountry, locationCountry: candidate.locationCountry }
 }
 
-/** When this message is answered, if it is: its delay, pushed past the night when the account is asleep then. */
+/** How likely the account is up for this message at night: more for someone new. */
+function nightShare(candidate: AutoReplyCandidate): number {
+  return autoReplyFastPath(candidate) ? NIGHT_ANSWER_SHARE_NEW : NIGHT_ANSWER_SHARE
+}
+
+/** When this message comes due by its delay alone, whatever the hour. */
+function plainDueAt(candidate: AutoReplyCandidate, delayMinutes: number): Date {
+  return new Date(new Date(candidate.createdAt).getTime() + autoReplyDelayMs(candidate, delayMinutes))
+}
+
+/** When this message is answered, if it is: its delay, pushed past the night when the account sleeps through it. */
 export function autoReplyDueAt(candidate: AutoReplyCandidate, delayMinutes: number): { dueAt: Date; sleptOn: boolean } {
-  const dueAt = new Date(new Date(candidate.createdAt).getTime() + autoReplyDelayMs(candidate, delayMinutes))
-  return sleepAdjustedDue(sleepAccount(candidate), candidate.messageId, dueAt)
+  return sleepAdjustedDue(sleepAccount(candidate), candidate.messageId, plainDueAt(candidate, delayMinutes), nightShare(candidate))
+}
+
+/** Awake now, or up for this message although it is night. */
+function isUpFor(candidate: AutoReplyCandidate, now: Date): boolean {
+  return operatorSleepState(sleepAccount(candidate), now).phase !== 'asleep' || upAtNightFor(candidate.messageId, nightShare(candidate))
 }
 
 function isAutoReplyDue(candidate: AutoReplyCandidate, now: Date, delayMinutes: number): boolean {
-  if (autoReplyDueAt(candidate, delayMinutes).dueAt.getTime() > now.getTime()) return false
-  return operatorSleepState(sleepAccount(candidate), now).phase !== 'asleep'
+  return autoReplyDueAt(candidate, delayMinutes).dueAt.getTime() <= now.getTime() && isUpFor(candidate, now)
 }
 
 /** Left unanswered: the account's usual skip, or a message it slept on and never got back to. */
@@ -161,11 +175,18 @@ export function autoReplyLeftUnanswered(candidate: AutoReplyCandidate, delayMinu
   return autoReplyDueAt(candidate, delayMinutes).sleptOn && sleptOnSkips(candidate.messageId)
 }
 
+/** Its time has come and no answer is coming now: it drew a skip, or the account sleeps on it until morning. */
+function isLeftForNow(candidate: AutoReplyCandidate, now: Date, delayMinutes: number): boolean {
+  if (plainDueAt(candidate, delayMinutes).getTime() > now.getTime()) return false
+  if (!isUpFor(candidate, now)) return true
+  return isAutoReplyDue(candidate, now, delayMinutes) && autoReplyLeftUnanswered(candidate, delayMinutes)
+}
+
 /**
- * The messages answered although they drew a skip, one per person: someone
- * waiting on two or more accounts, every one of those messages due and
- * skipped, and no operator account has written to them since the first of
- * them. The oldest waiting message is the one answered.
+ * The messages answered although they drew a skip or the night, one per
+ * person: someone waiting on two or more accounts, every one of those messages
+ * due and left for now, and no operator account has written to them since the
+ * first of them. The oldest waiting message is the one answered.
  */
 export function autoReplyRescues(waiting: AutoReplyCandidate[], now: Date, delayMinutes: number): AutoReplyCandidate[] {
   const bySender = new Map<string, AutoReplyCandidate[]>()
@@ -183,7 +204,7 @@ export function autoReplyRescues(waiting: AutoReplyCandidate[], now: Date, delay
       const isNew = Number.isFinite(joinedAt) && now.getTime() - joinedAt < AUTO_REPLY_RESCUE_NEW_MEMBER_MS
       if (!isNew || now.getTime() - new Date(room.createdAt).getTime() < AUTO_REPLY_RESCUE_SINGLE_WAIT_MS) continue
     }
-    if (rooms.some((room) => !isAutoReplyDue(room, now, delayMinutes) || !autoReplyLeftUnanswered(room, delayMinutes))) continue
+    if (rooms.some((room) => !isLeftForNow(room, now, delayMinutes))) continue
     const oldest = rooms.reduce((a, b) => (new Date(b.createdAt).getTime() < new Date(a.createdAt).getTime() ? b : a))
     const lastReply = Math.max(...rooms.map((room) => (room.lastOperatorReplyAt ? new Date(room.lastOperatorReplyAt).getTime() : 0)))
     if (lastReply > new Date(oldest.createdAt).getTime()) continue
@@ -410,6 +431,7 @@ export async function autoReplyToCandidate(candidate: AutoReplyCandidate, now: D
         fast: autoReplyFastPath(candidate),
         rescue: candidate.rescue === true,
         sleptOn: candidate.sleptOn === true,
+        night: operatorSleepState(sleepAccount(candidate), now).phase === 'asleep',
         model: plan === 'cli' ? 'claude-cli' : model,
       },
     })
@@ -449,14 +471,18 @@ export async function runOperatorAutoReplies(options: { now?: () => Date } = {})
     .map((candidate) => ({ ...candidate, ...autoReplyDueAt(candidate, settings.delayMinutes) }))
   const rescued = autoReplyRescues(waiting, checkedAt, settings.delayMinutes)
     .map((candidate) => {
-      const { dueAt, sleptOn } = autoReplyDueAt(candidate, settings.delayMinutes)
+      const morning = autoReplyDueAt(candidate, settings.delayMinutes)
+      // Rescued the same night, it is no morning reply.
+      const sleptOn = morning.sleptOn && morning.dueAt.getTime() <= checkedAt.getTime()
+      const dueAt = sleptOn ? morning.dueAt : plainDueAt(candidate, settings.delayMinutes)
       // A rescue comes well after the time it was first due.
       return { ...candidate, rescue: true, sleptOn, dueAt: new Date(dueAt.getTime() + AUTO_REPLY_RESCUE_SINGLE_WAIT_MS) }
     })
+  const rescuedIds = new Set(rescued.map((candidate) => candidate.messageId))
   const candidates = [...answered, ...rescued]
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
     .slice(0, AUTO_REPLY_MAX_ROOMS_PER_RUN)
-  summary.ignored = due.length - answered.length - rescued.length
+  summary.ignored = due.filter((candidate) => !rescuedIds.has(candidate.messageId)).length - answered.length
   summary.rescued = rescued.length
   summary.candidates = candidates.length
   // One at a time: an operator in several rooms keeps a steady pace, and the model is not flooded.
