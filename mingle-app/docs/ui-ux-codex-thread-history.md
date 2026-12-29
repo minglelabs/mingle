@@ -6889,6 +6889,22 @@ Owner: "마이페이지 햄버거메뉴에서 좋아요한글/댓글단글 등�
 - Passed on production right after the release, in both engines, also the longer ways (notification, profile, a post of theirs, and
   back three times). Not yet seen on a real iPhone.
 
+## 2026-12-29 Staff choose the posts seen first, in the app
+
+Owner: "운영진 계정의 경우 1. 홈탭 2. 탐색탭에서 검색창 눌러서 게시물 쭉 보는 경우 3. 마이페이지 좋아요한글/댓글단글 목록 등에서 각 포스팅을 선택해서 '상위
+노출'될 포스팅으로 고를 수 있게", "사진첩에서 여러 사진 골라서 한 번에 처리하듯이", "상위 노출 포스팅들 중에 랜덤하게 돌려가며 며칠 보여줘보고, 성과 좋은
+포스팅들을 좀더 상위로 바꿔보려고해".
+
+- The post "⋯" menu has two switches for staff: seen first by Koreans, seen first by everyone else.
+- The grids of the search screen, of a profile, and of the liked and commented posts have a "선택" button for staff: tap tiles or
+  stroke sideways across them (near the top or bottom edge the list scrolls along), then one button for Koreans, foreigners or
+  both. Tiles already chosen say so. Staff = admin session or a staff app account, as for the other staff controls.
+- The feed opens with the chosen posts the reader has not seen, in a random order that changes on every refresh. It was a fixed
+  list of ten in a set order; those posts stay in the two pools (`feed_starter`). A seen post goes back to its ordinary place.
+- `/admin/feed/top` compares the posts: people who first saw a post after it was chosen, and the share of them who liked,
+  commented, opened the profile or followed. Raising the best ones is not automatic yet.
+- Checked in the iPhone's and Android's engine with touch strokes on a local build; not yet on a real phone.
+
 ## 2026-12-29 Enlarged profile photo: who it is
 
 Owner: "프사 눌러서 사진 크게 볼때 나이랑 키, 몇번째 유저인지, 편한언어랑 배우려는 언어 각각 뭔지 (실력 단계도), 위치 뭐로 등록했는지 도 보여줘"

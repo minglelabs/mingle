@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import type { AppLocale } from "@/i18n";
 import { feedSourceEndpoint, postViewerHref } from "@/lib/feed-routes";
-import PostGrid from "./post-grid";
+import TopPostPickerGrid from "@/components/top-posts/top-post-picker-grid";
 
 /**
  * The public post grid for a profile — used identically by my page and another
@@ -40,7 +40,7 @@ export default function ProfilePostGrid({
   if (!authorId) return null;
 
   return (
-    <PostGrid
+    <TopPostPickerGrid
       locale={locale}
       endpoint={feedSourceEndpoint({ kind: "author", authorId }, { limit: 18, displayLanguage })}
       displayLanguage={displayLanguage}

@@ -180,15 +180,17 @@ export function rankByRealEngagement(
   return avoidConsecutiveAuthors(scored, options.avoidFirstAuthorId ?? null)
 }
 
-/** A stable pseudo-random key in [0, 2^32) for (seed, id): FNV-1a. */
-function shuffleKey(seed: string, id: string): number {
+/** A stable pseudo-random key in [0, 2^32) for (seed, id): FNV-1a, then mixed so close ids do not stay neighbours. */
+export function shuffleKey(seed: string, id: string): number {
   let hash = 0x811c9dc5
   const text = `${seed}\u0000${id}`
   for (let i = 0; i < text.length; i += 1) {
     hash ^= text.charCodeAt(i)
     hash = Math.imul(hash, 0x01000193) >>> 0
   }
-  return hash
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b)
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35)
+  return (hash ^ (hash >>> 16)) >>> 0
 }
 
 // ---------------------------------------------------------------------------

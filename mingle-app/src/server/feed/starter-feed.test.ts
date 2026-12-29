@@ -2,17 +2,72 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/prisma', () => ({ prisma: {} }))
 
-import { applyStarterOrder, starterSegmentFor } from './starter-feed'
+import { applyTopPosts, changeTopPosts, starterSegmentFor, TOP_POSTS_ROTATION_START } from './starter-feed'
 
-describe('starter feed', () => {
-  it('leads with the unseen starter posts in the chosen order', () => {
-    expect(applyStarterOrder(['a', 'b', 'c', 'd', 'e'], ['d', 'b', 'x'], new Set())).toEqual(['d', 'b', 'a', 'c', 'e'])
+const authors = (pairs: Record<string, string> = {}) => new Map(Object.entries(pairs))
+
+describe('posts staff chose to be seen first', () => {
+  const ranked = ['a', 'b', 'c', 'd', 'e']
+
+  it('open the feed, and the rest keeps its order', () => {
+    const order = applyTopPosts(ranked, ['d', 'b', 'gone'], new Set(), { seed: 's', authorById: authors() })
+    expect([...order.slice(0, 2)].sort()).toEqual(['b', 'd'])
+    expect(order.slice(2)).toEqual(['a', 'c', 'e'])
   })
 
-  it('leaves seen starter posts where the ranking put them', () => {
-    expect(applyStarterOrder(['a', 'b', 'c', 'd'], ['d', 'b'], new Set(['d']))).toEqual(['b', 'a', 'c', 'd'])
+  it('go back to their ordinary place once seen', () => {
+    expect(applyTopPosts(['a', 'b', 'c', 'd'], ['d', 'b'], new Set(['d']), { seed: 's', authorById: authors() })).toEqual(['b', 'a', 'c', 'd'])
   })
 
+  it('give the same order for one snapshot', () => {
+    const run = () => applyTopPosts(ranked, ranked, new Set(), { seed: 'viewer|t1', authorById: authors() })
+    expect(run()).toEqual(run())
+  })
+
+  it('give every chosen post about the same share of first places', () => {
+    const chosen = Array.from({ length: 10 }, (_, i) => `rs-post-000${i}`)
+    const first = new Map<string, number>()
+    for (let i = 0; i < 5_000; i += 1) {
+      const id = applyTopPosts(chosen, chosen, new Set(), { seed: `|${new Date(1_800_000_000_000 + i * 977).toISOString()}`, authorById: authors() })[0]
+      first.set(id, (first.get(id) ?? 0) + 1)
+    }
+    for (const id of chosen) {
+      expect(first.get(id) ?? 0).toBeGreaterThan(400)
+      expect(first.get(id) ?? 0).toBeLessThan(600)
+    }
+  })
+
+  it('do not show one author twice in a row when another can go between', () => {
+    const authorById = authors({ a: 'x', b: 'x', c: 'y' })
+    for (let i = 0; i < 50; i += 1) {
+      expect(applyTopPosts(['a', 'b', 'c'], ['a', 'b', 'c'], new Set(), { seed: `${i}`, authorById, avoidFirstAuthorId: 'y' })[1]).toBe('c')
+    }
+  })
+})
+
+describe('changing the pools', () => {
+  const now = new Date('2026-12-30T00:00:00.000Z')
+
+  it('adds to the pools asked for, once, with the time', () => {
+    const next = changeTopPosts({ ko: ['a'], foreign: [] }, { postIds: ['a', 'b'], segments: ['ko', 'foreign'], action: 'add' }, now)
+    expect(next.ko).toEqual(['a', 'b'])
+    expect(next.foreign).toEqual(['a', 'b'])
+    expect(next.addedAt).toEqual({ a: TOP_POSTS_ROTATION_START, b: now.toISOString() })
+  })
+
+  it('removes from one pool and keeps the time while the other has it', () => {
+    const feed = { ko: ['a'], foreign: ['a'], addedAt: { a: '2026-12-29T20:00:00.000Z' } }
+    const one = changeTopPosts(feed, { postIds: ['a'], segments: ['ko'], action: 'remove' }, now)
+    expect(one).toEqual({ ko: [], foreign: ['a'], addedAt: feed.addedAt })
+    expect(changeTopPosts(one, { postIds: ['a'], segments: ['foreign'], action: 'remove' }, now)).toEqual({ ko: [], foreign: [], addedAt: {} })
+  })
+
+  it('starts from nothing', () => {
+    expect(changeTopPosts(null, { postIds: ['a'], segments: ['ko'], action: 'add' }, now).ko).toEqual(['a'])
+  })
+})
+
+describe('reader segment', () => {
   it('splits readers into Korean and everyone else', () => {
     expect(starterSegmentFor('ko')).toBe('ko')
     expect(starterSegmentFor('ko-KR,ko;q=0.9')).toBe('ko')

@@ -54,6 +54,7 @@ export type AdminAuditAction =
   | 'operator_post.review'
   | 'operator_post.review_order'
   | 'operator_post.review_photos'
+  | 'feed.top_posts'
   | 'notify_target.add'
   | 'notify_target.remove'
   | 'coins.adjust'
