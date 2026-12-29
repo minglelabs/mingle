@@ -246,6 +246,15 @@ export type ReviewItem =
 /** The reference-library photo a post photo was drawn from, for staff to compare. */
 export type ReviewReference = { id: string; objectKey: string }
 
+/** The library photo behind each reference-drawn post photo, by the drawn photo's object key (published posts keep theirs). */
+export async function postReferencesByImage(): Promise<Map<string, ReviewReference>> {
+  const byImage = new Map<string, ReviewReference>()
+  for (const photo of await listReferencePhotos().catch(() => [])) {
+    if (photo.usedBy?.kind === 'post' && photo.usedBy.imageKey) byImage.set(photo.usedBy.imageKey, { id: photo.id, objectKey: photo.objectKey })
+  }
+  return byImage
+}
+
 export type ReviewQueue = {
   items: ReviewItem[]
   totalProfiles: number
@@ -411,12 +420,9 @@ export async function listReviewQueue(options: { cursor?: string; now?: Date; us
     ? await loadOperatorPostStats({ postIds: publishedIds }).catch(() => new Map<string, OperatorPostStats>())
     : new Map<string, OperatorPostStats>()
   // The library photo behind each reference-drawn post photo on this page.
-  const referenceByImage = new Map<string, ReviewReference>()
-  if (page.some((row) => row.kind === 'post' && Number(row.ref) === 0)) {
-    for (const photo of await listReferencePhotos().catch(() => [])) {
-      if (photo.usedBy?.imageKey) referenceByImage.set(photo.usedBy.imageKey, { id: photo.id, objectKey: photo.objectKey })
-    }
-  }
+  const referenceByImage = page.some((row) => row.kind === 'post' && Number(row.ref) === 0)
+    ? await postReferencesByImage()
+    : new Map<string, ReviewReference>()
 
   // The library photo behind each profile photo on this page.
   const avatarReferences = profileIds.length ? await avatarReferencesByUser(profileIds) : new Map<string, ReviewReference>()
