@@ -6882,6 +6882,9 @@ Owner: "마이페이지 햄버거메뉴에서 좋아요한글/댓글단글 등�
   place. Before, the feed forgot that they were open, and the chat list closed them and switched to the feed.
 - Why it was lost: "the notifications are open" lived in the page's state, and the page is built anew on the way back. Such a screen
   now has a history entry of its own that alone says whether it is open (`src/lib/use-history-surface.ts`).
-- Found on the way: a post some 20 or more down a grid (a profile, Explore) opened the one after it. The position was set before
-  the posts had their measured height; the wider the difference on a phone, the earlier it began.
+- Found on the way: a post further down a grid (a profile, Explore) opened the one after it. Measured on production before the
+  fix: on a Galaxy-size screen (360 px) from the 6th post on, at the size of an iPhone 11 Pro the first 21 were right. The position
+  was set before the posts had their measured height, and the page is scaled on screens narrower than 400 px.
 - `scripts/qa-room-navigation.mjs` covers all of this in the iPhone's and Android's engine (26 checks, `--only` runs some of them).
+- Passed on production right after the release, in both engines, also the longer ways (notification, profile, a post of theirs, and
+  back three times). Not yet seen on a real iPhone.
