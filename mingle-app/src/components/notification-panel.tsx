@@ -15,6 +15,7 @@ import { mergeNotificationPage } from "@/components/notifications/notification-p
 import { markNotificationsReadOptimistically } from "@/components/notifications/notification-read-sync";
 import AccountBadge from "@/components/posts/account-badge";
 import { resolveContactJoinedCopy } from "@/i18n/contact-joined-copy";
+import ProfileNationalityBadge from "@/components/profile-nationality-badge";
 import IdentityRow from "@/components/posts/identity-row";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { resolveLivePhoneDemoFeedbackCopy } from "@/components/LivePhoneDemo/live-phone-demo.feedback-copy";
@@ -55,6 +56,8 @@ type NotificationActor = {
   handle: string | null;
   name: string | null;
   image: string | null;
+  /** The flag on the photo; null when unknown. */
+  nationalityCountry: string | null;
   /** Badge flags; absent means false. */
   isOfficial?: true;
   isOperator?: true;
@@ -114,6 +117,7 @@ function parseActor(value: unknown): NotificationActor | null {
     handle: nullableString(value.handle),
     name: nullableString(value.name),
     image: nullableString(value.image),
+    nationalityCountry: nullableString(value.nationalityCountry),
     ...(value.isOfficial === true ? { isOfficial: true as const } : {}),
     ...(value.isOperator === true ? { isOperator: true as const } : {}),
   };
@@ -572,8 +576,9 @@ export default function NotificationPanel({
                 <Check size={22} className="text-slate-500" aria-hidden="true" />
               </div>
             ) : (
-              <div className="shrink-0" aria-hidden="true">
+              <div className="relative shrink-0" aria-hidden="true">
                 <NotificationAvatar image={primaryActor?.image ?? null} label={actorName} />
+                <ProfileNationalityBadge country={primaryActor?.nationalityCountry} size={48} badgeSize={20} />
               </div>
             )}
             <span className="min-w-0 flex-1">

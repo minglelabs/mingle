@@ -6826,3 +6826,10 @@ Owner: "맥이 꺼지거나 잠들면 대답을 켜질때까지 늦게 하는거
 - 현재 사진 (`redraw_current`): the photo the post has now is attached as the reference; same face and idea, the feedback decides what changes. The text stays. Its prompt says the attached photo's drawing flaws must not carry over (photos fed back in every redraw broke up on 2026-11-24, so a plain 사진 재제작 still attaches nothing).
 - 새 레퍼런스 with feedback: before this, the feedback was dropped; now it wins over "keep the photo as it is", for post and profile photos, and a photo attached to the feedback goes along.
 - The card shows the photo, 레퍼런스 원본 and, under it, 중간 레퍼런스 (the photo it was drawn from). Kept in the admin setting `post_photo_sources` (`photo-sources.ts`); the library photo stays used while a photo drawn from its drawing is up.
+
+## 2026-12-29 Notification list: the flag on the photo
+
+Owner: "앱내 알림 화면에서도 상대 프로필사진에 좌측하단에 국기 표시해줘야지."
+
+- Each row of the notification list shows the person's 국적 flag on the bottom-left of the photo, the same badge as the
+  chat list (their own choice, else the country of their first language; no flag when neither is known).

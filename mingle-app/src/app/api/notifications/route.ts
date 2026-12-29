@@ -8,6 +8,7 @@ import {
 } from "@/server/notifications/notification-visibility";
 import {
   buildNotificationListResponse,
+  NOTIFICATION_ACTOR_FLAG_SELECT,
   type RawNotificationRow,
 } from "@/server/notifications/notification-list";
 import { USER_IDENTITY_SELECT } from "@/server/identity/user-identity-select";
@@ -73,8 +74,8 @@ export async function GET(request: NextRequest) {
       targetId: true,
       readAt: true,
       createdAt: true,
-      // Identity + badge flags (official / operator) of the actor.
-      actor: { select: USER_IDENTITY_SELECT },
+      // Identity + badge flags (official / operator) of the actor, and the flag on the photo.
+      actor: { select: { ...USER_IDENTITY_SELECT, ...NOTIFICATION_ACTOR_FLAG_SELECT } },
     },
   });
 

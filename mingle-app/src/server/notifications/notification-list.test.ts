@@ -64,6 +64,16 @@ describe("buildNotificationListResponse", () => {
     ]);
   });
 
+  it("sends the flag for an actor's photo: their own country, else the one of their first language", () => {
+    const { items } = buildNotificationListResponse([
+      row({ id: "1", type: "follow", actor: { ...actor("own"), nationalityCountry: "FR", primaryLanguages: ["ko"] } }),
+      row({ id: "2", type: "follow", actor: { ...actor("language"), nationalityCountry: null, primaryLanguages: ["ja"] } }),
+      row({ id: "3", type: "follow", actor: { ...actor("unknown"), nationalityCountry: null, primaryLanguages: [] } }),
+    ]);
+    expect(items.map((item) => item.actors[0].nationalityCountry)).toEqual(["FR", "JP", undefined]);
+    expect(items[0].actors[0]).not.toHaveProperty("primaryLanguages");
+  });
+
   it("marks a grouped entry read only when all its rows are read, and counts unread", () => {
     const { items, unreadCount } = buildNotificationListResponse([
       row({ id: "1", type: "post_like", postId: "p1", actor: actor("a1"), readAt: new Date() }),
