@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readDmOpenCoins, readDmOpenRefundHours } from '@/server/dm-open-charge'
+import { isManToWoman, readDmOpenCoins, readDmOpenRefundHours } from '@/server/dm-open-charge'
 import { parseDmOpenAnswer } from './dm-open-coins'
 
 describe('dm open coins', () => {
@@ -10,6 +10,14 @@ describe('dm open coins', () => {
     expect(readDmOpenCoins({ DM_OPEN_COINS: '0' } as unknown as NodeJS.ProcessEnv)).toBeNull()
     expect(readDmOpenRefundHours({} as unknown as NodeJS.ProcessEnv)).toBe(48)
     expect(readDmOpenRefundHours({ DM_OPEN_REFUND_HOURS: '24' } as unknown as NodeJS.ProcessEnv)).toBe(24)
+  })
+
+  it('is asked of a man writing to a woman, and of nobody else', () => {
+    expect(isManToWoman('male', 'female')).toBe(true)
+    expect(isManToWoman('male', 'male')).toBe(false)
+    expect(isManToWoman('female', 'female')).toBe(false)
+    expect(isManToWoman('female', 'male')).toBe(false)
+    expect(isManToWoman(null, 'female')).toBe(false)
   })
 
   it('reads the server question, and nothing else', () => {

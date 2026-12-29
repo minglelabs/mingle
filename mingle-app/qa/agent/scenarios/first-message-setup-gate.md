@@ -61,9 +61,8 @@ history:
 - Step 3: the selfie screen opens light, over the sheet, after the photo is added (see `selfie-verification`).
 - Step 4: a passed check marks the row Done (the server stores `faceVerifiedAt`); a failed one leaves it to retry
   without closing the sheet (T5, T22).
-- Step 5 sends again and opens the room on the first tap, unless the daily limit (a man to three new women a
-  day) is used up, in which case the limit sentence shows (that also counts as the gate passing). A man
-  writing to a woman on a coin-enforced account sees the 500 Hash sheet next (`dm-open-coins-attendance`).
+- Step 5 sends again and opens the room on the first tap. A man writing to a woman on a coin-enforced account
+  sees the Hash sheet next (`dm-open-coins-attendance`).
 - Step 7: no face row for a person who follows the QA account; only a missing number is still asked.
 - Step 6: closing leaves the profile as it was, and the list has no room with P.
 - An operator or official account, and a room that already exists, never show the sheet.

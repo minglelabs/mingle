@@ -43,14 +43,13 @@ history:
 - Step 4: the card is back to `팔로우` / Follow, and the server shows `isFollowing: false` (T5).
 - Step 5 opens the room with the official account on the first tap; a second visit opens the same room.
 - Step 6 runs the profile's Message checks: the first-message setup sheet (`[data-qa=first-message-gate]`) when the
-  account has no verified number or (a man) no face-verified photo, the daily-limit sentence as a toast when a man
-  has used up his three new women today, otherwise a new room. Nothing opens twice, and the button is not stuck on loading (T5, T22).
+  account has no verified number or (a man) no face-verified photo, otherwise a new room. Nothing opens twice, and the button is not stuck on loading (T5, T22).
 - Closing the sheet in step 7 leaves Explore as it was: same cards, same scroll position, no room created.
 
 ## Signals
 
 - `eval` `fetch('/api/users/discover')` before and after steps 3-4. `POST /api/conversations/direct` status
-  (403 `first_message_setup`, 429 `daily_new_chat_limit`, 200) from the server log.
+  (403 `first_message_setup`, 200) from the server log.
 
 ## Manual follow-up
 

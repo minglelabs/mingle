@@ -22,7 +22,7 @@ import {
   type DiscoveryPerson,
 } from "@/components/search/people-discovery-state";
 import type { AppDictionary, AppLocale } from "@/i18n";
-import { fillHomeCount, resolveHomeCopy, type HomeCopy } from "@/i18n/home-copy";
+import { resolveHomeCopy, type HomeCopy } from "@/i18n/home-copy";
 import { resolveExploreVisibilityCopy } from "@/i18n/explore-visibility-copy";
 import { resolvePeopleDiscoveryCopy, type PeopleDiscoveryCopy } from "@/i18n/people-discovery-copy";
 import { formatProfileAge } from "@/i18n/profile-age-copy";
@@ -260,10 +260,9 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
   const { start: startDirectConversation, pendingUserId: messagePendingUserId } = useStartDirectConversation(locale);
   const messagePerson = useCallback(async (person: DiscoveryPerson) => {
     const result = await startDirectConversation(person.id);
-    if (result.kind === "daily_limit") toast(fillHomeCount(copy.dailyLimit, result.limit));
-    else if (result.kind === "recipient_blocks_men") toast(resolvePeopleSafetyCopy(locale).recipientBlocksMen);
+    if (result.kind === "recipient_blocks_men") toast(resolvePeopleSafetyCopy(locale).recipientBlocksMen);
     else if (result.kind === "failed") toast(actionLabels.failed);
-  }, [actionLabels.failed, copy.dailyLimit, locale, startDirectConversation]);
+  }, [actionLabels.failed, locale, startDirectConversation]);
 
   const heading = page?.viewerSide === "korean" ? peopleCopy.headingForKorean : peopleCopy.headingForForeigner;
   const searchPlaceholder = searchCopy(locale).searchPlaceholder;

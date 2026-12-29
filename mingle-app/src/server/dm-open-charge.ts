@@ -4,11 +4,10 @@ import { ROYCE_USER_ID } from '@/lib/signup-welcome-onboarding'
 import { resolveUserCoinBillingMode } from '@/server/coins/config'
 import { grantLot, takeFromLots, withLockedWallet } from '@/server/coins/ledger'
 import { getCoinWallet } from '@/server/coins/wallet'
-import { isLimitedPair } from '@/server/daily-new-chat-limit'
 
 // Opening a new 1:1 room costs a man 100 Hash when the other person is a
-// woman (owner, 2026-11-26 at 500; 100 since 2026-12-25), on top of the three-a-day limit
-// (@/server/daily-new-chat-limit), in the same direction only. Free when she
+// woman (owner, 2026-11-26 at 500; 100 since 2026-12-25). How many women he
+// writes to in a day is up to him (three until 2026-12-30). Free when she
 // follows him, when a room with her already exists (whoever opened it), for
 // operator and official accounts, and to the official and welcome accounts.
 // If she has written nothing in the room 48 hours later, the Hash goes back,
@@ -36,6 +35,11 @@ export function readDmOpenRefundHours(env: NodeJS.ProcessEnv = process.env): num
   return Number.isFinite(hours) && hours > 0 ? hours : 48
 }
 
+/** The one direction that costs something. */
+export function isManToWoman(senderGender: string | null | undefined, targetGender: string | null | undefined): boolean {
+  return senderGender === 'male' && targetGender === 'female'
+}
+
 export type DmOpenQuote = { coins: number; refundHours: number; balance: number }
 
 /**
@@ -53,7 +57,7 @@ export async function quoteDmOpen(userId: string, targetUserId: string): Promise
   const self = accounts.find((account) => account.id === userId)
   const target = accounts.find((account) => account.id === targetUserId)
   if (!self || !target || self.isOperator || self.isOfficial || target.isOfficial) return null
-  if (!isLimitedPair(self.gender, target.gender)) return null
+  if (!isManToWoman(self.gender, target.gender)) return null
   const followsHim = await prisma.userFollow.findFirst({ where: { followerId: targetUserId, followingId: userId }, select: { id: true } })
   if (followsHim) return null
   const wallet = await getCoinWallet(userId)

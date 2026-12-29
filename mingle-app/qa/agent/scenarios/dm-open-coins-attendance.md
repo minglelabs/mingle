@@ -11,7 +11,6 @@ paths:
   - mingle-app/src/server/dm-open-charge.ts
   - mingle-app/src/server/coins/attendance.ts
   - mingle-app/src/server/coins/free-grants.ts
-  - mingle-app/src/server/daily-new-chat-limit.ts
   - mingle-app/src/app/api/coins/attendance/**
   - mingle-app/src/components/coins/coin-usage-section.tsx
   - mingle-app/src/server/api/controllers/shared/conversations-controller.ts
@@ -25,8 +24,8 @@ history:
 ## Preconditions
 
 - Devbox with the coin keys from Vault (see `hash-store-purchase`): the QA account's id in
-  `COIN_ENFORCE_USER_IDS` (both features run only for accounts billed for real). `DM_OPEN_COINS` and
-  `DAILY_NEW_CHAT_LIMIT` unset (500 and 3); record `DM_OPEN_REFUND_HOURS`, `ATTENDANCE_DAILY_COINS`,
+  `COIN_ENFORCE_USER_IDS` (both features run only for accounts billed for real). `DM_OPEN_COINS` unset
+  (500 when this was written, 100 since 2026-12-25); record `DM_OPEN_REFUND_HOURS`, `ATTENDANCE_DAILY_COINS`,
   `ATTENDANCE_WEEK_BONUS_COINS`.
 - The QA account A is a man with a verified number and a face-verified profile photo, so the first-message sheet
   does not stand in front (**assisted**: the selfie check needs the owner's face; see `selfie-verification`). Its
@@ -45,7 +44,7 @@ Opening a chat:
    balance and open My page → Hash history. Screenshot.
 4. Go back to W1's profile and tap Message. Screenshot.
 5. Open W5's profile (she follows A) and tap Message. Screenshot. Then M1's. Then the official account's.
-6. Open W2 and W3 with the sheet as in step 3. Then open W4's profile and tap Message. Screenshot.
+6. Open W2, W3 and W4 with the sheet as in step 3. Screenshot the last one.
 7. Low balance: spend or start with a balance under 500 (a separate QA account A2 with 100 Hash), open a woman's
    profile, tap Message. Screenshot. Tap `해씨 충전하기` (`dm-open-coins-buy`). Screenshot, then leave the store
    without buying.
@@ -65,8 +64,7 @@ Attendance:
   history shows one `새 대화 열기` line.
 - Step 4: the existing room opens; no sheet, no second charge.
 - Step 5: no sheet and no charge for a woman who follows A, for a man, and for the official account.
-- Step 6: W2 and W3 charge 500 each. W4 is the fourth new woman today: the limit sentence (`오늘은 새로운 사람
-  3명에게만 먼저 말을 걸 수 있어요…`) shows on the profile, no sheet, no charge, no room (T22).
+- Step 6: W2, W3 and W4 charge the price each. Nothing limits how many new women he writes to in a day.
 - Step 7: the sheet says `해씨가 부족해요` and `새 대화를 열려면 500해씨가 필요해요. 지금 100해씨가 있어요.` with
   `해씨 충전하기`, which opens the Hash store (T5). Nothing is charged.
 - Step 8: one toast `출석 N일째 · 100해씨를 받았어요` shortly after launch; the balance rises by 100; the history

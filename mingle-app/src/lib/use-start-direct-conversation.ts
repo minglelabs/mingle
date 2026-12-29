@@ -16,7 +16,6 @@ export type StartDirectConversationResult =
   | { kind: "opened" }
   /** The user closed a question (profile basics, first-message setup). */
   | { kind: "cancelled" }
-  | { kind: "daily_limit"; limit: number }
   /** She does not take new rooms from men (server/male-dm-block). */
   | { kind: "recipient_blocks_men" }
   | { kind: "failed" };
@@ -24,8 +23,8 @@ export type StartDirectConversationResult =
 /**
  * "Message" straight from a person's card (the home tab): the same steps as
  * the profile's Message button — profile basics, the first-message setup, the
- * one-new-person-a-day limit — then the room opens. A room that already
- * exists with the person simply opens.
+ * price — then the room opens. A room that already exists with the person
+ * simply opens.
  */
 /** The 403 a man gets when she turned off new rooms from men (server/male-dm-block). */
 export async function isRecipientBlocksMen(response: Response): Promise<boolean> {
@@ -78,12 +77,6 @@ export function useStartDirectConversation(locale: string) {
       const paid = await passDmOpenCoins(response, (extra) => send(extra));
       if (!paid) return { kind: "cancelled" };
       response = paid;
-      if (response.status === 429) {
-        const limited = await response.json().catch(() => ({})) as { error?: string; limit?: number };
-        if (limited.error === "daily_new_chat_limit") {
-          return { kind: "daily_limit", limit: typeof limited.limit === "number" && limited.limit > 0 ? limited.limit : 1 };
-        }
-      }
       if (!response.ok) return { kind: "failed" };
       const data = await response.json() as { conversation?: ConversationChannelSummary };
       if (!data.conversation?.id) return { kind: "failed" };
