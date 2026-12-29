@@ -51,6 +51,8 @@ export type PushMessage = {
    * delivered one (same `collapseKey`) with the "deleted message" placeholder.
    */
   recalled?: boolean;
+  /** The person's profile photo, shown on the notification by apps that can (2.6.7+; older ones ignore it). */
+  actorImage?: string | null;
   /** conversation_message only: a second push for a message not opened yet; the title says who is waiting. */
   reminder?: boolean;
 };
@@ -307,6 +309,27 @@ export function resolvePushCopy(message: PushMessage): { title: string; body: st
   return { title: "HashChat", body: fallback.genericBody };
 }
 
+// A photo address longer than this is left out: APNs refuses a push over 4 KB.
+const ACTOR_IMAGE_MAX_LENGTH = 512;
+
+/**
+ * What a notification with the person's photo needs (owner, 2026-12-29:
+ * "푸시알림에도 상대 프로필사진"). The app downloads the photo on the phone and
+ * shows the push without one when that fails. A chat message then reads like
+ * other messengers: the name as the title and the message alone below it, not
+ * "New message / Mina: hi". A silent rewrite of an unsent message has none.
+ */
+export function resolvePushPhotoFields(message: PushMessage): Record<string, string> {
+  const image = message.actorImage?.trim() ?? "";
+  if (message.recalled || !image.startsWith("https://") || image.length > ACTOR_IMAGE_MAX_LENGTH) return {};
+  if (message.type !== "conversation_message" || message.reminder || !message.actorLabel) return { actorImage: image };
+  return {
+    actorImage: image,
+    photoTitle: message.actorLabel,
+    photoBody: (message.messagePreview || "").replace(/\s+/g, " ").trim() || "…",
+  };
+}
+
 function createPushData(message: PushMessage): Record<string, string> {
   const data: Record<string, string> = {
     type: message.type,
@@ -317,7 +340,34 @@ function createPushData(message: PushMessage): Record<string, string> {
   if (message.conversationId) data.conversationId = message.conversationId;
   if (message.navigationUrl) data.url = message.navigationUrl;
   if (message.recalled) data.recalled = "1";
-  return data;
+  return { ...data, ...resolvePushPhotoFields(message) };
+}
+
+export function buildApnsPayload(message: PushMessage): string {
+  const copy = resolvePushCopy(message);
+  const photo = resolvePushPhotoFields(message);
+  return JSON.stringify({
+    aps: message.recalled
+      // Rewrites the delivered notification in place: no sound, no badge
+      // change, and no screen wake.
+      ? { alert: { title: copy.title, body: copy.body }, "interruption-level": "passive" }
+      : {
+          alert: { title: copy.title, body: copy.body },
+          sound: "default",
+          badge: 1,
+          // Lets the app's extension (rn/ios/MinglePush) add the photo before it shows.
+          ...(photo.actorImage ? { "mutable-content": 1 } : {}),
+        },
+    type: message.type,
+    notificationId: message.notificationId,
+    ...(message.actorId ? { actorId: message.actorId } : {}),
+    messageId: message.notificationId,
+    ...(message.sessionKey ? { sessionKey: message.sessionKey } : {}),
+    ...(message.conversationId ? { conversationId: message.conversationId } : {}),
+    ...(message.navigationUrl ? { url: message.navigationUrl } : {}),
+    ...(message.recalled ? { recalled: "1" } : {}),
+    ...photo,
+  });
 }
 
 async function sendApnsNotification(
@@ -337,22 +387,7 @@ async function sendApnsNotification(
     config.privateKey,
     "ES256",
   );
-  const copy = resolvePushCopy(message);
-  const payload = JSON.stringify({
-    aps: message.recalled
-      // Rewrites the delivered notification in place: no sound, no badge
-      // change, and no screen wake.
-      ? { alert: { title: copy.title, body: copy.body }, "interruption-level": "passive" }
-      : { alert: { title: copy.title, body: copy.body }, sound: "default", badge: 1 },
-    type: message.type,
-    notificationId: message.notificationId,
-    ...(message.actorId ? { actorId: message.actorId } : {}),
-    messageId: message.notificationId,
-    ...(message.sessionKey ? { sessionKey: message.sessionKey } : {}),
-    ...(message.conversationId ? { conversationId: message.conversationId } : {}),
-    ...(message.navigationUrl ? { url: message.navigationUrl } : {}),
-    ...(message.recalled ? { recalled: "1" } : {}),
-  });
+  const payload = buildApnsPayload(message);
 
   return new Promise((resolve) => {
     let settled = false;
@@ -604,6 +639,7 @@ export async function sendPushNotificationForUserNotification(notificationId: st
           id: true,
           handle: true,
           name: true,
+          image: true,
           isOfficial: true,
           isOperator: true,
         },
@@ -637,6 +673,7 @@ export async function sendPushNotificationForUserNotification(notificationId: st
     actorLabel: actor
       ? withAccountBadgeLabel(actor.name?.trim() || `@${actor.handle}`, resolveAccountBadge(actor), recipientLanguage)
       : "HashChat",
+    actorImage: actor?.image,
     recipientLanguage,
     ...(navigationUrl ? { navigationUrl } : {}),
     ...(actor ? {} : { messagePreview: notification.body ?? "" }),
@@ -796,6 +833,7 @@ async function deliverConversationMessagePush(args: {
       id: true,
       name: true,
       handle: true,
+      image: true,
       isOfficial: true,
       isOperator: true,
       language: true,
@@ -832,6 +870,7 @@ async function deliverConversationMessagePush(args: {
       // An operator sender is labeled in each recipient's own language:
       // "Mina (운영 계정)" / "Mina (Run by HashChat)".
       actorLabel: withAccountBadgeLabel(senderName || resolvePushFallbackCopy(recipientLanguage).someone, senderBadge, recipientLanguage),
+      actorImage: sender?.image,
       recipientLanguage,
       messagePreview,
       collapseKey,
@@ -878,7 +917,7 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
   if (recipientUserIds.length === 0) return;
   const starter = await prisma.user.findUnique({
     where: { id: args.starterUserId },
-    select: { name: true, handle: true, isOfficial: true, isOperator: true },
+    select: { name: true, handle: true, image: true, isOfficial: true, isOperator: true },
   });
   const starterName = starter?.name?.trim() || (starter?.handle ? `@${starter.handle}` : "");
   const starterBadge = resolveAccountBadge(starter);
@@ -889,6 +928,7 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
       type: "voice_call_started",
       actorId: args.starterUserId,
       actorLabel: withAccountBadgeLabel(starterName || resolvePushFallbackCopy(recipient.language).someone, starterBadge, recipient.language),
+      actorImage: starter?.image,
       recipientLanguage: recipient.language,
       conversationId: args.channelId,
       navigationUrl: `/${roomLocale}/conversations?conversation=${encodeURIComponent(args.channelId)}`,
@@ -906,7 +946,7 @@ export async function sendPushNotificationForPostCall(args: { callId: string; ca
   if (!readApnsConfig() && !readFcmConfig()) return;
   const caller = await prisma.user.findUnique({
     where: { id: args.callerUserId },
-    select: { name: true, handle: true, isOfficial: true, isOperator: true },
+    select: { name: true, handle: true, image: true, isOfficial: true, isOperator: true },
   });
   const callerName = caller?.name?.trim() || (caller?.handle ? `@${caller.handle}` : "");
   const badge = resolveAccountBadge(caller);
@@ -917,6 +957,7 @@ export async function sendPushNotificationForPostCall(args: { callId: string; ca
       type: "voice_call_started",
       actorId: args.callerUserId,
       actorLabel: withAccountBadgeLabel(callerName || resolvePushFallbackCopy(recipient.language).someone, badge, recipient.language),
+      actorImage: caller?.image,
       recipientLanguage: recipient.language,
       navigationUrl: `/${locale}/explore`,
       collapseKey: `post-call-${args.callId}`,
@@ -942,7 +983,7 @@ export async function sendPushNotificationForConversationJoinRequest(args: {
   if (recipients.length === 0) return;
   const requester = await prisma.user.findUnique({
     where: { id: args.requesterUserId },
-    select: { name: true, handle: true, isOfficial: true, isOperator: true },
+    select: { name: true, handle: true, image: true, isOfficial: true, isOperator: true },
   });
   const requesterName = requester?.name?.trim() || (requester?.handle ? `@${requester.handle}` : "");
   const badge = resolveAccountBadge(requester);
@@ -953,6 +994,7 @@ export async function sendPushNotificationForConversationJoinRequest(args: {
       type: args.kind === "request" ? "conversation_join_request" : "conversation_join_accepted",
       actorId: args.requesterUserId,
       actorLabel: withAccountBadgeLabel(requesterName || resolvePushFallbackCopy(recipient.language).someone, badge, recipient.language),
+      actorImage: requester?.image,
       recipientLanguage: recipient.language,
       messagePreview: args.roomTitle,
       conversationId: args.channelId,

@@ -6833,3 +6833,14 @@ Owner: "앱내 알림 화면에서도 상대 프로필사진에 좌측하단에 
 
 - Each row of the notification list shows the person's 국적 flag on the bottom-left of the photo, the same badge as the
   chat list (their own choice, else the country of their first language; no flag when neither is known).
+
+## 2026-12-29 The person's photo on a push
+
+Owner: "푸시알림에도 상대 프로필사진 띄울 수 있나? 없거나 비용이 크면 생략하고."
+
+- No running cost: the push carries the address of the photo (`actorImage`), and the phone downloads it. From the app version
+  after 2.6.6; older apps ignore it. Without a photo, or when it does not download, the push looks as before.
+- A chat message with a photo reads name / message instead of "New message / Mina: hi". Other pushes keep their words.
+- iPhone: the photo takes the place of the app icon (a new extension, `rn/ios/MinglePush`). Android: a round photo on the right.
+- Seen on the Galaxy with real pushes: message, follow, voice talk, with the app closed, the rewrite of an unsent message,
+  and the tap. The iPhone part builds; it has not been seen on a phone yet (the owner does not want the simulator used).
