@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
- * Opens the sign-in screen in every app language on a small phone and presses
- * its buttons, and fails when a button, the terms step after it, or the email
- * form lies outside the screen or under something else.
+ * Opens the sign-in screen in every app language on a small phone, presses
+ * Google and then email, and fails when a button, the terms step after it, or
+ * the email form (signing in, making an account, a new password) lies outside
+ * the screen or under something else.
  *
  *   node scripts/qa-sign-in-languages.mjs [--base <url>] [--only ar,he] [--size 360x640]
  *
- * It stops before "agree": nobody is signed in, no address or code is sent, and
- * the onboarding counter is answered here, so it is safe against production
- * (the default). Needs playwright-core and Google Chrome. When the package is
+ * It stops before "agree" with Google, and with email that only opens the form,
+ * which stays empty: nobody is signed in, nothing is sent, and the onboarding
+ * counter is answered here, so it is safe against production (the default). Needs playwright-core and Google Chrome. When the package is
  * not installed here, PLAYWRIGHT_CORE names its folder.
  *
  * Why it exists: from 2026-12-02 to 12-29 every sign-in button led Arabic
@@ -38,10 +39,8 @@ try {
   process.exit(2)
 }
 
-/** Why the first element that matches cannot be pressed, or null when it can. */
-function whyNotPressable(selector) {
-  const element = document.querySelector(selector)
-  if (!element) return 'is missing'
+/** Why an element cannot be pressed, or null when it can. */
+function whyNotPressable(element) {
   const { left, top, right, bottom, width, height } = element.getBoundingClientRect()
   if (width < 20 || height < 20) return 'has no size'
   if (left < -1 || right > window.innerWidth + 1) return `is off the side (${Math.round(left)} to ${Math.round(right)} of ${window.innerWidth})`
@@ -53,7 +52,31 @@ function whyNotPressable(selector) {
 const PANEL = 'section[aria-busy]'
 const GOOGLE = `${PANEL} button:has(svg path[fill="#EA4335" i])`
 const TERMS = `${PANEL} [role=checkbox]`
-const AGREE = `${PANEL} [data-qa="auth-agree"], ${PANEL} button.h-12.w-full`
+const AGREE = `${PANEL} [data-qa="auth-agree"]`
+const ANOTHER_WAY = `${AGREE} + button`
+const EMAIL = `${PANEL} button:has(svg.lucide-mail)`
+const EMAIL_FORM = '[role=dialog][aria-modal=true] form'
+
+/** The three forms of the email sheet lie side by side in one row, which slides from one to the next. */
+async function checkEmailForm(page, expectPressable, locale) {
+  if (!await expectPressable('the email button', page.locator(EMAIL))) return
+  await page.locator(EMAIL).first().click()
+  if (!await expectPressable('"agree and continue" for email', page.locator(AGREE))) return
+  await page.locator(AGREE).click()
+  const [signIn, signUp, newPassword] = [0, 1, 2].map((index) => page.locator(EMAIL_FORM).nth(index))
+  const address = (form) => form.locator('input[autocomplete=email]')
+  // Not click(): on a busy computer it scrolls the row of forms sideways to reach a link, which no finger does.
+  const press = (link) => link.dispatchEvent('click')
+  if (!await expectPressable('the email form', address(signIn))) return
+  await press(signIn.locator('button').last())
+  const made = await expectPressable('the form for a new account', address(signUp))
+  if (shots) await page.screenshot({ path: `${shots}/${locale}-email.png` })
+  if (!made) return
+  await press(signUp.locator('button').last())
+  if (!await expectPressable('the email form, back from a new account', address(signIn))) return
+  await press(signIn.locator('button').first())
+  await expectPressable('the form for a new password', address(newPassword))
+}
 
 async function checkLocale(browser, locale) {
   const problems = []
@@ -65,25 +88,33 @@ async function checkLocale(browser, locale) {
     await page.goto(`${base.origin}/${locale}/conversations`, { waitUntil: 'domcontentloaded', timeout: 45_000 })
     // "I already have an account": straight to the sign-in screen.
     await page.locator('[data-qa="onboarding-have-account"]').first().click({ timeout: 30_000 })
-    await page.waitForSelector(PANEL, { timeout: 30_000 })
-    const other = page.locator('[data-qa="auth-other-ways"]')
-    await page.waitForTimeout(700)
-    if (await other.count()) await other.click()
-    await page.waitForTimeout(300)
-    const expectPressable = async (name, selector) => {
-      const why = await page.evaluate(whyNotPressable, selector)
-      if (why) problems.push(`${name} ${why}`)
-      return !why
+    const otherWays = page.locator('[data-qa="auth-other-ways"]')
+    await otherWays.or(page.locator(GOOGLE)).first().waitFor({ timeout: 30_000 })
+    if (await otherWays.count()) await otherWays.click()
+    // Panels slide in: looked at until it stands there twice in a row, for 2 seconds at most.
+    const expectPressable = async (name, locator) => {
+      let why = null
+      for (let look = 0, good = 0; look < 14; look++) {
+        why = await locator.count() ? await locator.first().evaluate(whyNotPressable) : 'is missing'
+        good = why ? 0 : good + 1
+        if (good === 2) return true
+        await page.waitForTimeout(150)
+      }
+      problems.push(`${name} ${why}`)
+      return false
     }
-    const buttons = await page.locator(`${PANEL} button:visible`).count()
-    if (buttons < 3) problems.push(`only ${buttons} buttons`)
-    if (await expectPressable('the Google button', GOOGLE)) {
+    if (await expectPressable('the Google button', page.locator(GOOGLE))) {
+      const buttons = await page.locator(`${PANEL} button:visible`).count()
+      if (buttons < 3) problems.push(`only ${buttons} buttons`)
       await page.locator(GOOGLE).first().click()
-      await page.waitForTimeout(600)
-      await expectPressable('the terms after a button', TERMS)
-      await expectPressable('"agree and continue"', AGREE)
+      await expectPressable('the terms after a button', page.locator(TERMS))
+      const agree = await expectPressable('"agree and continue"', page.locator(AGREE))
+      if (shots) await page.screenshot({ path: `${shots}/${locale}.png` })
+      if (agree) {
+        await page.locator(ANOTHER_WAY).click()
+        await checkEmailForm(page, expectPressable, locale)
+      }
     }
-    if (shots) await page.screenshot({ path: `${shots}/${locale}.png` })
   } catch (error) {
     problems.push(`could not be checked: ${String(error?.message ?? error).split('\n')[0].slice(0, 140)}`)
   } finally {
