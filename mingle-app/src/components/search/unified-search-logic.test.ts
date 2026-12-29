@@ -108,6 +108,21 @@ describe("createSearchInputController (people + posts share one dispatch)", () =
     expect(dispatched).toEqual(["mina", ""]);
   });
 
+  // Seen on a Galaxy S9 (2026-12-30): the x empties the field while 한 is being
+  // composed, no compositionend follows, and digits come without a composition.
+  it("searches what is typed after the x cut a composition short", () => {
+    const { controller, dispatched } = setup();
+    controller.setValue("mina");
+    vi.advanceTimersByTime(300);
+    controller.compositionStart();
+    controller.setValue("한");
+    controller.compositionEnd("");
+    expect(dispatched).toEqual(["mina", ""]);
+    controller.setValue("12");
+    vi.advanceTimersByTime(300);
+    expect(dispatched).toEqual(["mina", "", "12"]);
+  });
+
   it("a primed (restored) query is not searched again", () => {
     const { controller, dispatched } = setup();
     controller.prime("mina");

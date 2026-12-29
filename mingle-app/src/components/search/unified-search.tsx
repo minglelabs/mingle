@@ -401,7 +401,9 @@ export default function UnifiedSearch({
             <Loader2 size={16} className="absolute end-11 top-1/2 -translate-y-1/2 animate-spin text-gray-400" aria-label={copy.searching} />
           ) : null}
           {query ? (
-            <SearchClearButton label={copy.clearSearch} onClear={() => feedInput("", "change")} inputRef={inputRef} />
+            // Ends a composition too: Android sends no compositionend for it, and
+            // what is typed next (digits, say) would never be searched.
+            <SearchClearButton label={copy.clearSearch} onClear={() => feedInput("", "compositionEnd")} inputRef={inputRef} />
           ) : null}
         </form>
       </div>
