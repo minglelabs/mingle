@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { GoogleGenerativeAI, type ResponseSchema } from '@google/generative-ai'
 import { chatgptPoolChat, chatgptPoolKey } from '@/server/chatgpt-pool/client'
+import { handoffDir, requestHandoff } from '@/server/llm/handoff'
 import { isOpenAITextModel, OPENAI_TEXT_MODEL, OpenAIChatError, openaiChat } from '@/server/llm/openai-chat'
 
 /**
@@ -244,7 +245,16 @@ async function generateJsonWithOpenAI<T>(request: GenerateJsonRequest<T>, model:
   return parseAndValidate(raw, request.validate)
 }
 
+/** Written by the Claude Code session that runs `scripts/operator-writer.mts`. */
+async function generateJsonWithHandoff<T>(request: GenerateJsonRequest<T>, dir: string): Promise<T> {
+  const answer = await requestHandoff(dir, request)
+  if (answer === null) throw new LlmError('llm_timeout')
+  return parseAndValidate(answer, request.validate)
+}
+
 export async function generateJson<T>(request: GenerateJsonRequest<T>): Promise<T> {
+  const handoff = handoffDir()
+  if (handoff) return generateJsonWithHandoff(request, handoff)
   if (request.provider !== 'direct' && resolveJsonProvider() === 'chatgpt-pool') return generateJsonWithPool(request)
   const modelId = resolveJsonModel(request.model)
   if (isClaudeModel(modelId)) return generateJsonWithClaude(request, modelId)

@@ -263,13 +263,38 @@ export type EngagementRunResult = {
 
 type CommentRow = { id: string; postId: string; authorId: string; parentId: string | null; createdAt: Date; likes: Array<{ userId: string }> }
 
+export type EngagementOptions = {
+  /** Comments and replies written in one run, in each of the three groups. */
+  maxWritten?: number
+  /** Only comments and replies, no likes (the Claude Code task; the server keeps the likes). */
+  textsOnly?: boolean
+  /** Comments and replies are written only once they are this much overdue (left to the Claude Code task until then). */
+  textGraceMs?: number
+  /** All texts of the run at once instead of one after another: one Claude Code session answers them together. */
+  together?: boolean
+}
+
+type TextWriter = (job: () => Promise<void>) => Promise<void>
+
 /** One run: adds every reaction that is due and missing on recent operator posts. */
-export async function runOperatorEngagement(now: Date = new Date(), options: { maxWritten?: number } = {}): Promise<EngagementRunResult> {
+export async function runOperatorEngagement(now: Date = new Date(), options: EngagementOptions = {}): Promise<EngagementRunResult> {
+  const started: Array<Promise<void>> = []
+  const write: TextWriter = async (job) => {
+    if (options.together) started.push(job())
+    else await job()
+  }
+  const result = await runEngagementSteps(now, options, write)
+  await Promise.all(started)
+  return result
+}
+
+async function runEngagementSteps(now: Date, options: EngagementOptions, write: TextWriter): Promise<EngagementRunResult> {
   const result: EngagementRunResult = {
     likes: 0, comments: 0, replies: 0, commentLikes: 0, realLikes: 0, hostileSkipped: 0, teamFollows: 0, realReplies: 0, realPostLikes: 0, realPostComments: 0,
   }
   let writeBudget = options.maxWritten ?? MAX_WRITTEN_PER_RUN
   const nowMs = now.getTime()
+  const textNowMs = nowMs - (options.textGraceMs ?? 0)
   const since = new Date(nowMs - ENGAGEMENT_WINDOW_MS)
 
   const operatorRows = await prisma.user.findMany({
@@ -279,9 +304,9 @@ export async function runOperatorEngagement(now: Date = new Date(), options: { m
   const operators = operatorRows.map((user) => user.id)
   if (operators.length === 0) return result
   const isOperator = new Set(operators)
-  result.teamFollows = await ensureOperatorTeamFollows(operators)
-  await engageRealComments(now, isOperator, result)
-  await engageRealPosts(now, operatorRows, result)
+  if (!options.textsOnly) result.teamFollows = await ensureOperatorTeamFollows(operators)
+  await engageRealComments(now, isOperator, result, options, write)
+  await engageRealPosts(now, operatorRows, result, options, write)
   if (operators.length < 2) return result
 
   const posts = await prisma.post.findMany({
@@ -315,7 +340,7 @@ export async function runOperatorEngagement(now: Date = new Date(), options: { m
     // Likes: as many operator likes as are due by now.
     const liked = new Set(post.likes.map((like) => like.userId))
     const operatorLikes = post.likes.filter((like) => isOperator.has(like.userId)).length
-    const dueLikes = plan.likes.filter((at) => start + at <= nowMs)
+    const dueLikes = options.textsOnly ? [] : plan.likes.filter((at) => start + at <= nowMs)
     const likers = seededOrder(others, `like:${post.id}`).filter((id) => !liked.has(id)).slice(0, Math.max(0, dueLikes.length - operatorLikes))
     for (const [index, userId] of likers.entries()) {
       const createdAt = new Date(Math.min(nowMs, start + dueLikes[operatorLikes + index]))
@@ -332,13 +357,15 @@ export async function runOperatorEngagement(now: Date = new Date(), options: { m
     // Comments by other operator accounts, one each.
     const commented = new Set(postComments.map((comment) => comment.authorId))
     const operatorRoots = roots.filter((comment) => comment.authorId !== post.authorId && isOperator.has(comment.authorId)).length
-    const dueComments = plan.comments.filter((at) => start + at <= nowMs).length
+    const dueComments = plan.comments.filter((at) => start + at <= textNowMs).length
     if (writeBudget > 0 && dueComments > operatorRoots) {
       const commenter = seededOrder(others, `comment:${post.id}`).find((id) => !commented.has(id))
       if (commenter) {
         writeBudget -= 1
-        const written = await commentOnPostAsOperator(WORKER_CONTEXT, { operatorUserId: commenter, postId: post.id, now })
-        if (written.ok) result.comments += 1
+        await write(async () => {
+          const written = await commentOnPostAsOperator(WORKER_CONTEXT, { operatorUserId: commenter, postId: post.id, now })
+          if (written.ok) result.comments += 1
+        })
       }
     }
 
@@ -348,26 +375,32 @@ export async function runOperatorEngagement(now: Date = new Date(), options: { m
       const commentPlan = planCommentEngagement(comment.id, comment.parentId === null)
       const commentStart = comment.createdAt.getTime()
       const due = (at: number | null) => at !== null && commentStart + at <= nowMs
+      const textDue = (at: number | null) => at !== null && commentStart + at <= textNowMs
       const thread = postComments.filter((reply) => reply.parentId === comment.id)
 
       if (comment.parentId === null) {
         // The post's author answers under their own post.
-        if (writeBudget > 0 && comment.authorId !== post.authorId && due(commentPlan.authorReply) && !thread.some((reply) => reply.authorId === post.authorId)) {
+        if (writeBudget > 0 && comment.authorId !== post.authorId && textDue(commentPlan.authorReply) && !thread.some((reply) => reply.authorId === post.authorId)) {
           writeBudget -= 1
-          const written = await replyToCommentAsOperator(WORKER_CONTEXT, { operatorUserId: post.authorId, commentId: comment.id, now })
-          if (written.ok) result.replies += 1
+          await write(async () => {
+            const written = await replyToCommentAsOperator(WORKER_CONTEXT, { operatorUserId: post.authorId, commentId: comment.id, now })
+            if (written.ok) result.replies += 1
+          })
         }
         // Another reader joins the thread.
-        if (writeBudget > 0 && due(commentPlan.otherReply)) {
+        if (writeBudget > 0 && textDue(commentPlan.otherReply)) {
           const replier = seededOrder(others.filter((id) => id !== comment.authorId), `reply:${comment.id}`)[0]
           if (replier && !thread.some((reply) => reply.authorId === replier)) {
             writeBudget -= 1
-            const written = await replyToCommentAsOperator(WORKER_CONTEXT, { operatorUserId: replier, commentId: comment.id, now })
-            if (written.ok) result.replies += 1
+            await write(async () => {
+              const written = await replyToCommentAsOperator(WORKER_CONTEXT, { operatorUserId: replier, commentId: comment.id, now })
+              if (written.ok) result.replies += 1
+            })
           }
         }
       }
 
+      if (options.textsOnly) continue
       // Likes on the comment: the closest person first, then other readers.
       const close = comment.parentId === null ? post.authorId : postComments.find((root) => root.id === comment.parentId)?.authorId ?? null
       const wanted: Array<{ userId: string; at: number }> = []
@@ -396,9 +429,10 @@ export async function runOperatorEngagement(now: Date = new Date(), options: { m
  * post's author; a reply is liked by the operator it answers (else the post's
  * author). Due steps only, and each step at most once, like the rest.
  */
-async function engageRealComments(now: Date, isOperator: Set<string>, result: EngagementRunResult): Promise<void> {
+async function engageRealComments(now: Date, isOperator: Set<string>, result: EngagementRunResult, options: EngagementOptions, write: TextWriter): Promise<void> {
   const nowMs = now.getTime()
-  let replyBudget = MAX_REAL_REPLIES_PER_RUN
+  const textNowMs = nowMs - (options.textGraceMs ?? 0)
+  let replyBudget = options.maxWritten ?? MAX_REAL_REPLIES_PER_RUN
   const comments = await prisma.postComment.findMany({
     where: {
       createdAt: { gte: new Date(nowMs - ENGAGEMENT_WINDOW_MS), lte: now },
@@ -421,7 +455,7 @@ async function engageRealComments(now: Date, isOperator: Set<string>, result: En
     const operatorId = comment.replyToUserId && isOperator.has(comment.replyToUserId) ? comment.replyToUserId : comment.post.authorId
     if (!isOperator.has(operatorId)) continue
 
-    const likeDue = plan.like !== null && start + plan.like <= nowMs && !comment.likes.some((like) => like.userId === operatorId)
+    const likeDue = !options.textsOnly && plan.like !== null && start + plan.like <= nowMs && !comment.likes.some((like) => like.userId === operatorId)
     // Never like an insult: judged only once a like is actually due.
     const hostile = likeDue && await isHostileComment(comment.id, comment.sourceText)
     if (hostile) result.hostileSkipped += 1
@@ -435,10 +469,12 @@ async function engageRealComments(now: Date, isOperator: Set<string>, result: En
     }
 
     // Any operator answer in the thread (staff writing by hand included) ends it: no automatic second one.
-    if (replyBudget > 0 && plan.reply !== null && start + plan.reply <= nowMs && !comment.replies.some((reply) => reply.authorId === operatorId || isOperator.has(reply.authorId))) {
+    if (replyBudget > 0 && plan.reply !== null && start + plan.reply <= textNowMs && !comment.replies.some((reply) => reply.authorId === operatorId || isOperator.has(reply.authorId))) {
       replyBudget -= 1
-      const written = await replyToCommentAsOperator(WORKER_CONTEXT, { operatorUserId: operatorId, commentId: comment.id, now })
-      if (written.ok) result.realReplies += 1
+      await write(async () => {
+        const written = await replyToCommentAsOperator(WORKER_CONTEXT, { operatorUserId: operatorId, commentId: comment.id, now })
+        if (written.ok) result.realReplies += 1
+      })
     }
   }
 }
@@ -454,9 +490,12 @@ async function engageRealPosts(
   now: Date,
   operators: Array<{ id: string; primaryLanguages: string[] }>,
   result: EngagementRunResult,
+  options: EngagementOptions,
+  write: TextWriter,
 ): Promise<void> {
   const nowMs = now.getTime()
-  let commentBudget = MAX_REAL_POST_COMMENTS_PER_RUN
+  const textNowMs = nowMs - (options.textGraceMs ?? 0)
+  let commentBudget = options.maxWritten ?? MAX_REAL_POST_COMMENTS_PER_RUN
   const isOperator = new Set(operators.map((operator) => operator.id))
   const posts = await prisma.post.findMany({
     where: {
@@ -478,7 +517,7 @@ async function engageRealPosts(
     // Likes from operators, in a fixed order per post.
     const liked = new Set(post.likes.map((like) => like.userId))
     const operatorLikes = post.likes.filter((like) => isOperator.has(like.userId)).length
-    const dueLikes = plan.likes.filter((at) => start + at <= nowMs)
+    const dueLikes = options.textsOnly ? [] : plan.likes.filter((at) => start + at <= nowMs)
     const likers = seededOrder([...isOperator], `real-post-like:${post.id}`)
       .filter((id) => !liked.has(id))
       .slice(0, Math.max(0, dueLikes.length - operatorLikes))
@@ -494,13 +533,15 @@ async function engageRealPosts(
 
     const commented = new Set(post.comments.map((comment) => comment.authorId))
     const operatorComments = post.comments.filter((comment) => isOperator.has(comment.authorId)).length
-    const dueComments = plan.comments.filter((at) => start + at <= nowMs).length
+    const dueComments = plan.comments.filter((at) => start + at <= textNowMs).length
     if (commentBudget <= 0 || dueComments <= operatorComments) continue
     const commenter = (await realPostCommenters(post, operators)).find((id) => !commented.has(id))
     if (!commenter) continue
     commentBudget -= 1
-    const written = await commentOnPostAsOperator(WORKER_CONTEXT, { operatorUserId: commenter, postId: post.id, now })
-    if (written.ok) result.realPostComments += 1
+    await write(async () => {
+      const written = await commentOnPostAsOperator(WORKER_CONTEXT, { operatorUserId: commenter, postId: post.id, now })
+      if (written.ok) result.realPostComments += 1
+    })
   }
 }
 
