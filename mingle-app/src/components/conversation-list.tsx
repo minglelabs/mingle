@@ -245,6 +245,7 @@ import type { MingleHomeRef } from "@/components/mingle-home";
 import { resolveAccessibilityCopy } from "@/i18n/accessibility-copy";
 import type { LatestUtterancePayload } from "@/components/LivePhoneDemo/LivePhoneDemo";
 import MingleWordmark from "@/components/mingle-wordmark";
+import { requestStoreReviewAfterRoom } from "@/lib/store-review";
 import { PUSH_PROMPT_CLOSED_EVENT, holdPushPrompt, markPushPromptOnLanding, requestPushPrompt } from "@/lib/push-prompt";
 import AppTopHeader from "@/components/app-top-header";
 import { useIsPostingFeedSupported } from "@/components/feed/use-posting-feed-guard";
@@ -5993,15 +5994,16 @@ export default function ConversationList({
   // screen may open (it was held back so it would not cover the "say
   // something" card), and the question about where they heard of the app
   // waits for the next launch.
-  const hasActiveConversation = activeConversation !== null;
-  const wasInConversationRef = useRef(false);
+  const openRoomId = activeConversation?.id ?? null;
+  const lastOpenRoomIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (hasActiveConversation) {
-      wasInConversationRef.current = true;
+    if (openRoomId !== null) {
+      lastOpenRoomIdRef.current = openRoomId;
       return;
     }
-    const leftARoom = wasInConversationRef.current;
-    wasInConversationRef.current = false;
+    const leftRoomId = lastOpenRoomIdRef.current;
+    const leftARoom = leftRoomId !== null;
+    lastOpenRoomIdRef.current = null;
     // Back from a room on a new device: say why, then ask for notifications.
     // The contact-sync screen waits for that sheet to close (one thing at a time).
     if (leftARoom && requestPushPrompt()) {
@@ -6012,7 +6014,10 @@ export default function ConversationList({
       window.addEventListener(PUSH_PROMPT_CLOSED_EVENT, afterPushPrompt);
       return;
     }
-    if (!isDiscoveryPromptDue()) return;
+    if (!isDiscoveryPromptDue()) {
+      // Nothing else to ask: the store's rating sheet, once the other person has answered.
+      return leftRoomId !== null ? requestStoreReviewAfterRoom(leftRoomId) : undefined;
+    }
     if (leftARoom) {
       requestContactSyncPromptCheck();
       return;
@@ -6020,7 +6025,7 @@ export default function ConversationList({
     // Where they heard of the app is asked in onboarding now, never here
     // (owner, 2026-12-02: a sheet popping up on the list felt out of place).
     clearDiscoveryPromptDue();
-  }, [hasActiveConversation]);
+  }, [openRoomId]);
 
   const languageOnboardingDefaultLanguage = useMemo(() => {
     const fallbackLanguages = deriveDefaultSttLanguagesForLocale(locale);
