@@ -19,6 +19,16 @@ export function getLocaleDirection(locale: string | null | undefined): TextDirec
 }
 
 /**
+ * Where the knob of an on/off switch stands (`start-0.5`, 20 px of travel).
+ * It rests at the start of the switch, which is its right end in a
+ * right-to-left page, so there it goes left when switched on.
+ */
+export function switchKnobTransform(on: boolean, locale: string | null | undefined): string {
+  if (!on) return "translateX(0px)";
+  return isRtlLocale(locale) ? "translateX(-20px)" : "translateX(20px)";
+}
+
+/**
  * Request header the proxy sets with the route's locale, so the root layout
  * (which has no route params) can render `<html lang dir>` on the server.
  */

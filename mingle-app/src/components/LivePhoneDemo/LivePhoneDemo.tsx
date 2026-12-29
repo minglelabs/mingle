@@ -380,6 +380,7 @@ import { buildVoiceCaptionClientMessageId, voiceCaptionLineStartedAtMs } from '@
 import { readDeclinedInvite, writeDeclinedInvite } from '@/lib/declined-invites'
 import { liveRoomsCopy } from '@/i18n/live-rooms-copy'
 import { roomMenuVoiceSettingsLabel } from '@/i18n/room-menu-copy'
+import { switchKnobTransform } from '@/i18n/text-direction'
 import { OpenRoomMenuSection, OpenRoomPeopleStrip, useOpenRoomInfo } from './OpenRoomExtras'
 import { formatRoomCode } from '@/lib/room-code'
 import { buildHashRushChatEntries } from './hash-rush-room-chat'
@@ -11120,7 +11121,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                 >
                                   <span
                                     className="absolute start-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
-                                    style={{ transform: isPublicRoom ? 'translateX(20px)' : 'translateX(0px)' }}
+                                    style={{ transform: switchKnobTransform(isPublicRoom, uiLocale) }}
                                   />
                                 </button>
                               </div>
@@ -11144,7 +11145,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               >
                                 <span
                                   className="absolute start-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
-                                  style={{ transform: shareEnabled ? 'translateX(20px)' : 'translateX(0px)' }}
+                                  style={{ transform: switchKnobTransform(shareEnabled, uiLocale) }}
                                 />
                               </button>
                             </div>
@@ -11260,7 +11261,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                             >
                               <span
                                 className="absolute start-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
-                                style={{ transform: speechLengthCustom ? 'translateX(20px)' : 'translateX(0px)' }}
+                                style={{ transform: switchKnobTransform(speechLengthCustom, uiLocale) }}
                               />
                             </button>
                           </div>
