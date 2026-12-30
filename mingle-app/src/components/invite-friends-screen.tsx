@@ -420,7 +420,7 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
     if (!active) return;
     const requestSequence = ++requestSequenceRef.current;
     const timeoutId = window.setTimeout(() => {
-      void fetch(buildClientApiPath(`/profile/${activeTab}?q=${encodeURIComponent(normalizedQuery)}`), {
+      void fetch(buildClientApiPath(`/profile/${activeTab}?sort=recent&q=${encodeURIComponent(normalizedQuery)}`), {
         cache: "no-store",
       })
         .then(async (response) => {

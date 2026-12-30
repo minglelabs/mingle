@@ -4,9 +4,11 @@ import { NextRequest } from "next/server";
 const {
   mockGetServerSession,
   mockFindMany,
+  mockQueryRaw,
 } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn(),
   mockFindMany: vi.fn(),
+  mockQueryRaw: vi.fn(),
 }));
 
 vi.mock("next-auth", () => ({
@@ -19,6 +21,7 @@ vi.mock("@/lib/auth-options", () => ({
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $queryRaw: mockQueryRaw,
     userFollow: {
       findMany: mockFindMany,
     },
@@ -99,6 +102,17 @@ describe("profile follow list routes", () => {
       { id: "op", handle: "mingle.mina", name: "Mina", image: null, isFollowing: true, isFollowedBy: false },
     ]);
     expect(mockFindMany.mock.calls[0][0].select).toEqual({ following: { select: USER_IDENTITY_SELECT } });
+  });
+
+  it("orders the invite pickers by the latest message, also people beyond the newest follows", async () => {
+    const person = (id: string) => ({ id, handle: id, name: id, image: null });
+    mockQueryRaw.mockResolvedValue([{ userId: "long-ago" }, { userId: "stranger" }]);
+    mockFindMany
+      .mockResolvedValueOnce([{ follower: person("newest") }, { follower: person("followed") }])
+      .mockResolvedValueOnce([{ follower: person("long-ago") }])
+      .mockResolvedValueOnce([{ followingId: "followed" }]);
+    const body = await (await getFollowers(new NextRequest("https://example.com/api/profile/followers?sort=recent&q="))).json();
+    expect(body.users.map((user: { id: string }) => user.id)).toEqual(["long-ago", "followed", "newest"]);
   });
 
   it("returns following users and avoids a broad query for a lone at-sign", async () => {

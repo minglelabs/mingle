@@ -232,6 +232,9 @@ export default function CopyableBubbleSurface({
       onTouchEnd={(e) => e.stopPropagation()}
       onTouchCancel={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
+      // Two quick taps or a long press in the menu are the menu's own.
+      onDoubleClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}
     >
       <div className="max-h-[calc(100dvh-16px)] w-[230px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl border border-[#e5e7eb] bg-white shadow-[0_8px_32px_rgba(15,23,42,0.13),0_2px_10px_rgba(15,23,42,0.07)]">
         <MessageReactionPicker onSelect={closeMenu} />

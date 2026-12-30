@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth-options";
 import { prisma } from "@/lib/prisma";
+import { readRecentContactIds, sortForInviting } from "@/server/follows/recent-contacts";
 import { USER_IDENTITY_SELECT } from "@/server/identity/user-identity-select";
 import { serializeListUserIdentity, type ListUserIdentity } from "@/server/identity/list-user-identity";
 
@@ -53,6 +54,10 @@ function buildUserWhere(viewerId: string, query: string) {
   };
 }
 
+function uniqueById<T extends { id: string }>(users: T[]): T[] {
+  return [...new Map(users.map((user) => [user.id, user])).values()];
+}
+
 export async function getProfileFollowList(
   request: NextRequest,
   direction: FollowListDirection,
@@ -66,19 +71,31 @@ export async function getProfileFollowList(
     return responseJson({ users: [] });
   }
   const userWhere = buildUserWhere(userId, query);
+  // The invite pickers: people one wrote with lately first, also those followed too long ago for the newest 100.
+  const forInviting = request.nextUrl.searchParams.get("sort") === "recent";
+  const recentIds = forInviting
+    ? await readRecentContactIds(userId).catch((error: unknown) => {
+        console.warn("[follow-list] recent_contacts_failed", error instanceof Error ? error.name : "unknown");
+        return [] as string[];
+      })
+    : [];
+  const respond = (users: FollowListUser[]) =>
+    responseJson({ users: forInviting ? sortForInviting(users, recentIds).slice(0, MAX_RESULTS) : users });
 
   if (direction === "followers") {
-    const relations = await prisma.userFollow.findMany({
+    const read = (onlyIds?: string[]) => prisma.userFollow.findMany({
       where: {
         followingId: userId,
+        ...(onlyIds ? { followerId: { in: onlyIds } } : {}),
         follower: userWhere,
       },
       orderBy: { createdAt: "desc" },
-      take: MAX_RESULTS,
+      ...(onlyIds ? {} : { take: MAX_RESULTS }),
       select: { follower: { select: USER_IDENTITY_SELECT } },
     });
+    const relations = (await Promise.all([read(), ...(recentIds.length > 0 ? [read(recentIds)] : [])])).flat();
 
-    const users = relations.map((relation) => relation.follower);
+    const users = uniqueById(relations.map((relation) => relation.follower));
     const userIds = users.map((user) => user.id);
     const reciprocalRelations = userIds.length === 0
       ? []
@@ -96,20 +113,22 @@ export async function getProfileFollowList(
       isFollowing: reciprocalUserIds.has(user.id),
       isFollowedBy: true,
     }));
-    return responseJson({ users: responseUsers });
+    return respond(responseUsers);
   }
 
-  const relations = await prisma.userFollow.findMany({
+  const read = (onlyIds?: string[]) => prisma.userFollow.findMany({
     where: {
       followerId: userId,
+      ...(onlyIds ? { followingId: { in: onlyIds } } : {}),
       following: userWhere,
     },
     orderBy: { createdAt: "desc" },
-    take: MAX_RESULTS,
+    ...(onlyIds ? {} : { take: MAX_RESULTS }),
     select: { following: { select: USER_IDENTITY_SELECT } },
   });
+  const relations = (await Promise.all([read(), ...(recentIds.length > 0 ? [read(recentIds)] : [])])).flat();
 
-  const users = relations.map((relation) => relation.following);
+  const users = uniqueById(relations.map((relation) => relation.following));
   const userIds = users.map((user) => user.id);
   const reciprocalRelations = userIds.length === 0
     ? []
@@ -127,5 +146,5 @@ export async function getProfileFollowList(
     isFollowing: true,
     isFollowedBy: reciprocalUserIds.has(user.id),
   }));
-  return responseJson({ users: responseUsers });
+  return respond(responseUsers);
 }
