@@ -8,7 +8,7 @@
 // the bottom, or press its bottom strip, to leave. Leaving a call asks nothing and
 // offers "Undo" for a few seconds. See lib/live-room-bubble.ts for where the state
 // comes from. Not system picture-in-picture. A voice room shows everybody on
-// its stage, up to four faces.
+// its stage, a chat's voice talk everybody in the call, up to four faces.
 //
 // On the edge of the screen it goes before the iPhone's own back and forward
 // swipe (owner, 2026-12-31: pulling the folded handle back in went forward to
@@ -224,7 +224,7 @@ export default function LiveRoomBubble({
   if (!mounted) return null;
 
   // Of those shown, somebody is speaking.
-  const speaking = Boolean(bubble?.isVoiceRoom && bubble.members.length > 0 ? bubble.members.some((member) => member.speaking) : bubble?.face?.speaking);
+  const speaking = Boolean(bubble?.members.some((member) => member.speaking) || bubble?.face?.speaking);
   const resting = { left: bubbleLeft(rest, BOX, area), top: restTop };
   const position = drag ?? { x: resting.left, y: resting.top };
   const dropPoint = bubbleDropPoint(area);

@@ -145,6 +145,19 @@ describe('live room bubble: when it shows', () => {
     expect(getLiveRoomBubbleForTests()).toMatchObject({ members: [], face: { userId: 'h' } })
   })
 
+  // Owner, 2026-12-31: "보이스톡은 (1:1, 단톡 전부) 일반방도 보이스룸처럼".
+  it('shows everybody in a chat’s voice talk, me last, and the chat’s photo while I am alone', () => {
+    const person = (userId: string) => ({ userId, role: 'speaker', image: `${userId}.jpg` })
+    const status = (ids: string[]) => applyNativeVoiceEvent({ type: 'status', conversationId: 'chat', call: { participants: ids.map(person), stage: null } })
+    rememberLiveRoom('chat', { title: 'Trip', members: [{ userId: 'z', image: 'z.jpg' }] })
+    applyNativeVoiceEvent(room('chat', [member('me', { isLocal: true })]))
+    status(['me'])
+    expect(getLiveRoomBubbleForTests()?.members).toEqual([{ userId: 'z', image: 'z.jpg' }])
+    applyNativeVoiceEvent(room('chat', [member('me', { isLocal: true }), member('b', { isSpeaking: true })]))
+    status(['me', 'b'])
+    expect(getLiveRoomBubbleForTests()).toMatchObject({ isVoiceRoom: false, members: [{ userId: 'b', image: 'b.jpg', speaking: true }, { userId: 'me', image: 'me.jpg' }] })
+  })
+
   it('is a rounded square with a leave button tall enough to hit', () => {
     const source = readFileSync(join(process.cwd(), 'src/components/live-room-bubble.tsx'), 'utf8')
     expect(source).toContain('const BOX = { width: 124, height: 150 };')

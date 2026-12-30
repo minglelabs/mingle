@@ -49,7 +49,9 @@ export type LiveRoomBubbleView = {
   /**
    * Whose photos to show, overlapping: a voice room's stage, the host first
    * (owner, 2026-12-31: "Royce만 프사로 보여주면 안되고 스테이지에 올라 있는
-   * 사람들 여럿이면 여러명"), or a chat's own photo (owner, 2026-12-24).
+   * 사람들 여럿이면 여러명"), and in a chat's voice talk whoever is in the call
+   * (same day: "일반방도 보이스룸처럼"). Until that is known, or while nobody
+   * else is in, and for speech recognition: the chat's own photo.
    */
   members: readonly LiveRoomPhoto[]
   /** A voice room's call (it has a host), not a voice talk in a chat. */
@@ -63,7 +65,7 @@ const remembered = new Map<string, Remembered>()
 const images = new Map<string, string>()
 /** Room id → the host of its call (open rooms have one). */
 const hosts = new Map<string, string>()
-/** Room id → who is on the stage of its call. */
+/** Room id → who may speak in its call: a voice room's stage, everybody in a chat's. */
 const stages = new Map<string, readonly LiveRoomPhoto[]>()
 const listeners = new Set<() => void>()
 let view: LiveRoomBubbleView | null = null
@@ -81,27 +83,32 @@ export function resolveLiveRoomBubble(input: {
   imageOf: (userId: string) => string | null
   /** The host of a room's call, when the server said who it is; a private chat's call has none. */
   hostOf: (conversationId: string) => string | null
-  /** Who is on the stage of a voice room's call. */
+  /** Who may speak in a room's call. */
   stageOf?: (conversationId: string) => readonly LiveRoomPhoto[]
   /** The chat's photo in the list. */
   photosOf?: (conversationId: string) => readonly LiveRoomPhoto[]
 }): LiveRoomBubbleView | null {
   const { voice, stt, visibleRoomId } = input.state
   const hostId = voice ? input.hostOf(voice.conversationId) : null
+  const localId = voice?.members.find((member) => member.isLocal)?.userId ?? null
+  /** Those who speak in the call, the host first and me last; nobody when it would be my face alone. */
+  const callFaces = (call: { conversationId: string; members: LiveRoomMember[] }): LiveRoomPhoto[] => {
+    const speaking = new Set(call.members.filter((member) => member.isSpeaking).map((member) => member.userId))
+    const rank = (userId: string) => (userId === hostId ? 0 : userId === localId ? 2 : 1)
+    const people = [...(input.stageOf?.(call.conversationId) ?? [])].sort((left, right) => rank(left.userId) - rank(right.userId))
+    if (people.length === 1 && people[0].userId === localId && localId !== hostId) return []
+    return people.map((person) => (speaking.has(person.userId) ? { ...person, speaking: true } : person))
+  }
   if (voice && hostId && voice.conversationId !== visibleRoomId) {
     // The host's photo, whether or not the host is in the call right now.
     const host = voice.members.find((member) => member.userId === hostId) ?? null
-    const speaking = new Set(voice.members.filter((member) => member.isSpeaking).map((member) => member.userId))
-    const stage = [...(input.stageOf?.(voice.conversationId) ?? [])].sort((left, right) => Number(right.userId === hostId) - Number(left.userId === hostId))
-    // My own face alone does not stand for somebody else's room.
-    const onlyMe = stage.length === 1 && stage[0].userId !== hostId && voice.members.some((member) => member.isLocal && member.userId === stage[0].userId)
     return {
       kind: 'voice',
       conversationId: voice.conversationId,
       title: input.titleOf(voice.conversationId),
       face: { userId: hostId, name: host?.name ?? '', image: input.imageOf(hostId), speaking: host?.isSpeaking === true },
       count: voice.members.length,
-      members: onlyMe ? [] : stage.map((person) => (speaking.has(person.userId) ? { ...person, speaking: true } : person)),
+      members: callFaces(voice),
       isVoiceRoom: true,
     }
   }
@@ -109,13 +116,14 @@ export function resolveLiveRoomBubble(input: {
     const others = voice.members.filter((member) => !member.isLocal)
     const speaker = others.find((member) => member.isSpeaking) ?? null
     const face = speaker ?? others[0] ?? null
+    const faces = callFaces(voice)
     return {
       kind: 'voice',
       conversationId: voice.conversationId,
       title: input.titleOf(voice.conversationId) || others.map((member) => member.name).filter(Boolean).join(', '),
       face: face ? { userId: face.userId, name: face.name, image: input.imageOf(face.userId), speaking: speaker !== null } : null,
       count: voice.members.length,
-      members: input.photosOf?.(voice.conversationId) ?? [],
+      members: faces.length > 0 ? faces : input.photosOf?.(voice.conversationId) ?? [],
       isVoiceRoom: false,
     }
   }
