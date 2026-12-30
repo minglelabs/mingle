@@ -54,6 +54,11 @@ export type VoiceCaptionReport = {
   startedAt: number;
 };
 
+/** Soniox's end-of-line marks and half letters: never words (owner, 2026-12-31). The interpreter takes them out already; this is the last gate before a room. */
+function spokenWords(value: unknown): unknown {
+  return typeof value === "string" ? value.replace(/<\/?(?:end|fin)>/gi, " ").replace(/\uFFFD/g, "").replace(/ {2,}/g, " ") : value;
+}
+
 export function parseVoiceCaptionReport(body: unknown): VoiceCaptionReport | null {
   if (!body || typeof body !== "object") return null;
   const record = body as Record<string, unknown>;
@@ -61,12 +66,12 @@ export function parseVoiceCaptionReport(body: unknown): VoiceCaptionReport | nul
   const id = str(record.id, 200);
   const speaker = str(record.speaker, 100);
   const lang = str(record.lang, 20);
-  const text = str(record.text, 4000);
+  const text = str(spokenWords(record.text), 4000);
   if (!room || !id || !speaker || !lang || !LANG.test(lang) || !text) return null;
   const translations: Record<string, string> = {};
   if (record.translations && typeof record.translations === "object" && !Array.isArray(record.translations)) {
     for (const [key, value] of Object.entries(record.translations as Record<string, unknown>)) {
-      const translated = str(value, 4000);
+      const translated = str(spokenWords(value), 4000);
       if (LANG.test(key) && translated && key !== lang) translations[key] = translated;
     }
   }
