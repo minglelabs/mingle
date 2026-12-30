@@ -29,7 +29,7 @@ vi.mock('@/server/coins/wallet', async () => ({
   ...(await vi.importActual<typeof import('@/server/coins/wallet')>('@/server/coins/wallet')),
   canSpendCoins: m.canSpendCoins,
   chargeCoinUsage: m.chargeCoinUsage,
-  getCoinWallet: m.getCoinWallet,
+  readUsageWallet: m.getCoinWallet,
 }))
 
 import { mintSttBillingToken } from '@/server/coins/stt-token'

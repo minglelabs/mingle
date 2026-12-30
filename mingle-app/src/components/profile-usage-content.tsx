@@ -3,7 +3,7 @@
 import { buildClientApiPath } from "@/lib/api-contract";
 import LanguageFlag from "@/components/language-flag";
 import CoinUsageSection from "@/components/coins/coin-usage-section";
-import { isCoinBillingActive, useCoinWallet } from "@/lib/coin-wallet-client";
+import { showsCoinBalance, useCoinWallet } from "@/lib/coin-wallet-client";
 import {
   canonicalizeSttLanguageCode,
   getSttLanguageDisplayName,
@@ -122,7 +122,7 @@ export default function ProfileUsageContent({
 }) {
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
-  const coinBillingActive = isCoinBillingActive(useCoinWallet().wallet);
+  const coinBillingActive = showsCoinBalance(useCoinWallet().wallet);
 
   useEffect(() => {
     let cancelled = false;

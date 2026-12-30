@@ -19,7 +19,7 @@ import ChatAccountBadge from "./ChatAccountBadge";
 import type { ConversationChannelOtherMember } from "@/lib/app-conversations";
 import HashSeedIcon from "@/components/coins/hash-seed-icon";
 import { fillCoinCopy, getCoinCopy } from "@/i18n/coin-copy";
-import { isCoinBillingActive, useCoinWallet } from "@/lib/coin-wallet-client";
+import { showsCoinBalance, useCoinWallet } from "@/lib/coin-wallet-client";
 import { readAccountBadgeFlags } from "./chat-account-badge.logic";
 
 type ConversationParticipantsPanelProps = {
@@ -347,7 +347,7 @@ export default function ConversationParticipantsPanel({
     () => MEMBERS_CACHE.get(normalizedConversationId) ?? seedMembersFromChannel(initialOtherMembers),
   );
   const [membersLoadState, setMembersLoadState] = useState<ProfileLoadState>("idle");
-  const coinBillingActive = isCoinBillingActive(useCoinWallet().wallet);
+  const coinBillingActive = showsCoinBalance(useCoinWallet().wallet);
   const [roomCoinUsage, setRoomCoinUsage] = useState<RoomCoinUsage>(null);
 
   const loadProfile = useCallback(async () => {

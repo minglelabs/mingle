@@ -1,6 +1,7 @@
 /**
- * A voice message (owner, 2026-12-24): the recording itself, sent by holding a
- * button and played by a tap on its bubble, like WeChat. It is an ordinary
+ * A voice message (owner, 2026-12-24): the recording itself, started by a tap
+ * on the microphone in the text box (2026-12-30; by holding a button before)
+ * and played by a tap on its bubble. It is an ordinary
  * room message whose metadata names the stored recording
  * (`metadata.voiceMessage`), as a photo's does. A few seconds after it is sent
  * the server writes down what was said: that becomes the message's text, with

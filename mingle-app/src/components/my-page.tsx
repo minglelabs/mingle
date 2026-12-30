@@ -123,7 +123,7 @@ import CoinBalanceChip, { formatCoinCount } from "@/components/coins/coin-balanc
 import HashSeedIcon from "@/components/coins/hash-seed-icon";
 import AttendanceStampSheet from "@/components/coins/attendance-stamp-sheet";
 import { getCoinCopy } from "@/i18n/coin-copy";
-import { isCoinBillingActive, openCoinStore, useCoinWallet } from "@/lib/coin-wallet-client";
+import { isCoinBillingActive, openCoinStore, showsCoinBalance, useCoinWallet } from "@/lib/coin-wallet-client";
 import { resolveContactSyncCopy } from "@/i18n/contact-sync-copy";
 import { resolveActivityPostsCopy } from "@/i18n/activity-posts-copy";
 import { openContactSync } from "@/lib/native-contacts";
@@ -450,6 +450,8 @@ function ProfileSettingsPanel({
   }, [open, sessionStatus]);
   const coinWalletState = useCoinWallet().wallet;
   const coinBillingActive = isCoinBillingActive(coinWalletState);
+  // Using the app is free: the store is one plain row further down, with no number (owner, 2026-12-30).
+  const coinBalanceShown = showsCoinBalance(coinWalletState);
   const coinWallet = coinWalletState ?? { balance: 0 };
   const coinCopy = getCoinCopy(locale);
   const postingFeedSupported = useIsPostingFeedSupported();
@@ -992,7 +994,7 @@ function ProfileSettingsPanel({
           </header>
 
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pb-10 pt-6">
-            {coinBillingActive ? (
+            {coinBalanceShown ? (
               <button
                 type="button"
                 onClick={openCoinStore}
@@ -1014,6 +1016,18 @@ function ProfileSettingsPanel({
               <span data-qa-allow-truncate className="min-w-0 flex-1 truncate text-[15px] font-semibold">{resolveInviteTicketCopy(locale).inviteScreenEntry}</span>
               <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 shrink-0 text-gray-400" aria-hidden="true" />
             </button>
+            {coinBillingActive && !coinBalanceShown ? (
+              <button
+                type="button"
+                onClick={openCoinStore}
+                data-testid="menu-coin-store"
+                className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-4 text-start transition active:bg-gray-50"
+              >
+                <HashSeedIcon size={20} />
+                <span className="min-w-0 flex-1 text-[15px] font-semibold">{coinCopy.storeTitle}</span>
+                <ChevronRight size={19} strokeWidth={2} className="rtl:-scale-x-100 shrink-0 text-gray-400" aria-hidden="true" />
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={openContactSync}
@@ -2065,7 +2079,7 @@ function ProfileEditPanel({
 
 export default function MyPage({ dictionary, initialProfile, locale }: MyPageProps) {
   const { data: session, status: sessionStatus } = useSession();
-  const coinBillingActive = isCoinBillingActive(useCoinWallet().wallet);
+  const coinBalanceShown = showsCoinBalance(useCoinWallet().wallet);
   const router = useRouter();
   const searchParams = useSearchParams();
   // Rollout gate (W4): hide the post grid for a pre-2.2.0 client (its posts
@@ -2836,7 +2850,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         }}
       >
         {/* Both sides share a width so the name stays centered next to the coin chip. */}
-        <div className={`flex shrink-0 items-center ${coinBillingActive ? "w-[124px]" : ""}`}>
+        <div className={`flex shrink-0 items-center ${coinBalanceShown ? "w-[124px]" : ""}`}>
           {sessionUserId && postingFeedSupported !== false ? (
             <button
               type="button"
@@ -2853,7 +2867,7 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
         <h1 className="min-w-0 flex-1 truncate text-center text-[17px] font-bold text-slate-950">
           {name}
         </h1>
-        <div className={`flex shrink-0 items-center justify-end gap-1 ${coinBillingActive ? "w-[124px]" : ""}`}>
+        <div className={`flex shrink-0 items-center justify-end gap-1 ${coinBalanceShown ? "w-[124px]" : ""}`}>
           <CoinBalanceChip locale={locale} />
           <button
             type="button"

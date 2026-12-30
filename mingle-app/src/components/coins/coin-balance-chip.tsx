@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AppLocale } from "@/i18n";
 import { resolveLegalDocumentLocale } from "@/i18n/config";
 import { getCoinCopy } from "@/i18n/coin-copy";
-import { isCoinBillingActive, openCoinStore, useCoinWallet } from "@/lib/coin-wallet-client";
+import { openCoinStore, showsCoinBalance, useCoinWallet } from "@/lib/coin-wallet-client";
 
 const COUNT_ANIMATION_MS = 500;
 
@@ -59,8 +59,9 @@ export function formatCoinCount(value: number, locale: AppLocale): string {
 }
 
 /**
- * Always-visible balance and the entry point to the store (spec 9.1). Renders
- * nothing until billing is enforced and the wallet is loaded.
+ * The balance and the entry point to the store (spec 9.1), for those who bought
+ * Hash or whose use is no longer free (showsCoinBalance). Everyone else sees no
+ * number: the app is free to use (owner, 2026-12-30).
  */
 export default function CoinBalanceChip({
   locale,
@@ -72,7 +73,7 @@ export default function CoinBalanceChip({
   className?: string;
 }) {
   const { wallet } = useCoinWallet();
-  const active = isCoinBillingActive(wallet);
+  const active = showsCoinBalance(wallet);
   const balance = useAnimatedCoinCount(active ? wallet.balance : 0);
   if (!active) return null;
 

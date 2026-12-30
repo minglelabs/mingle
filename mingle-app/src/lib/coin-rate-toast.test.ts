@@ -5,6 +5,7 @@ const wallet = vi.hoisted(() => ({ current: null as unknown, loaded: null as unk
 vi.mock('./coin-wallet-client', () => ({
   getCoinWalletState: () => ({ status: 'ready', wallet: wallet.current }),
   isCoinBillingActive: (value: { billingMode?: string } | null) => value?.billingMode === 'enforce',
+  isUsageFree: (value: { freeUsage?: { over: boolean } } | null) => Boolean(value?.freeUsage && !value.freeUsage.over),
   refreshCoinWallet: async () => { wallet.current = wallet.loaded },
 }))
 
@@ -58,5 +59,16 @@ describe('coin rate toast', () => {
     showCoinRateToast('speech', true, 'ko')
     showCoinRateToast('speech', true, 'ko')
     expect(toast).toHaveBeenCalledTimes(4)
+  })
+
+  it('says no price while use is free (2026-12-30)', () => {
+    resetCoinRateToastsSeenForTest()
+    vi.mocked(toast).mockClear()
+    wallet.current = { billingMode: 'enforce', rates, freeUsage: { over: false } } as never
+    showCoinRateToast('speech', true, 'ko')
+    expect(toast).not.toHaveBeenCalled()
+    wallet.current = { billingMode: 'enforce', rates, freeUsage: { over: true } } as never
+    showCoinRateToast('speech', true, 'ko')
+    expect(toast).toHaveBeenCalledTimes(1)
   })
 })
