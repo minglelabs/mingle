@@ -403,12 +403,12 @@ export async function postDirectConversationResponse(request: NextRequest) {
       // A man opening a room with a woman pays Hash, given back if she does not write (see @/server/dm-open-charge).
       dmOpenQuote = await openQuote;
       if (dmOpenQuote) {
-        const { coins, refundHours, balance } = dmOpenQuote;
+        const { coins, refundHours, balance, freeBalance } = dmOpenQuote;
         if (balance < coins) {
-          return NextResponse.json({ error: "dm_open_coins_short", coins, refundHours, balance }, { status: 402 });
+          return NextResponse.json({ error: "dm_open_coins_short", coins, refundHours, balance, freeBalance }, { status: 402 });
         }
         if (acceptedDmOpenCoins < coins) {
-          return NextResponse.json({ error: "dm_open_price", coins, refundHours, balance }, { status: 402 });
+          return NextResponse.json({ error: "dm_open_price", coins, refundHours, balance, freeBalance }, { status: 402 });
         }
       }
     }

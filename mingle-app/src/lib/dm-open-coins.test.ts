@@ -27,7 +27,7 @@ describe('dm open coins', () => {
   })
 
   it('reads the server question, and nothing else', () => {
-    expect(parseDmOpenAnswer(402, { error: 'dm_open_price', coins: 500, refundHours: 48, balance: 900 })).toEqual({ kind: 'price', coins: 500, refundHours: 48, balance: 900 })
+    expect(parseDmOpenAnswer(402, { error: 'dm_open_price', coins: 500, refundHours: 48, balance: 900, freeBalance: 700 })).toEqual({ kind: 'price', coins: 500, refundHours: 48, balance: 900, freeBalance: 700 })
     expect(parseDmOpenAnswer(402, { error: 'dm_open_coins_short', coins: 500, refundHours: 48, balance: 120 })?.kind).toBe('short')
     expect(parseDmOpenAnswer(402, { error: 'coins_insufficient' })).toBeNull()
     expect(parseDmOpenAnswer(429, { error: 'dm_open_price', coins: 500 })).toBeNull()

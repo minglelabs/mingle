@@ -9,6 +9,8 @@ import type { AppLocale } from "@/i18n";
 import { resolveLegalDocumentLocale } from "@/i18n/config";
 import { fillCoinCopy, getCoinCopy } from "@/i18n/coin-copy";
 import { getFreeUsageCopy } from "@/i18n/free-usage-copy";
+import { fillHashPrice, resolveHashPriceCopy } from "@/i18n/hash-price-copy";
+import { priceOfCoins, smallestPack } from "@/lib/hash-unit-price";
 import {
   clearCoinPurchaseResult,
   loadCoinProducts,
@@ -25,7 +27,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // The native restore answers only when it finds something; after this long with
 // no restored purchase, the store says there was nothing to restore.
 const RESTORE_FEEDBACK_MS = 3_000;
-const PRODUCT_PLACEHOLDER_ROWS = 5;
+// The packs a new chat needs; the big ones stay behind a tap, so ₩150,000 is not what the page says first.
+const FIRST_PACKS = 3;
+const PRODUCT_PLACEHOLDER_ROWS = FIRST_PACKS;
 
 function formatRemaining(ms: number, locale: string): string {
   const totalMinutes = Math.max(1, Math.ceil(ms / 60_000));
@@ -53,6 +57,8 @@ export default function CoinStorePanel({
   const store = useCoinStore();
   const usageFree = isUsageFree(wallet);
   const balance = useAnimatedCoinCount(wallet?.balance ?? 0);
+  const priceCopy = resolveHashPriceCopy(locale);
+  const [allPacks, setAllPacks] = useState(false);
   const [view, setView] = useState<"store" | "usage">("store");
   const now = useCoinClock(open);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -61,6 +67,7 @@ export default function CoinStorePanel({
   // Leaving always returns to the store view, so the next open starts there.
   const close = () => {
     setView("store");
+    setAllPacks(false);
     onClose();
   };
 
@@ -111,6 +118,14 @@ export default function CoinStorePanel({
 
   const remainingMs = Math.max(0, nextGrantAt - now);
   const refillProgress = Math.min(100, Math.max(0, Math.round(((DAY_MS - remainingMs) / DAY_MS) * 100)));
+  const newChat = store.newChat;
+  const firstPack = smallestPack(store.products);
+  const oneChat = store.status === "ready" && newChat && firstPack ? priceOfCoins(firstPack, newChat.coins, displayLocale) : null;
+  const packs = allPacks ? store.products : store.products.slice(0, FIRST_PACKS);
+  const packNote = (product: (typeof store.products)[number]) => {
+    const each = newChat ? priceOfCoins(product, newChat.coins, displayLocale) : null;
+    return newChat && each ? fillHashPrice(priceCopy.perChat, { count: Math.floor(product.totalCoins / newChat.coins), price: each }) : null;
+  };
   const bestValueId = store.products.find((product) => product.badge === "best_value")?.productId;
 
   return (
@@ -184,11 +199,21 @@ export default function CoinStorePanel({
               </section>
             ) : null}
 
+            {oneChat && newChat ? (
+              <section data-qa="coin-one-chat" className="rounded-2xl bg-orange-50 px-4 py-4 text-center">
+                <p className="text-[19px] font-bold leading-snug text-slate-950">{fillHashPrice(priceCopy.oneChat, { price: oneChat })}</p>
+                <p className="mt-1.5 flex items-start justify-center gap-1.5 text-[13px] font-semibold leading-snug text-emerald-700">
+                  <Check size={16} strokeWidth={2.8} className="mt-px shrink-0" aria-hidden="true" />
+                  {fillHashPrice(priceCopy.refund, { hours: newChat.refundHours })}
+                </p>
+              </section>
+            ) : null}
+
             <section>
               {store.status === "loading" || store.status === "idle" ? (
                 // Rows the size of the packs, so the price list below does not jump when they arrive.
                 <ul className="space-y-2.5" aria-busy="true">
-                  {Array.from({ length: store.products.length || PRODUCT_PLACEHOLDER_ROWS }, (_, index) => (
+                  {Array.from({ length: PRODUCT_PLACEHOLDER_ROWS }, (_, index) => (
                     <li key={index} className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3.5" aria-hidden="true">
                       <div className="min-w-0 flex-1">
                         <p className="flex h-[25.5px] items-center"><span className="h-4 w-20 animate-pulse rounded bg-gray-100" /></p>
@@ -214,8 +239,9 @@ export default function CoinStorePanel({
                   </button>
                 </div>
               ) : (
+                <>
                 <ul className="space-y-2.5">
-                  {store.products.map((product) => {
+                  {packs.map((product) => {
                     const purchasing = store.purchasingProductId === product.productId;
                     const pending = store.pendingProductIds.includes(product.productId);
                     const bonusPercent = product.coins > 0 ? Math.round((product.bonusCoins / product.coins) * 100) : 0;
@@ -242,7 +268,7 @@ export default function CoinStorePanel({
                               ? copy.purchasePending
                               : minutes > 0
                                 ? fillCoinCopy(copy.minutesHint, { minutes: formatCoinCount(minutes, locale) })
-                                : ""}
+                                : packNote(product) ?? ""}
                           </p>
                         </div>
                         {/* No tap highlight: the StoreKit sheet takes the touch before touchend,
@@ -260,6 +286,17 @@ export default function CoinStorePanel({
                     );
                   })}
                 </ul>
+                {packs.length < store.products.length ? (
+                  <button
+                    type="button"
+                    data-qa="coin-bigger-packs"
+                    onClick={() => setAllPacks(true)}
+                    className="mt-1 flex min-h-11 w-full items-center justify-center text-[14px] font-semibold text-gray-500 active:text-gray-800"
+                  >
+                    {priceCopy.biggerPacks}
+                  </button>
+                ) : null}
+                </>
               )}
             </section>
 

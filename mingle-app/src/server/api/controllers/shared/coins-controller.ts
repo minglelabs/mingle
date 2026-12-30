@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { settleDmOpenCharges } from '@/server/dm-open-charge'
+import { readNewChatPrice, settleDmOpenCharges } from '@/server/dm-open-charge'
 import { getServerSession } from 'next-auth'
 import { getAuthOptions } from '@/lib/auth-options'
 import { COIN_INSUFFICIENT_ERROR } from '@/lib/coin-units'
@@ -140,9 +140,12 @@ export async function readCoinProducts(request: NextRequest) {
     })),
     typedMessage: coinsFor(quoteCoinUsage(rates, { kind: 'translation', units: { message: 1 }, at: now })),
   }
+  const [products, newChat] = await Promise.all([listCoinProducts(platform), readNewChatPrice(userId).catch(() => null)])
   return json({
     platform,
-    products: await listCoinProducts(platform),
+    products,
+    // What a new chat costs him, so a pack can say how many it is good for (owner, 2026-12-31).
+    newChat,
     sttCoinsPerMinute: coinsFor(perMinute),
     priceList,
   })

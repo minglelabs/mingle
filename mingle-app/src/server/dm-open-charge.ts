@@ -52,6 +52,14 @@ async function hasFreeRoomLeft(userId: string): Promise<boolean> {
   return (await prisma.dmOpenCharge.count({ where: { senderUserId: userId, outcome: DM_OPEN_FREE_OUTCOME } })) < free
 }
 
+/** What a new room costs this person, for the Hash store: null for those who never pay for one. */
+export async function readNewChatPrice(userId: string): Promise<{ coins: number; refundHours: number } | null> {
+  const coins = readDmOpenCoins()
+  if (coins === null) return null
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { gender: true } })
+  return user?.gender === 'male' ? { coins, refundHours: readDmOpenRefundHours() } : null
+}
+
 /** A man who has not needed Hash to write to anyone yet: he is not told about it either (the stamp card waits). */
 export async function isBeforeFirstPaidRoom(userId: string): Promise<boolean> {
   if (readDmOpenCoins() === null) return false
@@ -64,7 +72,8 @@ export function isManToWoman(senderGender: string | null | undefined, targetGend
   return senderGender === 'male' && targetGender === 'female'
 }
 
-export type DmOpenQuote = { coins: number; refundHours: number; balance: number }
+/** `freeBalance`: the part of the balance that was not bought; it is spent first. */
+export type DmOpenQuote = { coins: number; refundHours: number; balance: number; freeBalance: number }
 
 /**
  * What opening a first room with `targetUserId` costs `userId`, or null when
@@ -86,9 +95,9 @@ export async function quoteDmOpen(userId: string, targetUserId: string): Promise
   if (!isManToWoman(self.gender, target.gender)) return null
   const followsHim = await prisma.userFollow.findFirst({ where: { followerId: targetUserId, followingId: userId }, select: { id: true } })
   if (followsHim) return null
-  if (await hasFreeRoomLeft(userId)) return { coins: 0, refundHours: readDmOpenRefundHours(), balance: 0 }
+  if (await hasFreeRoomLeft(userId)) return { coins: 0, refundHours: readDmOpenRefundHours(), balance: 0, freeBalance: 0 }
   const wallet = await getCoinWallet(userId)
-  return { coins, refundHours: readDmOpenRefundHours(), balance: wallet.balance }
+  return { coins, refundHours: readDmOpenRefundHours(), balance: wallet.balance, freeBalance: wallet.freeBalance }
 }
 
 /** Takes the price for the room just opened, or counts it as a free one (`coins` 0). Once per room; a retry takes nothing more. */

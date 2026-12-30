@@ -31,7 +31,12 @@ export type CoinProduct = {
   badge: string | null;
   // Localized price string from the store; null until the store answers.
   displayPrice: string | null;
+  // The currency of that price.
+  currency: string | null;
 };
+
+/** What a new chat costs the viewer; null for those who never pay for one. */
+export type NewChatPrice = { coins: number; refundHours: number };
 
 export type CoinStoreState = {
   // store = App Store / Google Play through the native shell; web = Polar checkout in the browser.
@@ -42,6 +47,7 @@ export type CoinStoreState = {
   sttCoinsPerMinute: number;
   // What each paid feature costs (null until loaded, or from an older server).
   priceList: CoinPriceList | null;
+  newChat: NewChatPrice | null;
   // The product whose purchase sheet is open or being verified.
   purchasingProductId: string | null;
   // Paid by a method that still needs approval (e.g. Ask to Buy).
@@ -57,6 +63,7 @@ let state: CoinStoreState = {
   products: [],
   sttCoinsPerMinute: 0,
   priceList: null,
+  newChat: null,
   purchasingProductId: null,
   pendingProductIds: [],
   lastResult: null,
@@ -104,14 +111,15 @@ export async function loadCoinProducts(): Promise<void> {
     }
     const data = await response.json() as {
       platform: string | null;
-      products: Omit<CoinProduct, "displayPrice">[];
+      products: Omit<CoinProduct, "displayPrice" | "currency">[];
       sttCoinsPerMinute?: number;
       priceList?: unknown;
+      newChat?: NewChatPrice | null;
     };
-    const products = data.products.map((product) => ({ ...product, displayPrice: null }));
+    const products = data.products.map((product) => ({ ...product, displayPrice: null, currency: null }));
     const sttCoinsPerMinute = typeof data.sttCoinsPerMinute === "number" ? data.sttCoinsPerMinute : 0;
     // Shown whatever the store's state (also when purchases are unavailable).
-    setState({ priceList: parseCoinPriceList(data.priceList) });
+    setState({ priceList: parseCoinPriceList(data.priceList), newChat: data.newChat ?? null });
     if (data.platform === "web") {
       // Web prices are our own USD list prices; Polar adds tax at checkout where it applies.
       setState({
@@ -120,6 +128,7 @@ export async function loadCoinProducts(): Promise<void> {
         sttCoinsPerMinute,
         products: products.map((product) => ({
           ...product,
+          currency: "USD",
           displayPrice: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(product.priceUsdCents / 100),
         })),
       });
@@ -158,10 +167,10 @@ function errorMessage(error: unknown): string {
 function applyStorePrices(prices: NativeIapProduct[]) {
   if (priceTimer) clearTimeout(priceTimer);
   priceTimer = null;
-  const byId = new Map(prices.map((price) => [price.productId, price.displayPrice]));
+  const byId = new Map(prices.map((price) => [price.productId, price]));
   // Only products the store actually sells can be bought.
   const products = state.products
-    .map((product) => ({ ...product, displayPrice: byId.get(product.productId) ?? null }))
+    .map((product) => ({ ...product, displayPrice: byId.get(product.productId)?.displayPrice ?? null, currency: byId.get(product.productId)?.currency ?? null }))
     .filter((product) => product.displayPrice);
   if (products.length < state.products.length) {
     // The store did not sell some of our products (not approved, wrong id, region).

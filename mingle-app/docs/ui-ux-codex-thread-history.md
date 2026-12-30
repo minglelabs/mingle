@@ -7219,3 +7219,9 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - **A man's first three new chats with women are free**, and nothing about Hash is shown. From the fourth on it is 100 Hash as before, given back when she does not answer in 48 hours. Every account has its three, members from before too; rooms already paid for do not count, nor do chats that were free anyway (she follows him, a room exists).
   - **The daily stamp card waits** for a man until his three are used, unless he has stamped before.
   - **Why:** of 64 men who joined in two weeks, 28 (all by phone or email) had 0 Hash and met "해씨가 부족해요" at their first message. None of the 28 opened a paid chat.
+- `2026-12-31-price-in-money` | Owner: "'싸다'는 느낌이 확 들어야돼."
+  - **A new chat costs about ₩150**, but the screens said "100해씨" and listed packs up to ₩149,000. The question before the fourth chat and the Hash store now open with the money: "새 대화 한 번에 약 ₩150", worked out from the smallest pack's price in the member's own store and currency.
+  - **"48시간 안에 답장이 없으면 해씨를 전부 돌려드려요"** has its own green line on both.
+  - **Hash he got free is said to be free**: "무료로 받은 해씨로 열 수 있어요", no money shown (free Hash is spent before bought Hash).
+  - **The store shows three packs**, each with how many chats it is good for; the two big ones are behind "더 큰 묶음 보기". Women, who never pay for a chat, do not see the chat lines.
+  - No price changed, and nothing is shown as a discount that is not one. When the store does not answer, the old words stay.
