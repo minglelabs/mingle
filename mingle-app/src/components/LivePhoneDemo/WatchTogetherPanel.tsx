@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ChevronUp, ListVideo, Pause, Play, SkipForward, X } from 'lucide-react'
 import { watchTogetherCopy } from '@/i18n/watch-together-copy'
 import type { KpopSong } from '@/lib/kpop-playlist'
+import { useReaderNames } from '@/lib/reader-names'
 import { expectedWatchMs, type WatchNow, type WatchPost } from './use-watch-together'
 import YoutubePlayer, { opensOutside } from './YoutubePlayer'
 
@@ -36,6 +37,7 @@ export type WatchTogetherPanelProps = {
 export default function WatchTogetherPanel(props: WatchTogetherPanelProps) {
   const { watch, canControl, hidden, send } = props
   const copy = watchTogetherCopy(props.uiLocale)
+  const nameOf = useReaderNames(props.uiLocale)
   const [needsTap, setNeedsTap] = useState(false)
   const [unavailableId, setUnavailableId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -88,7 +90,7 @@ export default function WatchTogetherPanel(props: WatchTogetherPanelProps) {
       ? copy.tapToPlay
       : !hidden && props.micHearsVideo
         ? copy.earphones
-        : watch.byName ? copy.pickedBy(watch.byName) : copy.name
+        : watch.byName ? copy.pickedBy(nameOf(watch.byUserId, watch.byName)) : copy.name
   const button = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-600 active:bg-slate-100 disabled:opacity-40'
   return (
     <>

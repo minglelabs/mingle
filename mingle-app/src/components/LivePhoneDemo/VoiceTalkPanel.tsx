@@ -1483,7 +1483,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
                         title={stageCopy.offStage}
                         disabled={stageBusy}
                         onClick={() => void stageAct('remove', s.userId)}
-                        className="absolute right-0 top-0 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white shadow disabled:opacity-50"
+                        className="absolute -top-0.5 left-[calc(50%+7px)] inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-white ring-2 ring-white before:absolute before:-inset-1.5 before:content-[''] disabled:opacity-50"
                       >
                         <ArrowDown size={12} strokeWidth={2.6} />
                       </button>

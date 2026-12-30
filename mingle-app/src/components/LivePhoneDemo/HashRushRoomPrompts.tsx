@@ -15,6 +15,7 @@ import { Gamepad2 } from 'lucide-react'
 import { buildClientApiPath } from '@/lib/api-contract'
 import { parseHashRushRoomGame, type HashRushRoomGame } from '@/lib/hash-rush-message'
 import { useNativeBannerSuppression } from '@/lib/use-native-banner-suppression'
+import { useReaderNames } from '@/lib/reader-names'
 import { hashRushInviteCopy } from '@/features/hash-rush/invite-copy'
 
 export const HASH_RUSH_ROOM_POLL_MS = 5_000
@@ -155,10 +156,11 @@ export function HashRushRoomPrompts(props: {
   onDecline: () => void
 }) {
   const copy = hashRushInviteCopy(props.uiLocale)
+  const nameOf = useReaderNames(props.uiLocale)
   useNativeBannerSuppression(props.invite !== null)
 
   if (!props.invite || typeof document === 'undefined') return null
-  const starterName = (props.invite.startedBy?.name ?? '').trim()
+  const starterName = nameOf(props.invite.startedBy?.userId, props.invite.startedBy?.name)
   const title = starterName ? copy.startedBy(starterName) : copy.startedBySomeone
   // On the page itself, not inside the room screen: the room slides in
   // (a transform), and iOS WebKit draws a fixed card inside a transformed

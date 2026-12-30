@@ -272,26 +272,29 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
               )
               return (
                 <div key={seat.key} data-qa="voice-room-seat" className="relative flex min-w-0 flex-col items-center gap-1">
-                  {props.onOpenProfile && !seat.isLocal ? (
-                    <button type="button" aria-label={name} onClick={() => props.onOpenProfile?.(seat.userId)} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300">
-                      {face}
-                    </button>
-                  ) : face}
+                  <span className="relative inline-flex">
+                    {props.onOpenProfile && !seat.isLocal ? (
+                      <button type="button" aria-label={name} onClick={() => props.onOpenProfile?.(seat.userId)} className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300">
+                        {face}
+                      </button>
+                    ) : face}
+                    {/* The host takes a speaker off the stage: a badge on the photo's edge, across from the muted one
+                        (owner, 2026-12-31: "좀 더 프사랑 겹치게"; it hung beside the photo). */}
+                    {props.stageEnabled && props.isHost && seat.userId !== viewerUserId ? (
+                      <button
+                        type="button"
+                        data-qa="voice-room-remove"
+                        aria-label={labels.offStage}
+                        title={labels.offStage}
+                        disabled={props.busy}
+                        onClick={() => props.onRemove(seat.userId)}
+                        className="absolute -right-0.5 -top-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-white ring-2 ring-white before:absolute before:-inset-1.5 before:content-[''] disabled:opacity-50"
+                      >
+                        <ArrowDown size={12} strokeWidth={2.6} />
+                      </button>
+                    ) : null}
+                  </span>
                   <span className={`w-full truncate px-1 text-center text-[0.72rem] font-semibold ${seat.isLocal ? 'text-amber-700' : 'text-slate-700'}`}>{name}</span>
-                  {/* The host takes a speaker off the stage. */}
-                  {props.stageEnabled && props.isHost && seat.userId !== viewerUserId ? (
-                    <button
-                      type="button"
-                      data-qa="voice-room-remove"
-                      aria-label={labels.offStage}
-                      title={labels.offStage}
-                      disabled={props.busy}
-                      onClick={() => props.onRemove(seat.userId)}
-                      className="absolute right-1 top-0 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white shadow disabled:opacity-50"
-                    >
-                      <ArrowDown size={12} strokeWidth={2.6} />
-                    </button>
-                  ) : null}
                 </div>
               )
             })}

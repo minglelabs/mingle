@@ -62,7 +62,7 @@ export async function readWatch(conversationId: string, room: WatchRoom, viewerU
   const current = await readCurrent(conversationId, now)
   if (!current) return { watch: null, canControl }
   const byName = (await prisma.user.findUnique({ where: { id: current.state.startedByUserId }, select: { name: true } }))?.name ?? null
-  return { watch: { ...current.view, byName }, canControl }
+  return { watch: { ...current.view, byName, byUserId: current.state.startedByUserId }, canControl }
 }
 
 /** YouTube's own answer on whether other apps may show the video, with its title. */

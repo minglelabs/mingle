@@ -58,6 +58,7 @@ import {
 import { isNativeUiBridgeEnabledFromSearch } from "@/components/LivePhoneDemo/live-phone-demo.native-ui.logic";
 import { PRIMARY_UI_LANGUAGE_OPTIONS, type AppDictionary, type AppLocale, type PrimaryUiLocale } from "@/i18n";
 import { storeAppLocale } from "@/components/app-locale-preference-sync";
+import { useReaderNames } from "@/lib/reader-names";
 import { DEFAULT_CONVERSATION_LANGUAGES_SYNC_EVENT } from "@/components/LivePhoneDemo/live-phone-demo.preferences";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { hasSocialLinks, sanitizeSocialLinks } from "@/lib/social-links";
@@ -454,6 +455,7 @@ function ProfileSettingsPanel({
   const coinBalanceShown = showsCoinBalance(coinWalletState);
   const coinWallet = coinWalletState ?? { balance: 0 };
   const coinCopy = getCoinCopy(locale);
+  const nameOf = useReaderNames(locale);
   const postingFeedSupported = useIsPostingFeedSupported();
   const [blocks, setBlocks] = useState<BlockedUserRecord[]>([]);
   const [reports, setReports] = useState<ReportRecord[]>([]);
@@ -1637,7 +1639,7 @@ function ProfileSettingsPanel({
               ) : (
                 <ul className="divide-y divide-gray-100 rounded-xl border border-gray-100">
                   {blocks.map((block) => {
-                    const name = block.user.name?.trim() || block.user.name?.trim() || copy.userFallback;
+                    const name = nameOf(block.user.id, block.user.name) || copy.userFallback;
                     const handle = formatHandle(block.user.handle);
                     return (
                       <li key={block.id} className="flex items-center gap-3 px-3 py-3">
@@ -1671,7 +1673,7 @@ function ProfileSettingsPanel({
             ) : (
               <div className="space-y-3">
                 {reports.map((report) => {
-                  const name = report.reportedUser.name?.trim() || report.reportedUser.name?.trim() || copy.userFallback;
+                  const name = nameOf(report.reportedUser.id, report.reportedUser.name) || copy.userFallback;
                   const handle = formatHandle(report.reportedUser.handle);
                   const statusLabel = report.status === "resolved"
                     ? (dictionary.profile.reportStatusResolved)

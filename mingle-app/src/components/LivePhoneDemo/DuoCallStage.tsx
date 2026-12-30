@@ -7,6 +7,7 @@ import type { AppLocale } from '@/i18n'
 import { formatProfileAge } from '@/i18n/profile-age-copy'
 import { countryFlagEmoji, getCountryDisplayName } from '@/lib/nationality'
 import type { PostCallPeer } from '@/lib/post-call'
+import { useReaderNames } from '@/lib/reader-names'
 
 /**
  * The screen of a 1:1 voice talk from a post (owner, 2026-11-25): the whole
@@ -117,6 +118,7 @@ function CallButton(props: { qa: string; label: string; tone: 'idle' | 'on' | 'e
 
 export default function DuoCallStage({ blockRef, ...props }: DuoCallStageProps) {
   const { labels, peer, phase } = props
+  const peerName = useReaderNames(props.locale)(peer?.userId, peer?.name)
   const ringing = phase === 'ringing_out' || phase === 'ringing_in'
   const country = peer?.country ? getCountryDisplayName(peer.country, props.locale as AppLocale) : ''
   const age = typeof peer?.age === 'number' ? formatProfileAge(peer.age, props.locale as AppLocale) : ''
@@ -161,7 +163,7 @@ export default function DuoCallStage({ blockRef, ...props }: DuoCallStageProps) 
           <button
             type="button"
             data-qa="duo-call-peer"
-            aria-label={peer?.name || ''}
+            aria-label={peerName}
             disabled={!peer || !props.onOpenProfile}
             onClick={() => (peer ? props.onOpenProfile?.(peer.userId) : undefined)}
             className="pointer-events-auto relative flex items-center justify-center"
@@ -185,7 +187,7 @@ export default function DuoCallStage({ blockRef, ...props }: DuoCallStageProps) 
               }`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {peer?.image ? <img src={peer.image} alt="" className="h-full w-full object-cover" /> : initial(peer?.name)}
+              {peer?.image ? <img src={peer.image} alt="" className="h-full w-full object-cover" /> : initial(peerName)}
             </span>
             {phase === 'talking' && !props.peerMicOn ? (
               <span className="absolute bottom-0 right-0 inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-white ring-2 ring-white/70">
@@ -195,7 +197,7 @@ export default function DuoCallStage({ blockRef, ...props }: DuoCallStageProps) 
           </button>
 
           <p className="mt-3.5 max-w-full truncate text-[1.3rem] font-bold leading-tight text-white drop-shadow-[0_1px_6px_rgba(2,6,23,0.6)]" data-qa="duo-call-peer-name">
-            {peer?.name || ''}
+            {peerName}
           </p>
           {country || age ? (
             <p className="mt-1 flex max-w-full items-center gap-1.5 truncate text-[0.92rem] font-medium text-white/85" data-qa="duo-call-peer-profile">

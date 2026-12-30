@@ -12,6 +12,7 @@ import { buildClientApiPath } from "@/lib/api-contract";
 import { POST_CALL_LISTEN_EVENT, parsePostCallView, postCallSecondsLeft, type PostCallView } from "@/lib/post-call";
 import { expandPostCall, openPostCall, useActivePostCall } from "@/lib/post-call-session";
 import { useNativeBannerSuppression } from "@/lib/use-native-banner-suppression";
+import { useReaderNames } from "@/lib/reader-names";
 import { useViewerLanguages } from "@/lib/use-viewer-languages";
 import PostCallScreen from "./post-call-screen";
 import { usePostCallSession } from "./use-post-call-session";
@@ -89,6 +90,7 @@ function ActiveCall({ call, minimized, locale, viewerId, viewerImage, viewerName
 function PostCallBubble({ session, locale }: { session: ReturnType<typeof usePostCallSession>; locale: string }) {
   const copy = useMemo(() => resolvePostCallCopy(locale), [locale]);
   const peer = session.call.peer;
+  const peerName = useReaderNames(locale)(peer.userId, peer.name);
   return (
     <div
       data-qa="post-call-bubble"
@@ -98,7 +100,7 @@ function PostCallBubble({ session, locale }: { session: ReturnType<typeof usePos
       <button
         type="button"
         data-qa="post-call-bubble-open"
-        aria-label={peer.name || copy.category}
+        aria-label={peerName || copy.category}
         onClick={expandPostCall}
         className="flex w-full flex-col items-center px-2 pb-2 pt-3 active:bg-white/5"
       >
@@ -115,7 +117,7 @@ function PostCallBubble({ session, locale }: { session: ReturnType<typeof usePos
           </span>
         </span>
         <span className="mt-1.5 w-full truncate text-center text-[11.5px] font-semibold text-white/90">
-          {session.status === "ringing" ? `${copy.waiting} · ${session.secondsLeft}` : peer.name}
+          {session.status === "ringing" ? `${copy.waiting} · ${session.secondsLeft}` : peerName}
         </span>
       </button>
       <button
