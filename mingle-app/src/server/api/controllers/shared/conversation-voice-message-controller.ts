@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
+import type { Prisma } from '@prisma/client'
 import { after, NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { resolveVerifiedMessageReplyReference } from '@/server/message-reply-target'
 import { mayReadMessageFile } from '@/server/staff-deleted-messages'
 import { getConversationSessionKeyForMember, isMessageSenderBlockedInConversation, listChannelMemberUserIdsBySessionKey, materializePendingConversationInvitees } from '@/lib/app-conversations'
 import { readVoiceWavDurationMs, VOICE_MESSAGE_MAX_BYTES, VOICE_MESSAGE_MIN_MS, VOICE_MESSAGE_TEXT } from '@/lib/voice-message'
@@ -29,7 +31,7 @@ export async function voiceMessageResponse(objectKey: string): Promise<NextRespo
   } catch { return NextResponse.json({ error: 'voice_unavailable' }, { status: 503 }) }
 }
 
-/** Stores and sends a recording, the way a photo is sent (conversation-image-controller.ts). */
+/** Stores and sends a recording, the way a photo is sent (conversation-image-controller.ts). `replyToId`: the message of the room it answers. */
 export async function postConversationVoiceMessage(request: NextRequest, conversationId: string) {
   const scope = await authorize(conversationId)
   if (scope instanceof NextResponse) return scope
@@ -37,7 +39,7 @@ export async function postConversationVoiceMessage(request: NextRequest, convers
   if (Number(request.headers.get('content-length')) > VOICE_MESSAGE_MAX_BYTES + 65536) return NextResponse.json({ error: 'voice_too_large' }, { status: 413 })
   let form: FormData
   try { form = await request.formData() } catch { return NextResponse.json({ error: 'invalid_form_data' }, { status: 400 }) }
-  const file = form.get('file'), clientMessageId = form.get('clientMessageId')
+  const file = form.get('file'), clientMessageId = form.get('clientMessageId'), replyToId = form.get('replyToId')
   if (!(file instanceof File) || !file.size || file.size > VOICE_MESSAGE_MAX_BYTES
     || typeof clientMessageId !== 'string' || !/^[\w-]{12,128}$/.test(clientMessageId)) return NextResponse.json({ error: 'invalid_voice' }, { status: 400 })
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -60,10 +62,12 @@ export async function postConversationVoiceMessage(request: NextRequest, convers
         await deleteObject(objectKey).catch(() => {})
         return NextResponse.json({ error: 'forbidden' }, { status: 403 })
       }
+      // A target that is gone, or not of this room, never keeps the recording from being sent.
+      const replyTo = replyToId ? await resolveVerifiedMessageReplyReference({ sessionKey: scope.sessionKey, raw: { id: replyToId } }).catch(() => null) : null
       message = await prisma.appMessage.create({ data: {
         userId: scope.userId, sessionKey: scope.sessionKey, clientMessageId, sourceLanguage: 'en',
         // 'pending' until transcribeVoiceMessage is done with it.
-        metadata: { voiceMessage: { objectKey, sha256, durationMs, transcript: 'pending' } },
+        metadata: { voiceMessage: { objectKey, sha256, durationMs, transcript: 'pending' }, ...(replyTo ? { replyTo: replyTo as unknown as Prisma.InputJsonObject } : {}) },
         contents: { create: { contentType: 'SOURCE', language: 'en', text: VOICE_MESSAGE_TEXT } },
       } })
       created = true

@@ -4,20 +4,24 @@ import { Loader2, RotateCcw, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { resolveVoiceMessageCopy } from '@/i18n/voice-message-copy'
 import { buildClientApiPath } from '@/lib/api-contract'
+import type { MessageReplyReference } from '@/lib/message-reply'
 import { voiceMessageBubbleWidthPx, voiceMessageSeconds } from '@/lib/voice-message'
 import type { VoiceRecording } from '@/lib/voice-message-recorder'
 import { createImageClientMessageId } from './image-client-message-id'
+import { MessageReplyQuote } from './MessageReply'
 
 const SEND_TIMEOUT_MS = 45_000
 /** The stored message takes the bubble's place; if the room never shows it, the bubble goes after this long. */
 const SENT_KEEP_MS = 10_000
 
-type OutgoingVoice = { id: string; conversationId: string; recording: VoiceRecording; status: 'sending' | 'sent' | 'failed' }
+/** `replyTo`: the message it answers; it stays with the recording, so one sent again is still a reply. */
+type OutgoingVoice = { id: string; conversationId: string; recording: VoiceRecording; replyTo: MessageReplyReference | null; status: 'sending' | 'sent' | 'failed' }
 
-async function upload({ id, conversationId, recording }: OutgoingVoice): Promise<void> {
+export async function uploadVoiceMessage({ id, conversationId, recording, replyTo }: Omit<OutgoingVoice, 'status'>): Promise<void> {
   const body = new FormData()
   body.set('file', new File([recording.wav], 'voice.wav', { type: 'audio/wav' }))
   body.set('clientMessageId', id)
+  if (replyTo) body.set('replyToId', replyTo.id)
   const response = await fetch(buildClientApiPath(`/conversations/${encodeURIComponent(conversationId)}/voice-messages`), { method: 'POST', body, signal: AbortSignal.timeout?.(SEND_TIMEOUT_MS) })
   if (!response.ok) throw new Error('voice_send_failed')
 }
@@ -49,7 +53,7 @@ export function useOutgoingVoiceMessages({ locale, onSent }: { locale: string; o
   const deliver = useCallback((voice: OutgoingVoice) => {
     const mark = (status: OutgoingVoice['status']) => setVoices((current) => [...current.filter((other) => other.id !== voice.id), { ...voice, status }])
     if (mounted.current) mark('sending')
-    upload(voice).then(() => {
+    uploadVoiceMessage(voice).then(() => {
       if (!mounted.current) return
       setVoices((current) => current.map((other) => other.id === voice.id ? { ...other, status: 'sent' } : other))
       latest.current.onSent()
@@ -63,8 +67,8 @@ export function useOutgoingVoiceMessages({ locale, onSent }: { locale: string; o
     })
   }, [discard])
   useEffect(() => { deliverRef.current = deliver }, [deliver])
-  const send = useCallback((conversationId: string, recording: VoiceRecording) => {
-    deliver({ id: createImageClientMessageId().replace(/^image-/, 'voice-'), conversationId, recording, status: 'sending' })
+  const send = useCallback((conversationId: string, recording: VoiceRecording, replyTo: MessageReplyReference | null) => {
+    deliver({ id: createImageClientMessageId().replace(/^image-/, 'voice-'), conversationId, recording, replyTo, status: 'sending' })
   }, [deliver])
   return { voices, send, retry: deliver, discard }
 }
@@ -78,6 +82,7 @@ export function OutgoingVoiceMessageRows({ voices, locale, onRetry, onDiscard }:
   const copy = resolveVoiceMessageCopy(locale)
   return voices.map((voice) => (
     <div key={voice.id} data-qa="outgoing-voice-message" data-status={voice.status} className="mt-1.5 flex flex-col items-end gap-1 px-2.5">
+      {voice.replyTo ? <MessageReplyQuote reference={voice.replyTo} align="right" /> : null}
       <div
         style={{ minWidth: voiceMessageBubbleWidthPx(voice.recording.durationMs) }}
         className={`flex h-10 items-center justify-end gap-2 rounded-2xl border px-3 text-[15px] tabular-nums text-slate-700 shadow-sm ${voice.status === 'failed' ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-amber-50/80'}`}

@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { encodeVoiceWav } from '@/lib/voice-message'
-const m = vi.hoisted(() => ({ session: vi.fn(), member: vi.fn(), blocked: vi.fn(), materialize: vi.fn(), members: vi.fn(), notify: vi.fn(), push: vi.fn(), inboxNotify: vi.fn(), after: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), put: vi.fn(), get: vi.fn(), remove: vi.fn(), transcribe: vi.fn() }))
+const m = vi.hoisted(() => ({ session: vi.fn(), member: vi.fn(), blocked: vi.fn(), materialize: vi.fn(), members: vi.fn(), notify: vi.fn(), push: vi.fn(), inboxNotify: vi.fn(), after: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), put: vi.fn(), get: vi.fn(), remove: vi.fn(), transcribe: vi.fn(), replyTarget: vi.fn() }))
 vi.mock('next/server', async importOriginal => ({ ...await importOriginal<typeof import('next/server')>(), after: m.after }))
 vi.mock('@/server/push-notifications', () => ({ sendPushNotificationForConversationMessage: m.push }))
 vi.mock('@/server/operator-inbox/notify', () => ({ notifyOperatorInboxActivity: m.inboxNotify }))
 vi.mock('@/server/voice-message/transcribe-voice-message', () => ({ transcribeVoiceMessage: m.transcribe }))
+vi.mock('@/server/message-reply-target', () => ({ resolveVerifiedMessageReplyReference: m.replyTarget }))
 vi.mock('next-auth', () => ({ getServerSession: m.session }))
 vi.mock('@/lib/auth-options', () => ({ getAuthOptions: () => ({}) }))
 vi.mock('@/lib/prisma', () => ({ prisma: { appMessage: { findUnique: m.findUnique, findFirst: m.findFirst, create: m.create } } }))
@@ -16,8 +17,9 @@ vi.mock('@/server/conversation-realtime', () => ({ notifyConversationMessage: m.
 import { postConversationVoiceMessage, readConversationVoiceMessage } from './conversation-voice-message-controller'
 
 const wav = (seconds = 2) => encodeVoiceWav(new Int16Array(16_000 * seconds))
-function upload(bytes: Uint8Array) {
+function upload(bytes: Uint8Array, replyToId?: string) {
   const data = new FormData(); data.set('file', new File([new Uint8Array(bytes)], 'voice.wav', { type: 'audio/wav' })); data.set('clientMessageId', 'voice-client-message')
+  if (replyToId) data.set('replyToId', replyToId)
   return new NextRequest('http://localhost/api/conversations/room/voice-messages', { method: 'POST', body: data })
 }
 const stored = (bytes: Uint8Array) => ({ voiceMessage: { objectKey: 'conversation-voice/key.wav', sha256: createHash('sha256').update(bytes).digest('hex'), durationMs: 2000 } })
@@ -51,6 +53,22 @@ describe('voice messages', () => {
     expect(m.transcribe).toHaveBeenCalledWith({ messageId: 'db-voice', sessionKey: 'session', clientMessageId: 'voice-client-message', bytes: expect.any(Uint8Array) })
     expect(m.push).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'db-voice', memberUserIds: ['alice', 'bob'], translations: expect.objectContaining({ ko: '🎤 음성 메시지' }) }))
     expect(m.inboxNotify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'voice', preview: null }))
+  })
+
+  it('keeps the message it answers, and is sent all the same when that one is gone', async () => {
+    const quote = { id: 'asked', text: 'where are you?', speakerUserId: 'bob' }
+    m.replyTarget.mockResolvedValueOnce(quote)
+    expect((await postConversationVoiceMessage(upload(wav(), 'asked'), 'room')).status).toBe(201)
+    expect(m.replyTarget).toHaveBeenCalledWith({ sessionKey: 'session', raw: { id: 'asked' } })
+    expect(m.create.mock.calls[0][0].data.metadata).toMatchObject({ replyTo: quote, voiceMessage: { transcript: 'pending' } })
+    for (const answer of [() => m.replyTarget.mockResolvedValueOnce(null), () => m.replyTarget.mockRejectedValueOnce(new Error('db'))]) {
+      m.create.mockClear(); answer()
+      expect((await postConversationVoiceMessage(upload(wav(), 'gone'), 'room')).status).toBe(201)
+      expect(m.create.mock.calls[0][0].data.metadata).not.toHaveProperty('replyTo')
+    }
+    m.replyTarget.mockClear()
+    await postConversationVoiceMessage(upload(wav()), 'room')
+    expect(m.replyTarget).not.toHaveBeenCalled()
   })
 
   it('refuses files that are not such a recording, or shorter than a second', async () => {

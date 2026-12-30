@@ -7158,3 +7158,8 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - HashChat writes the line (`POST /api/internal/seoul/npc-line`), as it already speaks it. The Windows PC needs no model key for it.
   - A line in the wrong language is asked for once more; else the stock answer. Asked whether it is a person, a passer-by says it is an AI.
   - The homepage demo translates with Gemini, then GPT-6 Luna; its Claude fallback is gone.
+- `2026-12-30-voice-message-reply` | Owner: "음성 메시지도 무언가 다른 메시지의 답장이 될 수 있게 해줘. 지금은 답장으로 보내려고 해도 따로 가버림."
+  - A voice message sent while a message is chosen to answer is a reply to it, as typed text is. The "…에게 답장" strip stays over the recording bar; sending clears it, × on the recording does not.
+  - The bubble on its way has the quote from the start. One that failed and is sent again is still a reply.
+  - The server rebuilds the quote from the message itself (`replyToId`). A message that is gone meanwhile never keeps the recording from being sent.
+  - Photos still go without the quote.

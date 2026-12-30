@@ -2645,7 +2645,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const composerShown = hashRushGameChatShown ? hashRushGameChatMode === 'text' : isComposerOpen || isDuoCall
   // The composer's text box has focus (its keyboard, not the game's, is up).
   const [isComposerTextareaFocused, setIsComposerTextareaFocused] = useState(false)
-  // The message the next typed send replies to (set from a bubble's menu).
+  // The message the next typed or voice message replies to (set from a bubble's menu).
   const [replyTarget, setReplyTarget] = useState<MessageReplyReference | null>(null)
   const [isAttachmentMenuOpen, setIsAttachmentMenuOpen] = useState(false)
   // The "hold to talk" bar stands in the bottom bar's place, for this room.
@@ -8852,8 +8852,10 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     outgoingVoiceCountRef.current = shownOutgoingVoices.length
   }, [handleScrollToBottom, shownOutgoingVoices.length])
   const handleVoiceMessageSend = useCallback((recording: VoiceRecording) => {
-    if (conversationId) sendVoiceMessage(conversationId, recording)
-  }, [conversationId, sendVoiceMessage])
+    if (!conversationId) return
+    sendVoiceMessage(conversationId, recording, replyTarget)
+    setReplyTarget(null)
+  }, [conversationId, replyTarget, sendVoiceMessage])
   const actionPanelItems = useMemo<ChatActionPanelItem[]>(() => {
     const items: ChatActionPanelItem[] = []
     const closeThen = (action: () => void) => () => { setActionPanelOpen(false); action() }
