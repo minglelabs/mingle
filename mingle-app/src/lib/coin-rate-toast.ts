@@ -3,7 +3,7 @@
 import { toast } from "sonner";
 import { getCoinDetailCopy, type CoinUsageFeatureKey } from "@/i18n/coin-detail-copy";
 import { DEFAULT_LOCALE, resolveSupportedLocaleTag } from "@/i18n";
-import { getCoinWalletState, isCoinBillingActive, refreshCoinWallet, type CoinWallet } from "@/lib/coin-wallet-client";
+import { getCoinWalletState, isCoinBillingActive, isUsageFree, refreshCoinWallet, type CoinWallet } from "@/lib/coin-wallet-client";
 
 // One short toast when a paid switch goes on or off: what it is and how fast
 // it uses Hash (or that it stopped). Shown only while Hash are charged, and
@@ -92,7 +92,7 @@ export function showCoinRateToast(feature: CoinRateFeature, on: boolean, locale:
     });
     return;
   }
-  if (!isCoinBillingActive(wallet)) return;
+  if (!isCoinBillingActive(wallet) || isUsageFree(wallet)) return;
   // Cut off for having no Hash: the "out of Hash" sheet says so, and a toast would sit on its buttons.
   if (!on && wallet.exhausted) return;
   const message = buildCoinRateToast({ feature, on, rates: wallet.rates, locale });

@@ -32,7 +32,7 @@ import {
   verifySttTrialToken,
 } from '@/server/coins/stt-token'
 import type { CoinPriceList } from '@/lib/coin-price-list'
-import { canSpendCoins, chargeCoinUsage, disabledCoinWallet, getCoinWallet } from '@/server/coins/wallet'
+import { canSpendCoins, chargeCoinUsage, disabledCoinWallet, readUsageWallet } from '@/server/coins/wallet'
 import { resolveCoinBillingMode, resolveUserCoinBillingMode } from '@/server/coins/config'
 import { AppleConsumptionRetryableError, respondToAppleConsumptionRequest } from '@/server/coins/apple-consumption'
 import { CoinGiftError, getCoinGiftInfo, sendCoinGift } from '@/server/coins/gifts'
@@ -88,7 +88,7 @@ export async function readCoinWallet(request?: NextRequest) {
     console.warn('[dm-open-charge] settle_failed', error instanceof Error ? error.name : 'unknown')
   })
   const [wallet, rates, user] = await Promise.all([
-    getCoinWallet(userId),
+    readUsageWallet(userId),
     loadCoinPricingRates(),
     prisma.user.findUnique({ where: { id: userId }, select: { ttsModel: true } }),
   ])

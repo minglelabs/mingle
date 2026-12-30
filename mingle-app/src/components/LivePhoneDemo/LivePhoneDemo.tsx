@@ -116,7 +116,7 @@ import {
   type TtsClipAudio,
 } from './tts-stream-clip'
 import { TtsAgentTextScheduler } from './tts-agent-text'
-import { applyCoinBalanceFromHeaders, isCoinBillingActive, notifyCoinsExhausted, openCoinStore, useCoinWallet } from '@/lib/coin-wallet-client'
+import { applyCoinBalanceFromHeaders, isCoinBillingActive, isUsageFree, notifyCoinsExhausted, openCoinStore, showsCoinBalance, useCoinWallet } from '@/lib/coin-wallet-client'
 import { showCoinRateToast } from '@/lib/coin-rate-toast'
 import { fillCoinCopy, getCoinCopy } from '@/i18n/coin-copy'
 import { formatCoinCount } from '@/components/coins/coin-balance-chip'
@@ -163,7 +163,9 @@ import ConversationEmptyState from './ConversationEmptyState'
 import ConversationPeerProfileCard from './ConversationPeerProfileCard'
 import { flushSync } from 'react-dom'
 import { resolveVoiceMessageCopy } from '@/i18n/voice-message-copy'
+import type { VoiceRecording } from '@/lib/voice-message-recorder'
 import VoiceMessageBar from './VoiceMessageBar'
+import { OutgoingVoiceMessageRows, outgoingVoicesToShow, useOutgoingVoiceMessages } from './outgoing-voice-messages'
 import { listenForTapOutside } from './tap-outside'
 import ChatActionPanel, { ChatActionPlusButton, resolveChatActionPanelHeightPx, type ChatActionPanelItem } from './ChatActionPanel'
 import { resolveConversationImageCopy } from '@/i18n/conversation-image-copy'
@@ -2970,7 +2972,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const headerRef = useRef<HTMLDivElement | null>(null)
   const coinLocale = resolveAppSupportedLocaleTag(uiLocale) ?? DEFAULT_LOCALE
   const coinWallet = useCoinWallet().wallet
-  const coinTtsCostNotice = isCoinBillingActive(coinWallet) && coinWallet.rates
+  const coinTtsCostNotice = isCoinBillingActive(coinWallet) && !isUsageFree(coinWallet) && coinWallet.rates
     ? fillCoinCopy(getCoinCopy(coinLocale).ttsCostNotice, {
         stt: Math.round(coinWallet.rates.sttCoinsPerMinute),
         tts: Math.round(coinWallet.rates.voiceWithTtsCoinsPerMinute),
@@ -8829,12 +8831,36 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const voiceMessageAvailable = Boolean(conversationId && viewerUserId) && !isDuoCall && !hashRushGameChatShown
   const voiceMessageBarShown = voiceMessageAvailable && voiceMessageBarFor === conversationId
     && !isSttSessionRunning && !voiceTalkState.joined
+  // The keyboard comes back after a recording only if it was up before it.
+  const voiceMessageKeyboardReturnRef = useRef(false)
+  const openVoiceMessageBar = useCallback(() => {
+    if (!conversationId) return
+    voiceMessageKeyboardReturnRef.current = Boolean(composerTextareaRef.current) && document.activeElement === composerTextareaRef.current
+    // Drawn at once: the recording starts inside this tap (iOS).
+    flushSync(() => setVoiceMessageBarFor(conversationId))
+  }, [conversationId])
   const closeVoiceMessageBar = useCallback(() => {
     // Drawn at once, so the keyboard still rises from this tap (iOS).
     flushSync(() => setVoiceMessageBarFor(null))
-    if (composerShown) focusComposerTextarea()
+    if (composerShown && voiceMessageKeyboardReturnRef.current) focusComposerTextarea()
   }, [composerShown, focusComposerTextarea])
+  // Another screen over the room: nobody sees that it is still recording.
+  useEffect(() => { if (!isVisible) setVoiceMessageBarFor(null) }, [isVisible])
   const handleVoiceMessageSent = useCallback(() => { void refreshConversationMessages('push') }, [refreshConversationMessages])
+  const { voices: outgoingVoices, send: sendVoiceMessage, retry: retryVoiceMessage, discard: discardVoiceMessage } = useOutgoingVoiceMessages({ locale: uiLocale, onSent: handleVoiceMessageSent })
+  const shownOutgoingVoices = useMemo(
+    () => outgoingVoices.length === 0 ? outgoingVoices : outgoingVoicesToShow(outgoingVoices, conversationId, new Set(utterances.map((utterance) => utterance.id))),
+    [conversationId, outgoingVoices, utterances],
+  )
+  // One just sent is always brought into view, as a typed message is.
+  const outgoingVoiceCountRef = useRef(0)
+  useEffect(() => {
+    if (shownOutgoingVoices.length > outgoingVoiceCountRef.current) handleScrollToBottom()
+    outgoingVoiceCountRef.current = shownOutgoingVoices.length
+  }, [handleScrollToBottom, shownOutgoingVoices.length])
+  const handleVoiceMessageSend = useCallback((recording: VoiceRecording) => {
+    if (conversationId) sendVoiceMessage(conversationId, recording)
+  }, [conversationId, sendVoiceMessage])
   const actionPanelItems = useMemo<ChatActionPanelItem[]>(() => {
     const items: ChatActionPanelItem[] = []
     const closeThen = (action: () => void) => () => { setActionPanelOpen(false); action() }
@@ -8858,7 +8884,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
         label: resolveVoiceMessageCopy(uiLocale).name,
         icon: <AudioLines size={22} strokeWidth={2} />,
         disabled: isSttSessionRunning || voiceTalkState.joined,
-        onSelect: closeThen(() => setVoiceMessageBarFor(conversationId ?? null)),
+        onSelect: closeThen(openVoiceMessageBar),
       })
     }
     // The call screen of a 1:1 voice talk (owner, 2026-11-26): its "+" is a
@@ -8938,6 +8964,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     handleToggleComposer,
     isDuoCall,
     isSttSessionRunning,
+    openVoiceMessageBar,
     pipMenuItem,
     setActionPanelOpen,
     uiLocale,
@@ -9361,6 +9388,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     ? `padding-bottom ${KEYBOARD_CLOSE_EASE}`
     : undefined
   const composerCanSend = composerHasDraft
+  // Off for the speak trial, which has no "+" either.
+  const voiceMessageButtonShown = voiceMessageAvailable && !trialSpeechLength && !composerHasDraft
   // Hidden by default to avoid exposing account actions in demo/review builds.
   const showAccountMenuItems = showAccountActions && process.env.NEXT_PUBLIC_ENABLE_ACCOUNT_MENU_ACTIONS === 'true'
   const handleSilenceFinalizeLockedInteraction = useCallback(() => {
@@ -9940,7 +9969,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                       >
                         <div className="px-4 py-4">
                           <div className="space-y-4">
-                            {isCoinBillingActive(coinWallet) && (
+                            {showsCoinBalance(coinWallet) && (
                               <button
                                 type="button"
                                 onClick={openCoinStore}
@@ -11704,6 +11733,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                   </div>
                 )
               })}
+              <OutgoingVoiceMessageRows voices={shownOutgoingVoices} locale={uiLocale} onRetry={retryVoiceMessage} onDiscard={discardVoiceMessage} />
 
             {/* Demo typing animation */}
             {demoTypingLang && (
@@ -12122,7 +12152,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                 {blockedComposerMessageLabel}
               </div>
             ) : voiceMessageBarShown && conversationId ? (
-              <VoiceMessageBar key={conversationId} conversationId={conversationId} locale={uiLocale} onSent={handleVoiceMessageSent} onClose={closeVoiceMessageBar} />
+              <VoiceMessageBar key={conversationId} locale={uiLocale} sendLabel={composerCopy.sendMessageLabel} onSend={handleVoiceMessageSend} onClose={closeVoiceMessageBar} />
             ) : (
             <AnimatePresence initial={false} mode="popLayout">
               {composerShown ? (
@@ -12188,7 +12218,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
 
                   <motion.form
                     onSubmit={handleComposerSubmit}
-                    className="flex min-w-0 flex-1 items-end gap-1.5 self-end"
+                    className={`flex min-w-0 flex-1 items-end self-end ${voiceMessageAvailable ? 'gap-2.5' : 'gap-1.5'}`}
                   >
                     <div
                       className={isDuoCall
@@ -12225,7 +12255,25 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                           style={{ height: `${composerTextareaHeightPx}px` }}
                         />
                       </div>
-
+                      {voiceMessageButtonShown ? (
+                        // Inside the box at its end (owner, 2026-12-30). The tap area is
+                        // wider and taller than the icon; it ends a finger's gap before
+                        // the text and before the send button. With text in the box it
+                        // steps aside, so a tap at the end of a line never records.
+                        <button
+                          type="button"
+                          data-qa="composer-voice-message"
+                          aria-label={resolveVoiceMessageCopy(uiLocale).name}
+                          disabled={isSttSessionRunning || voiceTalkState.joined}
+                          // Keeps the box focused until the tap is through (iOS drops it on mousedown).
+                          onPointerDown={(event) => event.preventDefault()}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={openVoiceMessageBar}
+                          className="relative ms-1.5 inline-flex h-[35px] w-10 shrink-0 items-center justify-center self-end rounded-full text-gray-500 before:absolute before:inset-x-0 before:-bottom-[5px] before:-top-3 before:content-[''] active:scale-95 disabled:opacity-35"
+                        >
+                          <Mic size={20} strokeWidth={2.1} aria-hidden="true" />
+                        </button>
+                      ) : null}
                     </div>
 
                     <button

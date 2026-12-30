@@ -7112,3 +7112,25 @@ Owner: "실 사용자간 대화량도 보여줘. 근데 사용량/성능에서 �
 - 새 사진을 올리면 바로 풀린다. 폰이 얼굴을 찾지 못한 사진은 받지 않는다. 얼굴 확인을 못 하는 기기에서는 어떤 사진이든 통과한다. 탐색 노출은 그대로다.
 - 얼굴 사진을 받는 화면(휴면, 첫 메시지, 이 화면)은 사진을 폰에서 2048px JPEG로 바꿔 올린다. HEIC와 10MB 넘는 사진이 거절되던 문제가 없어진다.
 - 가입할 때 사진은 필수로 둔다 (대표: "가입시 사진은 그냥 필수로 해").
+
+## 2026-12-30-voice-button-in-composer
+
+Owner: "음성 메시지 보내기 버튼을 텍스트 입력창의 오른쪽 끝에 두는 게 어떨까? … 서로 터치 혼동할 일 없게 … 잘 좀 갭을 둬야 되고 … 아이콘 생김새보다도 약간이라도 더 넓은 영역을 터치 에리어로 해야 돼. … 음성 메시지 보내기를 누른 뒤에 또 한 번 더 꾹 눌러서 보내야 되는데 그게 좀 어렵거든. 그래서 헬로톡처럼 그냥 음성 메시지 누르면 녹음되고 있는 것을 보여주는 게 어때? 일시정지 버튼 왼쪽에 나오고."
+
+- The microphone is inside the text box, at its end. 10 px of nothing before it (after the text) and 15 px after it (before the send button). Icon 20 x 20, tap area 40 x 47.
+- It goes away while there is text in the box: that is when people tap at the end of a line to move the cursor.
+- One tap records at once. No holding. Bar: × · pause, wave, clock · send. Nothing is sent until send is tapped. At one minute it stops and waits.
+- The bubble is in the chat the moment send is tapped ("보내는 중…"); if it fails it stays there with 다시 보내기 and ×.
+- Leaving the app or playing another voice message pauses it. The back gesture throws the recording away and stays in the room.
+- The "+" panel item stays and starts the same bar.
+- Checked in Chrome and WebKit with a made-up microphone (`.devbox-cache/signup-check/voice-message.mjs`), 320–390 px, ko de fr ar th ja hi vi ru. Not on a real iPhone.
+
+## 2026-12-30-hash-free-usage
+
+Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 무료화는 직접 진행해주자. 네가 무료화 해봐."
+
+- Translation, interpreting, reading aloud and photo translation take nothing from the wallet (`src/server/coins/free-usage.ts`). Each use is still written down with its cost, `charged_micro` 0, so cost reports must read `cost_usd_micro`.
+- Limit: 3,000 Hash worth in 24 hours (about $2 of cost; the most anyone ever used in a day is 565). Past 1,000 a toast says more was put in, once a day. Past 3,000 the wallet pays, as before. `COIN_FREE_USAGE_COINS=off` puts everything back.
+- Works with 0 Hash, so people who signed up by phone number or email no longer see "해씨가 없어 번역과 통역이 멈췄어요".
+- No Hash number on My page, no price in the room menu, no price toasts, no per-room use, for those who never bought Hash. Buyers still see their balance. The store stays as one plain row in the menu and says what is free and what Hash is for.
+- Still paid: a man's first message to a woman (100), seeing a profile visitor (10), gifts.

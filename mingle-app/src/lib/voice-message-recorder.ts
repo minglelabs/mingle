@@ -3,11 +3,17 @@
  * microphone). Raw samples are kept and turned into the one format every
  * phone plays (see voice-message.ts).
  */
-import { encodeVoiceWav, resampleToVoiceRate, VOICE_MESSAGE_SAMPLE_RATE } from './voice-message'
+import { encodeVoiceWav, resampleToVoiceRate, VOICE_MESSAGE_MAX_MS, VOICE_MESSAGE_SAMPLE_RATE } from './voice-message'
 
 export type VoiceRecording = { wav: Uint8Array<ArrayBuffer>; durationMs: number }
 
 export type VoiceRecorder = {
+  /** Keeps what was said so far and hears nothing until `resume`. */
+  pause: () => void
+  /** Goes on where it stopped. Rejects when the microphone is no longer to be had. */
+  resume: () => Promise<void>
+  /** How much is recorded, pauses left out. */
+  elapsedMs: () => number
   /** Ends the recording and lets go of the microphone; null when nothing was heard yet. */
   finish: () => VoiceRecording | null
   cancel: () => void
@@ -22,19 +28,14 @@ function microphone(): Promise<MediaStream> {
 
 const release = (stream: MediaStream) => stream.getTracks().forEach((track) => track.stop())
 
-/** Asks for the microphone ahead of the first hold: the system's question would end it. */
-export async function askVoiceMicrophone(): Promise<boolean> {
-  try { release(await microphone()); return true } catch { return false }
-}
-
 /**
- * Starts recording; call it inside the touch. `onLevel` gets the loudness
- * (0 to 1) about 20 times a second. `signal` aborts a start the finger did not
- * wait for.
+ * Starts recording; call it inside the tap. `onLevel` gets the loudness
+ * (0 to 1) about 20 times a second. `signal` aborts a start nobody waits for
+ * any more. It hears nothing past VOICE_MESSAGE_MAX_MS.
  */
 export async function startVoiceRecorder(options: { onLevel: (level: number) => void; signal: AbortSignal }): Promise<VoiceRecorder> {
   const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext: AudioContextClass }).webkitAudioContext
-  // Made before the first await, while the touch still allows audio to run.
+  // Made before the first await, while the tap still allows audio to run.
   const context = new Context()
   let stream: MediaStream
   try {
@@ -51,11 +52,17 @@ export async function startVoiceRecorder(options: { onLevel: (level: number) => 
 
   const chunks: Float32Array[] = []
   const inputRate = context.sampleRate
-  const source = context.createMediaStreamSource(stream)
+  const maxSamples = (VOICE_MESSAGE_MAX_MS / 1000) * inputRate
+  let recorded = 0
+  let paused = false
+  let done = false
+  let source = context.createMediaStreamSource(stream)
   const processor = context.createScriptProcessor(2048, 1, 1)
   processor.onaudioprocess = (event) => {
-    const samples = event.inputBuffer.getChannelData(0)
+    if (paused || recorded >= maxSamples) return
+    const samples = event.inputBuffer.getChannelData(0).subarray(0, Math.ceil(maxSamples - recorded))
     chunks.push(new Float32Array(samples))
+    recorded += samples.length
     let sum = 0
     for (let i = 0; i < samples.length; i += 1) sum += samples[i] * samples[i]
     options.onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 6))
@@ -63,9 +70,28 @@ export async function startVoiceRecorder(options: { onLevel: (level: number) => 
   source.connect(processor)
   // A processor only runs while connected; it writes no output, so nothing is heard.
   processor.connect(context.destination)
-  let done = false
+  const listen = (on: boolean) => stream.getTracks().forEach((track) => { track.enabled = on })
   const end = () => { done = true; processor.onaudioprocess = null; source.disconnect(); processor.disconnect(); stop() }
   return {
+    pause: () => { if (!done) { paused = true; listen(false) } },
+    resume: async () => {
+      if (done || !paused) return
+      // The phone may have taken the microphone away meanwhile (a call, another app).
+      if (stream.getTracks().some((track) => track.readyState === 'ended')) {
+        const next = await microphone()
+        if (done) { release(next); return }
+        source.disconnect()
+        release(stream)
+        stream = next
+        source = context.createMediaStreamSource(stream)
+        source.connect(processor)
+      }
+      if (context.state !== 'running') await context.resume()
+      if (done) return
+      listen(true)
+      paused = false
+    },
+    elapsedMs: () => (recorded / inputRate) * 1000,
     finish: () => {
       if (done) return null
       end()

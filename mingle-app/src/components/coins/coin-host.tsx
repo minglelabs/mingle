@@ -4,9 +4,11 @@ import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { toast } from "sonner";
 // The config module, not the "@/i18n" barrel: the barrel also exports
 // getDictionary, which would put every locale's dictionary in the root layout.
 import { DEFAULT_LOCALE, resolveSupportedLocaleTag, type AppLocale } from "@/i18n/config";
+import { getFreeUsageCopy } from "@/i18n/free-usage-copy";
 import {
   restoreCoinPurchases,
   resumeWebCheckoutIfReturned,
@@ -24,6 +26,9 @@ import CoinExhaustedSheet from "./coin-exhausted-sheet";
 import CoinStorePanel from "./coin-store-panel";
 
 const WALLET_POLL_MS = 60_000;
+/** When "we added more Hash for you" was last said on this device: once a day is enough. */
+const TOPPED_UP_TOLD_KEY = "mingle:free-usage-topped-up:v1";
+const TOPPED_UP_EVERY_MS = 24 * 60 * 60 * 1000;
 const subscribeNever = () => () => {};
 
 /**
@@ -83,6 +88,19 @@ export default function CoinHost() {
   useEffect(() => {
     if (exhaustedOpen && walletHasCoins) setExhaustedOpen(false);
   }, [exhaustedOpen, walletHasCoins]);
+
+  // Free use went past a usual day's worth and was topped up (owner,
+  // 2026-12-30: "많이 쓰시면 넣어드립니다"). Not announced beforehand: it would
+  // read as a limit.
+  const usageToppedUp = wallet?.freeUsage?.extended === true;
+  useEffect(() => {
+    if (!signedIn || !usageToppedUp) return;
+    try {
+      if (Date.now() - Number(window.localStorage.getItem(TOPPED_UP_TOLD_KEY) ?? 0) < TOPPED_UP_EVERY_MS) return;
+      window.localStorage.setItem(TOPPED_UP_TOLD_KEY, String(Date.now()));
+    } catch { return; }
+    toast(getFreeUsageCopy(locale).toppedUp, { id: "free-usage-topped-up", duration: 6_000 });
+  }, [locale, signedIn, usageToppedUp]);
 
   if (!signedIn || !mounted) return null;
 

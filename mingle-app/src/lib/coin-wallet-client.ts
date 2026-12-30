@@ -19,6 +19,9 @@ export type CoinWallet = {
   dailyFreeCap: number;
   lowBalance: boolean;
   exhausted: boolean;
+  // Translation, interpreting, reading aloud and photo translation cost nothing
+  // up to a day's limit (src/server/coins/free-usage.ts). Absent: they are paid.
+  freeUsage?: { usedCoins: number; extended: boolean; over: boolean } | null;
   // Absent while billing is off.
   // Per conversation minute: voice alone, and voice with spoken playback on.
   rates?: { sttCoinsPerMinute: number; voiceWithTtsCoinsPerMinute: number; ttsCoinsPerAudioMinute?: number };
@@ -71,6 +74,16 @@ export function useCoinWallet(): CoinWalletState {
 /** Coin UI is only shown, and features only blocked, once billing is enforced. */
 export function isCoinBillingActive(wallet: CoinWallet | null = state.wallet): wallet is CoinWallet {
   return wallet?.billingMode === "enforce";
+}
+
+/** Using the app costs nothing now, so nothing says what it costs. */
+export function isUsageFree(wallet: CoinWallet | null = state.wallet): boolean {
+  return Boolean(wallet?.freeUsage && !wallet.freeUsage.over);
+}
+
+/** The balance is on screen all the time only for those who bought Hash, or whose use is no longer free. */
+export function showsCoinBalance(wallet: CoinWallet | null = state.wallet): wallet is CoinWallet {
+  return isCoinBillingActive(wallet) && (!isUsageFree(wallet) || wallet.paidBalance > 0);
 }
 
 function dispatchCoinUiEvent(event: CoinUiEvent) {
@@ -142,7 +155,7 @@ export function applyCoinBalance(balance: number) {
       balance: next,
       freeBalance: next >= wallet.balance ? wallet.freeBalance : freeBalance,
       paidBalance: next >= wallet.balance ? wallet.paidBalance : next - freeBalance,
-      lowBalance: next < COIN_LOW_BALANCE_THRESHOLD,
+      lowBalance: next < COIN_LOW_BALANCE_THRESHOLD && !isUsageFree(wallet),
       // Whole coins can read 0 while a fraction is left; only the server declares exhaustion.
       exhausted: next > 0 ? false : wallet.exhausted,
       dailyFreeFull: wallet.dailyFreeFull && next >= wallet.balance,

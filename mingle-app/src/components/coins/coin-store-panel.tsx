@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Loader2 } from "lucide-react";
+import { Check, ChevronLeft, Loader2 } from "lucide-react";
 import HashSeedIcon from "@/components/coins/hash-seed-icon";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import SlideSurface from "@/components/slide-surface";
 import type { AppLocale } from "@/i18n";
 import { resolveLegalDocumentLocale } from "@/i18n/config";
 import { fillCoinCopy, getCoinCopy } from "@/i18n/coin-copy";
+import { getFreeUsageCopy } from "@/i18n/free-usage-copy";
 import {
   clearCoinPurchaseResult,
   loadCoinProducts,
@@ -15,7 +16,7 @@ import {
   startCoinPurchase,
   useCoinStore,
 } from "@/lib/coin-purchase-client";
-import { dismissSoftKeyboard, refreshCoinWallet, useCoinWallet } from "@/lib/coin-wallet-client";
+import { dismissSoftKeyboard, isUsageFree, refreshCoinWallet, useCoinWallet } from "@/lib/coin-wallet-client";
 import { formatCoinCount, useAnimatedCoinCount, useCoinClock } from "./coin-balance-chip";
 import CoinUsageSection from "./coin-usage-section";
 import CoinPriceListSection from "./coin-price-list-section";
@@ -50,6 +51,7 @@ export default function CoinStorePanel({
   const displayLocale = resolveLegalDocumentLocale(locale);
   const { wallet } = useCoinWallet();
   const store = useCoinStore();
+  const usageFree = isUsageFree(wallet);
   const balance = useAnimatedCoinCount(wallet?.balance ?? 0);
   const [view, setView] = useState<"store" | "usage">("store");
   const now = useCoinClock(open);
@@ -217,7 +219,7 @@ export default function CoinStorePanel({
                     const purchasing = store.purchasingProductId === product.productId;
                     const pending = store.pendingProductIds.includes(product.productId);
                     const bonusPercent = product.coins > 0 ? Math.round((product.bonusCoins / product.coins) * 100) : 0;
-                    const minutes = store.sttCoinsPerMinute > 0 ? Math.floor(product.totalCoins / store.sttCoinsPerMinute) : 0;
+                    const minutes = !usageFree && store.sttCoinsPerMinute > 0 ? Math.floor(product.totalCoins / store.sttCoinsPerMinute) : 0;
                     const recommended = product.productId === bestValueId;
                     return (
                       <li
@@ -261,8 +263,16 @@ export default function CoinStorePanel({
               )}
             </section>
 
-            {/* What each feature costs, and what is free: shown whatever the purchase state. */}
-            {store.priceList ? <CoinPriceListSection copy={copy} priceList={store.priceList} locale={locale} /> : null}
+            {/* What Hash is for while use is free; otherwise what each feature costs. */}
+            {usageFree ? (
+              <section data-qa="coin-usage-free" className="flex items-start gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3.5">
+                <Check size={18} strokeWidth={2.6} className="mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-[14px] font-bold text-emerald-900">{getFreeUsageCopy(locale).storeTitle}</p>
+                  <p className="mt-0.5 text-[13px] leading-relaxed text-emerald-800">{getFreeUsageCopy(locale).storeBody}</p>
+                </div>
+              </section>
+            ) : store.priceList ? <CoinPriceListSection copy={copy} priceList={store.priceList} locale={locale} /> : null}
 
             <section className="space-y-1 border-t border-gray-100 pt-3">
               <button

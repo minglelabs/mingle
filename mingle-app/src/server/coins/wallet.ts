@@ -6,6 +6,7 @@ import {
   microToDisplayCoins,
 } from '@/lib/coin-units'
 import { resolveDailyFreeCapMicro, resolveUserCoinBillingMode, type CoinBillingMode } from './config'
+import { isUsageFreeFor, readFreeUsage, type FreeUsageState } from './free-usage'
 import { grantLot, takeFromLots, withLockedWallet, type LockedWallet } from './ledger'
 import {
   loadCoinPricingRates,
@@ -29,7 +30,10 @@ export type CoinWalletSnapshot = {
   dailyFreeFull: boolean
   dailyFreeCap: number
   lowBalance: boolean
+  // Translation and the rest are stopped: no Hash, and past what is free.
   exhausted: boolean
+  // Only from readUsageWallet; null when use is paid from the first Hash on.
+  freeUsage?: FreeUsageState | null
 }
 
 export function snapshotFromContext(ctx: LockedWallet): CoinWalletSnapshot {
@@ -55,12 +59,20 @@ export async function getCoinWallet(userId: string, now?: Date): Promise<CoinWal
   return withLockedWallet(userId, async ctx => snapshotFromContext(ctx), { now })
 }
 
+/** The wallet as the app shows it: while use is free, an empty one stops nothing and is not "low". */
+export async function readUsageWallet(userId: string, now?: Date): Promise<CoinWalletSnapshot> {
+  const [wallet, freeUsage] = await Promise.all([getCoinWallet(userId, now), readFreeUsage(userId, now)])
+  const isFree = freeUsage !== null && !freeUsage.over
+  return { ...wallet, freeUsage, lowBalance: wallet.lowBalance && !isFree, exhausted: wallet.exhausted && !isFree }
+}
+
 /**
- * Start gate for paid AI features (spec 3.5): only "balance > 0" is required.
- * Always true unless billing is enforced.
+ * Start gate for AI features (spec 3.5): use is still free (free-usage.ts), or
+ * the balance is above zero. Always true unless billing is enforced.
  */
 export async function canSpendCoins(userId: string | null | undefined): Promise<boolean> {
   if (resolveUserCoinBillingMode(userId) !== 'enforce' || !userId) return true
+  if (await isUsageFreeFor(userId)) return true
   // Hot path (every translation request): a positive snapshot needs no lock.
   // Only a missing or empty wallet takes the locked path, which may pay the daily refill.
   const snapshot = await prisma.appCoinWallet.findUnique({ where: { userId }, select: { balanceMicro: true } })
@@ -182,9 +194,10 @@ export async function chargeCoinUsage(input: CoinChargeInput): Promise<CoinCharg
     return { ...skipped, applied: true, chargedMicro: quote.chargedMicro }
   }
 
-  // A free period (a rate of zero): the usage is recorded for cost review, the
-  // wallet is not read or locked, and an empty wallet is not reported as a refusal.
-  if (isFreeCoinQuote(quote)) {
+  // Free use, or a free period (a rate of zero): the usage is recorded for cost
+  // review, the wallet is not read or locked, and an empty wallet is not reported
+  // as a refusal.
+  if (isFreeCoinQuote(quote) || await isUsageFreeFor(input.userId, now)) {
     try {
       await prisma.appCoinUsageCharge.create({ data: { ...chargeRow(input, quote, now), chargedMicro: 0n } })
     } catch (error) {
