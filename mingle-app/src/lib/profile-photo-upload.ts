@@ -1,3 +1,4 @@
+import { prepareComposeImage } from "@/components/compose/compose-image";
 import { buildClientApiPath } from "@/lib/api-contract";
 import { checkPhotoForFace } from "@/lib/native-face-check";
 
@@ -14,11 +15,14 @@ export async function uploadProfilePhotoWithFaceCheck(
   file: File,
   expectedAccountId?: string | null,
 ): Promise<ProfilePhotoUploadResult> {
-  const result = await checkPhotoForFace(file);
+  // Upright and at most 2048 px, so a HEIC or a 50-megapixel photo is not
+  // refused by the server; one that cannot be read here goes up as it is.
+  const photo = await prepareComposeImage(file).then((prepared) => prepared.file, () => file);
+  const result = await checkPhotoForFace(photo);
   if (result === "no_face") return { status: "no_face" };
   try {
     const form = new FormData();
-    form.append("file", file);
+    form.append("file", photo);
     form.append("imageCropScale", "1");
     form.append("imageCropX", "0");
     form.append("imageCropY", "0");

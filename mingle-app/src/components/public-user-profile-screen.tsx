@@ -44,6 +44,7 @@ import ProfileLocation from "@/components/profile-location";
 import ProfilePostGrid from "@/components/search/profile-post-grid";
 import StaffUserStats from "@/components/staff-user-stats";
 import StaffDormancyToggle from "@/components/staff-dormancy-toggle";
+import StaffPhotoChangeToggle from "@/components/staff-photo-change-toggle";
 import StaffOperatorTakedown from "@/components/staff-operator-takedown";
 import StaffAccountStatusNote, { StaffBlockedByNote, type StaffAccountStatus, type StaffBlockedByUser } from "@/components/staff-account-status-note";
 import AccountBadge from "@/components/posts/account-badge";
@@ -913,6 +914,7 @@ export default function PublicUserProfileScreen({
               <StaffAccountStatusNote status={profile.staffAccountStatus} />
               <StaffUserStats userId={profile.id} />
               <StaffOperatorTakedown userId={profile.id} />
+              <StaffPhotoChangeToggle userId={profile.id} />
               <StaffDormancyToggle userId={profile.id} />
               {actionError ? (
                 <p className="mt-2 text-center text-[13px] text-red-500" role="alert">{copy.blockError}</p>

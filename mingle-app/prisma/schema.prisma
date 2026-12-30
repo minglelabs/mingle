@@ -46,6 +46,9 @@ model User {
   /// profile photo. Left out of explore, and its owner sees only the dormant
   /// screen until a photo is added and the face check passed. Null: awake.
   dormantAt                    DateTime? @map("dormant_at")
+  /// Staff asked for another profile photo (owner, 2026-12-30;
+  /// src/server/photo-change-request.ts). Cleared by the next upload.
+  photoChangeRequestedAt       DateTime? @map("photo_change_requested_at")
   latestIpAddress              String?   @map("latest_ip_address")
   latestUserAgent              String?   @map("latest_user_agent")
   language                     String?

@@ -32,6 +32,7 @@ export type MingleClientEvent =
   | "mingle_first_run_step"
   | "mingle_profile_basics_step"
   | "mingle_first_message_gate"
+  | "mingle_photo_change_gate"
   | "mingle_dm_open_coins"
   | "mingle_live_room_bubble"
   | "mingle_attendance_stamp"

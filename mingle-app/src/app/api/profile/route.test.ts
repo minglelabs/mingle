@@ -156,6 +156,7 @@ describe("/api/profile route", () => {
       blockMaleDms: false,
       exploreHidden: false,
       dormant: false,
+      photoChangeRequested: false,
       followersCount: 2,
       followingCount: 3,
     });
