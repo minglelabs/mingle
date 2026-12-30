@@ -816,7 +816,7 @@ export class Instance {
 
   /**
    * One AI passer-by answers what was said near them: whoever is already talking with the speaker, else the nearest
-   * (five answers to one line would bury it). They stand and face the speaker; the line comes from Claude, else stock.
+   * (five answers to one line would bury it). They stand and face the speaker; the line comes from HashChat (GPT), else stock.
    */
   private askPasserBy(sender: Player, text: string, now: number): void {
     if (sender.kind === 'bot') return;
@@ -840,7 +840,7 @@ export class Instance {
     const lang = sender.lang;
     // As fast as a person types a few words, never at once.
     const wait = new Promise((resolve) => setTimeout(resolve, 900 + Math.random() * 900));
-    void Promise.all([npcLine({ name: brain.name, home: brain.home }, lang, turns, now), wait]).then(([line]) => {
+    void Promise.all([npcLine(this.deps.backend, { name: brain.name, home: brain.home }, lang, turns, now), wait]).then(([line]) => {
       brain.busy = false;
       if (this.players.get(speaker.id) !== speaker) return;
       const answer = line ?? brain.stock(lang);
@@ -1129,7 +1129,7 @@ export class Instance {
     if (brain.busy) return;
     brain.busy = true;
     const lang = sender.lang;
-    void npcLine({ name: brain.name, home: brain.home }, lang, turns, now).then((line) => {
+    void npcLine(this.deps.backend, { name: brain.name, home: brain.home }, lang, turns, now).then((line) => {
       brain.busy = false;
       if (this.players.get(bot.id) !== bot) return;
       const answer = line ?? brain.stock(lang);

@@ -1,7 +1,7 @@
 // The AI passers-by (SEOUL_BOTS=n, off by default): each has a name and a home
 // country, strolls all over the square on their own, says hello in a few words to
 // whoever comes close, and stops and faces whoever talks to them. What they answer
-// comes from Claude Haiku 5.5 (server/npc-talk.ts), else from a few stock lines.
+// comes from GPT-6 Luna through HashChat (server/npc-talk.ts), else from a few stock lines.
 // Everything they say is as short as a real stranger's text (the owner: "ㅎㅇ, 안녕,
 // 난 '홍길동'이야, 어디서왔어? 이정도"). A visitor with their microphone on who stands by one is in a voice talk with them (instance.ts): what the visitor says aloud is answered aloud.
 
@@ -84,7 +84,7 @@ const GREETINGS: Record<string, string[]> = {
   'zh-TW': ['嗨', '你好！', '嗨，我是{name}', '你從哪裡來？', '你好呀，我叫{name}'],
 };
 
-/** What they say back when Claude has no line for them. */
+/** What they say back when the model has no line for them. */
 const STOCK: Record<string, string[]> = {
   ko: ['ㅇㅇ', 'ㅋㅋ 그래?', '오 좋네', '너는 어디서 왔어?', '나도 ㅎㅎ'],
   en: ['yeah', 'haha really?', 'oh nice', 'where are you from?', 'same here'],
@@ -199,11 +199,11 @@ export class BotBrain {
 ${text}`;
     else this.turns.push({ role: 'user', content: text });
     if (this.turns.length > 12) this.turns = this.turns.slice(-12);
-    // A conversation sent to Claude starts with the person's turn.
+    // A conversation sent to the model starts with the person's turn.
     return this.turns[0].role === 'user' ? [...this.turns] : this.turns.slice(1);
   }
 
-  /** What they said (theirs or Claude's), for the next answer. */
+  /** What they said (theirs or the model's), for the next answer. */
   said(now: number, text: string): void {
     this.turns.push({ role: 'assistant', content: text });
     this.talkUntil = Math.max(this.talkUntil, now + TALK_HOLD_MS);

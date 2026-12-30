@@ -1,6 +1,6 @@
 // What the world server asks HashChat for (mingle-app, /api/internal/seoul/*,
 // header x-seoul-internal-secret): a LiveKit join token for a talk, a chat
-// message's translation, and switching one person's interpretation off when
+// message's translation, what an AI passer-by says and its voice, and switching one person's interpretation off when
 // their free minutes are up. HashChat keeps the LiveKit and model keys; this
 // server only holds the shared secret.
 //
@@ -9,6 +9,7 @@
 
 import { createHmac } from 'node:crypto';
 import type { ServerConfig } from './config.ts';
+import type { NpcLineRequest } from './npc-talk.ts';
 
 /** A translation reply: the text in each language asked for, and what it turned out to be written in (when asked to find out). */
 export type Translated = { translations: Record<string, string>; sourceLanguage?: string };
@@ -118,6 +119,14 @@ export class Backend {
     if (!this.remote) return false;
     const reply = await this.post<{ ok?: boolean }>('/api/internal/seoul/voice-interpret', request, 4000);
     return reply?.ok === true;
+  }
+
+  /** What a passer-by answers, one short line; null when it cannot be had (an older HashChat, no key). */
+  async npcLine(request: NpcLineRequest): Promise<string | null> {
+    if (!this.remote) return null;
+    const reply = await this.post<{ line?: unknown }>('/api/internal/seoul/npc-line', request, 9000);
+    const line = typeof reply?.line === 'string' ? reply.line.split('\n').map((part) => part.trim()).filter(Boolean)[0] : undefined;
+    return line ? [...line].slice(0, 80).join('') : null;
   }
 
   /** A passer-by's line, spoken (Gemini TTS at HashChat): a whole clip; null when it cannot be had (an older HashChat, no key). */

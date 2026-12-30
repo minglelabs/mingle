@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import OpenAI from 'openai'
-import Anthropic from '@anthropic-ai/sdk'
 
 export const runtime = 'nodejs'
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || ''
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || ''
-const CLAUDE_API_KEY = process.env.CLAUDE_API_KEY || ''
 const DEFAULT_MODEL = process.env.DEMO_TRANSLATE_MODEL || 'gemini-2.5-flash-lite'
 const INWORLD_API_BASE = 'https://api.inworld.ai'
 const DEFAULT_TTS_MODEL_ID = process.env.INWORLD_TTS_MODEL_ID || 'inworld-tts-1.5-mini'
@@ -238,7 +236,8 @@ async function translateWithOpenAI(ctx: TranslateContext): Promise<Record<string
   const openai = new OpenAI({ apiKey: OPENAI_API_KEY })
   const { systemPrompt, userPrompt } = buildPrompt(ctx)
   const response = await openai.chat.completions.create({
-    model: 'gpt-5-nano',
+    model: 'gpt-6-luna',
+    reasoning_effort: 'none',
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
@@ -250,25 +249,8 @@ async function translateWithOpenAI(ctx: TranslateContext): Promise<Record<string
   return parseTranslations(content)
 }
 
-async function translateWithClaude(ctx: TranslateContext): Promise<Record<string, string>> {
-  if (!CLAUDE_API_KEY) return {}
-  const anthropic = new Anthropic({ apiKey: CLAUDE_API_KEY })
-  const { systemPrompt, userPrompt } = buildPrompt(ctx)
-  const response = await anthropic.messages.create({
-    model: 'claude-haiku-4-5-20251001',
-    max_tokens: 1024,
-    system: systemPrompt,
-    messages: [{ role: 'user', content: userPrompt }],
-  })
-  const block = response.content[0]
-  if (!block || block.type !== 'text') return {}
-  const content = block.text.trim()
-  if (!content) return {}
-  return parseTranslations(content)
-}
-
 export async function postTranslateFinalizeForWebLandingV1(request: NextRequest) {
-  if (!GEMINI_API_KEY && !OPENAI_API_KEY && !CLAUDE_API_KEY) {
+  if (!GEMINI_API_KEY && !OPENAI_API_KEY) {
     return NextResponse.json({ error: 'No translation API key configured' }, { status: 500 })
   }
 
@@ -300,7 +282,7 @@ export async function postTranslateFinalizeForWebLandingV1(request: NextRequest)
 
   try {
     let allTranslations: Record<string, string> = {}
-    const translators = [translateWithGemini, translateWithOpenAI, translateWithClaude]
+    const translators = [translateWithGemini, translateWithOpenAI]
     for (const translator of translators) {
       try {
         allTranslations = await translator(ctx)
