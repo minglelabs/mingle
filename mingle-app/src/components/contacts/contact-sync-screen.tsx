@@ -4,6 +4,7 @@ import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, Gift, Loader2, Search, S
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useReaderNames } from "@/lib/reader-names";
 import InviteMessageLanguagePicker from "@/components/contacts/invite-message-language-picker";
 import PhoneVerifySheet, { PHONE_VERIFIED_EVENT } from "@/components/contacts/phone-verify-sheet";
 import SearchClearButton from "@/components/search/search-clear-button";
@@ -64,6 +65,7 @@ type ReferralState = {
 const CONTACT_PAGE_SIZE = 80;
 
 export default function ContactSyncScreen({ open, onClose, locale, prompt = false, required = false }: ContactSyncScreenProps) {
+  const readerNameOf = useReaderNames(locale);
   const { data: session } = useSession();
   const copy = useMemo(() => resolveContactSyncCopy(locale), [locale]);
   const [referral, setReferral] = useState<ReferralState | null>(null);
@@ -481,7 +483,7 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[15px] font-semibold">{contact.name}</p>
                             <p className="truncate text-[13px] text-gray-500">
-                              {[readerNameOf(user.id, user.name), formatHandle(user.handle)].filter(Boolean).join(" · ")}
+                              {[readerNameOf(user.userId, user.name), formatHandle(user.handle)].filter(Boolean).join(" · ")}
                             </p>
                           </div>
                           {/* Hidden from this friend on Explore, or let through. */}

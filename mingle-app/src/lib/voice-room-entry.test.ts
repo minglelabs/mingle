@@ -24,7 +24,7 @@ describe("a voice room is always in a voice talk", () => {
     expect(room).toContain("if (!fromVoiceTab && !alwaysInVoiceTalk && !isVoiceRoom) return");
     // The room screen stays mounted behind the list: closing it lets the next open join again.
     expect(room).toContain("if (!isVisible) voiceRoomEntryJoinedRef.current = null");
-    expect(room).toContain("joinVoiceTalk({ conversationId, title: displayConversationTitle || undefined, lang: voiceTalkLang })\n  }, [alwaysInVoiceTalk, conversationId, displayConversationTitle, headerMode, isVisible, isVoiceRoom, voiceTalkAvailable, voiceTalkLang, voiceTalkState.joined])");
+    expect(room).toContain("joinVoiceTalk({ conversationId, title: shownConversationTitle || undefined, lang: voiceTalkLang })\n  }, [alwaysInVoiceTalk, conversationId, shownConversationTitle, headerMode, isVisible, isVoiceRoom, voiceTalkAvailable, voiceTalkLang, voiceTalkState.joined])");
   });
 
   it("shows the voice talk panel as one flat strip across the top, not a floating card", () => {

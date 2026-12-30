@@ -1,5 +1,6 @@
 "use client";
 
+import { useReaderNames } from "@/lib/reader-names";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { UserRound } from "lucide-react";

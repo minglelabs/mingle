@@ -1,5 +1,6 @@
 "use client";
 
+import { useReaderNames } from "@/lib/reader-names";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import type { AppDictionary, AppLocale } from "@/i18n";
 import { buildClientApiPath } from "@/lib/api-contract";
@@ -74,6 +75,7 @@ export default function FollowListScreen({
   onOpenProfile,
 }: FollowListScreenProps) {
   const router = useRouter();
+  const readerNameOf = useReaderNames(locale);
   const inputRef = useRef<HTMLInputElement | null>(null);
   // isEdge: true → 엣지 스와이프(뒤로가기), false → 탭 전환 스와이프
   const touchStartRef = useRef<{ x: number; y: number; isEdge: boolean } | null>(null);

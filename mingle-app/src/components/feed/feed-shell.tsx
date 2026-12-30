@@ -1,5 +1,6 @@
 "use client";
 
+import { useReaderNames } from "@/lib/reader-names";
 import AppTopHeader from "@/components/app-top-header";
 import NotificationPanel from "@/components/notification-panel";
 import ComposeOverlay from "@/components/compose/compose-overlay";

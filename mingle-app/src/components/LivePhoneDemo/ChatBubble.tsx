@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type TouchEvent } from 'react'
 import Image from 'next/image'
 import { AnimatePresence, motion } from 'framer-motion'
+import { useReaderNames } from '@/lib/reader-names'
 import type { AppLocale } from '@/i18n'
 import { getCoinCopy } from '@/i18n/coin-copy'
 import { UserRound } from 'lucide-react'

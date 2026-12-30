@@ -1,5 +1,6 @@
 "use client";
 
+import { useReaderNames } from "@/lib/reader-names";
 import { groupInviteMutualOnlyMessage } from "@/i18n/group-invite-mutual-copy";
 import { resolveVoiceRoomInviteCopy } from "@/i18n/voice-room-invite-copy";
 import { requestProfileBasics } from "@/lib/profile-basics";
@@ -375,6 +376,7 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
     }
   }, [
     handleBackToConversation,
+    locale,
     isAddingToExistingConversation,
     isStarting,
     navigateToConversation,

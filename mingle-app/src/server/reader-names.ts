@@ -30,3 +30,14 @@ export async function readReaderNames(viewerId: string, ids: readonly string[], 
   }
   return { language, names, missing: users.filter((user) => !written.has(user.id)) };
 }
+
+/** One person's name for a push in the recipient's language, when it was written before; null otherwise (a push waits for nothing). */
+export async function storedNameIn(person: { id: string; name: string | null } | null | undefined, language: string): Promise<string | null> {
+  const nameLanguage = nameLanguageOf(language);
+  if (!person || !nameLanguage) return null;
+  try {
+    return (await readNameTransliterations([person], nameLanguage)).get(person.id) ?? null;
+  } catch {
+    return null;
+  }
+}

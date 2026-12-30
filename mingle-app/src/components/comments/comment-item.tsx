@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Heart, RotateCcw } from "lucide-react";
+import { useReaderNames } from "@/lib/reader-names";
 import { cn } from "@/lib/utils";
 import { commentsCopy, formatCommentsCopy } from "@/i18n/comments-copy";
 import { MAX_COMMENT_LENGTH } from "./comment-state";
@@ -75,6 +76,7 @@ export default function CommentItem({
   const copy = commentsCopy(locale);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(comment.sourceText ?? "");
+  const readerNameOf = useReaderNames(locale);
 
   const canTranslate =
     !comment.isDeleted &&
@@ -118,7 +120,6 @@ export default function CommentItem({
     );
   }
 
-  const readerNameOf = useReaderNames(locale);
   const nameOf = (person: { id: string; name: string | null; handle: string }) => (person.id === viewerId ? person.name : readerNameOf(person.id, person.name)) || person.handle;
   const name = nameOf(comment.author);
   // A deleted comment hides who wrote it; a pending one is the viewer's own row.

@@ -1,5 +1,6 @@
 "use client";
 
+import { useReaderNames } from "@/lib/reader-names";
 import ProfileNationalityBadge from "@/components/profile-nationality-badge";
 import { normalizeNationalityCountry, resolveNationalityCountry } from "@/lib/nationality";
 import { buildClientApiPath } from "@/lib/api-contract";
@@ -208,7 +209,8 @@ function ParticipantRow({
   // Blocking hides the photo and stops profile taps, but the name/handle
   // stay real — the point is hiding what's new (their current photo,
   // reachability), not making someone you already know unrecognizable.
-  const displayName = member.name?.trim() || fallbackName;
+  const readerNameOf = useReaderNames(locale);
+  const displayName = (badgeLabel ? member.name?.trim() : readerNameOf(member.id, member.name)) || fallbackName;
   const displayLanguages = sanitizeSttLanguageSelection(
     member.primaryLanguages,
     member.nationality ? [member.nationality] : [],

@@ -10,6 +10,7 @@ import { feedHref } from "@/lib/feed-routes";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { resolveLegalDocumentLocale, resolveSupportedLocaleTag, type LegalDocumentLocale } from "@/i18n/config";
 import { resolvePushNotificationCopy } from "@/i18n/notification-copy";
+import { storedNameIn } from "@/server/reader-names";
 import { resolveOperatorInboxPushCopy } from "@/server/operator-inbox/push-copy";
 import { isTeamNotificationType } from "@/lib/user-notification-types";
 import { messageRecallCopy } from "@/lib/message-recall";
@@ -707,7 +708,7 @@ export async function sendPushNotificationForUserNotification(notificationId: st
     actorId: actor?.id ?? "",
     // An operator / official actor keeps its badge on the lock screen too.
     actorLabel: actor
-      ? withAccountBadgeLabel(actor.name?.trim() || `@${actor.handle}`, resolveAccountBadge(actor), recipientLanguage)
+      ? withAccountBadgeLabel((await storedNameIn(actor, recipientLanguage)) || actor.name?.trim() || `@${actor.handle}`, resolveAccountBadge(actor), recipientLanguage)
       : "HashChat",
     actorImage: actor?.image,
     recipientLanguage,
@@ -884,6 +885,10 @@ async function deliverConversationMessagePush(args: {
   if (!args.recalled && !toPreview(args.sourceText)) return;
   const collapseKey = conversationMessageCollapseKey(args.messageId);
 
+  // The sender's name as each recipient reads it (owner, 2026-12-30).
+  const languages = [...new Set(users.filter((user) => user.id !== args.senderUserId).map(resolveRecipientLanguage))];
+  const senderNameIn = new Map(await Promise.all(languages.map(async (language) => [language, await storedNameIn(sender, language)] as const)));
+
   const targetEntries: PushDelivery[] = [];
   for (const recipientUserId of recipientUserIds) {
     const recipient = users.find((user) => user.id === recipientUserId);
@@ -905,7 +910,7 @@ async function deliverConversationMessagePush(args: {
       actorId: args.senderUserId,
       // An operator sender is labeled in each recipient's own language:
       // "Mina (운영 계정)" / "Mina (Run by HashChat)".
-      actorLabel: withAccountBadgeLabel(senderName || resolvePushFallbackCopy(recipientLanguage).someone, senderBadge, recipientLanguage),
+      actorLabel: withAccountBadgeLabel(senderNameIn.get(recipientLanguage) || senderName || resolvePushFallbackCopy(recipientLanguage).someone, senderBadge, recipientLanguage),
       actorImage: sender?.image,
       recipientLanguage,
       messagePreview,

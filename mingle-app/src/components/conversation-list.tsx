@@ -1,5 +1,6 @@
 "use client";
 
+import { readerRoomTitle, useReaderNames, type ReaderNameOf } from "@/lib/reader-names";
 import { resolveOpenChatLabel } from '@/i18n/open-chat-label';
 import { clearFirstRunCover } from "@/lib/first-run-cover";
 import { LoadingMessage } from "@/components/loading-message";

@@ -4,6 +4,7 @@ import { Eye, Loader2, Lock, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useReaderNames } from "@/lib/reader-names";
 import HashSeedIcon from "@/components/coins/hash-seed-icon";
 import { fillCoins, resolvePeopleSafetyCopy } from "@/i18n/people-safety-copy";
 import { buildClientApiPath } from "@/lib/api-contract";

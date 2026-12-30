@@ -1,5 +1,6 @@
 "use client";
 
+import { useReaderNames } from "@/lib/reader-names";
 import type { FeedPostDto } from "@/lib/feed-post-dto";
 import type { FeedCopy } from "@/i18n/feed-copy";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
@@ -637,7 +638,7 @@ export default function FeedPostCard({
       postId={post.id}
       locale={locale}
       title={post.callTitle}
-      author={post.author}
+      author={post.author.id === viewerId ? post.author : { ...post.author, name: readerNameOf(post.author.id, post.author.name) || null }}
       ownPost={Boolean(viewerId) && post.author.id === viewerId}
     />
   ) : null;
