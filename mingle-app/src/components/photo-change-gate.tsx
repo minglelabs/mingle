@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Loader2 } from "lucide-react";
+import { Camera, ChevronLeft, Loader2 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,7 +12,6 @@ import { DEFAULT_LOCALE, resolveSupportedLocaleTag } from "@/i18n/config";
 import { resolveDormantAccountCopy } from "@/i18n/dormant-account-copy";
 import { resolveFirstMessageGateCopy } from "@/i18n/first-message-gate-copy";
 import { resolvePhotoChangeCopy } from "@/i18n/photo-change-copy";
-import { registerNativeBackHandler } from "@/lib/native-back-handler";
 import { pickProfilePhotoFromAppGallery } from "@/lib/native-photo-gallery";
 import { fetchOwnProfile } from "@/lib/own-profile-request";
 import { isTapFreeWhilePhotoChangeDue } from "@/lib/photo-change-gate";
@@ -24,8 +23,9 @@ const READ_AGAIN_AFTER_MS = 10 * 60_000;
 /**
  * Staff asked this member for another profile photo (owner, 2026-12-30;
  * src/server/photo-change-request.ts). They can look around, but the first tap
- * on anything does nothing except slide this screen in, and it goes away only
- * with a new photo: no close button, no back, no edge swipe. My page stays open.
+ * on anything does nothing except slide this screen in. It closes like any other
+ * screen (arrow, back, edge swipe; owner, 2026-12-31) and is back at the next
+ * tap, until there is a new photo. My page stays open.
  */
 export default function PhotoChangeGate() {
   const { status, data } = useSession();
@@ -82,12 +82,6 @@ export default function PhotoChangeGate() {
     return () => window.removeEventListener("click", stop, true);
   }, [due, open]);
 
-  // Back is swallowed while there is a page behind; on a first page the app itself closes.
-  useEffect(() => {
-    if (!due || !open) return;
-    return registerNativeBackHandler(() => true, 100);
-  }, [due, open]);
-
   const upload = useCallback(async (file: File) => {
     setPhoto("busy");
     const result = await uploadProfilePhotoWithFaceCheck(file, userId);
@@ -103,6 +97,11 @@ export default function PhotoChangeGate() {
     toast(copy.changed);
   }, [copy.changed, userId]);
 
+  const close = useCallback(() => {
+    setOpen(false);
+    captureMingleClientEvent("mingle_photo_change_gate", { step: "closed" });
+  }, []);
+
   const pick = useCallback(async () => {
     const picked = await pickProfilePhotoFromAppGallery(profilePhotoGalleryLabels(locale));
     if (picked === "unavailable") inputRef.current?.click();
@@ -116,15 +115,29 @@ export default function PhotoChangeGate() {
   return (
     <SlideSurface
       open={due && open}
-      canClose={false}
-      onClose={() => undefined}
+      nativeBackPriority={100}
+      onClose={close}
       ariaLabel={copy.title}
       className="fixed inset-0 z-[228] flex min-h-0 w-full flex-col overflow-hidden bg-white text-slate-950"
     >
+      <header
+        className="flex shrink-0 items-center px-4"
+        style={{ height: "calc(54px + env(safe-area-inset-top, 0px))", paddingTop: "env(safe-area-inset-top, 0px)" }}
+      >
+        <button
+          type="button"
+          data-qa="photo-change-close"
+          aria-label={photoCopy.close}
+          onClick={close}
+          className="flex h-10 w-10 items-center justify-center rounded-full transition active:bg-gray-100"
+        >
+          <ChevronLeft className="rtl:-scale-x-100" size={25} strokeWidth={2.1} aria-hidden="true" />
+        </button>
+      </header>
       <div
         data-qa="photo-change-gate"
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 text-center"
-        style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 24px)", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}
+        style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}
       >
         <div className="my-auto flex w-full flex-col items-center py-6">
           <button
