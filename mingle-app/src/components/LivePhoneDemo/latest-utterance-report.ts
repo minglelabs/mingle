@@ -13,9 +13,6 @@ export function resolveLatestUtteranceReport(
   const isNewUtterance = previous?.utteranceId !== utteranceId
   if (!isNewUtterance && previous
     && previous.payload.preview === payload.preview
-    && previous.payload.speaker === payload.speaker
-    && previous.payload.speakerAvatarSeed === payload.speakerAvatarSeed
-    && previous.payload.speakerAvatarIndex === payload.speakerAvatarIndex
   ) return null
 
   return {

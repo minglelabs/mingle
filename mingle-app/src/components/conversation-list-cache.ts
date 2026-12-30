@@ -85,12 +85,6 @@ function isNullableString(value: unknown): value is string | null | undefined {
   return value === null || typeof value === "undefined" || typeof value === "string";
 }
 
-function isNullableInteger(value: unknown): value is number | null | undefined {
-  return value === null
-    || typeof value === "undefined"
-    || (typeof value === "number" && Number.isInteger(value));
-}
-
 function isCachedConversationSummary(value: unknown): value is ConversationChannelSummary {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
 
@@ -106,9 +100,6 @@ function isCachedConversationSummary(value: unknown): value is ConversationChann
     && typeof candidate.translationLanguagesLinked === "boolean"
     && isNullableString(candidate.latestMessagePreview)
     && isNullableString(candidate.latestMessageAt)
-    && isNullableString(candidate.latestSpeaker)
-    && isNullableString(candidate.latestSpeakerAvatarSeed)
-    && isNullableInteger(candidate.latestSpeakerAvatarIndex)
     && (
       typeof candidate.messageCount === "undefined"
       || (typeof candidate.messageCount === "number" && Number.isFinite(candidate.messageCount))

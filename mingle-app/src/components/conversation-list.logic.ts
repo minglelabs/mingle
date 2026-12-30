@@ -15,11 +15,6 @@ export const ROW_ACTION_TOOLTIP_GAP_PX = 8;
 export const ROW_ACTION_TOOLTIP_ESTIMATED_MAX_HEIGHT_PX = 200;
 export const ROW_ACTION_TOOLTIP_FORCE_BELOW_VIEWPORT_RATIO = 0.4;
 
-export const CONVERSATION_AVATAR_IMAGE_STYLE: CSSProperties & { WebkitUserDrag: string } = {
-  WebkitUserDrag: "none",
-  pointerEvents: "none",
-};
-
 export const CONVERSATION_ROW_TOUCH_SAFE_STYLE: CSSProperties = {
   WebkitTouchCallout: "none",
   WebkitUserSelect: "none",
@@ -258,12 +253,6 @@ export function upsertConversation(
           nextConversation.latestMessagePreview ?? previousConversation.latestMessagePreview,
         latestMessageAt:
           nextConversation.latestMessageAt ?? previousConversation.latestMessageAt,
-        latestSpeaker:
-          nextConversation.latestSpeaker ?? previousConversation.latestSpeaker,
-        latestSpeakerAvatarSeed:
-          nextConversation.latestSpeakerAvatarSeed ?? previousConversation.latestSpeakerAvatarSeed,
-        latestSpeakerAvatarIndex:
-          nextConversation.latestSpeakerAvatarIndex ?? previousConversation.latestSpeakerAvatarIndex,
       }
     : nextConversation;
 
@@ -381,12 +370,6 @@ export function replaceConversationLists(
         conversation.latestMessagePreview ?? previousConversation.latestMessagePreview,
       latestMessageAt:
         conversation.latestMessageAt ?? previousConversation.latestMessageAt,
-      latestSpeaker:
-        conversation.latestSpeaker ?? previousConversation.latestSpeaker,
-      latestSpeakerAvatarSeed:
-        conversation.latestSpeakerAvatarSeed ?? previousConversation.latestSpeakerAvatarSeed,
-      latestSpeakerAvatarIndex:
-        conversation.latestSpeakerAvatarIndex ?? previousConversation.latestSpeakerAvatarIndex,
     };
     // Live state, not kept from the previous snapshot: the server leaves the
     // field out once the call is over, which must clear the row's badge.

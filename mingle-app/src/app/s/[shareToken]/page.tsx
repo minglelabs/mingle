@@ -98,8 +98,6 @@ export default async function ConversationSpectatePage({ params }: ConversationS
             translationFinalized: utterance.translationFinalized,
             createdAtMs: utterance.createdAtMs,
             speaker: utterance.speaker ?? undefined,
-            speakerAvatarSeed: utterance.speakerAvatarSeed ?? undefined,
-            speakerAvatarIndex: utterance.speakerAvatarIndex ?? undefined,
             speakerName: utterance.speakerName,
             // The opaque alias takes ChatBubble's speaker-key slot — see the
             // same mapping in useConversationSpectate.

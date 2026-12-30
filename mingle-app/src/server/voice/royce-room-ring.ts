@@ -86,6 +86,7 @@ export async function ringRoyce(input: {
       starterUserId: input.visitorUserId,
       memberUserIds: [input.hostUserId],
       evenIfLeft: true,
+      ownRoomVisit: true,
     }).catch((error) => console.error("[royce-room] host_push_failed", error instanceof Error ? error.name : "unknown"));
   }
 }

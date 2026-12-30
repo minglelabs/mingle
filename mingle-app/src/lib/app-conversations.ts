@@ -94,15 +94,13 @@ export type ConversationChannelSummary = {
   defaultDisplayLanguage?: string | null;
   latestMessagePreview?: string;
   latestMessageAt?: string | null;
-  latestSpeaker?: string | null;
-  latestSpeakerAvatarSeed?: string | null;
-  latestSpeakerAvatarIndex?: number | null;
   // Every OTHER real or pending member's profile photo, for the conversation
-  // list's room avatar: a 2-person room shows the counterpart's real photo
-  // instead of the generated per-speaker-turn avatar; a 3+ person room stacks
-  // up to 4 of these KakaoTalk-style. Empty for solo rooms and anonymous
-  // callers.
+  // list's room avatar: a 2-person room shows the counterpart's real photo; a
+  // 3+ person room stacks up to 4 of these KakaoTalk-style. Empty for solo
+  // rooms and anonymous callers.
   otherMembers: ConversationChannelOtherMember[];
+  /** A room of one: the viewer, whose photo is the room's. */
+  viewerMember?: ConversationChannelOtherMember;
   // People in this room's live voice talk right now (0 or absent: no call).
   // The list shows it apart from a room that only has speech-to-text on.
   voiceCallParticipantCount?: number;
@@ -133,8 +131,7 @@ export type ConversationHydrationUtterance = {
   recalled?: true;
   // Staff only: what the unsent message said (@/server/staff-deleted-messages).
   deletedContent?: DeletedMessageContent;
-  // The viewer's own message. speakerUserId cannot say so: it is withheld for
-  // turns sent while the room was still solo, whoever is reading them now.
+  // The viewer's own message.
   sentByViewer?: true;
   image?: ConversationMessageImage;
   // A recording to play (see voice-message.ts).
@@ -167,18 +164,13 @@ export type ConversationHydrationUtterance = {
   translationFinalized: Record<string, boolean>;
   createdAtMs: number;
   speaker: string | null;
-  speakerAvatarSeed: string | null;
-  speakerAvatarIndex: number | null;
-  // The sender's real profile name for shared-room bubbles. This stays null
-  // for solo-room diarization turns, where `speaker` is not an account name.
+  // The sender's real profile name.
   speakerName: string | null;
   // The real account that sent this message, if any — lets the client tell
   // "mine" from "theirs" for bubble alignment. Distinct from `speaker`, which
   // is a free-text diarization label used inside a single solo session.
   speakerUserId: string | null;
-  // The sender's real uploaded profile photo, populated only once the room
-  // has 2+ real members. Null in a solo room, where bubbles keep using the
-  // generated animal avatar instead.
+  // The sender's real uploaded profile photo.
   speakerImage: string | null;
   // The sender's account badge as a wire value. The client validates it
   // through readAccountBadgeKind, which filters to the currently supported
@@ -427,15 +419,9 @@ function lastMembersToLeave(members: ChannelMemberProfile[], viewerUserId: strin
   return departed.filter((member) => member.leftAt?.getTime() === lastLeftAt);
 }
 
-// Point-in-time membership count, for per-message bubble attribution (see
-// its use in getConversationHydrationStateForUser): a message's
-// speakerUserId/speakerImage should reflect whether the room WAS
-// multi-member (2+ real members) at the moment THAT message was sent, not
-// the room's current membership. This is what keeps a room's bubble
-// history stable across membership changes — a message sent while the room
-// had 2 real members keeps its right-aligned/real-photo attribution
-// forever, even after that second member later leaves and the room reverts
-// to solo-style rendering for NEW messages. Confirmed with the user.
+// Point-in-time membership count: how many real members the room had when a
+// message was sent, not how many it has now. Decides which rows carry the
+// server's own order, and whose name and photo a public share link may show.
 function countActiveRealMembersAt(members: ChannelMemberProfile[], atMs: number): number {
   return members.filter((member) => {
     // joinedAt is NOT NULL in the schema — the instanceof guard only covers
@@ -889,21 +875,31 @@ function resolveOtherMemberAvatars(
     ...pendingInviteeProfiles,
   ]
     .filter((member) => member.userId !== viewerUserId)
-    .map((member) => {
-      const isBlockedCounterpart = member.userId === blockedCounterpartUserId;
-      return {
-        userId: member.userId,
-        name: member.name,
-        image: isBlockedCounterpart ? null : member.image,
-        imageCropScale: isBlockedCounterpart ? null : member.imageCropScale,
-        imageCropX: isBlockedCounterpart ? null : member.imageCropX,
-        imageCropY: isBlockedCounterpart ? null : member.imageCropY,
-        ...(!isBlockedCounterpart && member.nationalityCountry ? { nationalityCountry: member.nationalityCountry } : {}),
-        // Kept for a blocked counterpart too: the name stays visible, so its
-        // label must as well.
-        ...identityBadgeFlags(member),
-      };
-    });
+    .map((member) => toMemberAvatar(member, member.userId === blockedCounterpartUserId));
+}
+
+/** The viewer's own photo, for a room with nobody else in it. */
+function resolveSoloViewerAvatar(
+  members: ChannelMemberProfile[] | undefined,
+  viewerUserId: string | null | undefined,
+): ConversationChannelOtherMember | undefined {
+  const viewer = viewerUserId ? filterActiveMembers(members).find((member) => member.userId === viewerUserId) : undefined;
+  return viewer ? toMemberAvatar(viewer, false) : undefined;
+}
+
+function toMemberAvatar(member: ChannelMemberProfile | PendingInviteeProfile, isBlockedCounterpart: boolean): ConversationChannelOtherMember {
+  return {
+    userId: member.userId,
+    name: member.name,
+    image: isBlockedCounterpart ? null : member.image,
+    imageCropScale: isBlockedCounterpart ? null : member.imageCropScale,
+    imageCropX: isBlockedCounterpart ? null : member.imageCropX,
+    imageCropY: isBlockedCounterpart ? null : member.imageCropY,
+    ...(!isBlockedCounterpart && member.nationalityCountry ? { nationalityCountry: member.nationalityCountry } : {}),
+    // Kept for a blocked counterpart too: the name stays visible, so its
+    // label must as well.
+    ...identityBadgeFlags(member),
+  };
 }
 
 // Shared by both the 1:1 "message this person" entry point and the
@@ -957,9 +953,6 @@ function serializeConversationChannel(
   record: ConversationChannelRecord,
   latestMessagePreview?: string,
   latestMessageAt?: string | null,
-  latestSpeaker?: string | null,
-  latestSpeakerAvatarSeed?: string | null,
-  latestSpeakerAvatarIndex?: number | null,
   messageCount?: number,
   unreadMessageCount?: number,
   viewerFacingTitle?: string,
@@ -971,6 +964,7 @@ function serializeConversationChannel(
   viewerOwnSelectedLanguages?: string[],
   isBlockedCounterpart?: boolean,
   otherMembers?: ConversationChannelOtherMember[],
+  viewerMember?: ConversationChannelOtherMember,
 ): ConversationChannelSummary {
   const selectedLanguages = viewerFacingSelectedLanguages
     ? [...viewerFacingSelectedLanguages.languages]
@@ -989,6 +983,7 @@ function serializeConversationChannel(
     isMultiMember: isMultiMember === true,
     isBlockedCounterpart: isBlockedCounterpart === true,
     otherMembers: otherMembers ?? [],
+    ...(viewerMember && !otherMembers?.length ? { viewerMember } : {}),
     ...(typeof messageCount === "number"
       ? { messageCount: normalizeConversationMessageCount(messageCount) }
       : {}),
@@ -1005,12 +1000,6 @@ function serializeConversationChannel(
       : (record.defaultDisplayLanguage?.trim() || null),
     latestMessagePreview,
     latestMessageAt: latestMessageAt || null,
-    latestSpeaker: latestSpeaker || null,
-    latestSpeakerAvatarSeed: latestSpeakerAvatarSeed || null,
-    latestSpeakerAvatarIndex:
-      typeof latestSpeakerAvatarIndex === "number" && Number.isInteger(latestSpeakerAvatarIndex)
-        ? latestSpeakerAvatarIndex
-        : null,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
     pausedAt: (viewerFacingPausedAt !== undefined ? viewerFacingPausedAt : record.pausedAt)?.toISOString() ?? null,
@@ -1051,9 +1040,6 @@ type LatestMessageSummary = {
   // instead of always the speaker's original language.
   translations: Record<string, string>;
   createdAt: string | null;
-  speaker: string | null;
-  speakerAvatarSeed: string | null;
-  speakerAvatarIndex: number | null;
 };
 
 function readStringValue(value: unknown): string | null {
@@ -1071,13 +1057,6 @@ function readStringArray(value: unknown): string[] {
     values.push(normalized);
   }
   return values;
-}
-
-function readIntegerValue(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value)) {
-    return null;
-  }
-  return value;
 }
 
 function readJsonObject(value: Prisma.JsonValue | null | undefined): Record<string, unknown> | null {
@@ -1208,11 +1187,6 @@ async function listLatestMessageSummaryBySessionKey(
       preview,
       translations,
       createdAt: message.createdAt.toISOString(),
-      speaker: readStringValue(clientMetadata?.speaker) ?? readStringValue(metadata?.speaker),
-      speakerAvatarSeed:
-        readStringValue(clientMetadata?.speakerAvatarSeed) ?? readStringValue(metadata?.speakerAvatarSeed),
-      speakerAvatarIndex:
-        readIntegerValue(clientMetadata?.speakerAvatarIndex) ?? readIntegerValue(metadata?.speakerAvatarIndex),
     });
   }
 
@@ -1371,9 +1345,6 @@ async function serializeConversationChannelWithPreview(
     record,
     resolveLatestMessagePreviewForViewer(latestMessage, viewerFacingDisplayLanguage),
     latestMessage?.createdAt,
-    latestMessage?.speaker,
-    latestMessage?.speakerAvatarSeed,
-    latestMessage?.speakerAvatarIndex,
     undefined,
     undefined,
     resolveViewerFacingTitle(record.title, membersByChannelId.get(record.id), viewerUserId, pendingInviteeProfiles, record.userEditedTitleAt),
@@ -1396,6 +1367,7 @@ async function serializeConversationChannelWithPreview(
       blockedCounterpartByChannelId.get(record.id),
       pendingInviteeProfiles,
     ),
+    resolveSoloViewerAvatar(membersByChannelId.get(record.id), viewerUserId),
   );
 }
 
@@ -1479,9 +1451,6 @@ async function listConversationChannelsForMember(
       undefined,
       undefined,
       undefined,
-      undefined,
-      undefined,
-      undefined,
       resolveViewerFacingTitle(record.title, membersByChannelId.get(record.id), viewerUserId, resolvePendingInviteeProfiles(record), record.userEditedTitleAt),
       resolveViewerFacingDisplayLanguage(record.defaultDisplayLanguage, membersByChannelId.get(record.id), viewerUserId, record.pendingInviteeUserIds, resolvePendingInviteeProfiles(record)),
       resolveViewerFacingStatus(record.status, membersByChannelId.get(record.id), viewerUserId, record.pendingInviteeUserIds),
@@ -1502,6 +1471,7 @@ async function listConversationChannelsForMember(
         blockedCounterpartByChannelId.get(record.id),
         resolvePendingInviteeProfiles(record),
       ),
+      resolveSoloViewerAvatar(membersByChannelId.get(record.id), viewerUserId),
     ));
   }
 
@@ -1531,9 +1501,6 @@ async function listConversationChannelsForMember(
         record,
         resolveLatestMessagePreviewForViewer(latestMessage, viewerFacingDisplayLanguage),
         latestMessage?.createdAt,
-        latestMessage?.speaker,
-        latestMessage?.speakerAvatarSeed,
-        latestMessage?.speakerAvatarIndex,
         messageCountBySessionKey.get(record.sessionKey) ?? 0,
         unreadMessageCountByChannelId.get(record.id) ?? 0,
         resolveViewerFacingTitle(record.title, membersByChannelId.get(record.id), viewerUserId, resolvePendingInviteeProfiles(record), record.userEditedTitleAt),
@@ -1556,6 +1523,7 @@ async function listConversationChannelsForMember(
           blockedCounterpartByChannelId.get(record.id),
           resolvePendingInviteeProfiles(record),
         ),
+        resolveSoloViewerAvatar(membersByChannelId.get(record.id), viewerUserId),
       );
     }
   }
@@ -3669,16 +3637,12 @@ async function getConversationHydrationStateForRecord(args: {
     const hashRush = hidden ? null : normalizeHashRushMessage(metadata?.hashRush);
     // Announcements name who started the call or the game, in any room.
     const announcement = voiceCall || hashRush;
-    // Point-in-time, not the room's current membership — see
-    // countActiveRealMembersAt's doc comment. Also intentionally excludes
-    // pending invitees (real members only): inviting someone shouldn't, by
-    // itself, flip the inviter's own messages away from the
-    // animal-avatar/diarized-speaker rendering solo sessions rely on to
-    // distinguish detected voices — that switch happens only once the
-    // invitee actually materializes into a real member.
     const isMultiMemberAtMessage = countActiveRealMembersAt(realMembers, message.createdAt.getTime()) >= 2;
-    // Same gate as speakerName below: the badge labels the sender's name.
-    const speakerBadge = (isMultiMemberAtMessage || image || voiceMessage || announcement) && message.userId
+    // Whose words these are is said in every room, a room of one included
+    // (owner, 2026-12-30). Only a public share link of somebody's notes to
+    // themself does not put their name and photo on the page.
+    const showsSender = cutoffMs === null || isMultiMemberAtMessage || Boolean(image || voiceMessage || announcement);
+    const speakerBadge = showsSender && message.userId
       ? badgeByUserId.get(message.userId) ?? null
       : null;
 
@@ -3707,30 +3671,20 @@ async function getConversationHydrationStateForRecord(args: {
         serverPersistedAtMs: message.createdAt.getTime(),
       } : {}),
       speaker: readStringValue(clientMetadata?.speaker) ?? readStringValue(metadata?.speaker),
-      speakerAvatarSeed:
-        readStringValue(clientMetadata?.speakerAvatarSeed) ?? readStringValue(metadata?.speakerAvatarSeed),
-      speakerAvatarIndex:
-        readIntegerValue(clientMetadata?.speakerAvatarIndex) ?? readIntegerValue(metadata?.speakerAvatarIndex),
-      speakerName: (isMultiMemberAtMessage || image || voiceMessage || announcement) && message.userId
+      speakerName: showsSender && message.userId
         ? (nameByUserId.get(message.userId) ?? null)
         : null,
-      // Gated the same way as speakerImage: a solo session's diarized
-      // "speaker" turns all resolve to the SAME single real account (the
-      // one signed-in device), so leaving this populated there would make
-      // every bubble compare equal to the viewer and force a right-aligned
-      // "own message" layout onto what is actually a left/right speaker
-      // distinction unrelated to account identity.
-      speakerUserId: (isMultiMemberAtMessage || image || voiceMessage || announcement) ? message.userId : null,
+      speakerUserId: message.userId,
       // Also nulled for the blocked counterpart's own messages (past and
       // future) — keeps speakerUserId intact so bubble left/right alignment
       // stays correct, but ChatBubble's existing "shared-room member with no
       // photo" fallback renders a neutral placeholder avatar instead of
       // their real one.
-      speakerImage: (isMultiMemberAtMessage || image || voiceMessage || announcement) && message.userId && message.userId !== blockedCounterpartUserId
+      speakerImage: showsSender && message.userId && message.userId !== blockedCounterpartUserId
         ? (imageByUserId.get(message.userId) ?? null)
         : null,
       ...(speakerBadge ? { speakerBadge } : {}),
-      ...((isMultiMemberAtMessage || image || voiceMessage || announcement) && message.userId && message.userId !== blockedCounterpartUserId && countryByUserId.get(message.userId)
+      ...(showsSender && message.userId && message.userId !== blockedCounterpartUserId && countryByUserId.get(message.userId)
         ? { speakerCountry: countryByUserId.get(message.userId)! }
         : {}),
       ...(replyTo ? {
@@ -3811,9 +3765,6 @@ async function getConversationHydrationStateForRecord(args: {
       conversationRecord,
       latestMessagePreview,
       latestUtterance ? new Date(latestUtterance.createdAtMs).toISOString() : undefined,
-      latestUtterance?.speaker ?? undefined,
-      latestUtterance?.speakerAvatarSeed ?? undefined,
-      latestUtterance?.speakerAvatarIndex ?? undefined,
       undefined,
       undefined,
       // In cutoff/share mode the public view must show the title FROZEN at
@@ -3865,6 +3816,7 @@ async function getConversationHydrationStateForRecord(args: {
         blockedCounterpartUserId,
         pendingInviteeProfiles,
       ),
+      resolveSoloViewerAvatar(members, args.viewerUserId),
     ),
     usageSec: Math.max(0, latestUsageEvent?.usageSec ?? 0),
     messageCount: Number.isFinite(totalMessageCount) ? Math.max(0, totalMessageCount) : 0,

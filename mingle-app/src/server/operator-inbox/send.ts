@@ -102,8 +102,6 @@ export type OperatorReplyUtterance = {
   serverCreatedAtMs: number
   serverMessageId: string
   speaker: null
-  speakerAvatarSeed: null
-  speakerAvatarIndex: null
   speakerName: string | null
   speakerUserId: string
   speakerImage: string | null
@@ -351,8 +349,6 @@ function buildReplyUtterance(args: {
     serverCreatedAtMs: createdAtMs,
     serverMessageId: args.messageId,
     speaker: null,
-    speakerAvatarSeed: null,
-    speakerAvatarIndex: null,
     speakerName: args.operator.name ?? null,
     speakerUserId: args.operator.id,
     speakerImage: args.operator.image ?? null,

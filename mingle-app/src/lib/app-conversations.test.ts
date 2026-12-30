@@ -1401,7 +1401,7 @@ describe("app-conversations", () => {
           sourceLanguage: "en",
           metadata: {
             speaker: "top-level-ignored",
-            clientMetadata: { speaker: "Alice", speakerAvatarSeed: "seed-a", speakerAvatarIndex: 3 },
+            clientMetadata: { speaker: "Alice" },
           },
           contents: [
             { contentType: "SOURCE", language: "en", text: "Hello   there" },
@@ -1413,7 +1413,7 @@ describe("app-conversations", () => {
           sessionKey: "session-b",
           createdAt: new Date("2026-05-02T10:00:00.000Z"),
           sourceLanguage: "en",
-          metadata: { speaker: "Bob", speakerAvatarSeed: "seed-b", speakerAvatarIndex: 5 },
+          metadata: { speaker: "Bob" },
           contents: [{ contentType: "SOURCE", language: "en", text: "Second room" }],
         },
       ]);
@@ -1424,22 +1424,13 @@ describe("app-conversations", () => {
       expect(byId.get("conv-a")).toEqual(expect.objectContaining({
         latestMessagePreview: "안녕 하세요",
         latestMessageAt: "2026-05-01T10:00:00.000Z",
-        latestSpeaker: "Alice",
-        latestSpeakerAvatarSeed: "seed-a",
-        latestSpeakerAvatarIndex: 3,
       }));
       expect(byId.get("conv-b")).toEqual(expect.objectContaining({
         latestMessagePreview: "Second room",
         latestMessageAt: "2026-05-02T10:00:00.000Z",
-        latestSpeaker: "Bob",
-        latestSpeakerAvatarSeed: "seed-b",
-        latestSpeakerAvatarIndex: 5,
       }));
       expect(byId.get("conv-c")).toEqual(expect.objectContaining({
         latestMessageAt: null,
-        latestSpeaker: null,
-        latestSpeakerAvatarSeed: null,
-        latestSpeakerAvatarIndex: null,
       }));
       expect(byId.get("conv-c")?.latestMessagePreview ?? "").toBe("");
 
@@ -1677,7 +1668,7 @@ describe("app-conversations", () => {
         clientMessageId: "u-new",
         sourceLanguage: "en",
         createdAt: new Date("2026-04-12T10:00:00.000Z"),
-        metadata: { speaker: "1", speakerAvatarSeed: "seed-a", speakerAvatarIndex: 4 },
+        metadata: { speaker: "1" },
         contents: [
           { contentType: "SOURCE", language: "en", text: "new source" },
           { contentType: "TRANSLATION_FINAL", language: "ko", text: "새 번역" },
@@ -1761,8 +1752,6 @@ describe("app-conversations", () => {
     expect(state?.utterances[0]?.translations).toEqual({ ko: "이전 번역" });
     expect(state?.utterances[0]?.speaker).toBeNull();
     expect(state?.utterances[1]?.speaker).toBe("1");
-    expect(state?.utterances[1]?.speakerAvatarSeed).toBe("seed-a");
-    expect(state?.utterances[1]?.speakerAvatarIndex).toBe(4);
     expect(state?.hasMoreUtterances).toBe(false);
     expect(state?.oldestMessageCursor).toEqual({
       createdAtMs: new Date("2026-04-12T09:00:00.000Z").getTime(),
@@ -1774,9 +1763,6 @@ describe("app-conversations", () => {
     // resolveLatestMessagePreviewForViewer's usage below.
     expect(state?.conversation.latestMessagePreview).toBe("new source");
     expect(state?.conversation.latestMessageAt).toBe(new Date("2026-04-12T10:00:00.000Z").toISOString());
-    expect(state?.conversation.latestSpeaker).toBe("1");
-    expect(state?.conversation.latestSpeakerAvatarSeed).toBe("seed-a");
-    expect(state?.conversation.latestSpeakerAvatarIndex).toBe(4);
   });
 
   it("shows the viewer's own display-language translation as the hydrated conversation's latest message preview", async () => {
@@ -2038,7 +2024,7 @@ describe("app-conversations", () => {
     expect(state?.utterances[0]?.speakerImage).toBeNull();
   });
 
-  it("nulls out speakerUserId/speakerImage for a solo room, even when the message has a real userId", async () => {
+  it("says whose a message is in a room of one too", async () => {
     mockFindConversationFirst.mockResolvedValue({
       id: "conv-solo",
       sequenceNumber: 1,
@@ -2074,12 +2060,14 @@ describe("app-conversations", () => {
       userId: "user-1",
     });
 
-    expect(state?.utterances[0]?.speakerUserId).toBeNull();
-    expect(state?.utterances[0]?.speakerImage).toBeNull();
+    expect(state?.utterances[0]).toMatchObject({ speakerUserId: "user-1", speakerName: "Alice", speakerImage: "https://cdn/alice.jpg", sentByViewer: true });
     expect(state?.conversation.isMultiMember).toBe(false);
+    // The chat list shows the viewer's own photo on it.
+    expect(state?.conversation.otherMembers).toEqual([]);
+    expect(state?.conversation.viewerMember).toMatchObject({ userId: "user-1", image: "https://cdn/alice.jpg" });
   });
 
-  it("marks the room multi-member the moment someone is invited, but keeps bubble attribution (speakerUserId/speakerImage) solo-style until the invitee actually materializes", async () => {
+  it("marks the room multi-member the moment someone is invited", async () => {
     mockFindConversationFirst.mockResolvedValue({
       id: "conv-solo",
       sequenceNumber: 1,
@@ -2118,18 +2106,11 @@ describe("app-conversations", () => {
       userId: "user-1",
     });
 
-    // Room-level chrome (participant list, title, avatar cluster) already
-    // reflects the invite...
     expect(state?.conversation.isMultiMember).toBe(true);
-    // ...but bubble rendering deliberately does not: switching the inviter's
-    // own messages to right-aligned/real-photo before the invitee has
-    // actually joined would fight the animal-avatar speaker-diarization
-    // feature solo sessions rely on. Confirmed with the user.
-    expect(state?.utterances[0]?.speakerUserId).toBeNull();
-    expect(state?.utterances[0]?.speakerImage).toBeNull();
+    expect(state?.utterances[0]?.speakerUserId).toBe("user-1");
   });
 
-  it("attributes each message by whether the room WAS multi-member at the time it was sent, not by current membership", async () => {
+  it("attributes every message to its sender, whoever was in the room when it was sent", async () => {
     mockFindConversationFirst.mockResolvedValue({
       id: "conv-a",
       sequenceNumber: 1,
@@ -2198,13 +2179,10 @@ describe("app-conversations", () => {
     });
 
     const [msgA, msgB, msgC] = state?.utterances ?? [];
-    expect(msgA?.speakerUserId).toBeNull();
-    expect(msgB?.speakerUserId).toBe("user-1");
-    expect(msgB?.speakerImage).toBe("https://cdn/alice.jpg");
-    // The room is solo again by the time msg-c was sent, even though it was
-    // shared in between — bubble history for msg-b stays exactly as it was.
-    expect(msgC?.speakerUserId).toBeNull();
-    expect(msgC?.speakerImage).toBeNull();
+    for (const sent of [msgA, msgB, msgC]) {
+      expect(sent?.speakerUserId).toBe("user-1");
+      expect(sent?.speakerImage).toBe("https://cdn/alice.jpg");
+    }
   });
 
   it("applies the before cursor when hydrating older server messages", async () => {
@@ -4612,7 +4590,7 @@ describe("app-conversations", () => {
       mockChannelInviteFindMany.mockResolvedValue([]);
       mockUserFindMany.mockResolvedValue([]);
       mockAppMessageCount.mockResolvedValue(1);
-      mockAppMessageFindMany.mockResolvedValue([preCutoffMessage]);
+      mockAppMessageFindMany.mockResolvedValue([{ ...preCutoffMessage, metadata: {} }]);
       mockAppEventLogFindFirst.mockResolvedValue({ usageSec: 10 });
 
       const state = await getConversationHydrationStateForShare({
@@ -4623,6 +4601,8 @@ describe("app-conversations", () => {
       expect(state?.conversation.isMultiMember).toBe(false);
       expect(state?.conversation.title).toBe("Shared Room");
       expect(state?.conversation.otherMembers.map((m) => m.userId)).toEqual(["user-1"]);
+      // Somebody's notes to themself, shared: the page does not say who wrote them.
+      expect(state?.utterances[0]).toMatchObject({ speakerUserId: "user-1", speakerName: null, speakerImage: null });
     });
 
     it("freezes the public title at the sharedTitle snapshot even after the room is renamed", async () => {

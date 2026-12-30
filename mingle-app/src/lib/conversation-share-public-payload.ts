@@ -50,8 +50,6 @@ export type PublicSpectateUtterance = {
   translationFinalized: Record<string, boolean>;
   createdAtMs: number;
   speaker: string | null;
-  speakerAvatarSeed: string | null;
-  speakerAvatarIndex: number | null;
   speakerName: string | null;
   // Opaque stand-in for the sender's account: non-null exactly when the
   // message came from an identified room member, which is all the bubble
@@ -88,8 +86,6 @@ type ShareSnapshotUtteranceInput = {
   translationFinalized: Record<string, boolean>;
   createdAtMs: number;
   speaker: string | null;
-  speakerAvatarSeed: string | null;
-  speakerAvatarIndex: number | null;
   speakerName: string | null;
   speakerUserId: string | null;
   speakerImage: string | null;
@@ -137,8 +133,6 @@ export function toPublicSpectateUtterances(
       translationFinalized: utterance.translationFinalized,
       createdAtMs: utterance.createdAtMs,
       speaker: utterance.speaker,
-      speakerAvatarSeed: utterance.speakerAvatarSeed,
-      speakerAvatarIndex: utterance.speakerAvatarIndex,
       speakerName: utterance.speakerName,
       speakerAlias,
       speakerImage: utterance.speakerImage,

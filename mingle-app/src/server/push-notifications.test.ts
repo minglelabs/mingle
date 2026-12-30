@@ -123,6 +123,15 @@ describe('resolvePushCopy: fallbacks', () => {
     expect(resolvePushCopy({ ...base, type: 'something_new', recipientLanguage: 'xx' })).toEqual({ title: 'HashChat', body: 'You have a new notification.' })
     expect(resolvePushCopy({ ...base, type: 'voice_call_started', recipientLanguage: 'de' }).body).toContain('Jemand')
   })
+
+  it('tells the host of the always-open room that a guest came in, not that a voice talk started', () => {
+    const push = { ...base, type: 'voice_call_started', actorLabel: 'Ada' }
+    expect(resolvePushCopy({ ...push, ownRoomVisit: true, recipientLanguage: 'ko' })).toEqual({ title: '내 보이스룸', body: 'Ada님이 들어왔어요' })
+    for (const locale of LEGAL_DOCUMENT_LOCALES) {
+      expect(resolvePushCopy({ ...push, ownRoomVisit: true, recipientLanguage: locale }).body, locale).toContain('Ada')
+      expect(resolvePushCopy({ ...push, ownRoomVisit: true, recipientLanguage: locale }), locale).not.toEqual(resolvePushCopy({ ...push, recipientLanguage: locale }))
+    }
+  })
 })
 
 describe('resolvePushCopy: conversation_message', () => {

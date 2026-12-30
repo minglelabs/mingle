@@ -37,7 +37,6 @@ import {
   rememberRecentFinalizedUtterance,
   replaceFinalizedUtteranceSourceInStoreState,
   resolveLogClientEventMaxAttempts,
-  resolveReconciledSpeakerAvatar,
   resolveCachedNativeMicPermissionRecoveryAction,
   resolveNativeMicPermissionRecoveryAction,
   resolveConnectionStatusFromNativeBridgeStatus,
@@ -1087,8 +1086,6 @@ describe('use-realtime-stt pure logic', () => {
         utteranceId: 'u-live',
         createdAtMs: 1700000000999,
         speaker: 'speaker-2',
-        speakerAvatarSeed: 'avatar_seed_a',
-        speakerAvatarIndex: 7,
         language: 'en',
       },
       partialTranscript: 'Still speaking',
@@ -1101,8 +1098,6 @@ describe('use-realtime-stt pure logic', () => {
     })).toEqual({
       id: 'u-live',
       speaker: 'speaker-2',
-      speakerAvatarSeed: 'avatar_seed_a',
-      speakerAvatarIndex: 7,
       originalText: 'Still speaking',
       originalLang: 'en-US',
       targetLanguages: ['ko'],
@@ -1120,8 +1115,6 @@ describe('use-realtime-stt pure logic', () => {
         utteranceId: 'u-live',
         createdAtMs: 1700000000999,
         speaker: 'speaker-2',
-        speakerAvatarSeed: 'avatar_seed_a',
-        speakerAvatarIndex: 7,
         language: 'en',
       },
       partialTranscript: '   ',
@@ -1136,8 +1129,6 @@ describe('use-realtime-stt pure logic', () => {
         utteranceId: 'u-live',
         createdAtMs: 1700000000999,
         speaker: 'speaker-2',
-        speakerAvatarSeed: 'avatar_seed_a',
-        speakerAvatarIndex: 7,
         language: 'en',
       },
       partialTranscript: 'Still speaking',
@@ -1175,8 +1166,6 @@ describe('use-realtime-stt pure logic', () => {
           utteranceId: 'u-2',
           createdAtMs: 1700000000002,
           speaker: 'speaker-2',
-          speakerAvatarSeed: 'avatar_seed_2',
-          speakerAvatarIndex: 2,
           language: 'ko',
           text: 'Second draft updated',
           partialTranslations: {
@@ -1187,8 +1176,6 @@ describe('use-realtime-stt pure logic', () => {
           utteranceId: 'u-1',
           createdAtMs: 1700000000001,
           speaker: 'speaker-1',
-          speakerAvatarSeed: 'avatar_seed_1',
-          speakerAvatarIndex: 1,
           language: 'en',
           text: 'First draft',
           partialTranslations: {
@@ -1201,8 +1188,6 @@ describe('use-realtime-stt pure logic', () => {
       {
         id: 'u-1',
         speaker: 'speaker-1',
-        speakerAvatarSeed: 'avatar_seed_1',
-        speakerAvatarIndex: 1,
         originalText: 'First draft',
         originalLang: 'en',
         targetLanguages: ['ko', 'ja'],
@@ -1217,8 +1202,6 @@ describe('use-realtime-stt pure logic', () => {
       {
         id: 'u-2',
         speaker: 'speaker-2',
-        speakerAvatarSeed: 'avatar_seed_2',
-        speakerAvatarIndex: 2,
         originalText: 'Second draft updated',
         originalLang: 'ko',
         targetLanguages: ['en', 'ja'],
@@ -1268,8 +1251,6 @@ describe('use-realtime-stt pure logic', () => {
           utteranceId: 'u-live-speaker-2',
           createdAtMs: 1700000000012,
           speaker: 'speaker-2',
-          speakerAvatarSeed: 'avatar_seed_2',
-          speakerAvatarIndex: 2,
           language: 'ko',
           text: '두 번째 화자는 아직 말하는 중',
           partialTranslations: {
@@ -1294,23 +1275,6 @@ describe('use-realtime-stt pure logic', () => {
     expect(merged[1]?.translations).toEqual({
       en: 'Second speaker is still talking',
     })
-  })
-
-  it('keeps speaker avatar seed on finalized utterances when provided', () => {
-    const built = buildFinalizedUtterancePayload({
-      speaker: 'speaker-2',
-      speakerAvatarSeed: 'avatar_seed_a',
-      speakerAvatarIndex: 7,
-      rawText: ' hello everyone ',
-      rawLanguage: 'en-US',
-      languages: ['en', 'ko'],
-      partialTranslations: {},
-      utteranceSerial: 9,
-      nowMs: 1700000000009,
-    })
-
-    expect(built?.utterance.speakerAvatarSeed).toBe('avatar_seed_a')
-    expect(built?.utterance.speakerAvatarIndex).toBe(7)
   })
 
   it('merges queued translation updates when the finalized utterance is appended later', () => {
@@ -2578,30 +2542,6 @@ describe('use-realtime-stt pure logic', () => {
     expect(resolveLogClientEventMaxAttempts(null)).toBe(1)
     expect(resolveLogClientEventMaxAttempts('')).toBe(1)
   })
-
-  it('prefers the already-shown avatar when reconciling a locally reused utterance', () => {
-    expect(resolveReconciledSpeakerAvatar({
-      reusedSpeakerAvatarSeed: 'panda',
-      reusedSpeakerAvatarIndex: 3,
-      fallbackSpeakerAvatarSeed: 'otter',
-      fallbackSpeakerAvatarIndex: 7,
-    })).toEqual({
-      speakerAvatarSeed: 'panda',
-      speakerAvatarIndex: 3,
-    })
-  })
-
-  it('falls back to the payload avatar when there is no reused utterance to preserve', () => {
-    expect(resolveReconciledSpeakerAvatar({
-      reusedSpeakerAvatarSeed: undefined,
-      reusedSpeakerAvatarIndex: undefined,
-      fallbackSpeakerAvatarSeed: 'otter',
-      fallbackSpeakerAvatarIndex: 7,
-    })).toEqual({
-      speakerAvatarSeed: 'otter',
-      speakerAvatarIndex: 7,
-    })
-  })
 })
 
 describe('Chinese variant resolution in the client pipeline', () => {
@@ -2781,7 +2721,7 @@ describe('Chinese variant resolution in the client pipeline', () => {
 
   it('shows a partial response display text only while the live text is unchanged', () => {
     const pendingTurn = {
-      utteranceId: 'live', createdAtMs: 1, speaker: 's', speakerAvatarSeed: 'a', speakerAvatarIndex: 0, language: 'zh-TW',
+      utteranceId: 'live', createdAtMs: 1, speaker: 's', language: 'zh-TW',
       originalDisplayText: { source: '这是中文', text: '這是中文' },
     }
     const live = (partialTranscript: string) => buildLiveUtterance({

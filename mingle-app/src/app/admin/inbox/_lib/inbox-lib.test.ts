@@ -39,8 +39,6 @@ function utterance(id: string, createdAtMs: number, extra: Partial<RoomUtterance
     serverCreatedAtMs: createdAtMs,
     serverMessageId: `db_${id}`,
     speaker: null,
-    speakerAvatarSeed: null,
-    speakerAvatarIndex: null,
     speakerName: 'João',
     speakerUserId: 'user_1',
     speakerImage: null,

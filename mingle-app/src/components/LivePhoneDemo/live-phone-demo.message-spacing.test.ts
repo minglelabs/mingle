@@ -30,22 +30,9 @@ describe('live-phone-demo message spacing', () => {
     )).toBe('mt-1.5')
   })
 
-  it('also groups solo-session messages by speaker label', () => {
-    expect(resolveLivePhoneDemoMessageSpacing(
-      { speaker: 'Speaker A' },
-      { speaker: 'speaker a' },
-    )).toBe('same-speaker')
-    expect(resolveLivePhoneDemoMessageSpacing(
-      { speaker: 'Speaker A' },
-      { speaker: 'Speaker B' },
-    )).toBe('different-speaker')
-  })
-
-  it('does not assume two unidentified messages came from the same speaker', () => {
-    expect(resolveLivePhoneDemoMessageSpacing(
-      { speaker: 'unknown' },
-      { speaker: 'unknown' },
-    )).toBe('different-speaker')
+  it('reads rows without an account as the viewer\'s own', () => {
+    expect(resolveLivePhoneDemoMessageSpacing({}, { speakerUserId: null })).toBe('same-speaker')
+    expect(resolveLivePhoneDemoMessageSpacing({}, { speakerUserId: 'user-2' })).toBe('different-speaker')
   })
 
   it('continues a run only for back-to-back messages from the same speaker', () => {

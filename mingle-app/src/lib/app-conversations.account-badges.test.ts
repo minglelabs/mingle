@@ -243,13 +243,13 @@ describe("room hydration", () => {
     expect(fromViewer).not.toHaveProperty("speakerBadge");
   });
 
-  it("does not attach a badge to solo-room diarization turns (no account identity shown)", async () => {
+  it("names the sender in a room of one, without an operator badge", async () => {
     mocks.memberFindMany.mockResolvedValue([memberRow("op", "Mina", { isOperator: true })]);
     mocks.messageFindMany.mockResolvedValue([message("m1", "op", at(1))]);
 
     const state = await getConversationHydrationStateForUser({ conversationId: "conv-1", userId: "op" });
 
-    expect(state?.utterances[0]?.speakerName).toBeNull();
+    expect(state?.utterances[0]?.speakerName).toBe("Mina");
     expect(state?.utterances[0]).not.toHaveProperty("speakerBadge");
   });
 

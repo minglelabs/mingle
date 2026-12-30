@@ -52,8 +52,6 @@ export function toBubbleUtterance(utterance: RoomUtterance, speakerCountry?: str
     ...(utterance.voiceMessage ? { voiceMessage: utterance.voiceMessage } : {}),
     id: utterance.id,
     speaker: utterance.speaker ?? undefined,
-    speakerAvatarSeed: utterance.speakerAvatarSeed ?? undefined,
-    speakerAvatarIndex: utterance.speakerAvatarIndex ?? undefined,
     speakerName: utterance.speakerName,
     speakerUserId: utterance.speakerUserId,
     speakerImage: utterance.speakerImage,

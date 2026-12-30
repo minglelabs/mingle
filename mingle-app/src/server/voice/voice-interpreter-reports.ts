@@ -148,8 +148,6 @@ export async function recordVoiceCaption(report: VoiceCaptionReport): Promise<"s
       skipTranslation: false,
       hasInlineTts: false,
       speaker: null,
-      speakerAvatarSeed: null,
-      speakerAvatarIndex: null,
     },
     voiceCaption: tag,
   };

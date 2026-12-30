@@ -1,28 +1,13 @@
 export interface MessageSpacingSpeaker {
-  speaker?: string
-  speakerAvatarSeed?: string
-  speakerAvatarIndex?: number
   speakerUserId?: string | null
   createdAtMs?: number
 }
 
 export type LivePhoneDemoMessageSpacing = 'first' | 'same-speaker' | 'different-speaker'
 
+/** Null: the viewer's own row, made on this device before the account was known. */
 function resolveSpeakerKey(speaker: MessageSpacingSpeaker): string | null {
-  const speakerUserId = speaker.speakerUserId?.trim()
-  if (speakerUserId) return `user:${speakerUserId}`
-
-  const speakerLabel = speaker.speaker?.trim().toLowerCase()
-  if (speakerLabel && speakerLabel !== 'unknown') return `label:${speakerLabel}`
-
-  const speakerAvatarSeed = speaker.speakerAvatarSeed?.trim()
-  if (speakerAvatarSeed) return `avatar:${speakerAvatarSeed}`
-
-  if (typeof speaker.speakerAvatarIndex === 'number' && Number.isFinite(speaker.speakerAvatarIndex)) {
-    return `avatar-index:${speaker.speakerAvatarIndex}`
-  }
-
-  return null
+  return speaker.speakerUserId?.trim() || null
 }
 
 export function resolveLivePhoneDemoMessageSpacing(
@@ -31,12 +16,7 @@ export function resolveLivePhoneDemoMessageSpacing(
 ): LivePhoneDemoMessageSpacing {
   if (!previous) return 'first'
 
-  const previousKey = resolveSpeakerKey(previous)
-  const currentKey = resolveSpeakerKey(current)
-
-  return previousKey && currentKey && previousKey === currentKey
-    ? 'same-speaker'
-    : 'different-speaker'
+  return resolveSpeakerKey(previous) === resolveSpeakerKey(current) ? 'same-speaker' : 'different-speaker'
 }
 
 export function resolveLivePhoneDemoMessageSpacingClass(
