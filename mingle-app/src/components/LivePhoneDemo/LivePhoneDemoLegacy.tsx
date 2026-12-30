@@ -3845,6 +3845,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                             </label>
                             )}
 
+                            {TRANSLATION_MODEL_OPTIONS.length > 1 && (
                             <div className="block">
                               <div className="mb-1 flex items-start justify-between gap-3 text-[0.8125rem] leading-[1.05] text-gray-700">
                                 <span className="min-w-0 flex-1 pt-1.5 font-semibold">{translationModelLabel}</span>
@@ -3949,6 +3950,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                 </div>
                               </div>
                             </div>
+                            )}
 
                             {isNativeAppRuntime && (
                               <div className="block">

@@ -55,7 +55,7 @@ const RULES: Record<RateLimitAction, WindowRule> = {
   translate_comment: { limit: 60, windowMs: 60_000 },
   // Profile-visit beacon (one row per visit): nobody opens 60 profiles a minute.
   record_profile_view: { limit: 60, windowMs: 60_000 },
-  // "How do I say this name" on a profile (a Haiku call, cached per name).
+  // "How do I say this name" on a profile (a model call, cached per name).
   name_pronunciation: { limit: 30, windowMs: 60_000 },
   // Signed out, so counted per address (a phone carrier shares one): 13 screens a run.
   onboarding_step: { limit: 240, windowMs: 60_000 },

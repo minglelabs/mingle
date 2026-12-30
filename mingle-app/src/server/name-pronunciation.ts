@@ -1,14 +1,15 @@
 import { SchemaType, type ResponseSchema } from '@google/generative-ai'
 import { generateJson } from '@/server/llm/generate-json'
+import { OPENAI_TEXT_MODEL } from '@/server/llm/openai-chat'
 
 /**
  * How a name sounds, written in plain English letters (owner, 2026-11-25): a
  * name is not translated, but someone who cannot read 민지 or さくら should
  * still be able to say it. Not IPA: ordinary spelling an English speaker
  * would read close to the real sound ("Min-ji Kim", "Sa-ku-ra").
- * Claude Haiku, cached per name in memory.
+ * GPT-6 Luna, cached per name in memory.
  */
-export const NAME_PRONUNCIATION_MODEL = 'claude-haiku-5-5'
+export const NAME_PRONUNCIATION_MODEL = OPENAI_TEXT_MODEL
 const MAX_NAME_LENGTH = 40
 const CACHE_LIMIT = 5000
 const cache = new Map<string, string>()

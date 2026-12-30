@@ -10449,6 +10449,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                               </div>
                             </div>
 
+                            {TRANSLATION_MODEL_OPTIONS.length > 1 && (
                             <div className="block">
                               <div className="mb-1 flex items-start justify-between gap-3 text-[0.8125rem] leading-[1.05] text-gray-700">
                                 <span className="min-w-0 flex-1 ps-1 pt-1.5 text-[0.98rem] font-medium text-gray-900">{translationModelLabel}</span>
@@ -10555,6 +10556,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                                 </div>
                               </div>
                             </div>
+                            )}
 
                             <div className="block">
                               <div className="mb-1 flex items-start justify-between gap-3 text-[0.8125rem] leading-[1.05] text-gray-700">
