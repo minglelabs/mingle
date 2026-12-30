@@ -7,7 +7,6 @@ import {
   calculateConversationRowTooltipPosForRect,
   compareConversationRecency,
   CONVERSATION_HISTORY_ROUTE_STATE_KEY,
-  CONVERSATION_AVATAR_IMAGE_STYLE,
   CONVERSATION_ROW_TOUCH_SAFE_STYLE,
   createMutationVersionTracker,
   findNativeSttRestoreConversation,
@@ -50,15 +49,6 @@ function buildConversationSummary(
     latestMessageAt: Object.prototype.hasOwnProperty.call(overrides, "latestMessageAt")
       ? overrides.latestMessageAt
       : "2026-04-12T10:00:00.000Z",
-    latestSpeaker: Object.prototype.hasOwnProperty.call(overrides, "latestSpeaker")
-      ? overrides.latestSpeaker
-      : "speaker-1",
-    latestSpeakerAvatarSeed: Object.prototype.hasOwnProperty.call(overrides, "latestSpeakerAvatarSeed")
-      ? overrides.latestSpeakerAvatarSeed
-      : "seed-1",
-    latestSpeakerAvatarIndex: Object.prototype.hasOwnProperty.call(overrides, "latestSpeakerAvatarIndex")
-      ? overrides.latestSpeakerAvatarIndex
-      : 1,
     messageCount: Object.prototype.hasOwnProperty.call(overrides, "messageCount")
       ? overrides.messageCount
       : undefined,
@@ -248,9 +238,6 @@ describe("conversation-list logic", () => {
       sequenceNumber: 2,
       latestMessagePreview: undefined,
       latestMessageAt: undefined,
-      latestSpeaker: undefined,
-      latestSpeakerAvatarSeed: undefined,
-      latestSpeakerAvatarIndex: undefined,
       updatedAt: "2026-04-12T11:30:00.000Z",
     });
 
@@ -459,15 +446,11 @@ describe("conversation-list logic", () => {
     ], new Set(), "conv-missing")).toBeNull();
   });
 
-  it("keeps row actions touch-safe and avatar long-press safe", () => {
+  it("keeps row actions touch-safe", () => {
     expect(CONVERSATION_ROW_TOUCH_SAFE_STYLE).toEqual({
       WebkitTouchCallout: "none",
       WebkitUserSelect: "none",
       userSelect: "none",
-    });
-    expect(CONVERSATION_AVATAR_IMAGE_STYLE).toEqual({
-      WebkitUserDrag: "none",
-      pointerEvents: "none",
     });
   });
 

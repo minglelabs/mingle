@@ -52,6 +52,8 @@ export function resolveMessageReadMark(input: {
   const isGroup = input.members.length > 2
   const isOwn = input.senderUserId === input.viewerUserId
   if (!isGroup && (!isOwn || input.members.length < 2)) return null
+  // Said while nobody else was there yet: there is nobody who could have read it.
+  if (isOwn && !input.members.some((member) => member.userId !== input.senderUserId && member.joinedAtMs <= input.createdAtMs)) return null
   const unread = countMessageUnreadMembers(input)
   return {
     word: isOwn && !input.stored ? null : unread > 0 ? 'unread' : 'read',

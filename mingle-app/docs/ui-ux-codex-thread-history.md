@@ -7134,3 +7134,10 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 - Works with 0 Hash, so people who signed up by phone number or email no longer see "해씨가 없어 번역과 통역이 멈췄어요".
 - No Hash number on My page, no price in the room menu, no price toasts, no per-room use, for those who never bought Hash. Buyers still see their balance. The store stays as one plain row in the menu and says what is free and what Hash is for.
 - Still paid: a man's first message to a woman (100), seeing a profile visitor (10), gifts.
+- `2026-12-30-no-more-animals` | Owner: "보이스톡에서 운영 계정밖에 없어도 동물 표시가 뜨면 안 돼 … 유저가 없는 혼자만의 방에서도 이제 동물 표식으로 왼쪽에 띄워주는 거 말고 내 메시지는 내 메시지답게 오른쪽에 … 나에게 보내기 톡방에서도 다른 톡방이랑 똑같이 표시하라는 거야. 기존에 만들어둔 그 동물 메시지 표시를 아예 코드를 다 덜어내도 될 듯."
+  - One rule in every room: the viewer's messages on the right, somebody else's on the left with their photo (a neutral placeholder without one). It no longer matters how many people were in the room when a message was sent, so old messages of a room of one moved to the right too. Two people talking into one phone are both on the right.
+  - The server says who sent each message in every room. Only a public share link of a room of one still leaves the name and photo out.
+  - The chat list shows the viewer's own photo on a room of one.
+  - Removed: the 19 animal pictures, their assignment per voice, and the fields they travelled in (`speakerAvatarSeed`, `speakerAvatarIndex`, `latestSpeaker*`). Old messages keep them in their stored metadata, unread.
+  - A message said before anybody else came to the room gets no "읽음": nobody was there to read it.
+- `2026-12-30-royce-room-push-words` | Owner: "방금 보이스톡 초대장 나간 거 같은데 … 이거 무슨 이유야? 꺼야돼". Nothing had gone out to the members: at 13:49 a new member walked into Royce's room from the voice tab, and the push that goes to Royce alone said "○○님이 보이스톡을 시작했어요", which reads like an invitation to everybody. It now says "내 보이스룸 / ○○님이 들어왔어요" (15 languages). Also, when the server cannot tell which kind of room a call started in, it tells nobody, instead of treating Royce's room as an ordinary one.

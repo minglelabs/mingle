@@ -233,7 +233,9 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
     listIdentities: (room) => listIdentities(config, room),
   }).catch((error) => console.warn("[voice] reconcile_failed", error));
 
-  const stage = await findStage(conversationId).catch(() => null);
+  // Not knowing is not "no stage": in Royce's room that would tell every member.
+  let stageKnown = true;
+  const stage = await findStage(conversationId).catch(() => { stageKnown = false; return null; });
   let joined;
   try {
     joined = await joinVoiceCall(store, { channelId: conversationId, userId: member.userId, lang, interpretOn, ...(stage ? { stage } : {}) });
@@ -251,7 +253,7 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
   // Royce's room is always open: a call starting there is nobody's
   // news, so no message and no push either.
   const duoCall = created ? await isDuoCallRoom(conversationId) : false;
-  if (created && !duoCall && !stage?.alwaysOn) {
+  if (created && !duoCall && stageKnown && !stage?.alwaysOn) {
     // Everyone else in the room gets a voice talk push; tapping it opens the
     // room, where the panel offers Join or Decline.
     const sessionKey = member.sessionKey;

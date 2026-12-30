@@ -56,6 +56,8 @@ export type PushMessage = {
   actorImage?: string | null;
   /** conversation_message only: a second push for a message not opened yet; the title says who is waiting. */
   reminder?: boolean;
+  /** voice_call_started only: a guest came into the recipient's own always-open room; nobody else is told. */
+  ownRoomVisit?: boolean;
 };
 
 type PushSendResult = {
@@ -226,6 +228,27 @@ const VOICE_CALL_STARTED_PUSH_COPY: Record<LegalDocumentLocale, { title: string;
   vi: { title: "Cuộc gọi thoại", body: "{name} đã bắt đầu cuộc gọi thoại" },
 };
 
+// The same push to the host of the always-open room, when a guest comes in. It
+// goes to the host alone, and in the words above it read as an invitation sent
+// to everybody (owner, 2026-12-30: "보이스톡 초대장 나간 거 같은데").
+const OWN_VOICE_ROOM_VISIT_PUSH_COPY: Record<LegalDocumentLocale, { title: string; body: string }> = {
+  ko: { title: "내 보이스룸", body: "{name}님이 들어왔어요" },
+  en: { title: "Your voice room", body: "{name} came in" },
+  ja: { title: "あなたのボイスルーム", body: "{name}さんが入室しました" },
+  "zh-CN": { title: "我的语音房", body: "{name}进来了" },
+  "zh-TW": { title: "我的語音房", body: "{name}進來了" },
+  fr: { title: "Votre salon vocal", body: "{name} est entré(e)" },
+  de: { title: "Dein Sprachraum", body: "{name} ist hereingekommen" },
+  es: { title: "Tu sala de voz", body: "{name} ha entrado" },
+  pt: { title: "Sua sala de voz", body: "{name} entrou" },
+  it: { title: "La tua stanza vocale", body: "{name} è entrato/a" },
+  ru: { title: "Ваша голосовая комната", body: "{name} теперь в комнате" },
+  ar: { title: "غرفتك الصوتية", body: "دخل {name}" },
+  hi: { title: "आपका वॉइस रूम", body: "{name} अंदर आए" },
+  th: { title: "ห้องเสียงของคุณ", body: "{name} เข้ามาแล้ว" },
+  vi: { title: "Phòng thoại của bạn", body: "{name} đã vào phòng" },
+};
+
 // `conversation_join_request` (to the room's members) and
 // `conversation_join_accepted` (to the person who asked), in the 15 primary UI
 // languages. `{name}` is the person as shown, `{room}` the room's title.
@@ -288,7 +311,7 @@ export function resolvePushCopy(message: PushMessage): { title: string; body: st
   }
   if (message.type === "voice_call_started") {
     const locale = resolveLegalDocumentLocale(resolveSupportedLocaleTag(message.recipientLanguage.trim()) ?? "en");
-    const copy = VOICE_CALL_STARTED_PUSH_COPY[locale];
+    const copy = (message.ownRoomVisit ? OWN_VOICE_ROOM_VISIT_PUSH_COPY : VOICE_CALL_STARTED_PUSH_COPY)[locale];
     return { title: copy.title, body: copy.body.replace("{name}", label) };
   }
   if (message.type === "operator_inbox_message") {
@@ -906,6 +929,8 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
   inviteId?: string;
   /** Royce, told of a guest in Royce's own room: also after leaving it from its menu. */
   evenIfLeft?: boolean;
+  /** Royce again: said as a guest coming in, not as a voice talk that started. */
+  ownRoomVisit?: boolean;
 }): Promise<void> {
   if (!readApnsConfig() && !readFcmConfig()) return;
   const memberUserIds = args.memberUserIds.filter((userId) => userId.trim() && userId !== args.starterUserId);
@@ -934,6 +959,7 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
       conversationId: args.channelId,
       navigationUrl: `/${roomLocale}/conversations?conversation=${encodeURIComponent(args.channelId)}`,
       collapseKey: `voice-call-${args.callId}`,
+      ...(args.ownRoomVisit ? { ownRoomVisit: true } : {}),
     };
   });
 }

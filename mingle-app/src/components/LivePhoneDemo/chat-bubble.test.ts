@@ -24,17 +24,6 @@ describe('ChatBubble', () => {
     expect(html).not.toContain('번역 대기')
     expect(html).not.toContain('data-translation-pending-label')
   })
-  it('shows the spoken language as a small flag at the bottom-left of the avatar', () => {
-    const render = (originalLang: string) => renderToStaticMarkup(createElement(ChatBubble, {
-      utterance: { id: 'flagged', originalText: 'こんにちは', originalLang, targetLanguages: ['ja', 'ko'], translations: {} },
-      uiLocale: 'ko', preferredDisplayLanguage: 'ko', defaultDisplayLanguage: 'ko', bubbleDisplayMode: 'collapsed',
-    }))
-    const html = render('ja')
-    expect(html).toContain('data-speaker-avatar-flag="ja"')
-    expect(html).toMatch(/data-speaker-avatar-flag="ja"[^>]*-bottom-\[3px\] -start-\[3px\]/)
-    // A language without a flag of its own shows none.
-    expect(render('unknown')).not.toContain('data-speaker-avatar-flag')
-  })
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -51,6 +40,8 @@ describe('ChatBubble', () => {
           originalText: 'Original message',
           originalLang: 'en',
           translations: {},
+          speakerUserId: 'user-b',
+          speakerImage: '/face.jpg',
           createdAtMs: new Date('2026-03-11T12:58:00+09:00').getTime(),
         },
         uiLocale: 'en',
@@ -105,7 +96,7 @@ describe('ChatBubble', () => {
     expect(html).toContain('items-start self-start text-start text-[10px] font-medium')
     expect(html).not.toContain('items-end self-end text-end')
     expect(html).toContain('max-width:100%')
-    expect(html).toContain('px-2.5 py-1')
+    expect(html).toContain('px-2.5 pt-0.5 pb-1')
     expect(html).not.toContain('px-3.5 py-2')
     expect(html).not.toContain('data-original-bubble-tail')
     expect(html).not.toContain('border-bottom-left-radius:1px')
@@ -145,6 +136,7 @@ describe('ChatBubble', () => {
       createElement(ChatBubble, {
         utterance: {
           id: 'u-expanded-default',
+          speakerUserId: 'user-b',
           originalText: 'Original message',
           originalLang: 'en',
           targetLanguages: ['ko', 'ja'],
@@ -172,7 +164,7 @@ describe('ChatBubble', () => {
     expect(html).toContain('me-1.5 inline-flex align-middle')
     expect(html).toContain('py-0.5')
     expect(html).toContain('max-width:100%')
-    expect(html).toContain('px-2 py-1')
+    expect(html).toContain('px-2 pt-0.5 pb-1')
     expect(html).not.toContain('shrink-0 pt-0.5')
     expect(html).not.toContain('rotate-90')
     expect(html).not.toContain('>EN<')
@@ -337,6 +329,7 @@ describe('ChatBubble', () => {
       createElement(ChatBubble, {
         utterance: {
           id: 'u-2',
+          speakerUserId: 'user-b',
           originalText: 'Original message',
           originalLang: 'en',
           targetLanguages: ['ko'],
@@ -411,6 +404,7 @@ describe('ChatBubble', () => {
       createElement(ChatBubble, {
         utterance: {
           id: 'u-final',
+          speakerUserId: 'user-b',
           originalText: 'Original message',
           originalLang: 'en',
           targetLanguages: ['ko'],
@@ -441,6 +435,7 @@ describe('ChatBubble', () => {
       createElement(ChatBubble, {
         utterance: {
           id: 'u-saved',
+          speakerUserId: 'user-b',
           originalText: 'Saved original',
           originalLang: 'en',
           translations: {
@@ -579,23 +574,28 @@ describe('ChatBubble', () => {
     )
   })
 
-  it('renders the avatar unaffected when speakerUserId/viewerUserId are simply absent', () => {
-    const html = renderToStaticMarkup(
-      createElement(ChatBubble, {
-        utterance: {
-          id: 'u-no-account',
-          originalText: 'No account info',
-          originalLang: 'en',
-          translations: {},
-        },
-        uiLocale: 'en',
-      }),
-    )
+  it('puts a message with no account id on the right like any own message: a room of one, or not known yet', () => {
+    for (const viewerUserId of ['user-a', undefined]) {
+      const html = renderToStaticMarkup(
+        createElement(ChatBubble, {
+          utterance: {
+            id: 'u-no-account',
+            speaker: '2',
+            originalText: 'No account info',
+            originalLang: 'en',
+            translations: {},
+          },
+          uiLocale: 'en',
+          viewerUserId,
+        }),
+      )
 
-    expect(html).not.toContain('justify-end')
-    expect(html.indexOf('data-speaker-avatar-column')).toBeLessThan(
-      html.indexOf('data-chat-message-bubble-stack'),
-    )
+      expect(html).toContain('justify-end')
+      expect(html).toContain('data-chat-bubble-own-meta="true"')
+      expect(html).toContain('bg-amber-50/80')
+      expect(html).not.toContain('data-speaker-avatar-column')
+      expect(html).not.toContain('/avatars/')
+    }
   })
 
   it('right-aligns own messages without an avatar and puts the time beside the bubble', () => {
@@ -729,22 +729,6 @@ describe('ChatBubble', () => {
     )
 
     expect(html).not.toContain('/avatars/animals/')
-  })
-
-  it('keeps the animal avatar for a true solo-room turn with no speakerUserId', () => {
-    const html = renderToStaticMarkup(
-      createElement(ChatBubble, {
-        utterance: {
-          id: 'u-solo-diarized',
-          originalText: 'Hi there',
-          originalLang: 'en',
-          translations: {},
-        },
-        uiLocale: 'en',
-      }),
-    )
-
-    expect(html).toContain('/avatars/animals/')
   })
 
   it('keeps counterpart avatar profile action while own messages render no avatar', () => {

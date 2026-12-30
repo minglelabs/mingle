@@ -19,7 +19,6 @@ import { keptDateTimeFormat } from "@/lib/kept-intl-format";
 import { createSpacedRefresh } from "@/lib/spaced-refresh";
 import { RoomMemberFace, RoomMemberPhotoCluster } from "@/components/room-member-photos";
 import { NATIVE_CONVERSATION_SHARE_EVENT } from "@/lib/native-conversation-share-overlay";
-import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   forwardRef,
@@ -135,7 +134,6 @@ import {
   buildConversationHistoryState,
   calculateConversationRowTooltipPosForRect,
   compareConversationRecency,
-  CONVERSATION_AVATAR_IMAGE_STYLE,
   CONVERSATION_LIST_SORT_MODES,
   isConversationListSortMode,
   sortConversationsForDisplay,
@@ -256,7 +254,7 @@ import { useIsPostingFeedSupported } from "@/components/feed/use-posting-feed-gu
 import { useUnreadNotifications } from "@/components/notifications/use-unread-notifications";
 import { notifiedPostHref } from "@/lib/feed-routes";
 import { requestProfileBasics } from "@/lib/profile-basics";
-import { feedCopy } from "@/i18n/feed-copy";import { getSpeakerAvatar } from "@/components/LivePhoneDemo/speaker-avatar";
+import { feedCopy } from "@/i18n/feed-copy";
 import { exploreHref } from "@/lib/home-routes";
 import { buildNativeAwareTabPath, clearTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
 import { displayRoomTitle, ROYCE_ROOM_TITLE } from "@/lib/royce-room-title";
@@ -391,15 +389,14 @@ interface ConversationItem {
   unreadMessageLabel: string;
   status: "active" | "paused";
   statusLabel: string;
-  avatarSrc: string;
-  avatarAlt: string;
   /** An open chat (anyone can find and join it): marked in the list, next to the private chats. */
   isOpenChat: boolean;
   openChatLabel: string;
   // Real counterpart photo(s) for the room, in join order. Empty for solo
-  // rooms (no other real member yet), which keep using avatarSrc/avatarAlt
-  // (the generated diarization avatar) instead.
+  // rooms (no other real member yet), which show the viewer's own photo.
   otherMembers: ConversationChannelOtherMember[];
+  /** A room of one: the viewer, whose photo it shows. */
+  viewerMember: ConversationChannelOtherMember | null;
   // Account label shown next to the title (a room with a HashChat-run member
   // reads "운영 계정"); the title itself is a renamable plain string.
   titleAccountBadge: AccountBadgeKind | null;
@@ -1088,14 +1085,6 @@ function mapConversationSummaryToItem(
     locale,
   );
   const latestMessageAt = interimPreview?.createdAt.trim() || conversation.latestMessageAt || conversation.createdAt;
-  const latestSpeaker = interimPreview?.speaker?.trim() || conversation.latestSpeaker || null;
-  const latestSpeakerAvatarSeed = interimPreview?.speakerAvatarSeed?.trim()
-    || conversation.latestSpeakerAvatarSeed
-    || null;
-  const latestSpeakerAvatarIndex = typeof interimPreview?.speakerAvatarIndex === "number"
-    && Number.isInteger(interimPreview.speakerAvatarIndex)
-    ? interimPreview.speakerAvatarIndex
-    : conversation.latestSpeakerAvatarIndex ?? null;
   const statusLabel = conversation.status === "active"
     ? labels.activeStatusLabel
     : "";
@@ -1116,11 +1105,6 @@ function mapConversationSummaryToItem(
   // limit. Keep the list-row preview compact; the room picker and translation
   // pipeline still receive the complete union.
   const languageCodes = selectedLanguages.slice(0, 5);
-  const avatar = getSpeakerAvatar(
-    latestSpeaker || conversation.sessionKey,
-    latestSpeakerAvatarSeed || conversation.id,
-    latestSpeakerAvatarIndex ?? undefined,
-  );
 
   return {
     id: conversation.id,
@@ -1136,11 +1120,10 @@ function mapConversationSummaryToItem(
     unreadMessageLabel: labels.unreadMessagesLabel || "Unread messages",
     status: conversation.status,
     statusLabel,
-    avatarSrc: avatar.src,
     isOpenChat: isOpenChatConversation(conversation),
     openChatLabel: resolveOpenChatLabel(locale),
-    avatarAlt: `${title} ${avatar.name} avatar`,
     otherMembers: conversation.otherMembers,
+    viewerMember: conversation.viewerMember ?? null,
     titleAccountBadge: resolveRoomAccountBadge(conversation.otherMembers),
     titleAccountBadgeLocale: locale,
     isBlockedCounterpart: conversation.isBlockedCounterpart,
@@ -1385,21 +1368,14 @@ function isAccountBadgeTarget(target: EventTarget | null): boolean {
 function ConversationRoomAvatar({ item }: { item: ConversationItem }) {
   const otherMembers = item.otherMembers;
 
-  // Solo room (no other real member yet, or a legacy/demo session): keep the
-  // existing generated per-speaker-turn avatar.
+  // A room of one shows its owner: the viewer's own photo, or the same
+  // placeholder as anybody without one.
   if (otherMembers.length === 0) {
     return (
       <div className="rounded-full bg-gradient-to-br from-rose-50 via-white to-amber-50 p-0.5 shadow-sm ring-1 ring-black/5">
-        <Image
-          src={item.avatarSrc}
-          alt={item.avatarAlt}
-          className="h-14 w-14 rounded-full bg-white object-cover"
-          width={56}
-          height={56}
-          draggable={false}
-          style={CONVERSATION_AVATAR_IMAGE_STYLE}
-          unoptimized
-        />
+        <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-gray-100">
+          <RoomMemberFace member={item.viewerMember ?? { userId: "", image: null }} size={56} iconSize={28} alt={item.title} />
+        </div>
       </div>
     );
   }
@@ -3692,20 +3668,9 @@ export default function ConversationList({
     if (!normalizedPreview) return;
     const normalizedCreatedAt = payload.createdAt.trim();
     if (!normalizedCreatedAt) return;
-    const normalizedSpeaker = payload.speaker?.trim() || undefined;
-    const normalizedSpeakerAvatarSeed = payload.speakerAvatarSeed?.trim() || undefined;
-    const normalizedSpeakerAvatarIndex = typeof payload.speakerAvatarIndex === "number"
-      && Number.isInteger(payload.speakerAvatarIndex)
-      ? payload.speakerAvatarIndex
-      : undefined;
     const nextPreview: LatestUtterancePayload = {
       preview: normalizedPreview,
       createdAt: normalizedCreatedAt,
-      ...(normalizedSpeaker ? { speaker: normalizedSpeaker } : {}),
-      ...(normalizedSpeakerAvatarSeed ? { speakerAvatarSeed: normalizedSpeakerAvatarSeed } : {}),
-      ...(typeof normalizedSpeakerAvatarIndex === "number"
-        ? { speakerAvatarIndex: normalizedSpeakerAvatarIndex }
-        : {}),
     };
 
     setConversationInterimPreviews((current) => {
@@ -3713,9 +3678,6 @@ export default function ConversationList({
       if (
         previous?.preview === nextPreview.preview
         && previous.createdAt === nextPreview.createdAt
-        && previous.speaker === nextPreview.speaker
-        && previous.speakerAvatarSeed === nextPreview.speakerAvatarSeed
-        && previous.speakerAvatarIndex === nextPreview.speakerAvatarIndex
       ) {
         return current;
       }
@@ -3751,13 +3713,6 @@ export default function ConversationList({
         ...conversation,
         latestMessagePreview: normalizedPreview,
         latestMessageAt: normalizedCreatedAt,
-        latestSpeaker: payload.speaker?.trim() || conversation.latestSpeaker || null,
-        latestSpeakerAvatarSeed:
-          payload.speakerAvatarSeed?.trim() || conversation.latestSpeakerAvatarSeed || null,
-        latestSpeakerAvatarIndex:
-          typeof payload.speakerAvatarIndex === "number" && Number.isInteger(payload.speakerAvatarIndex)
-            ? payload.speakerAvatarIndex
-            : conversation.latestSpeakerAvatarIndex ?? null,
         ...(isActiveConversation && isNewUtterance ? { unreadMessageCount: 0 } : {}),
       };
     }).sort(compareConversationRecency));

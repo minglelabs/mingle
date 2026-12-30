@@ -34,6 +34,8 @@ describe('message read receipts', () => {
     expect(resolveMessageReadMark({ ...mine, senderUserId: 'a', members: room(1500) })).toBeNull()
     // The other person left: nobody to read it.
     expect(resolveMessageReadMark({ ...mine, members: room(1500).slice(0, 1) })).toBeNull()
+    // Said before the other person came: nobody was there to read it.
+    expect(resolveMessageReadMark({ ...mine, members: room(1500).map((member, i) => i ? { ...member, joinedAtMs: mine.createdAtMs + 1 } : member) })).toBeNull()
   })
 
   it('adds how many in a group, on every message', () => {

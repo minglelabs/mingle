@@ -25,7 +25,7 @@ import { GET } from "@/app/api/conversations/[conversationId]/voice/route";
 import { POST as TOKEN } from "@/app/api/conversations/[conversationId]/voice/token/route";
 import { POST as LEAVE } from "@/app/api/conversations/[conversationId]/voice/leave/route";
 import { POST as INVITE } from "@/app/api/conversations/[conversationId]/voice/invite/route";
-import { resetVoiceReadReconcileForTests, setVoiceCallAnnouncerForTests, setVoiceStoreForTests } from "@/server/api/controllers/shared/voice-call-controller";
+import { resetVoiceReadReconcileForTests, setVoiceCallAnnouncerForTests, setVoiceStageForTests, setVoiceStoreForTests } from "@/server/api/controllers/shared/voice-call-controller";
 import { after } from "next/server";
 import { createMemoryVoiceStore } from "@/server/voice/memory-voice-store";
 import { verifyHs256 } from "@/server/voice/livekit-auth";
@@ -52,6 +52,7 @@ describe("/api/conversations/[conversationId]/voice routes", () => {
     store = createMemoryVoiceStore();
     // LiveKit cannot be asked in tests: null means "unknown", so nobody is dropped.
     setVoiceStoreForTests(store, async () => null);
+    setVoiceStageForTests({ findStage: async () => null });
     process.env.LIVEKIT_URL = "wss://voice.example.test";
     process.env.LIVEKIT_API_KEY = "APItestkey";
     process.env.LIVEKIT_API_SECRET = "test-secret-value-0123456789";
@@ -79,6 +80,15 @@ describe("/api/conversations/[conversationId]/voice routes", () => {
 
     const status = await (await GET(new NextRequest("http://localhost/x"), params)).json();
     expect(status.call.id).toBe(body.call.id);
+  });
+
+  it("tells nobody when it cannot see what kind of room it is: Royce's room has members who must not hear", async () => {
+    const announce = vi.fn().mockResolvedValue(undefined);
+    setVoiceCallAnnouncerForTests(announce);
+    setVoiceStageForTests({ findStage: async () => { throw new Error("db"); } });
+    expect((await TOKEN(tokenRequest({ lang: "ko" }), params)).status).toBe(200);
+    for (const [task] of vi.mocked(after).mock.calls) await (task as () => Promise<void>)().catch(() => undefined);
+    expect(announce).not.toHaveBeenCalled();
   });
 
   it("leaves one 'started a voice talk' message in the room when a call starts, none when someone joins it", async () => {

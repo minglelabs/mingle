@@ -44,7 +44,6 @@ import { isSameDeletedMessageContent, type DeletedMessageContent } from '@/lib/d
 import type { MessageReplyReference } from '@/lib/message-reply'
 import { resolveLivePhoneDemoCopyActionCopy } from './live-phone-demo.copy-actions'
 import { resolveLivePhoneDemoTtsActionCopy } from './live-phone-demo.tts-actions'
-import { getSpeakerAvatar } from './speaker-avatar'
 import {
   DEFAULT_BUBBLE_DISPLAY_MODE,
   type LivePhoneDemoBubbleDisplayMode,
@@ -196,8 +195,6 @@ export interface Utterance {
   voiceCaption?: true
   id: string
   speaker?: string
-  speakerAvatarSeed?: string
-  speakerAvatarIndex?: number
   // The real sender name for a shared-room message. This is deliberately
   // separate from `speaker`, which is a solo-room diarization label.
   speakerName?: string | null
@@ -959,33 +956,21 @@ function ChatBubble({
   const hashRushMessage = isRecalled ? null : normalizeHashRushMessage(utterance.hashRush)
   // A card (a call or a game that started), not text: no language row, no controls.
   const announcementCard = !!voiceCallMessage || !!hashRushMessage
-  const isOwnMessage = Boolean(
-    viewerUserId && utterance.speakerUserId && utterance.speakerUserId === viewerUserId,
-  )
-  // A real, identified account only exists once speakerUserId is populated
-  // — the server only sets it once the room has 2+ real members, so this
-  // doubles as "is this a shared-room bubble" without a separate prop.
-  const isSharedRoomMember = Boolean(utterance.speakerUserId)
-  const isCounterpartMessage = isSharedRoomMember && !isOwnMessage
-  const canOpenSpeakerProfile = isSharedRoomMember && typeof onOpenProfile === 'function'
+  // One rule for every room, a room of one included (owner, 2026-12-30): mine
+  // on the right, somebody else's on the left with their photo. A row without
+  // an account id was made on this device, before the account was known.
+  const isOwnMessage = !utterance.speakerUserId || utterance.speakerUserId === viewerUserId
+  const isCounterpartMessage = !isOwnMessage
+  const canOpenSpeakerProfile = isCounterpartMessage && typeof onOpenProfile === 'function'
   const speakerName = utterance.speakerName?.trim() || ''
-  // Labels the sender's NAME, so it follows the same shared-room gate.
-  const speakerBadge = isSharedRoomMember ? readAccountBadgeKind(utterance.speakerBadge) : null
+  const speakerBadge = isCounterpartMessage ? readAccountBadgeKind(utterance.speakerBadge) : null
   const displayLanguageResolver = createDisplayLanguageResolver(utterance, languageOrder)
   const displayLanguageKey = displayLanguageResolver.keyOf
   const originalDisplayLanguage = displayLanguageResolver.originalLanguage
   const originalDisplayText = resolveOriginalDisplayText(utterance)
   const flag = getSttLanguageFlag(originalDisplayLanguage)
   const speakerCountry = normalizeNationalityCountry(utterance.speakerCountry)
-  // Only a voice with no account behind it (a solo session's diarized speaker)
-  // keeps the language it spoke in; an account shows its nationality or nothing.
-  const avatarFlagLanguage = utterance.speakerUserId ? null : originalDisplayLanguage
   const originalLanguageBadgeLabel = getOriginalLanguageBadgeLabel(originalDisplayLanguage)
-  const avatar = getSpeakerAvatar(
-    utterance.speaker,
-    utterance.speakerAvatarSeed,
-    utterance.speakerAvatarIndex,
-  )
   const speakerLabel = (utterance.speaker || '').trim() || 'speaker'
   const copyActionCopy = resolveLivePhoneDemoCopyActionCopy(uiLocale)
   const ttsActionCopy = resolveLivePhoneDemoTtsActionCopy(uiLocale)
@@ -1351,8 +1336,7 @@ function ChatBubble({
   // of the text: the same place as the expanded rows and the own bubbles.
   const headerSpeakerName = isGroupContinuation ? '' : speakerName
   const headerSpeakerBadge = isGroupContinuation ? null : speakerBadge
-  const shouldShowSpeakerHeader = !isOwnMessage
-    && isSharedRoomMember
+  const shouldShowSpeakerHeader = isCounterpartMessage
     && (Boolean(headerSpeakerName) || Boolean(headerSpeakerBadge))
   const speakerHeader = shouldShowSpeakerHeader ? (
     <div
@@ -1384,22 +1368,11 @@ function ChatBubble({
       height={32}
       unoptimized
     />
-  ) : isSharedRoomMember ? (
-    // A real shared-room member with no uploaded photo gets a neutral
-    // placeholder, never the generated animal avatar — that system is for
-    // solo-session speaker diarization, not real account identity.
+  ) : (
+    // No uploaded photo: a neutral placeholder.
     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100">
       <UserRound size={18} className="text-gray-400" aria-hidden="true" />
     </div>
-  ) : (
-    <Image
-      src={avatar.src}
-      alt={speakerLabel}
-      className="h-8 w-8 rounded-full bg-white object-cover"
-      width={32}
-      height={32}
-      unoptimized
-    />
   )
 
   const avatarColumn = isGroupContinuation ? (
@@ -1424,17 +1397,14 @@ function ChatBubble({
         ) : (
           avatarImage
         )}
-        {!announcementCard && (speakerCountry || (avatarFlagLanguage && getSttLanguageFlag(avatarFlagLanguage) !== '🌐')) ? (
-          // The sender's 국적, small at the avatar's bottom-left (for a voice
-          // with no account, the language it spoke in).
+        {!announcementCard && speakerCountry ? (
+          // The sender's 국적, small at the avatar's bottom-left.
           <span
             aria-hidden="true"
-            data-speaker-avatar-flag={speakerCountry ?? avatarFlagLanguage ?? undefined}
+            data-speaker-avatar-flag={speakerCountry}
             className="pointer-events-none absolute -bottom-[3px] -start-[3px] flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-white px-[1px] ring-1 ring-gray-200"
           >
-            {speakerCountry
-              ? <FlagEmoji emoji={countryFlagEmoji(speakerCountry)} className="text-[9px] leading-none" />
-              : <LanguageFlag language={avatarFlagLanguage ?? ''} className="text-[9px] leading-none" />}
+            <FlagEmoji emoji={countryFlagEmoji(speakerCountry)} className="text-[9px] leading-none" />
           </span>
         ) : null}
       </div>
@@ -1580,7 +1550,7 @@ function ChatBubble({
     </AnimatePresence>
   )
 
-  // Own and other/animal bubbles share one meta column (read mark over the
+  // Own and other bubbles share one meta column (read mark over the
   // time). Own messages sit at the right edge, so the
   // column hugs the bubble on its right; others hug it on the left.
   const bubbleTimestamp = hasTimestamp ? (
@@ -1681,7 +1651,6 @@ function ChatBubble({
   const bubbleContent = isOwnMessage
     ? <>{messageColumn}</>
     : <>{avatarColumn}{messageColumn}</>
-  // A solo-era turn carries no speakerUserId (see isOwnMessage), whoever sent it, so the server's own flag decides there.
   // A call's or game's card is not somebody's words to take back.
   const canRecall = !isDraft && !isRecalled && !announcementCard && (utterance.sentByViewer === true || isOwnMessage)
   // Photos carry no text of their own to translate again.
@@ -1741,8 +1710,6 @@ function chatBubbleAreEqual(prev: ChatBubbleProps, next: ChatBubbleProps): boole
     if (pu.image !== nu.image) return false
     if (pu.voiceMessage?.messageId !== nu.voiceMessage?.messageId || pu.voiceMessage?.transcribing !== nu.voiceMessage?.transcribing) return false
     if (pu.speaker !== nu.speaker) return false
-    if (pu.speakerAvatarSeed !== nu.speakerAvatarSeed) return false
-    if (pu.speakerAvatarIndex !== nu.speakerAvatarIndex) return false
     if (pu.speakerName !== nu.speakerName) return false
     if (pu.recalled !== nu.recalled || !isSameDeletedMessageContent(pu.deletedContent, nu.deletedContent)) return false
     if (pu.sentByViewer !== nu.sentByViewer) return false

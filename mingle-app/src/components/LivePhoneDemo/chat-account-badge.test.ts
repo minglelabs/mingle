@@ -31,7 +31,6 @@ function counterpartUtterance(overrides: Partial<Utterance> = {}): Utterance {
     speakerUserId: 'op',
     speakerName: 'Mina',
     speaker: 'Speaker 1',
-    speakerAvatarSeed: 'seed-op',
     ...overrides,
   }
 }

@@ -60,7 +60,6 @@ import {
   type MingleClientReleaseVariant,
   type MingleBehaviorProfile,
 } from '@/lib/client-behavior-profile'
-import { assignSpeakerAvatarIndex, getSpeakerAvatar } from './speaker-avatar'
 import {
   DEFAULT_SONIOX_ENDPOINT_MAX_DELAY_MS,
   DEFAULT_SONIOX_ENDPOINT_TUNING_STEP,
@@ -173,21 +172,6 @@ const HYDRATION_ORDER_DIAGNOSTIC_DEDUPE_LIMIT = 200
 // are worth retrying; retrying the rest risks duplicate analytics rows.
 export function resolveLogClientEventMaxAttempts(clientMessageId: string | undefined | null): number {
   return clientMessageId ? LOG_CLIENT_EVENT_MAX_ATTEMPTS : 1
-}
-
-// When a locally finalized turn is later reconciled with the server's final text, prefer
-// the avatar already shown to the user over the payload's (freshly assigned) avatar so the
-// turn doesn't visually reopen under a different animal.
-export function resolveReconciledSpeakerAvatar(input: {
-  reusedSpeakerAvatarSeed?: string
-  reusedSpeakerAvatarIndex?: number
-  fallbackSpeakerAvatarSeed?: string
-  fallbackSpeakerAvatarIndex?: number
-}): { speakerAvatarSeed?: string; speakerAvatarIndex?: number } {
-  return {
-    speakerAvatarSeed: input.reusedSpeakerAvatarSeed ?? input.fallbackSpeakerAvatarSeed,
-    speakerAvatarIndex: input.reusedSpeakerAvatarIndex ?? input.fallbackSpeakerAvatarIndex,
-  }
 }
 
 function sleep(ms: number): Promise<void> {
@@ -1241,12 +1225,6 @@ export function normalizeConversationHydrationUtterances(
               ? { serverPersistedAtMs: record.serverPersistedAtMs } : {}),
           } : {}),
         ...(typeof record.speaker === 'string' && record.speaker.trim() ? { speaker: record.speaker.trim() } : {}),
-        ...(typeof record.speakerAvatarSeed === 'string' && record.speakerAvatarSeed.trim()
-          ? { speakerAvatarSeed: record.speakerAvatarSeed.trim() }
-          : {}),
-        ...(typeof record.speakerAvatarIndex === 'number'
-          ? { speakerAvatarIndex: record.speakerAvatarIndex }
-          : {}),
         ...(typeof record.speakerName === 'string' && record.speakerName.trim()
           ? { speakerName: record.speakerName.trim() }
           : {}),
@@ -1567,8 +1545,6 @@ export function parseSttTranscriptMessage(
 
 export interface BuildFinalizedUtterancePayloadInput {
   speaker?: string
-  speakerAvatarSeed?: string
-  speakerAvatarIndex?: number
   // The viewer's own real account id — a locally-produced utterance is
   // always "mine" by definition, so this is stamped at creation time rather
   // than waiting on a server round trip.
@@ -1637,8 +1613,6 @@ export function buildFinalizedUtterancePayload(
   const utterance: Utterance = {
     id: utteranceId,
     speaker: (input.speaker || '').trim() || 'unknown',
-    ...(input.speakerAvatarSeed?.trim() ? { speakerAvatarSeed: input.speakerAvatarSeed.trim() } : {}),
-    ...(typeof input.speakerAvatarIndex === 'number' ? { speakerAvatarIndex: input.speakerAvatarIndex } : {}),
     ...(input.speakerUserId ? { speakerUserId: input.speakerUserId } : {}),
     ...(input.speakerImage ? { speakerImage: input.speakerImage } : {}),
     originalText: text,
@@ -1733,8 +1707,6 @@ interface LocalFinalizeResult {
   lang: string
   currentTurnPreviousState: CurrentTurnPreviousStatePayload | null
   speaker: string
-  speakerAvatarSeed?: string
-  speakerAvatarIndex?: number
 }
 
 interface PendingSpeakerTurn {
@@ -1742,8 +1714,6 @@ interface PendingSpeakerTurn {
   utteranceSerial: number
   createdAtMs: number
   speaker: string
-  speakerAvatarSeed: string
-  speakerAvatarIndex: number
   rawText: string
   text: string
   language: string
@@ -1761,8 +1731,6 @@ type PendingSpeakerTurnSnapshot = Pick<
   | 'utteranceId'
   | 'createdAtMs'
   | 'speaker'
-  | 'speakerAvatarSeed'
-  | 'speakerAvatarIndex'
   | 'language'
   | 'partialTranslations'
   | 'text'
@@ -1776,8 +1744,6 @@ function buildPendingSpeakerTurnSnapshots(
     utteranceId: turn.utteranceId,
     createdAtMs: turn.createdAtMs,
     speaker: turn.speaker,
-    speakerAvatarSeed: turn.speakerAvatarSeed,
-    speakerAvatarIndex: turn.speakerAvatarIndex,
     language: turn.language,
     partialTranslations: { ...turn.partialTranslations },
     text: turn.text,
@@ -1795,8 +1761,6 @@ function buildPendingSpeakerTurnSignature(
         turn.utteranceId,
         String(turn.createdAtMs),
         turn.speaker,
-        turn.speakerAvatarSeed,
-        String(turn.speakerAvatarIndex),
         turn.language,
         Object.entries(turn.partialTranslations)
           .sort(([left], [right]) => left.localeCompare(right))
@@ -1841,7 +1805,7 @@ function reservePendingSpeakerTurnIdentity(
 }
 
 export function buildLiveUtterance(input: {
-  pendingTurn: Pick<PendingSpeakerTurn, 'utteranceId' | 'createdAtMs' | 'speaker' | 'speakerAvatarSeed' | 'speakerAvatarIndex' | 'language'>
+  pendingTurn: Pick<PendingSpeakerTurn, 'utteranceId' | 'createdAtMs' | 'speaker' | 'language'>
     & Partial<Pick<PendingSpeakerTurn, 'originalDisplayText'>> | null
   partialTranscript: string
   partialLang?: string | null
@@ -1884,8 +1848,6 @@ export function buildLiveUtterance(input: {
   return {
     id: input.pendingTurn.utteranceId,
     speaker: input.pendingTurn.speaker,
-    speakerAvatarSeed: input.pendingTurn.speakerAvatarSeed,
-    speakerAvatarIndex: input.pendingTurn.speakerAvatarIndex,
     speakerUserId: input.viewerUserId,
     speakerImage: input.viewerImage,
     originalText: input.partialTranscript,
@@ -1917,7 +1879,7 @@ export function withBubbleTailFixedTranslations(
 }
 
 export function buildLiveUtterances(input: {
-  pendingTurns: Array<Pick<PendingSpeakerTurn, 'utteranceId' | 'createdAtMs' | 'speaker' | 'speakerAvatarSeed' | 'speakerAvatarIndex' | 'language' | 'text' | 'partialTranslations'>
+  pendingTurns: Array<Pick<PendingSpeakerTurn, 'utteranceId' | 'createdAtMs' | 'speaker' | 'language' | 'text' | 'partialTranslations'>
     & Partial<Pick<PendingSpeakerTurn, 'originalDisplayText'>>>
   languages: string[]
   viewerUserId?: string | null
@@ -2482,8 +2444,6 @@ function areUtterancesEqual(left: Utterance, right: Utterance): boolean {
     && isSameDeletedMessageContent(left.deletedContent, right.deletedContent)
     && left.sentByViewer === right.sentByViewer
     && left.speaker === right.speaker
-    && left.speakerAvatarSeed === right.speakerAvatarSeed
-    && left.speakerAvatarIndex === right.speakerAvatarIndex
     && left.speakerName === right.speakerName
     && left.speakerUserId === right.speakerUserId
     && left.speakerImage === right.speakerImage
@@ -2724,8 +2684,6 @@ export function toRecalledUtterance(utterance: Utterance): Utterance {
     originalLang: utterance.originalLang,
     translations: {},
     ...(utterance.speaker !== undefined ? { speaker: utterance.speaker } : {}),
-    ...(utterance.speakerAvatarSeed !== undefined ? { speakerAvatarSeed: utterance.speakerAvatarSeed } : {}),
-    ...(utterance.speakerAvatarIndex !== undefined ? { speakerAvatarIndex: utterance.speakerAvatarIndex } : {}),
     ...(utterance.speakerName !== undefined ? { speakerName: utterance.speakerName } : {}),
     ...(utterance.speakerUserId !== undefined ? { speakerUserId: utterance.speakerUserId } : {}),
     ...(utterance.speakerImage !== undefined ? { speakerImage: utterance.speakerImage } : {}),
@@ -3221,13 +3179,6 @@ interface ClientEventLogPayload {
   keepalive?: boolean
 }
 
-function createSpeakerAvatarSeed(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `avatar_${crypto.randomUUID().replace(/-/g, '')}`
-  }
-  return `avatar_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`
-}
-
 function buildClientContextPayload(usageSec: number): Record<string, unknown> {
   if (typeof window === 'undefined') {
     return { usageSec }
@@ -3355,12 +3306,6 @@ export default function useRealtimeSTT({
   const [volume, setVolume] = useState(0)
   const [usageSec, setUsageSec] = useState(0)
   const [messageCount, setMessageCount] = useState(0)
-  // Whether the server confirms this room has 2+ real members. Starts false
-  // (solo-room behavior) until the first hydration response lands, then
-  // gates whether locally produced utterances get stamped with the
-  // viewer's real account id/photo at all — a true solo room's diarized
-  // "speaker" turns must never be treated as the viewer's own account.
-  const [isSharedRoom, setIsSharedRoom] = useState(false)
   const [leaveNotices, setLeaveNotices] = useState<ConversationLeaveNotice[]>([])
   const [inviteNotices, setInviteNotices] = useState<ConversationInviteNotice[]>([])
   const [voiceTalkNotices, setVoiceTalkNotices] = useState<VoiceTalkNotice[]>([])
@@ -3374,8 +3319,6 @@ export default function useRealtimeSTT({
   // This flag distinguishes a cold empty room from a completed empty snapshot;
   // it must not block presentation of the local transcript.
   const [isInitialServerHydrationPending, setIsInitialServerHydrationPending] = useState(true)
-  const effectiveViewerUserId = isSharedRoom ? viewerUserId : null
-  const effectiveViewerImage = isSharedRoom ? viewerImage : null
   const outboxTrackingUserId = useMemo(() => getOrCreateTrackingUserId(), [])
   const trackingClientMessageOutboxOwnerIdentity = useMemo(() => buildClientMessageOutboxOwnerIdentity({
     trackingUserId: outboxTrackingUserId,
@@ -3542,8 +3485,6 @@ export default function useRealtimeSTT({
   const conversationClearSequenceRef = useRef(0)
   const recentFinalizedUtterancesRef = useRef<RecentFinalizedUtterance[]>([])
   const sessionKeyRef = useRef('')
-  const speakerAvatarSessionSeedRef = useRef('')
-  const speakerAvatarAssignmentsRef = useRef<Record<string, number>>({})
   const turnStartedAtRef = useRef<number | null>(null)
 
   const hasActiveSessionRef = useRef(false)
@@ -4085,9 +4026,6 @@ export default function useRealtimeSTT({
     if (!response.ok) return 'failed'
 
     const payload = await response.json() as ConversationHydrationPayload
-    if (payload.conversation) {
-      setIsSharedRoom(payload.conversation.isMultiMember === true)
-    }
     const nextLeaveNotices = normalizeConversationHydrationLeaveNotices(payload.leaveNotices)
     setLeaveNotices((current) => (
       areConversationLeaveNoticesEqual(current, nextLeaveNotices) ? current : nextLeaveNotices
@@ -4268,9 +4206,6 @@ export default function useRealtimeSTT({
       .then((payload) => {
         if (!payload) return false
 
-        if (payload.conversation) {
-          setIsSharedRoom(payload.conversation.isMultiMember === true)
-        }
         const nextLeaveNotices = normalizeConversationHydrationLeaveNotices(payload.leaveNotices)
         setLeaveNotices((current) => (
           areConversationLeaveNoticesEqual(current, nextLeaveNotices) ? current : nextLeaveNotices
@@ -4599,35 +4534,6 @@ export default function useRealtimeSTT({
     return resolved
   }, [sessionKeyOverride, storageNamespace])
 
-  const ensureSpeakerAvatarSessionSeed = useCallback(() => {
-    if (speakerAvatarSessionSeedRef.current) return speakerAvatarSessionSeedRef.current
-    const resolved = createSpeakerAvatarSeed()
-    speakerAvatarSessionSeedRef.current = resolved
-    return resolved
-  }, [])
-
-  const clearSpeakerAvatarSession = useCallback(() => {
-    speakerAvatarSessionSeedRef.current = ''
-    speakerAvatarAssignmentsRef.current = {}
-  }, [])
-
-  const ensureSpeakerAvatarAssignment = useCallback((rawSpeaker: string): {
-    speakerAvatarSeed: string
-    speakerAvatarIndex: number
-  } => {
-    const speakerAvatarSeed = ensureSpeakerAvatarSessionSeed()
-    const { speakerKey, avatarIndex } = assignSpeakerAvatarIndex(
-      rawSpeaker,
-      speakerAvatarAssignmentsRef.current,
-      speakerAvatarSeed,
-    )
-    speakerAvatarAssignmentsRef.current[speakerKey] = avatarIndex
-    return {
-      speakerAvatarSeed,
-      speakerAvatarIndex: avatarIndex,
-    }
-  }, [ensureSpeakerAvatarSessionSeed])
-
   useEffect(() => {
     ensureSessionKey()
   }, [ensureSessionKey])
@@ -4717,12 +4623,11 @@ export default function useRealtimeSTT({
     nativeSttSessionAuthoritativeRef.current = false
     stopFinalizeDedupRef.current = { utteranceId: '', expiresAt: 0 }
     turnStartedAtRef.current = null
-    clearSpeakerAvatarSession()
     cleanup()
     releaseCurrentNativeSttOwner()
     connectionStatusRef.current = 'idle'
     setConnectionStatus('idle')
-  }, [cleanup, clearConnectionErrorResetTimer, clearSpeakerAvatarSession, releaseCurrentNativeSttOwner, resolvePendingNativeStopAck])
+  }, [cleanup, clearConnectionErrorResetTimer, releaseCurrentNativeSttOwner, resolvePendingNativeStopAck])
 
   const scheduleConnectionErrorReset = useCallback(() => {
     clearConnectionErrorResetTimer()
@@ -4864,7 +4769,7 @@ export default function useRealtimeSTT({
       if (utterance.image || utterance.voiceMessage) continue
       if (excludeUtteranceId && utterance.id === excludeUtteranceId) continue
       // Only the viewer's own bubble can be the first half of their sentence.
-      if (isOtherSpeakerUtterance(utterance, effectiveViewerUserId)) continue
+      if (isOtherSpeakerUtterance(utterance, viewerUserId)) continue
       const occurredAtMs = inferUtteranceCreatedAtMs(utterance)
       if (occurredAtMs === null || occurredAtMs > now) continue
       const endedAtMs = utterance.id === lastFinished?.utteranceId ? lastFinished.finishedAtMs : occurredAtMs
@@ -4894,16 +4799,16 @@ export default function useRealtimeSTT({
 
     recentTurns.sort((a, b) => a.occurredAtMs - b.occurredAtMs)
     return recentTurns
-  }, [effectiveViewerUserId])
+  }, [viewerUserId])
 
   const buildConversationContextPayload = useCallback((excludeUtteranceId?: string): ConversationContextLinePayload[] => (
     buildConversationContextLines({
       utterances: utterancesRef.current,
-      viewerUserId: effectiveViewerUserId,
+      viewerUserId,
       excludeUtteranceId,
       nowMs: Date.now(),
     })
-  ), [effectiveViewerUserId])
+  ), [viewerUserId])
 
   // The previous bubble's last piece: what followed its last fixed part, or the
   // whole bubble when nothing in it was fixed. Only bubbles that ended recently.
@@ -4913,7 +4818,7 @@ export default function useRealtimeSTT({
     let previous: Utterance | null = null
     for (const utterance of utterancesRef.current) {
       if (utterance.image || utterance.voiceMessage || utterance.id === excludeUtteranceId || !utterance.originalText.trim()) continue
-      if (isOtherSpeakerUtterance(utterance, effectiveViewerUserId)) continue
+      if (isOtherSpeakerUtterance(utterance, viewerUserId)) continue
       const endedAtMs = utterance.id === lastFinished?.utteranceId
         ? lastFinished.finishedAtMs
         : inferUtteranceCreatedAtMs(utterance)
@@ -4948,7 +4853,7 @@ export default function useRealtimeSTT({
       ...(sourceLanguage ? { previousSourceLanguage: sourceLanguage } : {}),
       previousTranslations: pieceTranslations,
     }
-  }, [effectiveViewerUserId])
+  }, [viewerUserId])
 
   // ===== HTTP Translation via versioned API namespace =====
   const translateViaApi = useCallback(async (
@@ -5404,8 +5309,6 @@ export default function useRealtimeSTT({
     rawLang: string,
     options?: {
       speaker?: string
-      speakerAvatarSeed?: string
-      speakerAvatarIndex?: number
       partialTranslations?: Record<string, string>
       partialTranslationPriorities?: Map<string, TranslationPriority>
       utteranceId?: string
@@ -5435,10 +5338,8 @@ export default function useRealtimeSTT({
     )
     const localPayload = buildFinalizedUtterancePayload({
       speaker: options?.speaker,
-      speakerAvatarSeed: options?.speakerAvatarSeed,
-      speakerAvatarIndex: options?.speakerAvatarIndex,
-      speakerUserId: effectiveViewerUserId,
-      speakerImage: effectiveViewerImage,
+      speakerUserId: viewerUserId,
+      speakerImage: viewerImage,
       rawText,
       rawLanguage: rawLang,
       languages: targetLanguages,
@@ -5501,10 +5402,8 @@ export default function useRealtimeSTT({
       lang: localPayload.language,
       currentTurnPreviousState,
       speaker: localPayload.utterance.speaker || 'unknown',
-      speakerAvatarSeed: localPayload.utterance.speakerAvatarSeed,
-      speakerAvatarIndex: localPayload.utterance.speakerAvatarIndex,
     }
-  }, [bumpMessageCountForNewUtterance, getCurrentTargetLanguages, effectiveViewerUserId, effectiveViewerImage, remotePreviews])
+  }, [bumpMessageCountForNewUtterance, getCurrentTargetLanguages, viewerUserId, viewerImage, remotePreviews])
 
   const buildLocalFinalizeOptionsForSpeaker = useCallback((speaker: string, fallbackLanguage: string) => {
     const pendingTurn = pendingTurnsBySpeakerRef.current[speaker] || null
@@ -5515,8 +5414,6 @@ export default function useRealtimeSTT({
       pendingTurn,
       options: {
         speaker,
-        speakerAvatarSeed: pendingTurn?.speakerAvatarSeed,
-        speakerAvatarIndex: pendingTurn?.speakerAvatarIndex,
         partialTranslations: pendingTurn?.partialTranslations || {},
         partialTranslationPriorities: new Map(pendingTurn?.partialTranslationPriorities || []),
         utteranceId: pendingTurn?.utteranceId,
@@ -5549,8 +5446,6 @@ export default function useRealtimeSTT({
       sttDurationMs?: number
       reason?: string
       speaker?: string
-      speakerAvatarSeed?: string
-      speakerAvatarIndex?: number
       /** Recognizer labels of this turn, when the STT server sent its own final. */
       sttLanguages?: string[]
     },
@@ -5599,8 +5494,6 @@ export default function useRealtimeSTT({
       utterance: {
         ...utterance,
         speaker: options?.speaker ?? utterance.speaker,
-        speakerAvatarSeed: options?.speakerAvatarSeed ?? utterance.speakerAvatarSeed,
-        speakerAvatarIndex: options?.speakerAvatarIndex ?? utterance.speakerAvatarIndex,
       },
       translationBody,
       eventBody: {
@@ -5612,8 +5505,6 @@ export default function useRealtimeSTT({
           reason: options?.reason || 'unknown', singleLanguageMode: isSingleLanguageMode,
           skipTranslation, hasInlineTts: false,
           speaker: options?.speaker ?? localFinalizeResult.speaker ?? null,
-          speakerAvatarSeed: options?.speakerAvatarSeed ?? localFinalizeResult.speakerAvatarSeed ?? null,
-          speakerAvatarIndex: options?.speakerAvatarIndex ?? localFinalizeResult.speakerAvatarIndex ?? null,
           ...(utterance.replyTo ? { replyTo: utterance.replyTo } : {}),
         },
       },
@@ -5651,11 +5542,8 @@ export default function useRealtimeSTT({
       candidates: getCurrentTargetLanguages(),
       preferScript: true,
     }) || 'unknown'
-    const speakerAvatar = ensureSpeakerAvatarAssignment(speaker)
     const localFinalizeResult = finalizePendingLocally(text, sourceLanguage, {
       speaker,
-      speakerAvatarSeed: speakerAvatar.speakerAvatarSeed,
-      speakerAvatarIndex: speakerAvatar.speakerAvatarIndex,
       partialTranslations: {},
       partialTranslationPriorities: new Map(),
       previousStateSourceLanguage: sourceLanguage,
@@ -5671,7 +5559,7 @@ export default function useRealtimeSTT({
     })
 
     return localFinalizeResult.utteranceId
-  }, [ensureSpeakerAvatarAssignment, finalizePendingLocally, finalizeTurnWithTranslation, getCurrentTargetLanguages])
+  }, [finalizePendingLocally, finalizeTurnWithTranslation, getCurrentTargetLanguages])
 
   const clearConversationHistory = useCallback((options?: { preservePendingDelivery?: boolean }) => {
     livePreviewSender.clear()
@@ -5895,7 +5783,6 @@ export default function useRealtimeSTT({
         setConnectionStatus('idle')
         const wasActiveSession = hasActiveSessionRef.current
         hasActiveSessionRef.current = false
-        clearSpeakerAvatarSession()
 
         if (notifyLimitReached) {
           onLimitReachedRef.current?.()
@@ -5969,7 +5856,6 @@ export default function useRealtimeSTT({
     nativeSttSessionAuthoritativeRef.current = false
     const wasActiveSession = hasActiveSessionRef.current
     hasActiveSessionRef.current = false
-    clearSpeakerAvatarSession()
 
     if (notifyLimitReached) {
       onLimitReachedRef.current?.()
@@ -6004,7 +5890,6 @@ export default function useRealtimeSTT({
     logClientEvent,
     sendNativeSttCommand,
     clearPendingNativeStopAckTimeout,
-    clearSpeakerAvatarSession,
     conversationId,
     releaseCurrentNativeSttOwner,
     resetToIdle,
@@ -6238,7 +6123,6 @@ export default function useRealtimeSTT({
     }
 
     cleanup()
-    clearSpeakerAvatarSession()
     if (details?.native === true) {
       nativeStopRequestedRef.current = false
       nativeSttConversationIdRef.current = null
@@ -6254,7 +6138,6 @@ export default function useRealtimeSTT({
     buildLocalFinalizeOptionsForSpeaker,
     cleanup,
     clearPartialBuffers,
-    clearSpeakerAvatarSession,
     finalizePendingLocally,
     finalizeTurnWithTranslation,
     getPendingTurnsForLocalFinalize,
@@ -6409,14 +6292,8 @@ export default function useRealtimeSTT({
         )
         const finalizedPayload = buildFinalizedUtterancePayload({
           speaker,
-          speakerAvatarSeed: pendingTurn?.speakerAvatarSeed || ensureSpeakerAvatarAssignment(speaker).speakerAvatarSeed,
-          speakerAvatarIndex: (
-            typeof pendingTurn?.speakerAvatarIndex === 'number'
-              ? pendingTurn.speakerAvatarIndex
-              : ensureSpeakerAvatarAssignment(speaker).speakerAvatarIndex
-          ),
-          speakerUserId: effectiveViewerUserId,
-          speakerImage: effectiveViewerImage,
+          speakerUserId: viewerUserId,
+          speakerImage: viewerImage,
           rawText,
           rawLanguage: lang,
           languages: targetLanguages,
@@ -6438,20 +6315,6 @@ export default function useRealtimeSTT({
           finalizedPayload.utterance,
           bubbleTailByUtteranceIdRef.current[finalizedPayload.utteranceId],
         )
-        const finalizedAvatar = getSpeakerAvatar(
-          finalizedPayload.utterance.speaker,
-          finalizedPayload.utterance.speakerAvatarSeed,
-          finalizedPayload.utterance.speakerAvatarIndex,
-        )
-        logSttDebug('transcript.avatar_mapping', {
-          speaker: finalizedPayload.utterance.speaker || 'unknown',
-          speakerAvatarSeed: finalizedPayload.utterance.speakerAvatarSeed || null,
-          speakerAvatarIndex: finalizedPayload.utterance.speakerAvatarIndex ?? null,
-          isFinal: true,
-          avatarName: finalizedAvatar.name,
-          avatarSrc: finalizedAvatar.src,
-          utteranceId: finalizedPayload.utteranceId,
-        })
         const recentFinalizedMatch = classifyRecentFinalizedUtteranceMatch({
           pendingUtteranceId: pendingTurn?.utteranceId || null,
           finalizedUtteranceId: finalizedPayload.utteranceId,
@@ -6480,8 +6343,6 @@ export default function useRealtimeSTT({
         const reusedUtterance = recentLocalReuseUtteranceId
           ? utterancesRef.current.find(item => item.id === recentLocalReuseUtteranceId)
           : undefined
-        let reusedSpeakerAvatarSeed = reusedUtterance?.speakerAvatarSeed
-        let reusedSpeakerAvatarIndex = reusedUtterance?.speakerAvatarIndex
         // An unknown-speaker final must not erase the speaker the local turn already had.
         const reconciledSpeaker = (
           normalizeRecentFinalizedSpeaker(finalizedPayload.utterance.speaker) === 'unknown'
@@ -6494,11 +6355,6 @@ export default function useRealtimeSTT({
             language: finalizedPayload.language,
           })
           setUtteranceStore((prev) => {
-            const existingUtterance = prev.utterances.find(
-              (utterance) => utterance.id === recentLocalReuseUtteranceId,
-            )
-            reusedSpeakerAvatarSeed = existingUtterance?.speakerAvatarSeed
-            reusedSpeakerAvatarIndex = existingUtterance?.speakerAvatarIndex
             return replaceFinalizedUtteranceSourceInStoreState({
               store: prev,
               utteranceId: recentLocalReuseUtteranceId,
@@ -6568,12 +6424,6 @@ export default function useRealtimeSTT({
             reason: finalizeSource ? `stt_server_final:${finalizeSource}` : 'stt_server_final',
             ...(sttLanguages ? { sttLanguages } : {}),
             speaker: reconciledSpeaker,
-            ...resolveReconciledSpeakerAvatar({
-              reusedSpeakerAvatarSeed,
-              reusedSpeakerAvatarIndex,
-              fallbackSpeakerAvatarSeed: finalizedPayload.utterance.speakerAvatarSeed,
-              fallbackSpeakerAvatarIndex: finalizedPayload.utterance.speakerAvatarIndex,
-            }),
           },
         )
         removePendingTurn(speaker)
@@ -6590,13 +6440,6 @@ export default function useRealtimeSTT({
         const now = Date.now()
         const existingPendingTurn = pendingTurnsBySpeakerRef.current[speaker] || null
         const turnIdentity = existingPendingTurn || reservePendingSpeakerTurnIdentity(utteranceIdRef.current + 1, now)
-        const pendingSpeakerAvatarAssignment = ensureSpeakerAvatarAssignment(speaker)
-        const pendingSpeakerAvatarSeed = existingPendingTurn?.speakerAvatarSeed || pendingSpeakerAvatarAssignment.speakerAvatarSeed
-        const pendingSpeakerAvatarIndex = (
-          typeof existingPendingTurn?.speakerAvatarIndex === 'number'
-            ? existingPendingTurn.speakerAvatarIndex
-            : pendingSpeakerAvatarAssignment.speakerAvatarIndex
-        )
         if (!existingPendingTurn) {
           utteranceIdRef.current = turnIdentity.utteranceSerial
           if (conversationId && text) reserveVoiceOrder({
@@ -6607,8 +6450,6 @@ export default function useRealtimeSTT({
         pendingTurnsBySpeakerRef.current[speaker] = {
           ...turnIdentity,
           speaker,
-          speakerAvatarSeed: pendingSpeakerAvatarSeed,
-          speakerAvatarIndex: pendingSpeakerAvatarIndex,
           rawText,
           text,
           language: lang,
@@ -6617,16 +6458,6 @@ export default function useRealtimeSTT({
           currentTurnPreviousState: existingPendingTurn?.currentTurnPreviousState || null,
           updatedAtMs: now,
         }
-        const pendingAvatar = getSpeakerAvatar(speaker, pendingSpeakerAvatarSeed, pendingSpeakerAvatarIndex)
-        logSttDebug('transcript.avatar_mapping', {
-          speaker,
-          speakerAvatarSeed: pendingSpeakerAvatarSeed,
-          speakerAvatarIndex: pendingSpeakerAvatarIndex,
-          isFinal: false,
-          avatarName: pendingAvatar.name,
-          avatarSrc: pendingAvatar.src,
-          utteranceId: turnIdentity.utteranceId,
-        })
         bumpPendingTurnRenderVersion()
         syncVisiblePendingTurn(speaker)
       }
@@ -6640,7 +6471,6 @@ export default function useRealtimeSTT({
     finalizeTurnWithTranslation,
     getCurrentTargetLanguages,
     logClientEvent,
-    ensureSpeakerAvatarAssignment,
     conversationId,
     clientMessageOutboxOwnerIdentity,
     finalizationApiNamespace,
@@ -6651,8 +6481,8 @@ export default function useRealtimeSTT({
     releaseCurrentNativeSttOwner,
     resolvePendingNativeStopAck,
     syncVisiblePendingTurn,
-    effectiveViewerUserId,
-    effectiveViewerImage,
+    viewerUserId,
+    viewerImage,
   ])
 
   const startRecording = useCallback(async () => {
@@ -7881,14 +7711,14 @@ export default function useRealtimeSTT({
   const localLiveUtterances = useMemo(() => buildLiveUtterances({
     pendingTurns: pendingTurnSnapshots,
     languages: liveUtteranceLanguages,
-    viewerUserId: effectiveViewerUserId,
-    viewerImage: effectiveViewerImage,
+    viewerUserId,
+    viewerImage,
     fixedTranslationsByUtteranceId: Object.fromEntries(
       Object.entries(bubbleTailByUtteranceIdRef.current)
         .filter(([, tail]) => Boolean(tail.translatedSource))
         .map(([utteranceId, tail]) => [utteranceId, tail.translations]),
     ),
-  }), [pendingTurnSnapshots, liveUtteranceLanguages, effectiveViewerUserId, effectiveViewerImage])
+  }), [pendingTurnSnapshots, liveUtteranceLanguages, viewerUserId, viewerImage])
   useEffect(() => { livePreviewSender.setPartials(localLiveUtterances) }, [livePreviewSender, localLiveUtterances])
   const liveUtterances = useMemo(() => {
     void remotePreviewVersion
@@ -7913,16 +7743,16 @@ export default function useRealtimeSTT({
     partialLang: activePendingTurn?.language || partialLang,
     partialTranslations: activePendingTurn?.partialTranslations || partialTranslations,
     languages: liveUtteranceLanguages,
-    viewerUserId: effectiveViewerUserId,
-    viewerImage: effectiveViewerImage,
+    viewerUserId,
+    viewerImage,
   }), [
     activePendingTurn,
     partialLang,
     partialTranscript,
     partialTranslations,
     liveUtteranceLanguages,
-    effectiveViewerUserId,
-    effectiveViewerImage,
+    viewerUserId,
+    viewerImage,
   ])
 
   // Reports what our TTS is saying so the STT server can pass it to Soniox as

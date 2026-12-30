@@ -73,8 +73,6 @@ export function toUtterance(raw: Record<string, unknown>): Utterance | null {
     targetLanguages: Array.isArray(raw.targetLanguages) ? raw.targetLanguages as string[] : undefined,
     createdAtMs: typeof raw.createdAtMs === 'number' ? raw.createdAtMs : undefined,
     speaker: typeof raw.speaker === 'string' ? raw.speaker : undefined,
-    speakerAvatarSeed: typeof raw.speakerAvatarSeed === 'string' ? raw.speakerAvatarSeed : undefined,
-    speakerAvatarIndex: typeof raw.speakerAvatarIndex === 'number' ? raw.speakerAvatarIndex : undefined,
     speakerName: typeof raw.speakerName === 'string' ? raw.speakerName : null,
     // ChatBubble keys "is this an identified room member" off speakerUserId.
     // The public payload has no account ids, so the opaque per-response alias

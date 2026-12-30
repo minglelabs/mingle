@@ -787,8 +787,7 @@ function buildQaScrollPerformanceUtterances(): Utterance[] {
     return {
       id: `scroll-perf-${String(turnNumber).padStart(3, '0')}`,
       speaker: SCROLL_PERFORMANCE_CHAT_SPEAKERS[speakerIndex],
-      speakerAvatarSeed: `scroll-performance-speaker-${speakerIndex + 1}`,
-      speakerAvatarIndex: speakerIndex,
+      speakerUserId: speakerIndex % 2 === 1 ? `scroll-performance-speaker-${speakerIndex + 1}` : null,
       originalText: `${SCROLL_PERFORMANCE_CHAT_ORIGINAL_TEXTS[textIndex]} Turn ${turnNumber}.`,
       originalLang: 'en',
       targetLanguages: ['ko'],
@@ -1581,9 +1580,6 @@ export interface LivePhoneDemoRef {
 export type LatestUtterancePayload = {
   preview: string
   createdAt: string
-  speaker?: string
-  speakerAvatarSeed?: string
-  speakerAvatarIndex?: number
 }
 
 type LivePhoneDemoStartRecordingPreparation = {
@@ -1772,9 +1768,6 @@ export function buildLatestUtterancePayload(
   return {
     preview,
     createdAt: new Date(createdAtMs).toISOString(),
-    speaker: utterance.speaker,
-    speakerAvatarSeed: utterance.speakerAvatarSeed,
-    speakerAvatarIndex: utterance.speakerAvatarIndex,
   }
 }
 
