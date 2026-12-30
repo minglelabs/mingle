@@ -282,6 +282,7 @@ import { reportUiDiagnostic } from '@/lib/ui-diagnostics'
 import { unreadDividerLabel } from '@/i18n/unread-divider-copy'
 import {
   AUTO_SCROLL_BOTTOM_THRESHOLD_PX,
+  JUMP_TO_LATEST_MS,
   resolveChatBoxResizeScrollTop,
   INITIAL_SCROLL_METRICS,
   LIVE_GROWTH_FOLLOW_MODE,
@@ -2645,7 +2646,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const composerShown = hashRushGameChatShown ? hashRushGameChatMode === 'text' : isComposerOpen || isDuoCall
   // The composer's text box has focus (its keyboard, not the game's, is up).
   const [isComposerTextareaFocused, setIsComposerTextareaFocused] = useState(false)
-  // The message the next typed or voice message replies to (set from a bubble's menu).
+  // The message the next one sent replies to: typed, voice or photo (set from a bubble's menu).
   const [replyTarget, setReplyTarget] = useState<MessageReplyReference | null>(null)
   const [isAttachmentMenuOpen, setIsAttachmentMenuOpen] = useState(false)
   // The "hold to talk" bar stands in the bottom bar's place, for this room.
@@ -7578,6 +7579,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // The height the chat box had when its resize was last handled (null: not seen yet).
   const chatBoxClientHeightRef = useRef<number | null>(null)
   const userDetachedFromBottomRef = useRef(false)
+  // The view is on its way to the latest message until then (Date.now()).
+  const jumpToLatestUntilRef = useRef(0)
   const hasInitialBottomAnchorRef = useRef(false)
   const bottomAnchorConversationRef = useRef(conversationId)
   const allowAutoTopPaginationRef = useRef(false)
@@ -7966,6 +7969,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     userDetachedFromBottomRef.current = false
     suppressAutoScrollRef.current = false
     shouldAutoScroll.current = true
+    jumpToLatestUntilRef.current = Date.now() + JUMP_TO_LATEST_MS
     chatRef.current.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' })
     autoScrollSchedulerRef.current.markPerformed()
     updateScrollDerivedState({ fromUserScroll: true })
@@ -8127,6 +8131,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
           clientHeight,
           scrollTop: node.scrollTop,
           scrollHeight: node.scrollHeight,
+          jumpingToLatest: Date.now() < jumpToLatestUntilRef.current,
         })
         if (target !== null) {
           node.scrollTop = target
@@ -8856,6 +8861,13 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     sendVoiceMessage(conversationId, recording, replyTarget)
     setReplyTarget(null)
   }, [conversationId, replyTarget, sendVoiceMessage])
+  const handlePhotoSent = useCallback(() => {
+    setReplyTarget(null)
+    // Brought into view once it is in the list, however far up the answered message is.
+    void refreshConversationMessages('push').finally(() => {
+      requestAnimationFrame(() => requestAnimationFrame(handleScrollToBottom))
+    })
+  }, [handleScrollToBottom, refreshConversationMessages])
   const actionPanelItems = useMemo<ChatActionPanelItem[]>(() => {
     const items: ChatActionPanelItem[] = []
     const closeThen = (action: () => void) => () => { setActionPanelOpen(false); action() }
@@ -12508,7 +12520,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
             {/* Photo picking and its preview (one for both input modes); the "+" panel opens the chooser. */}
             {conversationId && viewerUserId && !isBlockedCounterpart ? (
               <ConversationImageComposer conversationId={conversationId} locale={uiLocale} hideTrigger photoPickerRef={photoPickerRef}
-                onSent={() => void refreshConversationMessages('push')} onMenuOpenChange={setIsAttachmentMenuOpen} acceptSharedPhoto={isVisible} />
+                replyToId={replyTarget?.id ?? null}
+                onSent={handlePhotoSent} onMenuOpenChange={setIsAttachmentMenuOpen} acceptSharedPhoto={isVisible} />
             ) : null}
             {(actionPanelOpen || actionPanelClosing) && !isBlockedCounterpart ? (
               <ChatActionPanel

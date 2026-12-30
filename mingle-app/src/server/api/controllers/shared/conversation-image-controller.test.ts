@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import sharp from 'sharp'
-const m = vi.hoisted(() => ({ session: vi.fn(), member: vi.fn(), blocked: vi.fn(), materialize: vi.fn(), members: vi.fn(), notify: vi.fn(), push: vi.fn(), inboxNotify: vi.fn(), after: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), put: vi.fn(), get: vi.fn(), remove: vi.fn(), textEnabled: vi.fn(), textJob: vi.fn() }))
+const m = vi.hoisted(() => ({ session: vi.fn(), member: vi.fn(), blocked: vi.fn(), materialize: vi.fn(), members: vi.fn(), notify: vi.fn(), push: vi.fn(), inboxNotify: vi.fn(), after: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), put: vi.fn(), get: vi.fn(), remove: vi.fn(), textEnabled: vi.fn(), textJob: vi.fn(), replyTarget: vi.fn() }))
 vi.mock('next/server', async importOriginal => ({ ...await importOriginal<typeof import('next/server')>(), after: m.after }))
 vi.mock('@/server/push-notifications', () => ({ sendPushNotificationForConversationMessage: m.push }))
 vi.mock('@/server/operator-inbox/notify', () => ({ notifyOperatorInboxActivity: m.inboxNotify }))
 vi.mock('@/server/conversation-image-text', () => ({ isConversationImageTextEnabled: m.textEnabled, runConversationImageTextJob: m.textJob }))
+vi.mock('@/server/message-reply-target', () => ({ resolveVerifiedMessageReplyReference: m.replyTarget }))
 vi.mock('next-auth', () => ({ getServerSession: m.session }))
 vi.mock('@/lib/auth-options', () => ({ getAuthOptions: () => ({}) }))
 vi.mock('@/lib/prisma', () => ({ prisma: { appMessage: { findUnique: m.findUnique, findFirst: m.findFirst, create: m.create } } }))
@@ -15,8 +16,9 @@ vi.mock('@/server/conversation-image-storage', () => ({ putConversationImage: m.
 vi.mock('@/server/conversation-realtime', () => ({ notifyConversationMessage: m.notify }))
 import { postConversationImage, readConversationImage } from './conversation-image-controller'
 const url = 'http://localhost/api/conversations/room/images'
-function upload(bytes: Uint8Array, type = 'image/png', id = 'image-client-message') {
+function upload(bytes: Uint8Array, type = 'image/png', id = 'image-client-message', replyToId?: string) {
   const data = new FormData(); data.set('file', new File([new Uint8Array(bytes)], 'photo.png', { type })); data.set('clientMessageId', id)
+  if (replyToId) data.set('replyToId', replyToId)
   return new NextRequest(url, { method: 'POST', body: data })
 }
 beforeEach(() => {
@@ -49,6 +51,20 @@ describe('conversation images', () => {
     expect(m.push).not.toHaveBeenCalled()
     await m.after.mock.calls[0][0]()
     expect(m.push).toHaveBeenCalledWith({ messageId: 'db-image', sessionKey: 'session', senderUserId: 'alice', sourceText: '📷 Photo', memberUserIds: ['alice', 'bob'] })
+  })
+  it('keeps the message it answers, and is sent all the same when that one is gone', async () => {
+    const quote = { id: 'asked', text: 'show me!', speakerUserId: 'bob' }
+    const send = async (replyToId?: string) => { m.create.mockClear(); expect((await postConversationImage(upload(await png(), 'image/png', undefined, replyToId), 'room')).status).toBe(201); return m.create.mock.calls[0][0].data.metadata }
+    m.replyTarget.mockResolvedValueOnce(quote)
+    expect(await send('asked')).toMatchObject({ replyTo: quote, image: { width: 32, height: 64 } })
+    expect(m.replyTarget).toHaveBeenCalledWith({ sessionKey: 'session', raw: { id: 'asked' } })
+    m.replyTarget.mockResolvedValueOnce(null)
+    expect(await send('gone')).not.toHaveProperty('replyTo')
+    m.replyTarget.mockRejectedValueOnce(new Error('db'))
+    expect(await send('gone')).not.toHaveProperty('replyTo')
+    m.replyTarget.mockClear()
+    await send()
+    expect(m.replyTarget).not.toHaveBeenCalled()
   })
   it('rejects spoofed raster content and excessive payloads', async () => {
     expect((await postConversationImage(upload(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')), 'room')).status).toBe(400)

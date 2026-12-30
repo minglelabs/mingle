@@ -8,6 +8,12 @@ const liveDemoSource = readFileSync(new URL('./LivePhoneDemo.tsx', import.meta.u
 // box by ~300pt but kept the scroll offset, so the latest messages sat behind
 // the keyboard with no jump-to-latest button.
 describe('the chat box changes height with no scroll', () => {
+  it('does not pull back a view on its way to the latest message', () => {
+    const grown = { previousBottomEdge: 734, clientHeight: 481, scrollTop: 308, scrollHeight: 1190 }
+    expect(resolveChatBoxResizeScrollTop(grown)).toBe(253)
+    expect(resolveChatBoxResizeScrollTop({ ...grown, jumpingToLatest: true })).toBeNull()
+  })
+
   it('keeps the latest message in view when the keyboard opens at the bottom', () => {
     // 1329 tall, box 560 -> 268: the view was at the very bottom (769 + 560).
     expect(resolveChatBoxResizeScrollTop({ previousBottomEdge: 1329, clientHeight: 268, scrollTop: 769, scrollHeight: 1329 })).toBe(1061)

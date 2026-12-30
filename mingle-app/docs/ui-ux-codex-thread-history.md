@@ -7162,4 +7162,7 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - A voice message sent while a message is chosen to answer is a reply to it, as typed text is. The "…에게 답장" strip stays over the recording bar; sending clears it, × on the recording does not.
   - The bubble on its way has the quote from the start. One that failed and is sent again is still a reply.
   - The server rebuilds the quote from the message itself (`replyToId`). A message that is gone meanwhile never keeps the recording from being sent.
-  - Photos still go without the quote.
+- `2026-12-30-photo-reply` | Owner, asked whether photos should be replies too: "응 해줘".
+  - A photo sent while a message is chosen to answer is a reply to it, the same way as a voice message. Closing the preview or a failed send keeps the chosen message; sending clears it.
+  - A photo just sent is brought into view, also when it answers a message far up. Before, it stayed below the screen.
+  - The jump to the latest message was stopped half way when the "…에게 답장" strip left (the box grows, and its old place was kept). The place is no longer kept during the jump (`JUMP_TO_LATEST_MS`); voice replies had the same.

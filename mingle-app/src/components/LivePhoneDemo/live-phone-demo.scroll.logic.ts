@@ -64,18 +64,27 @@ export function resolveUserDetachedFromBottom(input: {
  * at the end of the transcript, so it does not matter whether that clamp's
  * scroll event or the resize is seen first (Galaxy S9: the scroll came first
  * and the view was moved up twice). Returns null when nothing is to be done.
+ *
+ * `jumpingToLatest`: the view is on its way to the latest message (a voice
+ * message or photo just sent, the jump button). Keeping the place it left would
+ * stop it there: sending a reply takes the "replying to" strip away, which
+ * makes the box taller in the middle of the way.
  */
 export function resolveChatBoxResizeScrollTop(input: {
   previousBottomEdge: number
   clientHeight: number
   scrollTop: number
   scrollHeight: number
+  jumpingToLatest?: boolean
 }): number | null {
-  if (input.previousBottomEdge <= 0 || input.clientHeight <= 0) return null
+  if (input.jumpingToLatest || input.previousBottomEdge <= 0 || input.clientHeight <= 0) return null
   const maxScrollTop = Math.max(0, input.scrollHeight - input.clientHeight)
   const target = Math.min(maxScrollTop, Math.max(0, input.previousBottomEdge - input.clientHeight))
   return Math.abs(target - input.scrollTop) <= 1 ? null : target
 }
+
+/** How long after the jump to the latest message starts its place is not kept (the smooth scroll and the keyboard are done by then). */
+export const JUMP_TO_LATEST_MS = 700
 
 // How the transcript follows a bubble that grows while someone is speaking
 // (a new bubble has always been followed at once; this is about added lines).

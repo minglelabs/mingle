@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
+import type { Prisma } from '@prisma/client'
 import sharp from 'sharp'
 import { after, NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { resolveVerifiedMessageReplyReference } from '@/server/message-reply-target'
 import { mayReadMessageFile } from '@/server/staff-deleted-messages'
 import { getConversationSessionKeyForMember, isMessageSenderBlockedInConversation, materializePendingConversationInvitees, listChannelMemberUserIdsBySessionKey } from '@/lib/app-conversations'
 import { CONVERSATION_IMAGE_MAX_BYTES } from '@/lib/conversation-image'
@@ -14,6 +16,7 @@ import { sendPushNotificationForConversationMessage } from '@/server/push-notifi
 import { notifyOperatorInboxActivity } from '@/server/operator-inbox/notify'
 import { authorizeConversationImageScope as authorize, readStoredConversationImage as storedImage } from './conversation-image-access'
 
+/** Stores and sends a photo. `replyToId`: the message of the room it answers. */
 export async function postConversationImage(request: NextRequest, conversationId: string) {
   const scope = await authorize(conversationId)
   if (scope instanceof NextResponse) return scope
@@ -21,7 +24,7 @@ export async function postConversationImage(request: NextRequest, conversationId
   if (Number(request.headers.get('content-length')) > CONVERSATION_IMAGE_MAX_BYTES + 65536) return NextResponse.json({ error: 'image_too_large' }, { status: 413 })
   let form: FormData
   try { form = await request.formData() } catch { return NextResponse.json({ error: 'invalid_form_data' }, { status: 400 }) }
-  const file = form.get('file'), clientMessageId = form.get('clientMessageId')
+  const file = form.get('file'), clientMessageId = form.get('clientMessageId'), replyToId = form.get('replyToId')
   if (!(file instanceof File) || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
     || !file.size || file.size > CONVERSATION_IMAGE_MAX_BYTES || typeof clientMessageId !== 'string'
     || !/^[\w-]{12,128}$/.test(clientMessageId)) return NextResponse.json({ error: 'invalid_image' }, { status: 400 })
@@ -50,9 +53,11 @@ export async function postConversationImage(request: NextRequest, conversationId
         await deleteConversationImage(objectKey).catch(() => {})
         return NextResponse.json({ error: 'forbidden' }, { status: 403 })
       }
+      // A target that is gone, or not of this room, never keeps the photo from being sent.
+      const replyTo = replyToId ? await resolveVerifiedMessageReplyReference({ sessionKey: scope.sessionKey, raw: { id: replyToId } }).catch(() => null) : null
       message = await prisma.appMessage.create({ data: {
         userId: scope.userId, sessionKey: scope.sessionKey, clientMessageId, sourceLanguage: 'en',
-        metadata: { image: { objectKey, sha256, width: image.info.width, height: image.info.height } },
+        metadata: { image: { objectKey, sha256, width: image.info.width, height: image.info.height }, ...(replyTo ? { replyTo: replyTo as unknown as Prisma.InputJsonObject } : {}) },
         contents: { create: { contentType: 'SOURCE', language: 'en', text: '📷 Photo' } },
       } })
       created = true

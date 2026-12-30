@@ -69,7 +69,7 @@ export type ConversationImageComposerPip = {
   onSelect: () => void
 }
 
-export default function ConversationImageComposer({ conversationId, locale, onSent, onCloseKeyboard, onMenuOpenChange, voiceButtonSize = 33, earphoneMode, voiceTalk, pip, allowPhoto = true, acceptSharedPhoto = false, hideTrigger = false, photoPickerRef }: {
+export default function ConversationImageComposer({ conversationId, locale, onSent, onCloseKeyboard, onMenuOpenChange, voiceButtonSize = 33, earphoneMode, voiceTalk, pip, allowPhoto = true, acceptSharedPhoto = false, hideTrigger = false, photoPickerRef, replyToId = null }: {
   conversationId: string; locale: string; onSent: () => void; onCloseKeyboard?: () => void; onMenuOpenChange?: (open: boolean) => void; voiceButtonSize?: number
   // Keyboard mode only: an "earphone mode" row between the photo and voice-mode rows.
   earphoneMode?: ConversationImageComposerEarphoneMode
@@ -87,6 +87,8 @@ export default function ConversationImageComposer({ conversationId, locale, onSe
   // which iOS requires for a file chooser).
   hideTrigger?: boolean
   photoPickerRef?: MutableRefObject<((restoreTo?: unknown) => void) | null>
+  // The message chosen to answer: the photo is a reply to it.
+  replyToId?: string | null
 }) {
   const copy = resolveConversationImageCopy(locale)
   const [anchor, setAnchor] = useState<{ side: 'above'; bottom: number; left: number } | { side: 'below'; top: number; left: number }>({ side: 'above', bottom: 48, left: 120 })
@@ -446,6 +448,7 @@ export default function ConversationImageComposer({ conversationId, locale, onSe
     setPending(true); setError(null)
     try {
       const body = new FormData(); body.set('file', file); body.set('clientMessageId', chosen.id)
+      if (replyToId) body.set('replyToId', replyToId)
       const response = await fetch(buildClientApiPath(`/conversations/${encodeURIComponent(conversationId)}/images`), { method: 'POST', body, signal: controller.signal })
       if (!response.ok) throw new Error('image_send_failed')
       await response.json()
