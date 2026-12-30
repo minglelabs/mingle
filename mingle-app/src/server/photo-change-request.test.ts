@@ -54,10 +54,12 @@ describe('photo change screen', () => {
     expect(isTapFreeWhilePhotoChangeDue('/admin/more', null)).toBe(true)
   })
 
-  it('has no way out but a photo or signing out', () => {
+  // Owner, 2026-12-31: closable by the arrow, Android back and the edge swipe.
+  it('closes like any other screen, and the next tap brings it back', () => {
     const gate = read('../components/photo-change-gate.tsx')
-    expect(gate).toContain('canClose={false}')
-    expect(gate).toContain('registerNativeBackHandler(() => true, 100)')
+    expect(gate).not.toContain('canClose')
+    expect(gate).toContain('onClose={close}')
+    expect(gate).toContain('data-qa="photo-change-close"')
     expect(gate).toContain('window.addEventListener("click", stop, true)')
     expect(read('../app/layout.tsx')).toContain('<PhotoChangeGate />')
   })

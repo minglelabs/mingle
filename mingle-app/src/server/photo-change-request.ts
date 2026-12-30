@@ -8,8 +8,8 @@ import { isReviewAccount } from '@/server/app-access'
  * a comic character; "휴면까지는 아닌데 … 뭔가를 쓰려고 하면 프로필 사진
  * 이미지를 바꿔주세요 라고 화면 띄워주자"). The account stays as it is for
  * everyone else. Its owner can look around, but the first tap on anything
- * brings up a screen with no way back (`PhotoChangeGate`) until a new photo is
- * uploaded, which clears the request (`/api/profile/image`). Operator,
+ * brings up a screen (`PhotoChangeGate`), closable since 2026-12-31 and back at
+ * the next tap, until a new photo is uploaded, which clears the request (`/api/profile/image`). Operator,
  * official, deleted and store-review accounts are never asked.
  */
 export type PhotoChangeState = 'none' | 'requested'
