@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { LEGAL_DOCUMENT_LOCALES } from '@/i18n/config'
 import { liveRoomBubbleCopy } from '@/i18n/live-room-bubble-copy'
 import {
+  isTouchAtScreenEdge,
   BUBBLE_EDGE_GAP,
   BUBBLE_HANDLE_WIDTH,
   applyNativeVoiceEvent,
@@ -219,5 +220,13 @@ describe('live room bubble: wiring', () => {
       for (const value of Object.values(liveRoomBubbleCopy(locale))) expect(value).toBeTruthy()
     }
     expect(liveRoomBubbleCopy('ko').undo).toBe('되돌리기')
+  })
+})
+
+describe('taking hold of the bubble by the edge of the screen', () => {
+  it('keeps the phone swipe out only near a side', () => {
+    expect(isTouchAtScreenEdge(374, 375)).toBe(true)
+    expect(isTouchAtScreenEdge(3, 375)).toBe(true)
+    expect(isTouchAtScreenEdge(300, 375)).toBe(false)
   })
 })

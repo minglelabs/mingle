@@ -7,6 +7,10 @@ import { fetchOwnProfile } from "@/lib/own-profile-request";
 export type ViewerLanguages = { comfortable: string[]; interest: string[] };
 
 const EMPTY: ViewerLanguages = { comfortable: [], interest: [] };
+/** False while the profile is on its way, when it failed, and signed out. */
+export function areViewerLanguagesKnown(languages: ViewerLanguages): boolean {
+  return languages !== EMPTY;
+}
 // One read per account for the whole visit: every post card asks for the same thing.
 const cache = new Map<string, Promise<ViewerLanguages>>();
 const resolved = new Map<string, ViewerLanguages>();

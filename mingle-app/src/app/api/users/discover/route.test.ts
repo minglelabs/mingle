@@ -128,7 +128,7 @@ describe("/api/users/discover route", () => {
   });
 
   it("ranks foreigners first for a Korean viewer", async () => {
-    mockUserFindUnique.mockResolvedValue({ nationalityCountry: "KR", nationality: null, primaryLanguages: ["ko"] });
+    mockUserFindUnique.mockResolvedValue({ nationalityCountry: "KR", nationality: null, primaryLanguages: ["ko"], interestLanguages: ["ja"], createdAt: new Date(0) });
     mockQueryRaw.mockResolvedValue([]);
     const payload = await (await GET(request())).json();
     expect(payload).toEqual({ users: [], nextCursor: null, viewerSide: "korean" });

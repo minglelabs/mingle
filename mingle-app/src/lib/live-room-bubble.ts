@@ -286,6 +286,11 @@ export function isLiveRoomOnScreen(): boolean {
   return state.visibleRoomId !== null
 }
 
+/** The same, for a component that must know when it changes. */
+export function useIsLiveRoomOnScreen(): boolean {
+  return useSyncExternalStore(subscribe, isLiveRoomOnScreen, () => false)
+}
+
 /** The bubble to draw, or null. */
 export function useLiveRoomBubble(): LiveRoomBubbleView | null {
   return useSyncExternalStore(subscribe, () => view, () => null)
@@ -325,6 +330,16 @@ export const BUBBLE_EDGE_GAP = 8
 /** Thrown this far past an edge, the bubble folds into a thin handle there. */
 export const BUBBLE_FOLD_OVERSHOOT = 28
 export const BUBBLE_HANDLE_WIDTH = 18
+/** The folded handle is thin: a finger this close to it takes hold of it too. */
+export const BUBBLE_HANDLE_REACH = 28
+/** A touch this close to a side of the screen can start the iPhone's own back or forward swipe. */
+const SCREEN_EDGE_PX = 40
+
+/** Whether a touch on the bubble could also be the start of the phone's back or forward swipe. */
+export function isTouchAtScreenEdge(x: number, screenWidth: number): boolean {
+  return x <= SCREEN_EDGE_PX || x >= screenWidth - SCREEN_EDGE_PX
+}
+
 /** The "let go here to leave" circle, at the bottom centre while dragging. */
 export const BUBBLE_DROP_RADIUS = 44
 

@@ -33,13 +33,14 @@ import { prisma } from '@/lib/prisma'
 import { visiblePostWhere } from '@/server/posts/post-visibility'
 import { USER_IDENTITY_SELECT } from '@/server/identity/user-identity-select'
 import { AUTHOR_LANGUAGE_SELECT } from '@/server/posts/feed-post-serializer'
-import { applyTopPosts, isSecondTierAuthor, loadStarterFeed, starterSegmentFor, starterSegmentOfUser, type StarterSegment } from './starter-feed'
+import { applyTopPosts, isSecondTierAuthor, loadStarterFeed, starterSegmentFor, feedReaderOf, spaceAuthors, type StarterSegment } from './starter-feed'
 import {
   type FeedCursor,
   decodeCursor,
   encodeCursor,
   rankByRealEngagement,
 } from './feed-ranking'
+import { isWantedPerson, leadWithWantedPosts } from '@/server/wanted-people'
 import { loadRealEngagement, realEngagementScore } from './real-engagement'
 
 const DEFAULT_LIMIT = 10
@@ -123,13 +124,13 @@ async function rankSnapshot(
 ): Promise<RankedSnapshot> {
   // Read at once: every read here is several trips over the network, and one
   // after another they were most of the wait for the home tab (2026-12-29).
-  const [posts, viewedRows, engagement, starter, segment] = await Promise.all([
+  const [posts, viewedRows, engagement, starter, reader] = await Promise.all([
     prisma.post.findMany({
       where: {
         ...visiblePostWhere(viewerId),
         publishedAt: { lte: snapshotAt },
       },
-      select: { id: true, authorId: true, publishedAt: true, likeCount: true, author: { select: { isOperator: true, isOfficial: true, isActive: true, lastSeenAt: true } } },
+      select: { id: true, authorId: true, publishedAt: true, likeCount: true, author: { select: { isOperator: true, isOfficial: true, isActive: true, lastSeenAt: true, nationalityCountry: true, nationality: true, primaryLanguages: true } } },
       orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
     }),
     // Seen before the snapshot only; views during this cycle count next cycle.
@@ -142,7 +143,7 @@ async function rankSnapshot(
     // After the posts staff chose to be seen first: real people's follows, profile visits, likes and comments decide the order.
     loadRealEngagement(null, snapshotAt),
     loadStarterFeed(),
-    wantedSegment ?? (viewerId ? starterSegmentOfUser(viewerId) : starterSegmentFor(null)),
+    viewerId ? feedReaderOf(viewerId, snapshotAt) : null,
   ])
 
   if (posts.length === 0) {
@@ -157,10 +158,22 @@ async function rankSnapshot(
     // Seen posts come in a new order each snapshot (each refresh), fixed within it for paging.
     { avoidFirstAuthorId, seenShuffleSeed: seed },
   )
-  if (!starter) return { ids: ranked, authorById, viewed }
+  const segment = wantedSegment ?? reader?.segment ?? starterSegmentFor(null)
   const secondTierAuthors = new Set(posts.filter((p) => isSecondTierAuthor(p.author, snapshotAt)).map((p) => p.authorId))
-  const ids = applyTopPosts(ranked, starter[segment], viewed, { seed, authorById, avoidFirstAuthorId, secondTierAuthors })
-  return { ids, authorById, viewed }
+  const ids = starter ? applyTopPosts(ranked, starter[segment], viewed, { seed, authorById, avoidFirstAuthorId, secondTierAuthors }) : ranked
+  // A Korean in their first week: the people of the country they want to meet lead.
+  const wanted = reader?.wanted
+  if (!wanted) return { ids, authorById, viewed }
+  const wantedPosts = new Set(posts.filter((p) => p.authorId !== viewerId && isWantedPerson(p.author, wanted)).map((p) => p.id))
+  return {
+    ids: leadWithWantedPosts(ids, {
+      isWanted: (id) => wantedPosts.has(id),
+      viewed,
+      space: (postIds) => spaceAuthors(postIds, (id) => authorById.get(id) ?? id, avoidFirstAuthorId),
+    }),
+    authorById,
+    viewed,
+  }
 }
 
 async function loadRankedSnapshot(

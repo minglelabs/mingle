@@ -1,8 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { isNativeEdgeSwipeSuppressed, subscribeNativeEdgeSwipeSuppression } from "@/components/slide-surface";
+import { getLeftEdgeHandle, subscribeLeftEdgeHandle } from "@/lib/left-edge-handle";
 import { NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
 
 /**
@@ -17,6 +18,7 @@ import { NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
  * passed to whatever is under it. The strip is there only where the native
  * swipe is on: the iOS app, a page with somewhere to go back to, not a tab
  * root, not My Page, and no slide surface open (those run their own edge swipe).
+ * It leaves out the place where the live room bubble rests on that edge.
  */
 export const IOS_EDGE_GUARD_WIDTH_PX = 20;
 
@@ -40,8 +42,8 @@ export function shouldShowIosEdgeGuard(params: { iosApp: boolean; pathname: stri
 export default function IosEdgeSwipeGuard() {
   const pathname = usePathname() ?? "";
   const surfaceOpen = useSyncExternalStore(subscribeNativeEdgeSwipeSuppression, isNativeEdgeSwipeSuppressed, () => false);
+  const handle = useSyncExternalStore(subscribeLeftEdgeHandle, getLeftEdgeHandle, () => null);
   const [show, setShow] = useState(false);
-  const stripRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const update = () => setShow(shouldShowIosEdgeGuard({
@@ -57,8 +59,7 @@ export default function IosEdgeSwipeGuard() {
   }, [pathname, surfaceOpen]);
 
   const passTapThrough = useCallback((event: MouseEvent<HTMLDivElement>) => {
-    const strip = stripRef.current;
-    if (!strip) return;
+    const strip = event.currentTarget;
     const below = document.elementsFromPoint(event.clientX, event.clientY).find((element) => element !== strip);
     if (below instanceof HTMLElement) {
       below.click();
@@ -67,16 +68,16 @@ export default function IosEdgeSwipeGuard() {
   }, []);
 
   if (!show) return null;
-  return (
+  const strips = handle ? [{ top: 0, height: Math.max(0, handle.top) }, { top: handle.bottom, bottom: 0 }] : [{ top: 0, bottom: 0 }];
+  return strips.map((place, index) => (
     <div
-      ref={stripRef}
+      key={index}
       aria-hidden="true"
       data-testid="ios-edge-swipe-guard"
       onClick={passTapThrough}
       style={{
         position: "fixed",
-        top: 0,
-        bottom: 0,
+        ...place,
         left: 0,
         width: IOS_EDGE_GUARD_WIDTH_PX,
         zIndex: 2147483646,
@@ -85,5 +86,5 @@ export default function IosEdgeSwipeGuard() {
         WebkitTapHighlightColor: "transparent",
       }}
     />
-  );
+  ));
 }

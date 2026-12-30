@@ -26,6 +26,7 @@ import {
 import ChatBubbleTimestamp from './ChatBubbleTimestamp'
 import CopyableBubbleSurface from './CopyableBubbleSurface'
 import { isInsideElement } from './portal-event'
+import PinyinText from './PinyinText'
 import ConversationImageBubble from './ConversationImageBubble'
 import DeletedMessageForStaff from './DeletedMessageForStaff'
 import VoiceCallStartedBubble from './VoiceCallStartedBubble'
@@ -846,7 +847,7 @@ function ExpandedChatBubbleRow({
       </span>
       {hasText ? (
         <span data-expanded-bubble-text dir="auto" className="align-middle">
-          {text}
+          <PinyinText text={text} language={lang} />
           <BubbleTtsIndicator
             state={ttsIndicatorState}
             playingLabel={copyActionCopy.playingIndicatorLabel}
@@ -1286,7 +1287,7 @@ function ChatBubble({
         </span>
         {activeIsPending ? (
           <>
-            <span data-current-bubble-text-value dir="auto" className="align-middle">{originalDisplayText}</span>
+            <span data-current-bubble-text-value dir="auto" className="align-middle"><PinyinText text={originalDisplayText} language={originalDisplayLanguage} /></span>
             <span
               data-interim-translation-cursor
               className="inline-flex h-4 items-center gap-0.5 align-middle"
@@ -1299,7 +1300,7 @@ function ChatBubble({
           </>
         ) : (
           <span data-current-bubble-text-value dir="auto" className="align-middle">
-            {activeText}
+            <PinyinText text={activeText} language={activeLanguage} />
             <BubbleTtsIndicator
               state={activeTtsIndicatorState}
               playingLabel={copyActionCopy.playingIndicatorLabel}

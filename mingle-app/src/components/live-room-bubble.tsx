@@ -8,20 +8,30 @@
 // the bottom, or press its bottom strip, to leave. Leaving a call asks nothing and
 // offers "Undo" for a few seconds. See lib/live-room-bubble.ts for where the state
 // comes from. Not system picture-in-picture.
+//
+// On the edge of the screen it goes before the iPhone's own back and forward
+// swipe (owner, 2026-12-31: pulling the folded handle back in went forward to
+// the room one had left): folded on a tab the phone's swipe is off, a touch that
+// takes hold of the bubble by the edge is not handed on to it, and the handle
+// can be caught a little beside it.
 
 import { Mic, Phone, UserRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { registerNativeEdgeSwipeSuppression } from "@/components/slide-surface";
 import { RoomMemberFace, RoomMemberPhotoCluster } from "@/components/room-member-photos";
 import { liveRoomBubbleCopy } from "@/i18n/live-room-bubble-copy";
 import { voiceTalkCopy } from "@/i18n/voice-talk-copy";
 import { keepVoiceRoom, leaveVoiceRoomAfter } from "@/lib/leave-voice-room";
 import { buildClientApiPath } from "@/lib/api-contract";
+import { setLeftEdgeHandle } from "@/lib/left-edge-handle";
 import { captureMingleClientEvent } from "@/lib/posthog-client";
 import { isVoiceTabPath, pushRoomOverVoiceTab, replaceWithConversationListThenPush } from "@/lib/direct-conversation-navigation";
 import {
   BUBBLE_DROP_RADIUS,
+  BUBBLE_EDGE_GAP,
+  BUBBLE_HANDLE_REACH,
   BUBBLE_HANDLE_WIDTH,
   applyNativeVoiceEvent,
   bubbleDropPoint,
@@ -33,6 +43,8 @@ import {
   restBubble,
   setLiveRoomHostImageLoader,
   isLiveRoomOnScreen,
+  isTouchAtScreenEdge,
+  useIsLiveRoomOnScreen,
   useLiveRoomBubble,
   type BubbleArea,
   type BubbleRest,
@@ -162,9 +174,35 @@ export default function LiveRoomBubble({
     setLeft(null);
   }, [left]);
 
+  const roomOnScreen = useIsLiveRoomOnScreen();
+  const atRest = Boolean(bubble) && mounted;
+  // Inside a room the swipe back stays on: there only the touch on the handle is kept from it.
+  const suppressSwipe = atRest && rest.folded && !roomOnScreen;
+  useEffect(() => (suppressSwipe ? registerNativeEdgeSwipeSuppression() : undefined), [suppressSwipe]);
+
+  const reach = rest.folded ? BUBBLE_HANDLE_REACH : 0;
+  const restTop = clampBubbleY(rest.y, BOX, area);
+  const onLeftEdge = atRest && rest.side === "left";
+  useEffect(() => {
+    setLeftEdgeHandle(onLeftEdge ? { top: restTop - reach, bottom: restTop + BOX.height + reach } : null);
+    return () => setLeftEdgeHandle(null);
+  }, [onLeftEdge, reach, restTop]);
+
+  // React listens to touches passively, where they cannot be kept from the phone.
+  const boxRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const keep = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (!touch || (event.target as Element).closest("button")) return;
+      if (isTouchAtScreenEdge(touch.clientX, window.innerWidth) && event.cancelable) event.preventDefault();
+    };
+    node.addEventListener("touchstart", keep, { passive: false });
+    return () => node.removeEventListener("touchstart", keep);
+  }, []);
+
   if (!mounted) return null;
 
-  const resting = { left: bubbleLeft(rest, BOX, area), top: clampBubbleY(rest.y, BOX, area) };
+  const resting = { left: bubbleLeft(rest, BOX, area), top: restTop };
   const position = drag ?? { x: resting.left, y: resting.top };
   const dropPoint = bubbleDropPoint(area);
   const overDrop = drag ? isOverBubbleDrop(drag, BOX, area) : false;
@@ -222,6 +260,7 @@ export default function LiveRoomBubble({
       ) : null}
       {bubble ? (
         <div
+          ref={boxRef}
           data-qa="live-room-bubble"
           data-live-room-kind={bubble.kind}
           data-live-room-folded={folded ? "1" : "0"}
@@ -238,9 +277,24 @@ export default function LiveRoomBubble({
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") openRoom(bubble);
           }}
-          className={`fixed z-[140] touch-none select-none overflow-hidden bg-slate-950 text-white shadow-[0_10px_28px_rgba(15,23,42,0.35)] ${drag ? "" : "transition-[left,top,width] duration-200"} ${folded ? (rest.side === "left" ? "rounded-r-xl" : "rounded-l-xl") : "rounded-2xl"} ${overDrop ? "opacity-70" : ""}`}
+          className={`fixed z-[140] touch-none select-none ${drag ? "" : "transition-[left,top,width] duration-200"} ${overDrop ? "opacity-70" : ""}`}
           style={{ left: position.x, top: position.y, width: folded ? BUBBLE_HANDLE_WIDTH : BOX.width, height: BOX.height }}
         >
+          {/* At rest it can be caught up to the edge of the screen, and the thin handle a little beside it. */}
+          {drag ? null : (
+            <span
+              aria-hidden="true"
+              data-qa="live-room-bubble-reach"
+              className="absolute"
+              style={{
+                top: folded ? -BUBBLE_HANDLE_REACH : 0,
+                bottom: folded ? -BUBBLE_HANDLE_REACH : 0,
+                [rest.side]: folded ? 0 : -BUBBLE_EDGE_GAP,
+                [rest.side === "left" ? "right" : "left"]: folded ? -BUBBLE_HANDLE_REACH : 0,
+              }}
+            />
+          )}
+          <div className={`relative h-full w-full overflow-hidden bg-slate-950 text-white shadow-[0_10px_28px_rgba(15,23,42,0.35)] ${folded ? (rest.side === "left" ? "rounded-r-xl" : "rounded-l-xl") : "rounded-2xl"}`}>
           {folded ? (
             <span className="flex h-full w-full items-center justify-center" aria-hidden="true">
               <span className={`h-8 w-1 rounded-full ${bubble.face?.speaking ? "bg-emerald-400" : "bg-white/60"}`} />
@@ -307,6 +361,7 @@ export default function LiveRoomBubble({
               </button>
             </>
           )}
+          </div>
         </div>
       ) : null}
       {left ? (

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { wantedPeopleOf, type WantedPeople } from '@/server/wanted-people'
 import { avoidConsecutiveAuthors, shuffleKey } from './feed-ranking'
 
 /**
@@ -105,10 +106,21 @@ export function starterSegmentFor(language: string | null | undefined): StarterS
   return language?.toLowerCase().startsWith('ko') ? 'ko' : 'foreign'
 }
 
-/** The reader's segment from their primary language. */
-export async function starterSegmentOfUser(userId: string): Promise<StarterSegment> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { primaryLanguages: true } })
-  return starterSegmentFor(user?.primaryLanguages[0])
+/** The reader's segment from their primary language, and the people a new Korean member wants to meet. */
+export async function feedReaderOf(userId: string, at: Date): Promise<{ segment: StarterSegment; wanted: WantedPeople | null }> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { primaryLanguages: true, interestLanguages: true, nationalityCountry: true, nationality: true, createdAt: true },
+  })
+  return { segment: starterSegmentFor(user?.primaryLanguages[0]), wanted: wantedPeopleOf(user, at) }
+}
+
+/** The posts in their order, without one author twice in a row where another post can go between. */
+export function spaceAuthors(ids: readonly string[], authorOf: (id: string) => string, avoidFirst: string | null): string[] {
+  return avoidConsecutiveAuthors(
+    ids.map((id) => ({ id, authorId: authorOf(id), viewed: false, isFollowed: false, tier: 0, score: 0 })),
+    avoidFirst,
+  )
 }
 
 /**
@@ -132,10 +144,7 @@ export function applyTopPosts(
   if (front.length === 0) return [...ranked]
   const authorOf = (id: string) => options.authorById.get(id) ?? id
   const isSecond = (id: string) => options.secondTierAuthors?.has(authorOf(id)) ?? false
-  const space = (ids: string[], avoid: string | null) => avoidConsecutiveAuthors(
-    ids.map((id) => ({ id, authorId: authorOf(id), viewed: false, isFollowed: false, tier: 0, score: 0 })),
-    avoid,
-  )
+  const space = (ids: string[], avoid: string | null) => spaceAuthors(ids, authorOf, avoid)
   const chosenIds = front.map(({ id }) => id)
   const first = space(chosenIds.filter((id) => !isSecond(id)), options.avoidFirstAuthorId ?? null)
   const second = space(chosenIds.filter(isSecond), first.length > 0 ? authorOf(first[first.length - 1]) : options.avoidFirstAuthorId ?? null)
