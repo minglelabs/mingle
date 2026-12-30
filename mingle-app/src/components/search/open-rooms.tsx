@@ -28,6 +28,7 @@ import {
 import { VOICE_ROOM_LEFT_EVENT } from "@/lib/leave-voice-room";
 import { countryFlagEmoji } from "@/lib/nationality";
 import { displayRoomTitle } from "@/lib/royce-room-title";
+import { useReaderNames } from "@/lib/reader-names";
 
 /** The voice room this phone is in now. */
 export type CurrentVoiceRoom = {
@@ -523,6 +524,7 @@ function OpenChatCard({ room, copy, busy, onEnter }: { room: OpenRoomCard; copy:
 }
 
 function OpenRoomRow({ room, copy, busy, onEnter }: { room: OpenRoomCard; copy: Copy; busy: boolean; onEnter: () => void }) {
+  const nameOf = useReaderNames(copy.locale);
   // The owner's face is drawn once, beside their name.
   const faces = room.members.filter((member) => member.userId !== room.owner?.userId).slice(0, 3);
   // Women only and this viewer is not a woman: shown, greyed, and it does not open (like a locked room).
@@ -558,7 +560,7 @@ function OpenRoomRow({ room, copy, busy, onEnter }: { room: OpenRoomCard; copy: 
         {room.owner ? (
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
             <FaceWithFlag person={room.owner} size={30} />
-            <span className="min-w-0 truncate text-[12px] text-gray-600">{room.owner.name || copy.host}</span>
+            <span className="min-w-0 truncate text-[12px] text-gray-600">{nameOf(room.owner.userId, room.owner.name) || copy.host}</span>
           </span>
         ) : <span className="flex-1" />}
         {faces.length > 0 ? (

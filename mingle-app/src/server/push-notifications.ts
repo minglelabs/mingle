@@ -960,17 +960,17 @@ export async function sendPushNotificationForVoiceCallStarted(args: {
   if (recipientUserIds.length === 0) return;
   const starter = await prisma.user.findUnique({
     where: { id: args.starterUserId },
-    select: { name: true, handle: true, image: true, isOfficial: true, isOperator: true },
+    select: { id: true, name: true, handle: true, image: true, isOfficial: true, isOperator: true },
   });
   const starterName = starter?.name?.trim() || (starter?.handle ? `@${starter.handle}` : "");
   const starterBadge = resolveAccountBadge(starter);
-  await sendPushToUsers(recipientUserIds, (recipient) => {
+  await sendPushToUsers(recipientUserIds, async (recipient) => {
     const roomLocale = resolveSupportedLocaleTag(recipient.language) ?? "en";
     return {
       notificationId: args.inviteId ?? args.callId,
       type: "voice_call_started",
       actorId: args.starterUserId,
-      actorLabel: withAccountBadgeLabel(starterName || resolvePushFallbackCopy(recipient.language).someone, starterBadge, recipient.language),
+      actorLabel: withAccountBadgeLabel((await storedNameIn(starter, recipient.language)) || starterName || resolvePushFallbackCopy(recipient.language).someone, starterBadge, recipient.language),
       actorImage: starter?.image,
       recipientLanguage: recipient.language,
       conversationId: args.channelId,
@@ -990,17 +990,17 @@ export async function sendPushNotificationForPostCall(args: { callId: string; ca
   if (!readApnsConfig() && !readFcmConfig()) return;
   const caller = await prisma.user.findUnique({
     where: { id: args.callerUserId },
-    select: { name: true, handle: true, image: true, isOfficial: true, isOperator: true },
+    select: { id: true, name: true, handle: true, image: true, isOfficial: true, isOperator: true },
   });
   const callerName = caller?.name?.trim() || (caller?.handle ? `@${caller.handle}` : "");
   const badge = resolveAccountBadge(caller);
-  await sendPushToUsers([args.authorUserId], (recipient) => {
+  await sendPushToUsers([args.authorUserId], async (recipient) => {
     const locale = resolveSupportedLocaleTag(recipient.language) ?? "en";
     return {
       notificationId: args.callId,
       type: "voice_call_started",
       actorId: args.callerUserId,
-      actorLabel: withAccountBadgeLabel(callerName || resolvePushFallbackCopy(recipient.language).someone, badge, recipient.language),
+      actorLabel: withAccountBadgeLabel((await storedNameIn(caller, recipient.language)) || callerName || resolvePushFallbackCopy(recipient.language).someone, badge, recipient.language),
       actorImage: caller?.image,
       recipientLanguage: recipient.language,
       navigationUrl: `/${locale}/explore`,
@@ -1027,17 +1027,17 @@ export async function sendPushNotificationForConversationJoinRequest(args: {
   if (recipients.length === 0) return;
   const requester = await prisma.user.findUnique({
     where: { id: args.requesterUserId },
-    select: { name: true, handle: true, image: true, isOfficial: true, isOperator: true },
+    select: { id: true, name: true, handle: true, image: true, isOfficial: true, isOperator: true },
   });
   const requesterName = requester?.name?.trim() || (requester?.handle ? `@${requester.handle}` : "");
   const badge = resolveAccountBadge(requester);
-  await sendPushToUsers(recipients, (recipient) => {
+  await sendPushToUsers(recipients, async (recipient) => {
     const roomLocale = resolveSupportedLocaleTag(recipient.language) ?? "en";
     return {
       notificationId: `${args.requestId}:${args.kind}`,
       type: args.kind === "request" ? "conversation_join_request" : "conversation_join_accepted",
       actorId: args.requesterUserId,
-      actorLabel: withAccountBadgeLabel(requesterName || resolvePushFallbackCopy(recipient.language).someone, badge, recipient.language),
+      actorLabel: withAccountBadgeLabel((await storedNameIn(requester, recipient.language)) || requesterName || resolvePushFallbackCopy(recipient.language).someone, badge, recipient.language),
       actorImage: requester?.image,
       recipientLanguage: recipient.language,
       messagePreview: args.roomTitle,

@@ -28,6 +28,8 @@ export type WatchView = {
   playing: boolean
   /** Who put it on. */
   byName: string | null
+  /** Whose name that is, for the viewer's spelling of it. */
+  byUserId?: string
 }
 
 export type WatchResponse = { watch: WatchView | null; canControl: boolean }
@@ -113,7 +115,7 @@ export function currentPositionMs(state: Pick<WatchState, 'positionMs' | 'playin
 }
 
 /** What to show now; null when nothing is on or the video is over. */
-export function resolveWatchView(state: WatchState, songs: readonly KpopSong[], now: number): Omit<WatchView, 'byName'> | null {
+export function resolveWatchView(state: WatchState, songs: readonly KpopSong[], now: number): Omit<WatchView, 'byName' | 'byUserId'> | null {
   if (state.kind === 'off') return null
   const positionMs = currentPositionMs(state, now)
   if (state.kind === 'program') {
