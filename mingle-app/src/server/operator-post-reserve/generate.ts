@@ -31,7 +31,7 @@ const IMAGE_PROMPT_MAX_CHARS = 600
 const AVOID_SAMPLE_MAX = 40
 const AVOID_SAMPLE_CHARS = 60
 const CALL_TIMEOUT_MS = 120_000
-/** Post text: Claude Haiku 5.5 on the Anthropic API, never the ChatGPT pool (staff decided 2026-11-22; photos stay on the pool). */
+/** Post text: GPT-6 Luna on the OpenAI API, never the ChatGPT pool (staff decided 2026-11-22; photos stay on the pool). */
 export const RESERVE_DEFAULT_MODEL = OPERATOR_TEXT_MODEL
 
 export function resolveReserveModel(env: NodeJS.ProcessEnv = process.env): string {

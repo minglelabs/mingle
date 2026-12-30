@@ -30,7 +30,7 @@ vi.mock('@/server/operator-posts/operator-check', () => ({
   checkOperatorForPosting: mocks.checkOperator,
   personaLanguageOf: () => 'ko',
 }))
-vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: mocks.generateJson }))
+vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_MODEL: 'gpt-6-luna', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: mocks.generateJson }))
 
 import { DEFAULT_SEED_PLAN, defaultSeedRows, parseSeedCount, seedPlanTotal } from '@/app/admin/operators/seed/seed-plan'
 import { cleanReservePost, generateReservePosts, pickReserveTopics, RESERVE_TOPICS, reservePostKey, resolveReserveModel } from './generate'
@@ -95,8 +95,8 @@ describe('release schedule', () => {
 })
 
 describe('reserve post generation', () => {
-  it('writes post text with Claude Haiku 5.5 unless overridden', () => {
-    expect(resolveReserveModel({} as NodeJS.ProcessEnv)).toBe('claude-haiku-5-5')
+  it('writes post text with GPT-6 Luna unless overridden', () => {
+    expect(resolveReserveModel({} as NodeJS.ProcessEnv)).toBe('gpt-6-luna')
   })
 
   beforeEach(() => vi.clearAllMocks())

@@ -1,6 +1,7 @@
 import { SchemaType, type ResponseSchema } from '@google/generative-ai'
 import { getSttLanguageDisplayName } from '@/lib/stt-languages'
 import { generateJson, type GenerateJsonRequest, OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
+import { usesLettersOf } from '@/server/llm/language-letters'
 import { IMMERSION_RULE, reserveLearnerPlan, reservePosterProfile, type LearningLanguage } from '@/server/operator-post-reserve/generate'
 import { hasContactDetails } from '@/server/operators/persona-rules'
 
@@ -20,7 +21,7 @@ export const OPERATOR_COMMENT_GENERATED_MAX_CHARS = 200
 export const OPERATOR_TOP_COMMENT_MAX_CHARS = 45
 const CALL_TIMEOUT_MS = 60_000
 /**
- * Every operator comment and reply runs on Claude Haiku 5.5 on the Anthropic
+ * Every operator comment and reply runs on GPT-6 Luna on the OpenAI
  * API, never the ChatGPT pool. Comments between operator accounts
  * (OPERATOR_COMMENT_MODEL overrides):
  */
@@ -216,7 +217,7 @@ export async function generateOperatorComment(args: {
   const learner = reserveLearnerPlan(args.commenter.id, args.commenter.language, args.commenter.learning)
   const random = args.random ?? Math.random
   const kind = args.replyTo ? pickKind(args.replyTo.asPostAuthor ? AUTHOR_REPLY_KINDS : OTHER_REPLY_KINDS, random) : pickCommentKind(random)
-  // A comment that mixes two languages, or comes out too long, is written once more before giving up.
+  // A comment that mixes two languages, is in the wrong one, or comes out too long, is written once more before giving up.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const answer = await (args.generate ?? generateJson)({
       instructions: buildCommentInstructions(choice.language, Boolean(args.replyTo)),
@@ -240,7 +241,7 @@ export async function generateOperatorComment(args: {
       timeoutMs: CALL_TIMEOUT_MS,
     })
     const text = cleanGeneratedComment(answer)
-    if (text && mixesScripts(text)) continue
+    if (text && (mixesScripts(text) || !usesLettersOf(text, choice.language))) continue
     // A long comment is never posted.
     if (text && !args.replyTo && Array.from(text).length > OPERATOR_TOP_COMMENT_MAX_CHARS) continue
     return text ? { text, language: choice.language, kind: kind.key } : null

@@ -22,7 +22,7 @@ import { isHostileComment } from './hostile-comment'
  * running it again, or after a restart, never doubles anything. Only operator
  * accounts act. A real person's comment on an operator post gets its own plan
  * (`planRealCommentEngagement`): the operator it was left for likes about a
- * third of them and, now and then, answers it (Claude Haiku 5.5, `operator-comments/generate.ts`).
+ * third of them and, now and then, answers it (GPT-6 Luna, `operator-comments/generate.ts`).
  * Comments and replies are AI-written, so each run writes at most a few.
  *
  * A real person's own post gets a plan too (`planRealPostEngagement`): a

@@ -54,7 +54,7 @@ describe('chat texts handed to the Claude CLI', () => {
     expect(db.remove).toHaveBeenCalledWith({ where: { id: 'job' } })
   })
 
-  // Owner, 2026-12-29: wait until the Mac is back; the API (Haiku) only after it has been off too long.
+  // Owner, 2026-12-29: wait until the Mac is back; the API only after it has been off too long.
   it('makes replies wait while the Mac is off, and lets the API answer after two hours', async () => {
     expect(await planCliReply('m', 0)).toBe('cli')
     for (const off of [seen(CLI_ALIVE_MS + 1000), seen(CLI_GONE_MS - 60_000), saidGoodbye(1000)]) {

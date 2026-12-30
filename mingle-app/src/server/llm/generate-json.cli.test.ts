@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ cli: vi.fn(), api: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({ prisma: {} }))
 vi.mock('@/server/llm/cli-writer', async (original) => ({ ...(await original<object>()), requestCliText: mocks.cli }))
-vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: mocks.api } } }))
+vi.mock('@/server/llm/openai-chat', async (original) => ({ ...(await original<object>()), openaiChat: mocks.api }))
 
 import { generateJson, OPERATOR_TEXT_MODEL } from './generate-json'
 
@@ -21,9 +21,8 @@ const request = {
 describe('generateJson with writer: claude-cli', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.stubEnv('ANTHROPIC_API_KEY', 'test')
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    mocks.api.mockResolvedValue({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"reply":"api"}' }] })
+    mocks.api.mockResolvedValue('{"reply":"api"}')
   })
 
   it('uses the CLI answer and leaves the API alone', async () => {
@@ -38,9 +37,9 @@ describe('generateJson with writer: claude-cli', () => {
     expect(mocks.api).not.toHaveBeenCalled()
   })
 
-  it('writes on the API with Haiku 5.5 once the caller asks for that', async () => {
+  it('writes on the API with GPT-6 Luna once the caller asks for that', async () => {
     expect(await generateJson({ ...request, writer: undefined })).toBe('api')
-    expect(mocks.api.mock.calls[0][0].model).toBe('claude-haiku-5-5')
+    expect(mocks.api.mock.calls[0][0].model).toBe('gpt-6-luna')
   })
 
   it('never asks the CLI for other texts', async () => {

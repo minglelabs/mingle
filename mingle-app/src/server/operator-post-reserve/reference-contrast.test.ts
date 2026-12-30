@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { contrastLines, describeReferenceForContrast } from './reference-contrast'
 
@@ -11,8 +12,10 @@ describe('reference contrast', () => {
     expect(text).toContain('left off unless the description above asks for them')
   })
 
-  it('skips quietly without Claude', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', '')
-    expect(await describeReferenceForContrast({ bytes: Buffer.from('x'), mimeType: 'image/jpeg' })).toBeNull()
+  it('skips quietly without a key', async () => {
+    vi.stubEnv('OPENAI_API_KEY', '')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const photo = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#888' } }).jpeg().toBuffer()
+    expect(await describeReferenceForContrast({ bytes: photo, mimeType: 'image/jpeg' })).toBeNull()
   })
 })

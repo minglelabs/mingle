@@ -14,7 +14,7 @@ While the Mac is off or asleep (not heard from for 45 s) replies wait and go
 out when it is back. After three failures in a row (usage limit, signed out)
 the Mac rests for ten minutes, and replies wait for that too.
 
-The API (Claude Haiku 5.5) writes only when
+The API (GPT-6 Luna) writes only when
 
 - the Mac has been away for 2 hours (`CLI_GONE_MS`): then every reply, on time;
 - one reply is 2 hours past its time, or the CLI failed at it three times.

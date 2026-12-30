@@ -28,7 +28,7 @@ vi.mock('@/lib/prisma', () => ({
 vi.mock('@/server/llm/cli-writer', async (original) => ({ ...(await original<object>()), planCliReply: mocks.plan }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit: mocks.audit }))
 vi.mock('@/server/operator-inbox/send', () => ({ sendOperatorMessage: mocks.send }))
-vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: mocks.generateJson }))
+vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_MODEL: 'gpt-6-luna', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: mocks.generateJson }))
 
 import {
   ageOn,
@@ -111,8 +111,8 @@ describe('auto-reply settings', () => {
 describe('auto-reply prompt', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('uses Claude Haiku 5.5 unless overridden', () => {
-    expect(resolveAutoReplyModel({} as NodeJS.ProcessEnv)).toBe('claude-haiku-5-5')
+  it('uses GPT-6 Luna unless overridden', () => {
+    expect(resolveAutoReplyModel({} as NodeJS.ProcessEnv)).toBe('gpt-6-luna')
     expect(resolveAutoReplyModel({ OPERATOR_AUTO_REPLY_MODEL: 'x' } as unknown as NodeJS.ProcessEnv)).toBe('x')
   })
 
@@ -216,6 +216,16 @@ describe('auto-reply prompt', () => {
     expect(await generateAutoReply(context, { generate: short, model: 'm' })).toBe('ㅇㅇ')
     expect(short).toHaveBeenCalledTimes(2)
     expect(replyWidth(long)).toBeGreaterThan(AUTO_REPLY_MAX_WIDTH)
+  })
+
+  it('writes a reply in the wrong language once more', async () => {
+    const context = {
+      profile: { language: 'ja', languageName: 'Japanese', gender: 'female' }, shape: 'plain', sleepPhase: 'awake', baseTone: 1,
+      transcript: [{ from: 'me', at: 'x', text: 'こんにちは' }, { from: 'them', at: 'y', text: '오사카 다녀왔어요' }],
+    } as unknown as AutoReplyContext
+    const generate = vi.fn().mockResolvedValueOnce('ordinary').mockResolvedValueOnce('그랬구나').mockResolvedValueOnce('そうなんだ')
+    expect(await generateAutoReply(context, { generate, model: 'm' })).toBe('そうなんだ')
+    expect(generate.mock.calls[2][0].instructions).toContain('that is not Japanese')
   })
 
   it('keeps only a one-line hello as the first reply in a room', () => {

@@ -1,7 +1,6 @@
-import Anthropic from '@anthropic-ai/sdk'
 import sharp from 'sharp'
 import { prisma } from '@/lib/prisma'
-import { OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
+import { openaiChat } from '@/server/llm/openai-chat'
 import { getPostImage } from '@/server/posts/post-image-storage'
 
 /**
@@ -44,30 +43,18 @@ export function cleanPhotoDescription(text: string | null | undefined): string |
   return Array.from(flat).slice(0, MAX_DESCRIPTION_CHARS).join('')
 }
 
-async function describeWithClaude(photos: Buffer[]): Promise<string | null> {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim()
-  if (!apiKey || !photos.length) return null
+async function describeWithGpt(photos: Buffer[]): Promise<string | null> {
+  if (!photos.length) return null
   const jpegs = await Promise.all(
     photos.map((bytes) => sharp(bytes).rotate().resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer()),
   )
-  const client = new Anthropic({ apiKey, maxRetries: 1 })
-  const message = await client.messages.create(
-    {
-      model: OPERATOR_TEXT_MODEL,
-      max_tokens: 1000,
-      system: DESCRIBE_INSTRUCTIONS,
-      messages: [{
-        role: 'user',
-        content: [
-          ...jpegs.map((jpeg) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: jpeg.toString('base64') } })),
-          { type: 'text' as const, text: jpegs.length > 1 ? 'The photos of the post, in order.' : 'The photo of the post.' },
-        ],
-      }],
-    },
-    { timeout: CALL_TIMEOUT_MS },
-  )
-  if ((message.stop_reason as string) === 'refusal') return null
-  return message.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
+  return openaiChat({
+    system: DESCRIBE_INSTRUCTIONS,
+    user: jpegs.length > 1 ? 'The photos of the post, in order.' : 'The photo of the post.',
+    photos: jpegs,
+    maxOutputTokens: 1000,
+    timeoutMs: CALL_TIMEOUT_MS,
+  })
 }
 
 /**
@@ -96,7 +83,7 @@ export async function describePostPhotos(
       const photos: Buffer[] = []
       for (const bytes of loaded) if (bytes) photos.push(bytes)
       if (!photos.length) return null
-      const description = cleanPhotoDescription(await (options.describe ?? describeWithClaude)(photos))
+      const description = cleanPhotoDescription(await (options.describe ?? describeWithGpt)(photos))
       if (description) {
         kept.set(post.id, description)
         if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value as string)

@@ -21,6 +21,9 @@ function seeded(seed = 7): () => number {
 type ModelPersona = { slot: number; country: string; city: string; age: number; gender: string; nameStyle: string; languages: string[] }
 type ModelInput = { toneNote: string; avoidNames: string[]; avoidHandles: string[]; personas: ModelPersona[] }
 
+/** A bio in the letters of the persona's language. */
+const bioIn = (language: string) => (language === 'ja' ? '休日は散歩と映画 ☕' : language === 'ko' ? '주말엔 산책 ☕' : 'Coffee, films and weekend walks ☕')
+
 /** A fake model: answers every slot with valid content unless `override` changes an item. */
 function fakeModel(override?: (persona: ModelPersona, call: number) => Record<string, unknown> | null) {
   let calls = 0
@@ -32,7 +35,7 @@ function fakeModel(override?: (persona: ModelPersona, call: number) => Record<st
         slot: persona.slot,
         name: `Aoi ${persona.slot}`,
         handle: `aoi.${persona.slot}`,
-        bio: 'Coffee, films and weekend walks ☕',
+        bio: bioIn(persona.languages[0]),
         primaryLanguage: persona.languages[0],
         gender: 'female',
       }
@@ -99,7 +102,7 @@ describe('generatePersonaDrafts', () => {
   })
 
   it('builds validated drafts where the server decides country, city and birth year', async () => {
-    const generate = fakeModel(persona => (persona.slot === 0 ? { slot: 0, name: 'Aoi', handle: 'aoi.zero', bio: 'hi', primaryLanguage: 'ko', gender: 'male' } : null))
+    const generate = fakeModel(persona => (persona.slot === 0 ? { slot: 0, name: 'Aoi', handle: 'aoi.zero', bio: bioIn(persona.languages[0]), primaryLanguage: 'ko', gender: 'male' } : null))
     const result = await generatePersonaDrafts(REQUEST, { generate, random: seeded(), now: NOW, findTakenHandles: async () => new Set() })
     const slots = planPersonaSlots(REQUEST, { random: seeded(), now: NOW })
 
@@ -131,6 +134,16 @@ describe('generatePersonaDrafts', () => {
     expect(retryInput.personas.map(persona => persona.slot)).toEqual([1, 2])
     expect(result.drafts).toHaveLength(5)
     expect(result.missing).toBe(1)
+  })
+
+  it('asks again for a bio in the language of another item', async () => {
+    const generate = fakeModel((persona, call) => (persona.slot === 0 && call <= 2
+      ? { slot: 0, name: 'Aoi', handle: 'aoi.zero', bio: persona.languages[0] === 'ja' ? 'Gosto de música' : 'こんにちは', primaryLanguage: persona.languages[0], gender: 'female' }
+      : null))
+    const result = await generatePersonaDrafts(REQUEST, { generate, random: seeded(), now: NOW, findTakenHandles: async () => new Set() })
+    expect((generate.mock.calls[2][0].input as ModelInput).personas.map(persona => persona.slot)).toEqual([0])
+    expect(result.missing).toBe(0)
+    expect(result.drafts[0].bio).toBe(bioIn(result.drafts[0].primaryLanguage))
   })
 
   it('makes handles unique within the batch and against taken or avoided handles', async () => {

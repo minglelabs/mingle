@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
-import Anthropic from '@anthropic-ai/sdk'
 import sharp from 'sharp'
-import { OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
+import { openaiChat } from '@/server/llm/openai-chat'
 import type { AvatarReference } from '@/server/operator-avatars/generate'
 
 /**
  * Told only "make it different", the image model still copies the attached
  * photo of the poster: the same head tilt, smile, hand in the hair, glasses
- * and framing (staff, 2026-11-23). So Claude first looks at that photo and
+ * and framing (staff, 2026-11-23). So GPT first looks at that photo and
  * names exactly those things, and the prompt asks for each to change. Text
  * only: the drawing itself stays with the ChatGPT pool.
  */
@@ -21,29 +20,20 @@ const INSTRUCTIONS = [
 const MAX_CACHE = 200
 const cache = new Map<string, string>()
 
-/** The list for one photo, or null when Claude is not set up or does not answer. */
+/** The list for one photo, or null when the model is not set up or does not answer. */
 export async function describeReferenceForContrast(reference: AvatarReference, options: { timeoutMs?: number } = {}): Promise<string | null> {
   const key = createHash('sha1').update(reference.bytes).digest('hex')
   const cached = cache.get(key)
   if (cached) return cached
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim()
-  if (!apiKey) return null
   try {
     const jpeg = await sharp(reference.bytes).rotate().resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer()
-    const client = new Anthropic({ apiKey, maxRetries: 1 })
-    const message = await client.messages.create({
-      model: OPERATOR_TEXT_MODEL,
-      max_tokens: 600,
+    const text = (await openaiChat({
       system: INSTRUCTIONS,
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg.toString('base64') } },
-          { type: 'text', text: 'The photo.' },
-        ],
-      }],
-    }, { timeout: options.timeoutMs ?? 30_000 })
-    const text = message.content.map((block) => (block.type === 'text' ? block.text : '')).join('').trim()
+      user: 'The photo.',
+      photos: [jpeg],
+      maxOutputTokens: 600,
+      timeoutMs: options.timeoutMs ?? 30_000,
+    })).trim()
     if (!text || !/Head angle:/i.test(text)) return null
     const lines = text.split('\n').map((line) => line.trim().replace(/^[-*•]\s*/, '')).filter((line) => line && !/:\s*none\.?$/i.test(line)).slice(0, 12)
     const list = lines.join('\n')

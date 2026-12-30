@@ -1,6 +1,8 @@
 import { SchemaType, type ResponseSchema } from '@google/generative-ai'
 import { prisma } from '@/lib/prisma'
+import { getSttLanguageDisplayName } from '@/lib/stt-languages'
 import { generateJson, LlmError, type GenerateJsonRequest, OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
+import { usesLettersOf } from '@/server/llm/language-letters'
 import { findPersonaCountry, PERSONA_COUNTRIES, type PersonaCity, type PersonaCountry } from './persona-countries'
 import { operatorHandleCandidates, withHandleSuffix } from './operator-handles'
 import {
@@ -376,7 +378,7 @@ For each item in "personas" return one object with the same "slot" and these fie
   When an item has "nameSeed", its given name is that word: build the name on it (a Korean full name with a surname you pick, or the same given name alone, a nickname made from it, or its Latin spelling);, never swap it for another name.
   At most 40 characters, matching "gender" when one is given. Use common names only: never the name of a real public figure, celebrity, influencer or fictional character.
 - handle: a natural username for that person using only lower-case a-z, 0-9, "_" and "."; 3 to 30 characters, starting with a letter (e.g. yuki.tnk, minjun_0412, lucas.silva).
-- bio: the self-description this person types into a chat-app profile, at most 140 characters, written in primaryLanguage. Follow the item's "bioStyle" literally: it sets the length, the form and whether there is an emoji. Mention a language they are learning only when "bioMentionsLearning" is true. When the item has "job", the bio says that this person does that, in their own words (it may be loose: "cafe part-time", "design work"), never the name of an employer or school, never a school year or grade ("3학년", "大三", "third-year") and never the word "major"; without "job", leave what they do out entirely, also in a self-introduction. When the item has "koreaPlan", the bio says that this person does it (a trip to Korea or Seoul, studying there next year, a working holiday...), in their own words and in the bioStyle form; Korea and Seoul may be named, never a real school or business. The bio never says this person lives in Korea now: they live in their own city, and Korea is a plan. Never use the stock pattern of a short line, an emoji, then a longer line about studying a language or wanting to chat; bios in one batch must not share a shape or an opening.
+- bio: the self-description this person types into a chat-app profile, at most 140 characters, written in this item's own primaryLanguage (its "languageNames"), never in the language of another item. Follow the item's "bioStyle" literally: it sets the length, the form and whether there is an emoji. Mention a language they are learning only when "bioMentionsLearning" is true. When the item has "job", the bio says that this person does that, in their own words (it may be loose: "cafe part-time", "design work"), never the name of an employer or school, never a school year or grade ("3학년", "大三", "third-year") and never the word "major"; without "job", leave what they do out entirely, also in a self-introduction. When the item has "koreaPlan", the bio says that this person does it (a trip to Korea or Seoul, studying there next year, a working holiday...), in their own words and in the bioStyle form; Korea and Seoul may be named, never a real school or business. The bio never says this person lives in Korea now: they live in their own city, and Korea is a plan. Never use the stock pattern of a short line, an emoji, then a longer line about studying a language or wanting to chat; bios in one batch must not share a shape or an opening.
 - primaryLanguage: the language this person writes in; exactly one code from the item's "languages" (normally the first).
 - gender: "female" or "male"; the item's gender when it has one.
 
@@ -416,6 +418,8 @@ export function draftFromModelItem(item: unknown, slot: PersonaSlot, now: Date):
   const language = typeof item.primaryLanguage === 'string' && slot.country.languages.includes(item.primaryLanguage)
     ? item.primaryLanguage
     : slot.country.languages[0]
+  // Asked for again: GPT-6 Luna once gave a Korean the Portuguese of the item before.
+  if (typeof item.bio === 'string' && !usesLettersOf(item.bio, language)) return null
   const gender = slot.gender ?? (PERSONA_GENDERS.includes(item.gender as PersonaGender) ? item.gender as PersonaGender : null)
   const checked = validatePersonaDraft({
     name: item.name,
@@ -457,6 +461,7 @@ async function requestChunk(
         ...(slot.job ? { job: slot.job } : {}),
         ...(slot.koreaPlan ? { koreaPlan: slot.koreaPlan } : {}),
         languages: slot.country.languages,
+        languageNames: slot.country.languages.map((code) => getSttLanguageDisplayName(code) ?? code),
       })),
     },
     responseSchema: PERSONA_RESPONSE_SCHEMA,
