@@ -7166,3 +7166,7 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - A photo sent while a message is chosen to answer is a reply to it, the same way as a voice message. Closing the preview or a failed send keeps the chosen message; sending clears it.
   - A photo just sent is brought into view, also when it answers a message far up. Before, it stayed below the screen.
   - The jump to the latest message was stopped half way when the "…에게 답장" strip left (the box grows, and its old place was kept). The place is no longer kept during the jump (`JUMP_TO_LATEST_MS`); voice replies had the same.
+
+- `2026-12-30-new-room-stt-voice-mode-only` | Owner: "새 대화방 만들었을때 저절로 STT 켜지는거 좀 헷갈린다. 그거 '키보드 모드' 가 디폴트인 유저들한테는 끄자. 음성모드가 디폴트인 유저들만 켜줘."
+  - A new room (`혼자서 시작하기`) starts listening by itself only for people whose rooms open in voice mode. For those whose rooms open with the keyboard nothing starts, and the web does not ask for the microphone.
+  - The mode is read the way the room reads it (`readDeviceInputMode`): the account's choice kept on the device, then the device's last one, then voice. Somebody who never chose is in voice mode, so it still starts for them.

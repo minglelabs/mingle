@@ -56,6 +56,7 @@ import {
 import { resolveLivePhoneDemoConversationDeleteCopy } from "@/components/LivePhoneDemo/live-phone-demo.delete-copy";
 import { resolveLivePhoneDemoConversationLeaveCopy } from "@/components/LivePhoneDemo/live-phone-demo.leave-copy";
 import ChatAccountBadge from "@/components/LivePhoneDemo/ChatAccountBadge";
+import { readDeviceInputMode } from "@/components/LivePhoneDemo/live-phone-demo.account-preferences";
 import { resolveRoomAccountBadge } from "@/components/LivePhoneDemo/chat-account-badge.logic";
 import IdentityRow from "@/components/posts/identity-row";
 import SearchClearButton from "@/components/search/search-clear-button";
@@ -4969,7 +4970,13 @@ export default function ConversationList({
     }
     if (!tryAcquireConversationCreateLock(isCreatingConversationRef)) return;
     setIsCreatingConversation(true);
-    let shouldAutoStartNewConversation = true;
+    // Someone who types: the room opens with the keyboard, so it does not start
+    // listening by itself, and the microphone is not asked for.
+    let shouldAutoStartNewConversation = readDeviceInputMode({
+      apiNamespace: clientApiNamespace,
+      userId: authenticatedUserId,
+      trackingUserId: getOrCreateTrackingUserId(),
+    }) === "voice";
 
     if (shouldSkipCreateConversationMicWarmup()) {
       shouldAutoStartNewConversation = false;
@@ -5022,6 +5029,7 @@ export default function ConversationList({
       setIsCreatingConversation(false);
     }
   }, [
+    authenticatedUserId,
     closeSearchOverlay,
     copy.createErrorMessage,
     defaultSelectedLanguages,
