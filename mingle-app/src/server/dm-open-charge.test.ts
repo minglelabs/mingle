@@ -10,7 +10,7 @@ vi.mock('@/server/coins/config', () => ({ resolveUserCoinBillingMode: () => 'enf
 vi.mock('@/server/coins/wallet', () => ({ getCoinWallet: m.wallet }))
 vi.mock('@/server/coins/ledger', () => ({ grantLot: vi.fn(), takeFromLots: vi.fn(), withLockedWallet: m.locked }))
 
-import { chargeDmOpen, isBeforeFirstPaidRoom, quoteDmOpen } from './dm-open-charge'
+import { chargeDmOpen, isBeforeFirstPaidRoom, quoteDmOpen, readNewChatPrice } from './dm-open-charge'
 
 const person = (id: string, gender: string) => ({ id, gender, isOperator: false, isOfficial: false })
 
@@ -19,7 +19,7 @@ describe('a man\'s first rooms with women', () => {
     vi.resetAllMocks()
     m.users.mockResolvedValue([person('man', 'male'), person('woman', 'female')])
     m.follow.mockResolvedValue(null)
-    m.wallet.mockResolvedValue({ balance: 0 })
+    m.wallet.mockResolvedValue({ balance: 0, freeBalance: 0 })
   })
 
   it('are free three times, with an empty wallet too; the fourth has a price', async () => {
@@ -28,7 +28,7 @@ describe('a man\'s first rooms with women', () => {
       expect((await quoteDmOpen('man', 'woman'))?.coins, String(opened)).toBe(0)
     }
     m.count.mockResolvedValue(3)
-    expect(await quoteDmOpen('man', 'woman')).toEqual({ coins: 100, refundHours: 48, balance: 0 })
+    expect(await quoteDmOpen('man', 'woman')).toEqual({ coins: 100, refundHours: 48, balance: 0, freeBalance: 0 })
     // Only the free ones are counted, not rooms he paid for before.
     expect(m.count).toHaveBeenCalledWith({ where: { senderUserId: 'man', outcome: 'free' } })
   })
@@ -50,6 +50,13 @@ describe('a man\'s first rooms with women', () => {
       data: [expect.objectContaining({ channelId: 'room', chargedMicro: 0n, settledAt: now, outcome: 'free' })],
       skipDuplicates: true,
     })
+  })
+
+  it('have a price in the store for men only', async () => {
+    m.user.mockResolvedValue({ gender: 'male' })
+    expect(await readNewChatPrice('man')).toEqual({ coins: 100, refundHours: 48 })
+    m.user.mockResolvedValue({ gender: 'female' })
+    expect(await readNewChatPrice('woman')).toBeNull()
   })
 
   it('keep the stamp card away until they are used, from men only', async () => {

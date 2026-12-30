@@ -1,6 +1,6 @@
 /**
  * Before a man opens a new room with a woman the server may answer
- * `402 { error: "dm_open_price" | "dm_open_coins_short", coins, refundHours, balance }`
+ * `402 { error: "dm_open_price" | "dm_open_coins_short", coins, refundHours, balance, freeBalance }`
  * (see @/server/dm-open-charge). The caller awaits `requestDmOpenCoins(answer)`:
  * for a price it resolves true when the user agrees (the caller sends again
  * with `acceptDmOpenCoins: coins`); when the balance is short it shows the way
@@ -9,7 +9,7 @@
  * The sheet is `DmOpenCoinsGate`, mounted once in the root layout. With none
  * mounted the action is dropped.
  */
-export type DmOpenAnswer = { kind: "price" | "short"; coins: number; refundHours: number; balance: number };
+export type DmOpenAnswer = { kind: "price" | "short"; coins: number; refundHours: number; balance: number; freeBalance: number };
 
 type Handler = (answer: DmOpenAnswer) => Promise<boolean>;
 let handler: Handler | null = null;
@@ -36,6 +36,7 @@ export function parseDmOpenAnswer(status: number, body: unknown): DmOpenAnswer |
     coins: record.coins,
     refundHours: typeof record.refundHours === "number" ? record.refundHours : 48,
     balance: typeof record.balance === "number" ? record.balance : 0,
+    freeBalance: typeof record.freeBalance === "number" ? record.freeBalance : 0,
   };
 }
 
