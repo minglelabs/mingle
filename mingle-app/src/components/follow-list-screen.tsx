@@ -380,7 +380,7 @@ export default function FollowListScreen({
           ) : (
             <ul className="border-t border-gray-100">
               {users.map((user) => {
-                const name = user.name?.trim() || labels.userFallback;
+                const name = readerNameOf(user.id, user.name) || labels.userFallback;
                 const badge = resolveAccountBadge(user);
                 const nameLabel = withAccountBadgeLabel(name, badge, locale);
                 const profileHref = `/${locale}/users/${encodeURIComponent(user.id)}`;

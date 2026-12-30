@@ -144,7 +144,8 @@ export function PersonRow({
   /** UI locale for the account badge label. */
   locale: string;
 }) {
-  const profileName = person.name?.trim() || "";
+  const readerNameOf = useReaderNames(locale);
+  const profileName = readerNameOf(person.id, person.name);
   const rawHandle = person.handle?.trim() || "";
   const formattedHandle = formatHandle(rawHandle);
   const name = profileName || rawHandle || labels.userFallback;

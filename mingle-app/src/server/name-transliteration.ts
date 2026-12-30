@@ -1,5 +1,6 @@
 import { SchemaType, type ResponseSchema } from '@google/generative-ai'
 import { canonicalizeSttLanguageCode } from '@/lib/stt-languages'
+import { NAME_LANGUAGES, needsTransliteration, type NameLanguage } from '@/lib/name-script'
 import { prisma } from '@/lib/prisma'
 import { generateJson } from '@/server/llm/generate-json'
 import { OPENAI_TEXT_MODEL } from '@/server/llm/openai-chat'
@@ -13,29 +14,13 @@ import { OPENAI_TEXT_MODEL } from '@/server/llm/openai-chat'
  * Made by GPT-6 Luna in the background and kept per user and language.
  */
 export const NAME_TRANSLITERATION_MODEL = OPENAI_TEXT_MODEL
-export const NAME_LANGUAGES = ['en', 'ko', 'ja', 'zh-CN'] as const
-export type NameLanguage = (typeof NAME_LANGUAGES)[number]
 const MAX_BATCH = 20
+export { NAME_LANGUAGES, needsTransliteration, type NameLanguage }
 
 export function nameLanguageOf(language: string | null | undefined): NameLanguage | null {
   const code = canonicalizeSttLanguageCode(language ?? '')
   if (code === 'zh-TW') return 'zh-CN'
   return (NAME_LANGUAGES as readonly string[]).includes(code) ? code as NameLanguage : null
-}
-
-const LETTERS = /[\p{L}]/gu
-const IN_SCRIPT: Record<NameLanguage, RegExp> = {
-  en: /^[\p{Script=Latin}]$/u,
-  ko: /^[\p{Script=Hangul}]$/u,
-  ja: /^[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー]$/u,
-  'zh-CN': /^[\p{Script=Han}]$/u,
-}
-
-/** Whether the name has letters a reader of this language would not read (so it is worth writing again). */
-export function needsTransliteration(name: string | null | undefined, language: NameLanguage): boolean {
-  const letters = (name ?? '').match(LETTERS) ?? []
-  if (letters.length === 0) return false
-  return letters.some((letter) => !IN_SCRIPT[language].test(letter))
 }
 
 /** The stored names for these users in this language (only those still matching the current name). */

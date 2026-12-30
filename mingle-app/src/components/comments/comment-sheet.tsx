@@ -347,7 +347,7 @@ export default function CommentSheet(props: CommentSheetProps) {
           ...(comment.author.isOfficial === true ? { isOfficial: true } : {}),
           ...(comment.author.isOperator === true ? { isOperator: true } : {}),
         },
-        label: comment.author.name ?? comment.author.handle,
+        label: (comment.author.id === viewer?.id ? comment.author.name : readerNameOf(comment.author.id, comment.author.name)) || comment.author.handle,
       };
       sheet.startReply(target);
     },

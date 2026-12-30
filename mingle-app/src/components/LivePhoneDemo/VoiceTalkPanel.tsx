@@ -393,7 +393,18 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     // Only the transition matters; the handler identity does not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outOfHashWhileInterpreting])
-  const [call, setCall] = useState<StatusCall>(null)
+  const [statusCall, setCall] = useState<StatusCall>(null)
+  // The people of the call, with their names as this viewer reads them (their own stays).
+  const readerNameOf = useReaderNames(props.uiLocale)
+  const call = useMemo<StatusCall>(() => {
+    if (!statusCall) return null
+    const nameOf = (userId: string, name: string | null) => (userId === viewerUserId ? name : readerNameOf(userId, name) || null)
+    return {
+      ...statusCall,
+      participants: statusCall.participants.map((p) => ({ ...p, name: nameOf(p.userId, p.name) })),
+      ...(statusCall.startedBy ? { startedBy: { ...statusCall.startedBy, name: nameOf(statusCall.startedBy.userId, statusCall.startedBy.name) } } : {}),
+    }
+  }, [readerNameOf, statusCall, viewerUserId])
   const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
   // The call could not be joined, or broke off: a voice room joins it again by itself (below).
@@ -714,7 +725,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
       ? [...away, ...room.members.map((m) => ({
           key: m.identity,
           userId: m.userId,
-          name: m.name,
+          name: m.isLocal ? m.name : readerNameOf(m.userId, m.name),
           isLocal: m.isLocal,
           isSpeaking: m.isSpeaking,
           image: call?.participants.find((p) => p.userId === m.userId)?.image ?? null,
@@ -737,7 +748,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
         }))
     // With a stage the listeners are among them too: the seats are counted below.
     return call?.stage ? people : people.slice(0, MAX_SEATS)
-  }, [call, joined, listenOnly, myLang, room])
+  }, [call, joined, listenOnly, myLang, readerNameOf, room])
 
   // An open room's call has a stage: speakers on it, listeners below.
   const stageCopy = voiceStageCopy(props.uiLocale)
@@ -887,8 +898,9 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   }, [conversationId, panelShown])
   const bystanders = useMemo(
     // Nobody is in a voice room without being in its talk.
-    () => (roomVariant ? [] : resolveVoiceTalkBystanders({ members: roomMembers, seatUserIds: seats.map((seat) => seat.userId), presence, viewerUserId })),
-    [presence, roomMembers, roomVariant, seats, viewerUserId],
+    () => (roomVariant ? [] : resolveVoiceTalkBystanders({ members: roomMembers, seatUserIds: seats.map((seat) => seat.userId), presence, viewerUserId })
+      .map((member) => ({ ...member, name: readerNameOf(member.id, member.name) || null }))),
+    [presence, readerNameOf, roomMembers, roomVariant, seats, viewerUserId],
   )
 
   // The voice room's stage tells the room how tall it is: the chat starts below it.

@@ -63,10 +63,6 @@ type Props = {
   handlers: CommentItemHandlers;
 };
 
-function displayName(author: CommentNode["author"]): string {
-  return author.name ?? author.handle;
-}
-
 export default function CommentItem({
   comment,
   isReply,
@@ -122,7 +118,9 @@ export default function CommentItem({
     );
   }
 
-  const name = displayName(comment.author);
+  const readerNameOf = useReaderNames(locale);
+  const nameOf = (person: { id: string; name: string | null; handle: string }) => (person.id === viewerId ? person.name : readerNameOf(person.id, person.name)) || person.handle;
+  const name = nameOf(comment.author);
   // A deleted comment hides who wrote it; a pending one is the viewer's own row.
   const canOpenAuthor = !comment.isDeleted && !comment.pending && Boolean(comment.author.id);
   const openAuthor = () => {
@@ -262,7 +260,7 @@ export default function CommentItem({
                   comment.replyToUser ? (
                     <span className="me-1 font-medium text-primary">
                       {formatCommentsCopy(copy.replyToUser, {
-                        name: comment.replyToUser.name ?? comment.replyToUser.handle,
+                        name: nameOf(comment.replyToUser),
                       })}
                       <AccountBadge
                         kind={resolveAccountBadge(comment.replyToUser)}

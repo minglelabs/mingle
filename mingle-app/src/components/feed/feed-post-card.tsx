@@ -136,7 +136,8 @@ export default function FeedPostCard({
 }: FeedPostCardProps) {
   const isSignedIn = Boolean(viewerId);
   const hasImage = Boolean(post.image?.url);
-  const displayName = post.author.name?.trim() || `@${post.author.handle}`;
+  const readerNameOf = useReaderNames(locale);
+  const displayName = (post.author.id === viewerId ? post.author.name?.trim() : readerNameOf(post.author.id, post.author.name)) || `@${post.author.handle}`;
   const authorBadge = resolveAccountBadge(post.author);
   // What screen readers hear for the author: the name plus the badge label.
   const authorLabel = withAccountBadgeLabel(displayName, authorBadge, locale);

@@ -481,7 +481,7 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[15px] font-semibold">{contact.name}</p>
                             <p className="truncate text-[13px] text-gray-500">
-                              {[user.name?.trim(), formatHandle(user.handle)].filter(Boolean).join(" · ")}
+                              {[readerNameOf(user.id, user.name), formatHandle(user.handle)].filter(Boolean).join(" · ")}
                             </p>
                           </div>
                           {/* Hidden from this friend on Explore, or let through. */}

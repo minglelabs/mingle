@@ -99,6 +99,7 @@ function AvatarCircle({ image, size }: { image: string | null; size: number }) {
 }
 
 export default function InviteFriendsScreen({ dictionary, locale, conversationId, onRequestClose, active = true }: InviteFriendsScreenProps) {
+  const readerNameOf = useReaderNames(locale);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data: session } = useSession();
@@ -486,7 +487,7 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
                 <span className="max-w-[56px] truncate text-[11px] text-gray-500">{viewerName}</span>
               </div>
               {selectedUsers.map((user) => {
-                const name = user.name?.trim() || labels.userFallback;
+                const name = readerNameOf(user.id, user.name) || labels.userFallback;
                 const badge = resolveAccountBadge(user);
                 const chip = (
                   <button
@@ -609,7 +610,7 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
           ) : (
             <ul className="border-t border-gray-100">
               {visibleUsers.map((user) => {
-                const name = user.name?.trim() || labels.userFallback;
+                const name = readerNameOf(user.id, user.name) || labels.userFallback;
                 const badge = resolveAccountBadge(user);
                 const nameLabel = withAccountBadgeLabel(name, badge, locale);
                 const isSelected = selectedIds.has(user.id);

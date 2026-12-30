@@ -539,11 +539,12 @@ export default function NotificationPanel({
   const unreadNotifications = notifications.filter((notification) => !notification.isRead);
   const readNotifications = notifications.filter((notification) => notification.isRead);
 
+  const readerNameOf = useReaderNames(locale);
   const resolveActorName = useCallback((actor: NotificationActor | null): string => {
     if (!actor) return dictionary.connect.userFallbackLabel ?? "HashChat user";
-    return actor.name
+    return readerNameOf(actor.id, actor.name)
       || (actor.handle ? formatHandle(actor.handle) : (dictionary.connect.userFallbackLabel ?? "HashChat user"));
-  }, [dictionary.connect.userFallbackLabel]);
+  }, [dictionary.connect.userFallbackLabel, readerNameOf]);
 
   const resolveMessage = useCallback((notification: NotificationRecord): string => {
     switch (notification.type) {

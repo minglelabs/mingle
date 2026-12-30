@@ -962,7 +962,9 @@ function ChatBubble({
   const isOwnMessage = !utterance.speakerUserId || utterance.speakerUserId === viewerUserId
   const isCounterpartMessage = !isOwnMessage
   const canOpenSpeakerProfile = isCounterpartMessage && typeof onOpenProfile === 'function'
-  const speakerName = utterance.speakerName?.trim() || ''
+  const readerNameOf = useReaderNames(uiLocale)
+  // The name in the viewer's own script (owner, 2026-12-30), mine as I wrote it.
+  const speakerName = isOwnMessage ? utterance.speakerName?.trim() || '' : readerNameOf(utterance.speakerUserId, utterance.speakerName)
   const speakerBadge = isCounterpartMessage ? readAccountBadgeKind(utterance.speakerBadge) : null
   const displayLanguageResolver = createDisplayLanguageResolver(utterance, languageOrder)
   const displayLanguageKey = displayLanguageResolver.keyOf
