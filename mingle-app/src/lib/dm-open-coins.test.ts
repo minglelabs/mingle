@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isManToWoman, readDmOpenCoins, readDmOpenRefundHours } from '@/server/dm-open-charge'
+import { isManToWoman, readDmOpenCoins, readDmOpenFreeRooms, readDmOpenRefundHours } from '@/server/dm-open-charge'
 import { parseDmOpenAnswer } from './dm-open-coins'
 
 describe('dm open coins', () => {
@@ -10,6 +10,12 @@ describe('dm open coins', () => {
     expect(readDmOpenCoins({ DM_OPEN_COINS: '0' } as unknown as NodeJS.ProcessEnv)).toBeNull()
     expect(readDmOpenRefundHours({} as unknown as NodeJS.ProcessEnv)).toBe(48)
     expect(readDmOpenRefundHours({ DM_OPEN_REFUND_HOURS: '24' } as unknown as NodeJS.ProcessEnv)).toBe(24)
+  })
+
+  // Owner, 2026-12-31: "3명 무료로".
+  it('leaves the first three rooms free', () => {
+    const env = (value?: string) => ({ DM_OPEN_FREE_ROOMS: value } as unknown as NodeJS.ProcessEnv)
+    expect([env(), env('5'), env('0'), env('x')].map(readDmOpenFreeRooms)).toEqual([3, 5, 0, 3])
   })
 
   it('is asked of a man writing to a woman, and of nobody else', () => {

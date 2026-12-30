@@ -6,7 +6,9 @@ import { grantLot, takeFromLots, withLockedWallet } from '@/server/coins/ledger'
 import { getCoinWallet } from '@/server/coins/wallet'
 
 // Opening a new 1:1 room costs a man 100 Hash when the other person is a
-// woman (owner, 2026-11-26 at 500; 100 since 2026-12-25). How many women he
+// woman (owner, 2026-11-26 at 500; 100 since 2026-12-25), from the fourth such
+// room on: the first three of an account are free and nothing about Hash is
+// shown (owner, 2026-12-31). Rooms paid for before that day do not count. How many women he
 // writes to in a day is up to him (three until 2026-12-30). Free when she
 // follows him, when a room with her already exists (whoever opened it), for
 // operator and official accounts, and to the official and welcome accounts.
@@ -14,13 +16,16 @@ import { getCoinWallet } from '@/server/coins/wallet'
 // to the same kind it came from (bought Hash stays bought). Given back the
 // next time he opens the app or reads his wallet; no job runs for it.
 //
-// DM_OPEN_COINS (default 100; 0 or "off" turns it off) and
-// DM_OPEN_REFUND_HOURS (default 48) set the numbers.
+// DM_OPEN_COINS (default 100; 0 or "off" turns it off), DM_OPEN_REFUND_HOURS
+// (default 48) and DM_OPEN_FREE_ROOMS (default 3) set the numbers.
 
 export const DM_OPEN_SPEND_SOURCE = 'dm_open'
 export const DM_OPEN_REFUND_SOURCE = 'dm_open_refund'
 const SETTLE_BATCH = 20
 const DEFAULT_DM_OPEN_COINS = 100
+const DEFAULT_DM_OPEN_FREE_ROOMS = 3
+/** `outcome` of a room that was one of the free ones. */
+export const DM_OPEN_FREE_OUTCOME = 'free'
 
 export function readDmOpenCoins(env: NodeJS.ProcessEnv = process.env): number | null {
   const raw = (env.DM_OPEN_COINS ?? '').trim().toLowerCase()
@@ -35,6 +40,25 @@ export function readDmOpenRefundHours(env: NodeJS.ProcessEnv = process.env): num
   return Number.isFinite(hours) && hours > 0 ? hours : 48
 }
 
+/** How many first rooms with women an account opens before any costs Hash. */
+export function readDmOpenFreeRooms(env: NodeJS.ProcessEnv = process.env): number {
+  const rooms = Number.parseInt((env.DM_OPEN_FREE_ROOMS ?? '').trim(), 10)
+  return Number.isFinite(rooms) && rooms >= 0 ? rooms : DEFAULT_DM_OPEN_FREE_ROOMS
+}
+
+async function hasFreeRoomLeft(userId: string): Promise<boolean> {
+  const free = readDmOpenFreeRooms()
+  if (free === 0) return false
+  return (await prisma.dmOpenCharge.count({ where: { senderUserId: userId, outcome: DM_OPEN_FREE_OUTCOME } })) < free
+}
+
+/** A man who has not needed Hash to write to anyone yet: he is not told about it either (the stamp card waits). */
+export async function isBeforeFirstPaidRoom(userId: string): Promise<boolean> {
+  if (readDmOpenCoins() === null) return false
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { gender: true } })
+  return user?.gender === 'male' && hasFreeRoomLeft(userId)
+}
+
 /** The one direction that costs something. */
 export function isManToWoman(senderGender: string | null | undefined, targetGender: string | null | undefined): boolean {
   return senderGender === 'male' && targetGender === 'female'
@@ -44,7 +68,9 @@ export type DmOpenQuote = { coins: number; refundHours: number; balance: number 
 
 /**
  * What opening a first room with `targetUserId` costs `userId`, or null when
- * it is free. The caller asks only when no room with that person exists yet.
+ * it is free. `coins` 0: one of his free rooms, to be written down with
+ * `chargeDmOpen` like a paid one. The caller asks only when no room with that
+ * person exists yet.
  */
 export async function quoteDmOpen(userId: string, targetUserId: string): Promise<DmOpenQuote | null> {
   const coins = readDmOpenCoins()
@@ -60,13 +86,22 @@ export async function quoteDmOpen(userId: string, targetUserId: string): Promise
   if (!isManToWoman(self.gender, target.gender)) return null
   const followsHim = await prisma.userFollow.findFirst({ where: { followerId: targetUserId, followingId: userId }, select: { id: true } })
   if (followsHim) return null
+  if (await hasFreeRoomLeft(userId)) return { coins: 0, refundHours: readDmOpenRefundHours(), balance: 0 }
   const wallet = await getCoinWallet(userId)
   return { coins, refundHours: readDmOpenRefundHours(), balance: wallet.balance }
 }
 
-/** Takes the price for the room just opened. Once per room; a retry takes nothing more. */
+/** Takes the price for the room just opened, or counts it as a free one (`coins` 0). Once per room; a retry takes nothing more. */
 export async function chargeDmOpen(input: { userId: string; targetUserId: string; channelId: string; coins: number; now?: Date }): Promise<void> {
   const now = input.now ?? new Date()
+  if (input.coins <= 0) {
+    // Settled at once: nothing was taken, so nothing comes back.
+    await prisma.dmOpenCharge.createMany({
+      data: [{ channelId: input.channelId, senderUserId: input.userId, targetUserId: input.targetUserId, chargedMicro: 0n, refundDueAt: now, settledAt: now, outcome: DM_OPEN_FREE_OUTCOME, createdAt: now }],
+      skipDuplicates: true,
+    })
+    return
+  }
   const key = `dm-open:${input.channelId}`
   await withLockedWallet(input.userId, async (ctx) => {
     const existing = await ctx.tx.dmOpenCharge.findUnique({ where: { channelId: input.channelId }, select: { id: true } })

@@ -1087,7 +1087,8 @@ model ProfileVisitorUnlock {
 /// person through.
 /// Hash a man paid to open a 1:1 room with a woman (owner, 2026-11-26;
 /// src/server/dm-open-charge.ts). Given back when she has not written by
-/// `refundDueAt`. `outcome`: answered | refunded.
+/// `refundDueAt`. `outcome`: answered | refunded | free (one of his first
+/// three, nothing taken).
 model DmOpenCharge {
   id           String    @id @default(cuid())
   channelId    String    @unique @map("channel_id")
