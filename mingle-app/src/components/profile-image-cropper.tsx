@@ -2,6 +2,7 @@
 
 import { isNativePhotoGalleryAvailable, pickProfilePhotoFromAppGallery } from "@/lib/native-photo-gallery";
 import { profilePhotoGalleryLabels } from "@/i18n/compose-photo-copy";
+import { jpegFromHeic } from "@/lib/heic-photo";
 import {
   DEFAULT_PROFILE_IMAGE_CROP,
   clampProfileImageCropToImage,
@@ -93,7 +94,9 @@ export default function ProfileImageCropper({
   }, []);
 
   // A photo from the system picker or the app's gallery.
-  const takeFile = useCallback((file: File) => {
+  const takeFile = useCallback(async (picked: File) => {
+    // The server takes no HEIC, whatever this browser can show.
+    const file = await jpegFromHeic(picked) ?? picked;
     const isSupportedType = ["image/jpeg", "image/png", "image/webp"].includes(file.type.toLowerCase());
     if (!isSupportedType || file.size > MAX_FILE_SIZE_BYTES) {
       setFileError(true);
@@ -114,7 +117,7 @@ export default function ProfileImageCropper({
   const handleFileChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     event.target.value = "";
-    if (file) takeFile(file);
+    if (file) void takeFile(file);
   }, [takeFile]);
 
   const handlePointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
@@ -255,7 +258,7 @@ export default function ProfileImageCropper({
           event.preventDefault();
           void pickProfilePhotoFromAppGallery(profilePhotoGalleryLabels(locale)).then((picked) => {
             if (picked === "unavailable") inputRef.current?.click();
-            else if (picked) takeFile(picked);
+            else if (picked) void takeFile(picked);
           });
         }}
       >

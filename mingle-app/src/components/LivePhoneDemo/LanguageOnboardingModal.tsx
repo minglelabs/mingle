@@ -602,7 +602,10 @@ export default function LanguageOnboardingModal({
       setPhotoDataUrl(dataUrl);
       setSkippedSteps((current) => current.filter((entry) => entry !== "profile-photo"));
       captureMingleClientEvent("mingle_onboarding_photo", { result: "picked" });
-    } catch {
+    } catch (error) {
+      captureMingleClientEvent("mingle_onboarding_photo", {
+        result: "failed", reason: error instanceof Error ? error.message.slice(0, 40) : "unknown", type: file.type || "none", megabytes: Math.round(file.size / 1e5) / 10,
+      });
       setPhotoError(true);
     } finally {
       setPhotoBusy(false);

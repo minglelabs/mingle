@@ -17,6 +17,8 @@
  * caller can send them to the server for aspect-ratio preservation.
  */
 
+import { jpegFromHeic } from '@/lib/heic-photo'
+
 export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 /**
  * HEIC/HEIF: offered in the picker and attempted, because a browser that can
@@ -113,8 +115,12 @@ export async function prepareComposeImage(file: File): Promise<PreparedImage> {
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch {
-    // A HEIC this browser cannot decode gets its own message.
-    throw new ComposeImageError(isHeicFile(file) ? 'heic_unsupported' : 'decode_failed')
+    // A HEIC this browser cannot decode is turned into a JPEG first; one that
+    // cannot be read that way either gets its own message.
+    const jpeg = await jpegFromHeic(file)
+    const again = jpeg ? await createImageBitmap(jpeg).catch(() => null) : null
+    if (!again) throw new ComposeImageError(isHeicFile(file) ? 'heic_unsupported' : 'decode_failed')
+    bitmap = again
   }
 
   const originalWidth = bitmap.width
