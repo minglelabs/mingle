@@ -4,8 +4,6 @@ import {
   completeFirstSpeak,
   isDiscoveryPromptDue,
   isFirstSpeakPending,
-  shouldMoveFeedLaunchToHome,
-  wasAppLeftOnFeed,
   markFirstSpeakPending,
   isDocumentLoadedOnFeed,
   shouldOpenConversationsInsteadOfFeed,
@@ -52,18 +50,13 @@ describe('first run flags', () => {
 })
 
 describe('shouldOpenConversationsInsteadOfFeed', () => {
-  const base = { isNativeApp: true, launchedOnFeed: true, onboardingConfirmed: false, firstSpeakPending: false, hasPostTarget: false }
+  const base = { isNativeApp: true, launchedOnFeed: true, onboardingConfirmed: false, hasPostTarget: false }
 
   it('sends a brand-new app install to the conversation list', () => {
     expect(shouldOpenConversationsInsteadOfFeed(base)).toBe(true)
   })
 
-  // 2026-12-01: until the first translation a new account opens on Chats, where the "say something" card leads.
-  it('opens the conversation list for a signed-in new account that has not spoken yet', () => {
-    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, firstSpeakPending: true })).toBe(true)
-    expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true, firstSpeakPending: false })).toBe(false)
-  })
-
+  // Owner, 2026-12-31: everyone starts on Home, a new account that has not spoken yet too (Chats until then).
   it('leaves the feed as home once the first run is over, and for existing users', () => {
     expect(shouldOpenConversationsInsteadOfFeed({ ...base, onboardingConfirmed: true })).toBe(false)
   })
@@ -87,7 +80,7 @@ describe('shouldOpenConversationsInsteadOfFeed', () => {
   })
 
   it('never moves the Home tab or a back step during the first run', () => {
-    expect(shouldOpenConversationsInsteadOfFeed({ ...base, firstSpeakPending: true, launchedOnFeed: false })).toBe(false)
+    expect(shouldOpenConversationsInsteadOfFeed({ ...base, launchedOnFeed: false })).toBe(false)
   })
 })
 
@@ -104,7 +97,7 @@ describe('isDocumentLoadedOnFeed', () => {
   })
 })
 
-describe('going to Explore after signing up', () => {
+describe('going to Home after signing up', () => {
   function memoryStorage() {
     const map = new Map<string, string>()
     return {
@@ -114,68 +107,17 @@ describe('going to Explore after signing up', () => {
     }
   }
 
-  it('holds from the last question until Explore is on screen, for a day at most', async () => {
-    const { EXPLORE_AFTER_SIGN_UP_TTL_MS, clearExploreAfterSignUp, isExploreDueAfterSignUp, markExploreAfterSignUp } = await import('./first-run')
+  it('holds from the last question until Home is on screen, for a day at most', async () => {
+    const { HOME_AFTER_SIGN_UP_TTL_MS, clearHomeAfterSignUp, isHomeDueAfterSignUp, markHomeAfterSignUp } = await import('./first-run')
     const storage = memoryStorage()
     // An existing account signing in again answered nothing: it stays on Chats.
-    expect(isExploreDueAfterSignUp(1_000, storage)).toBe(false)
-    markExploreAfterSignUp(1_000, storage)
-    expect(isExploreDueAfterSignUp(2_000, storage)).toBe(true)
+    expect(isHomeDueAfterSignUp(1_000, storage)).toBe(false)
+    markHomeAfterSignUp(1_000, storage)
+    expect(isHomeDueAfterSignUp(2_000, storage)).toBe(true)
     // Still true after a reload brings the page back to Chats.
-    expect(isExploreDueAfterSignUp(3_000, storage)).toBe(true)
-    expect(isExploreDueAfterSignUp(1_000 + EXPLORE_AFTER_SIGN_UP_TTL_MS + 1, storage)).toBe(false)
-    clearExploreAfterSignUp(storage)
-    expect(isExploreDueAfterSignUp(3_000, storage)).toBe(false)
-  })
-})
-
-// Owner, 2026-12-01: feed -> profile -> edge-swipe back showed the explore tab.
-describe('shouldMoveFeedLaunchToHome', () => {
-  const launch = { launchHome: true, isNativeApp: true, launchedOnFeed: true, hasPostTarget: false }
-  it('moves only an app launch that loaded the feed page itself', () => {
-    expect(shouldMoveFeedLaunchToHome(launch)).toBe(true)
-    expect(shouldMoveFeedLaunchToHome({ ...launch, launchedOnFeed: false })).toBe(false)
-  })
-  it('keeps a post link and the web on the feed', () => {
-    expect(shouldMoveFeedLaunchToHome({ ...launch, hasPostTarget: true })).toBe(false)
-    expect(shouldMoveFeedLaunchToHome({ ...launch, isNativeApp: false })).toBe(false)
-    expect(shouldMoveFeedLaunchToHome({ ...launch, launchHome: false })).toBe(false)
-  })
-  // Owner, 2026-12-02: feed tab -> profile -> back still showed explore.
-  it('never moves a feed loaded again by back or reload, nor the tab-bar feed', () => {
-    expect(shouldMoveFeedLaunchToHome({ ...launch, navigationType: 'navigate' })).toBe(true)
-    expect(shouldMoveFeedLaunchToHome({ ...launch, navigationType: 'back_forward' })).toBe(false)
-    expect(shouldMoveFeedLaunchToHome({ ...launch, navigationType: 'reload' })).toBe(false)
-    expect(shouldMoveFeedLaunchToHome({ ...launch, isTabRoot: true })).toBe(false)
-  })
-  // QA 12-12: the app closed in the background on the feed reopened on explore.
-  // The shell reopens the feed at the same URL as a plain launch.
-  it('keeps the feed when the app was left there and is reopened on it', () => {
-    expect(shouldMoveFeedLaunchToHome({ ...launch, leftOnFeed: true })).toBe(false)
-    expect(shouldMoveFeedLaunchToHome({ ...launch, leftOnFeed: false })).toBe(true)
-    // Nothing saved (and no storage here): a launch like before.
-    expect(shouldMoveFeedLaunchToHome(launch)).toBe(true)
-  })
-})
-
-describe('wasAppLeftOnFeed', () => {
-  const now = 1_800_000_000_000
-  const saved = (screenKey: string, savedAtMs = now - 60_000) => JSON.stringify({
-    version: 1, savedAtMs, accountKey: 'u1', screenKey, scroll: {},
-  })
-  it('is true only for the feed itself, in any locale', () => {
-    expect(wasAppLeftOnFeed(now, saved('/ko/feed'))).toBe(true)
-    expect(wasAppLeftOnFeed(now, saved('/en/feed?postId=p1'))).toBe(true)
-    expect(wasAppLeftOnFeed(now, saved('/ko/explore'))).toBe(false)
-    expect(wasAppLeftOnFeed(now, saved('/ko/conversations?conversation=c1'))).toBe(false)
-    expect(wasAppLeftOnFeed(now, saved('/ko/posts/viewer?kind=explore&postId=p1'))).toBe(false)
-    expect(wasAppLeftOnFeed(now, saved('/ko/feed/extra'))).toBe(false)
-  })
-  it('is false once the shell would no longer reopen the screen, or with nothing saved', () => {
-    expect(wasAppLeftOnFeed(now, saved('/ko/feed', now - 12 * 60 * 60 * 1000))).toBe(true)
-    expect(wasAppLeftOnFeed(now, saved('/ko/feed', now - 12 * 60 * 60 * 1000 - 1))).toBe(false)
-    expect(wasAppLeftOnFeed(now, null)).toBe(false)
-    expect(wasAppLeftOnFeed(now, 'not json')).toBe(false)
-    expect(wasAppLeftOnFeed(now, JSON.stringify({ version: 2, savedAtMs: now, screenKey: '/ko/feed' }))).toBe(false)
+    expect(isHomeDueAfterSignUp(3_000, storage)).toBe(true)
+    expect(isHomeDueAfterSignUp(1_000 + HOME_AFTER_SIGN_UP_TTL_MS + 1, storage)).toBe(false)
+    clearHomeAfterSignUp(storage)
+    expect(isHomeDueAfterSignUp(3_000, storage)).toBe(false)
   })
 })

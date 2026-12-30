@@ -73,18 +73,20 @@ describe('notification prompt timing', () => {
     expect(read('../app/layout.tsx')).toContain('<PushPermissionPrompt />')
   })
 
-  it('sends a new account to Explore once it has signed in (owner, 2026-12-24; the voice tab from 12-16, Chats from 12-01), with no say-something card anywhere', () => {
+  it('sends an account to Home once it has signed in (owner, 2026-12-31; Explore from 12-24, the voice tab from 12-16, Chats from 12-01), with no say-something card anywhere', () => {
     const list = read('../components/conversation-list.tsx')
-    expect(list).toContain('const startsOnExplore = !options.existingAccount && !hasPendingInvite();')
+    expect(list).toContain('const startsOnHome = !options.existingAccount && !hasPendingInvite();')
     // Signed out after the last question: the sign-in screen, never a tab that only asks to sign in.
-    expect(list).toContain('const goesToExploreNow = startsOnExplore && sessionStatus === "authenticated";')
-    expect(list).toContain('if (startsOnExplore && !goesToExploreNow) markExploreAfterSignUp();')
-    expect(list).toContain('if (goesToExploreNow) router.replace(buildPathWithCurrentSearchParams(exploreHref(locale)));')
+    expect(list).toContain('const goesToHomeNow = startsOnHome && sessionStatus === "authenticated";')
+    expect(list).toContain('if (startsOnHome && !goesToHomeNow) markHomeAfterSignUp();')
+    expect(list).toContain('if (goesToHomeNow) router.replace(buildPathWithCurrentSearchParams(homeHref(locale)));')
+    // A returning account too, once it is known not to be new.
+    expect(list).toMatch(/if \(!hasPendingInvite\(\)\) \{\s*markHomeAfterSignUp\(\);\s*goToHomeAfterSignUp\(\);/)
     // The answers are saved first: leaving the tab stops the save.
-    expect(list).toMatch(/syncPendingLanguagePreferences\(\)\.finally\(\(\) => \{\s*if \(!cancelled\) goToExploreAfterSignUp\(\);/)
+    expect(list).toMatch(/syncPendingLanguagePreferences\(\)\.finally\(\(\) => \{\s*if \(!cancelled\) goToHomeAfterSignUp\(\);/)
     expect(list).not.toContain('/voice`')
-    expect(read('../app/[locale]/explore/page.tsx')).toContain('<HomeFeedLayer locale={locale} />')
-    expect(read('../components/home/home-feed-layer.tsx')).toContain('if (sessionStatus === "authenticated") clearExploreAfterSignUp();')
+    expect(read('../app/[locale]/feed/page.tsx')).toContain('<HomeFeedLayer locale={locale} />')
+    expect(read('../components/home/home-feed-layer.tsx')).toContain('if (sessionStatus === "authenticated") clearHomeAfterSignUp();')
     // Owner, 2026-12-01: the "say something" card confused people.
     expect(list).not.toContain('firstRunCopy.speakButton')
     expect(read('../components/home/home-feed-layer.tsx')).not.toContain('home-first-speak')

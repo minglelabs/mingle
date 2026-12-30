@@ -10,9 +10,8 @@ type ExploreRouteProps = {
 
 /**
  * The explore tab: people cards, two per row (they were the home tab until
- * 2026-11-23). A new account lands here right after signing up (owner,
- * 2026-11-25: people first, the lounge may be empty), so it carries the same
- * gates and "say something" card as home.
+ * 2026-11-23, and the first screen until 2026-12-31). It carries the same
+ * gates as home.
  */
 export default async function ExploreRoute({ params }: ExploreRouteProps) {
   const { locale } = await params;

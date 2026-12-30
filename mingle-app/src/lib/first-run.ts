@@ -8,7 +8,6 @@
  * A device that finished the older, longer onboarding never gets these flags,
  * so nothing here changes what existing users see.
  */
-import { readBackgroundedScreenPath, readStoredWebViewStateSnapshot } from '@/lib/webview-state-restore'
 
 export const LS_KEY_FIRST_SPEAK_PENDING = 'mingle_first_speak_pending_v1'
 export const LS_KEY_DISCOVERY_PROMPT_DUE = 'mingle_discovery_prompt_due_v1'
@@ -72,9 +71,9 @@ export function clearDiscoveryPromptDue(storage: FirstRunStorage | null = resolv
 }
 
 /**
- * The app opens on the feed. A device still in its first run is sent to the
- * conversation list instead, where the "say something" card is, unless the
- * launch points at a specific post (a shared link or a push).
+ * The app opens on the feed. A device that has not answered the questions is
+ * sent to the conversation list instead, where they are, unless the launch
+ * points at a specific post (a shared link or a push).
  *
  * `signInDue`: a signed-out device that never signed in. The sign-in screen
  * lives on the conversation list, so such a device starts there too, even when
@@ -86,102 +85,50 @@ export function shouldOpenConversationsInsteadOfFeed(input: {
   /** The page was loaded on the feed (the app launched there), not reached by a tab tap or back. */
   launchedOnFeed: boolean
   onboardingConfirmed: boolean
-  firstSpeakPending: boolean
   hasPostTarget: boolean
   signInDue?: boolean
 }): boolean {
   if (!input.isNativeApp || input.hasPostTarget || !input.launchedOnFeed) return false
-  // `firstSpeakPending` moves the launch again (owner, 2026-12-01): until the
-  // first translation a new account opens on Chats, with the "say something"
-  // card, not among people (2026-11-25 to 12-01 it did not).
-  return !input.onboardingConfirmed || input.signInDue === true || input.firstSpeakPending
+  return !input.onboardingConfirmed || input.signInDue === true
 }
 
 /**
- * A new account goes to Explore right after it signs in on the sign-in screen
+ * An account goes to Home right after it signs in on the sign-in screen
  * (which lives on the Chats tab). Signing in can reload the page, or bring it
  * back to Chats after the first move, so "the questions were just answered" is
- * a timestamp in localStorage that stays until Explore is on screen for the
+ * a timestamp in localStorage that stays until Home is on screen for the
  * signed-in account (it clears it), or for a day at most.
  */
-export const LS_KEY_EXPLORE_AFTER_SIGN_UP_AT = 'mingle.firstRun.exploreAfterSignUpAt'
-export const EXPLORE_AFTER_SIGN_UP_TTL_MS = 24 * 60 * 60 * 1000
+export const LS_KEY_HOME_AFTER_SIGN_UP_AT = 'mingle.firstRun.homeAfterSignUpAt'
+export const HOME_AFTER_SIGN_UP_TTL_MS = 24 * 60 * 60 * 1000
 
-export function markExploreAfterSignUp(now: number = Date.now(), storage: FirstRunStorage | null = resolveBrowserStorage()): void {
+export function markHomeAfterSignUp(now: number = Date.now(), storage: FirstRunStorage | null = resolveBrowserStorage()): void {
   try {
-    storage?.setItem(LS_KEY_EXPLORE_AFTER_SIGN_UP_AT, String(now))
+    storage?.setItem(LS_KEY_HOME_AFTER_SIGN_UP_AT, String(now))
   } catch {
     // Without the mark the account just stays on the Chats tab.
   }
 }
 
-export function clearExploreAfterSignUp(storage: FirstRunStorage | null = resolveBrowserStorage()): void {
+export function clearHomeAfterSignUp(storage: FirstRunStorage | null = resolveBrowserStorage()): void {
   try {
-    storage?.removeItem(LS_KEY_EXPLORE_AFTER_SIGN_UP_AT)
+    storage?.removeItem(LS_KEY_HOME_AFTER_SIGN_UP_AT)
   } catch {
     // Nothing to clear.
   }
 }
 
-/** The questions were answered here a moment ago, and the new account has not seen Explore yet. */
-export function isExploreDueAfterSignUp(now: number = Date.now(), storage: FirstRunStorage | null = resolveBrowserStorage()): boolean {
+/** The questions were answered here a moment ago, and the account has not seen Home yet. */
+export function isHomeDueAfterSignUp(now: number = Date.now(), storage: FirstRunStorage | null = resolveBrowserStorage()): boolean {
   try {
-    const markedAt = Number(storage?.getItem(LS_KEY_EXPLORE_AFTER_SIGN_UP_AT))
-    return Number.isFinite(markedAt) && markedAt > 0 && now - markedAt <= EXPLORE_AFTER_SIGN_UP_TTL_MS
+    const markedAt = Number(storage?.getItem(LS_KEY_HOME_AFTER_SIGN_UP_AT))
+    return Number.isFinite(markedAt) && markedAt > 0 && now - markedAt <= HOME_AFTER_SIGN_UP_TTL_MS
   } catch {
     return false
   }
 }
 
 const FEED_PATH_PATTERN = /^\/[^/]+\/feed\/?$/
-
-/**
- * True when the app last went to the background on the feed, recently enough
- * for the app shell to reopen it there. The shell reopens the feed at the very
- * URL of a plain launch, so the saved screen state is the only thing that
- * tells the two apart.
- */
-export function wasAppLeftOnFeed(
-  now: number = Date.now(),
-  rawSnapshot: string | null = readStoredWebViewStateSnapshot(),
-): boolean {
-  const path = readBackgroundedScreenPath(rawSnapshot, now)
-  return path !== null && FEED_PATH_PATTERN.test(path)
-}
-
-/**
- * The feed page's launch move to home (the explore tab): only when this page
- * was loaded on the feed itself (owner, 2026-12-01: back from a profile opened
- * from the feed showed explore, because the feed reached later in the page was
- * judged as a launch and sent on).
- */
-export function shouldMoveFeedLaunchToHome(input: {
-  launchHome: boolean
-  isNativeApp: boolean
-  launchedOnFeed: boolean
-  hasPostTarget: boolean
-  /**
-   * How this document was loaded (`PerformanceNavigationTiming.type`). Back
-   * or reload onto the feed is not a launch (owner, 2026-12-02: feed tab ->
-   * profile -> back still showed explore, the WebView loading the feed page
-   * again on the way back).
-   */
-  navigationType?: string | null
-  /** The feed reached by the tab bar (`nativeTabRoot=1`), never the app's launch URL. */
-  isTabRoot?: boolean
-  /**
-   * The app was left on the feed and is reopened there after it was closed in
-   * the background: the person gets the screen they left, like a room or the
-   * conversation list (QA 12-12: a relaunch from the feed showed explore).
-   * Read from the saved screen state when not given.
-   */
-  leftOnFeed?: boolean
-}): boolean {
-  if (input.navigationType === 'back_forward' || input.navigationType === 'reload') return false
-  if (input.isTabRoot) return false
-  if (!(input.launchHome && input.isNativeApp && input.launchedOnFeed && !input.hasPostTarget)) return false
-  return !(input.leftOnFeed ?? wasAppLeftOnFeed())
-}
 
 /**
  * True when this document was loaded on the feed, i.e. the app opened there.
