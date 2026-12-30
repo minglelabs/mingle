@@ -1,3 +1,5 @@
+import { jpegFromHeic } from "@/lib/heic-photo";
+
 /**
  * What the one-pass onboarding (owner, 2026-11-24) collects before there is an
  * account, beyond the language keys in live-phone-demo.preferences: the
@@ -186,6 +188,16 @@ export async function dataUrlToFile(dataUrl: string, name: string): Promise<File
 
 /** Center-crops an image file to a square and shrinks it to `size` px, as a JPEG data URL. */
 export async function squarePhotoDataUrl(file: File, size = 720): Promise<string> {
+  try {
+    return await drawSquare(file, size);
+  } catch (error) {
+    const jpeg = await jpegFromHeic(file);
+    if (!jpeg) throw error;
+    return drawSquare(jpeg, size);
+  }
+}
+
+async function drawSquare(file: File, size: number): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
