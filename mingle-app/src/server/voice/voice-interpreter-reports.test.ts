@@ -24,6 +24,13 @@ describe("voice interpreter reports", () => {
     expect(parseVoiceCaptionReport(null)).toBeNull();
   });
 
+  it("never lets the recognizer's marks or a half letter through as words", () => {
+    const line = { room: "r", id: "i", speaker: "u", lang: "ko" };
+    expect(parseVoiceCaptionReport({ ...line, text: "그래서\uFFFD<end>다음 문장<fin>", translations: { en: "So <end>next" } }))
+      .toMatchObject({ text: "그래서 다음 문장", translations: { en: "So next" } });
+    expect(parseVoiceCaptionReport({ ...line, text: "\uFFFD<end>" })).toBeNull();
+  });
+
   it("reads a playback with its listeners once each", () => {
     expect(parseVoicePlaybackReport({ room: "r", id: "i", lang: "en", listeners: ["a", "a", "", 3, "b"], audioMs: 800 }))
       .toEqual({ room: "r", id: "i", lang: "en", listeners: ["a", "b"], audioMs: 800 });

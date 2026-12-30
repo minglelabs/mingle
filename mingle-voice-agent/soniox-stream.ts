@@ -50,6 +50,16 @@ const TUNING_PROFILES: ReadonlyArray<{ level: number; sensitivity: number }> = [
     { level: 0, sensitivity: 0.0 },
     { level: 0, sensitivity: -1.0 },
 ];
+/**
+ * Soniox's "the line is over", as mingle-stt's `segmentation-strategy.ts` finds
+ * it: anywhere in the text, never as a word on the screen. It usually comes as
+ * a token of its own, but it came glued to a broken letter ("\uFFFD<end>") on
+ * 2026-12-31, was taken for speech, and joined two lines.
+ */
+const ENDPOINT_MARKER = /<\/?(?:end|fin)>/i;
+/** Half a letter: Soniox cut a character's bytes in two. Nothing can be read from it. */
+const BROKEN_LETTERS = /\uFFFD/g;
+const readable = (text: string) => text.replace(BROKEN_LETTERS, '');
 const FIN_CHECK_MS = 100;
 const FIN_RESPONSE_TIMEOUT_MS = 2_500;
 
@@ -194,16 +204,9 @@ export class SonioxStream extends EventEmitter {
         let nonFinalStartMs = -1;
         let nonFinalEndMs = -1;
         for (const token of message.tokens || []) {
-            const text = token.text || '';
+            const text = readable(token.text || '');
             if (token.is_final) {
-                if (text === '<end>' || text === '<fin>') {
-                    this.flushSegment(Date.now());
-                    continue;
-                }
-                this.finalText += text;
-                if (token.language) this.finalLangs.set(token.language, (this.finalLangs.get(token.language) || 0) + text.length);
-                if (typeof token.end_ms === 'number') this.lastFinalEndMs = Math.max(this.lastFinalEndMs, token.end_ms);
-                if (typeof token.start_ms === 'number' && (this.firstFinalStartMs < 0 || token.start_ms < this.firstFinalStartMs)) this.firstFinalStartMs = token.start_ms;
+                this.addFinal(text, token);
             } else {
                 nonFinal += text;
                 if (nonFinalStartMs < 0 && typeof token.start_ms === 'number') nonFinalStartMs = token.start_ms;
@@ -211,7 +214,8 @@ export class SonioxStream extends EventEmitter {
                 nonFinalLang = token.language || nonFinalLang;
             }
         }
-        if (nonFinal !== this.nonFinalText || (message.tokens || []).some((token) => token.is_final && token.text && !/^<\/?(end|fin)>$/.test(token.text))) {
+        nonFinal = nonFinal.replace(new RegExp(ENDPOINT_MARKER.source, 'gi'), '');
+        if (nonFinal !== this.nonFinalText || (message.tokens || []).some((token) => token.is_final && readable(token.text || '').replace(ENDPOINT_MARKER, ''))) {
             this.textChangedAt = Date.now();
         }
         this.nonFinalText = nonFinal;
@@ -221,6 +225,24 @@ export class SonioxStream extends EventEmitter {
         const endMs = Math.max(nonFinalEndMs, this.finalText ? this.lastFinalEndMs : -1);
         const speechEndAt = this.audioStartedAt > 0 && endMs >= 0 ? this.audioStartedAt + endMs : Date.now();
         if (preview) this.emit('partial', { text: preview, lang: this.dominantLang() || nonFinalLang, speechStartAt, speechEndAt } satisfies SttPartial);
+    }
+
+    /** Adds finished words to the line; a marker in them, wherever it is, closes the line before it. */
+    private addFinal(text: string, token: SonioxToken): void {
+        const joined = this.finalText + text;
+        const marker = ENDPOINT_MARKER.exec(joined);
+        const line = marker ? joined.slice(0, marker.index) : joined;
+        const added = line.length - this.finalText.length;
+        this.finalText = line;
+        if (added > 0) {
+            if (token.language) this.finalLangs.set(token.language, (this.finalLangs.get(token.language) || 0) + added);
+            if (typeof token.end_ms === 'number') this.lastFinalEndMs = Math.max(this.lastFinalEndMs, token.end_ms);
+            if (typeof token.start_ms === 'number' && (this.firstFinalStartMs < 0 || token.start_ms < this.firstFinalStartMs)) this.firstFinalStartMs = token.start_ms;
+        }
+        if (!marker) return;
+        this.flushSegment(Date.now());
+        const rest = joined.slice(marker.index + marker[0].length);
+        if (rest) this.addFinal(rest, token);
     }
 
     // Silence mode: once the words stop for the speaker's silence, Soniox is
