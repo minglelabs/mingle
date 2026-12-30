@@ -1,0 +1,1052 @@
+[
+{
+"id": "621925716775998155.wav",
+"ref": "Twentieth century research has shown that there are two pools of genetic variation: hidden and expressed.",
+"hyp": "Twentieth-century research has shown that there are 2 pools of genetic variation, hidden and expressed.",
+"audio_s": 5.88,
+"took_s": 4.262
+},
+{
+"id": "2589557553267364799.wav",
+"ref": "Remember that even though music on the main stages may have finished, there may be sections of the festival that will keep playing music until late into the night.",
+"hyp": "Remember that even though music on the main stages may have finished, there may be sections of the festival that will keep playing music until late into the night.",
+"audio_s": 8.94,
+"took_s": 4.49
+},
+{
+"id": "8173060820032255320.wav",
+"ref": "Police superintendent Chandra Shekhar Solanki said the accused appeared in court with covered faces.",
+"hyp": "Police Superintendent Chandra Shankar Solanski said the accused appeared in court with covered faces.",
+"audio_s": 9.14,
+"took_s": 4.456
+},
+{
+"id": "14585898865749103727.wav",
+"ref": "The term bug is used by entomologists in a formal sense for this group of insects.",
+"hyp": "The term bug is used by entomologists in a formal sense for this group of insects.",
+"audio_s": 6.48,
+"took_s": 4.427
+},
+{
+"id": "18080893208509673354.wav",
+"ref": "Current senator and Argentine First Lady Cristina Fernandez de Kirchner announced her presidential candidacy yesterday evening in La Plata, a city 50 kilometers (31 miles) away from Buenos Aires.",
+"hyp": "Current senator and Argentine First Lady Cristina Fernández de Kirchner announced her presidential candidacy yesterday evening in La Plata, a city 50 km, 31 miles away from Buenos Aires.",
+"audio_s": 12.12,
+"took_s": 4.764
+},
+{
+"id": "1618638950277648344.wav",
+"ref": "However, that is not true. Although there is something written on the back of the document, it is not a treasure map.",
+"hyp": "However, that is not true. Although there is something written on the back of the document, it is not a treasure map.",
+"audio_s": 10.02,
+"took_s": 4.732
+},
+{
+"id": "10492135991603561867.wav",
+"ref": "In some areas boiling water for a minute is enough, in others several minutes are needed.",
+"hyp": "In some areas, boiling water for a minute is enough; in others, several minutes are needed.",
+"audio_s": 5.64,
+"took_s": 4.187
+},
+{
+"id": "10197164397713068203.wav",
+"ref": "The cabbage juice changes color depending on how acidic or basic (alkaline) the chemical is.",
+"hyp": "The cabbage juice changes color depending on how acidic, basic, alkaline the chemical is.",
+"audio_s": 5.76,
+"took_s": 4.222
+},
+{
+"id": "283614893570272908.wav",
+"ref": "Four skiers in the women's sitting group failed to finish their runs, and 45 of the 117 total skiers in the Giant Slalom failed to rank in the race.",
+"hyp": "Four skiers in the women's sitting group failed to finish their runs, and 45 of the 117 total skiers in the giant slalom failed to rank in the race.",
+"audio_s": 7.68,
+"took_s": 4.391
+},
+{
+"id": "9431561488681290113.wav",
+"ref": "Apia is the capital of Samoa. The town is on the island of Upolu and has a population of just under 40,000.",
+"hyp": "Apia is the capital of Samoa. The town is on the island of Apulu and has a population of just under 40,000.",
+"audio_s": 9.96,
+"took_s": 4.833
+},
+{
+"id": "15592925372393530543.wav",
+"ref": "Prides are made up of one to three related adult males, along with as many as thirty females and cubs.",
+"hyp": "Prides are made up of 1 to 3 related adult males, along with as many as 30 females and cubs.",
+"audio_s": 6.78,
+"took_s": 4.754
+},
+{
+"id": "7587276269543309929.wav",
+"ref": "In the warm climate of the Middle East, the house was not so important.",
+"hyp": "In the warm climate of the Middle East, the house was not so important.",
+"audio_s": 6.02,
+"took_s": 4.758
+},
+{
+"id": "8324220666349639753.wav",
+"ref": "This seems sensible, because the Earth doesn't feel as if it's moving, does it?",
+"hyp": "This seems sensible because the Earth doesn't feel as if it's moving, does it?",
+"audio_s": 4.38,
+"took_s": 4.363
+},
+{
+"id": "3529855487992513201.wav",
+"ref": "This seems sensible, because the Earth doesn't feel as if it's moving, does it?",
+"hyp": "This seems sensible because the Earth doesn't feel as if it's moving, does it?",
+"audio_s": 5.64,
+"took_s": 4.179
+},
+{
+"id": "10861831846737909528.wav",
+"ref": "In the north the region is bounded by the Sahel, and in the south and west by the Atlantic Ocean.",
+"hyp": "In the north, the region is bounded by the Sahel, and in the south and west by the Atlantic Ocean.",
+"audio_s": 9.58,
+"took_s": 4.423
+},
+{
+"id": "8268356342449509719.wav",
+"ref": "Duvall, who is married with two adult children, did not leave a big impression on Miller, to whom the story was related.",
+"hyp": "Duvall, who was married to 2 adult children, did not leave a big impression on Miller, to whom the story was related.",
+"audio_s": 9.24,
+"took_s": 4.54
+},
+{
+"id": "837008417921522673.wav",
+"ref": "Some people thought he was right but many people believed the opposite; that the Solar System moved around the Earth, including the Sun (and even the other stars).",
+"hyp": "Some people thought he was right, but many people believe the opposite: that the solar system moved around the Earth, including the Sun and even other stars.",
+"audio_s": 7.92,
+"took_s": 4.48
+},
+{
+"id": "17257800930548614745.wav",
+"ref": "In the archipelagos and lakes you do not necessarily need a yacht.",
+"hyp": "In the archipelagos and lakes, you do not necessarily need a yacht.",
+"audio_s": 7.48,
+"took_s": 4.433
+},
+{
+"id": "7546471028199266685.wav",
+"ref": "In the archipelagos and lakes you do not necessarily need a yacht.",
+"hyp": "In the archipelagos and lakes, you do not necessarily need a yacht.",
+"audio_s": 7.1,
+"took_s": 4.858
+},
+{
+"id": "7489324500816890474.wav",
+"ref": "During the struggle for independence organised by the Mau movement, a peaceful gathering in the town resulted in the killing of the paramount chief Tupua Tamasese Lealofi III.",
+"hyp": "During the struggle for independence organized by the Mao Movement, a peaceful gathering in the town resulted in the killing of Paramount Chief Tuba Tubusia III.",
+"audio_s": 12.54,
+"took_s": 5.007
+},
+{
+"id": "10323357556845456822.wav",
+"ref": "The Northern Marianas emergency management office said that there were no damages reported in the nation.",
+"hyp": "The Northern Mariana's Emergency Management Office said that there were no damages reported in the nation.",
+"audio_s": 10.8,
+"took_s": 5.086
+},
+{
+"id": "13888599635337906526.wav",
+"ref": "Segregation and recombination shuffle variation back and forth between the two pools with each generation.",
+"hyp": "Segregation and recombination shuffle variation back and forth between the 2 pools with each generation.",
+"audio_s": 11.52,
+"took_s": 5.611
+},
+{
+"id": "1042003289011443756.wav",
+"ref": "The Internet combines elements of both mass and interpersonal communication.",
+"hyp": "The internet combines elements of both mass and interpersonal communication.",
+"audio_s": 5.72,
+"took_s": 4.719
+},
+{
+"id": "1727490782035998315.wav",
+"ref": "No tsunami warning has been issued, and according to the Jakarta geophysics agency, no tsunami warning will be issued because the quake did not meet the magnitude 6.5 requirement.",
+"hyp": "No tsunami warning has been issued, and according to the Jakarta Geophysics Agency, no tsunami warning will be issued because the quake did not meet the magnitude 6.5 requirement.",
+"audio_s": 11.88,
+"took_s": 4.841
+},
+{
+"id": "7610837418342439800.wav",
+"ref": "No tsunami warning has been issued, and according to the Jakarta geophysics agency, no tsunami warning will be issued because the quake did not meet the magnitude 6.5 requirement.",
+"hyp": "Another tsunami warning has been issued, and according to the Jakarta Geophysics Agency, no tsunami warning will be issued because the quake did not meet the magnitude 6.5 requirement.",
+"audio_s": 16.08,
+"took_s": 4.827
+},
+{
+"id": "16010170383637871536.wav",
+"ref": "People have known about basic chemical elements such as gold, silver, and copper from antiquity, as these can all be discovered in nature in native form and are relatively simple to mine with primitive tools.",
+"hyp": "People have known about basic chemical elements such as gold, silver, and copper from antiquity, as these can all be discovered in nature in native form and are relatively simple to mine with primitive tools.",
+"audio_s": 10.8,
+"took_s": 4.827
+},
+{
+"id": "12682843461389402977.wav",
+"ref": "Plants make oxygen which humans breathe, and they take in carbon-dioxide which humans exhale (that is, breathe out).",
+"hyp": "Plants make oxygen, which humans breathe, and they take in carbon dioxide, which humans exhale. That is, breathe out.",
+"audio_s": 7.02,
+"took_s": 4.611
+},
+{
+"id": "7237307653762156914.wav",
+"ref": "However, the percentage of XDR-TB in the entire group of people with tuberculosis still seems to be low; 6,000 of the total 330,000 people infected at any particular moment in South Africa.",
+"hyp": "However, the percentage of XDR-TB in the entire group of people with tuberculosis still seems to be low: 6,000 of the total 330,000 people infected at any particular moment in South Africa.",
+"audio_s": 13.02,
+"took_s": 4.579
+},
+{
+"id": "18338037673431314900.wav",
+"ref": "Feral children may have experienced severe child abuse or trauma before being abandoned or running away.",
+"hyp": "Feral children may have experienced severe child abuse or trauma before being abandoned or running away.",
+"audio_s": 7.2,
+"took_s": 4.395
+},
+{
+"id": "15257026998252037010.wav",
+"ref": "Feral children may have experienced severe child abuse or trauma before being abandoned or running away.",
+"hyp": "Feral children may have experienced severe child abuse or trauma before being abandoned or running away.",
+"audio_s": 6.54,
+"took_s": 4.364
+},
+{
+"id": "11200231708585274851.wav",
+"ref": "As knowledge of Greek declined, the West found itself cut off from its Greek philosophical and scientific roots.",
+"hyp": "As knowledge of Greek declined, the West found itself cut off from its Greek philosophical and scientific roots.",
+"audio_s": 10.18,
+"took_s": 4.047
+},
+{
+"id": "5381693779708341332.wav",
+"ref": "The capital of Moldova is Chişinău. The local language is Romanian, but Russian is widely used.",
+"hyp": "The capital of Mantova is Chișinău. The local language is Romanian, but Russian is widely used.",
+"audio_s": 11.16,
+"took_s": 4.203
+},
+{
+"id": "15359249341091182172.wav",
+"ref": "Children are placed in Foster Care for a wide variety of reasons that range from neglect, to abuse, and even to extortion.",
+"hyp": "Children are placed in foster care for a wide variety of reasons that range from neglect to abuse and even to extortion.",
+"audio_s": 7.98,
+"took_s": 4.252
+},
+{
+"id": "15935462347202880059.wav",
+"ref": "Resting on the top of one of the mountains north of Mecca, the cave is completely isolated from the rest of the world.",
+"hyp": "Resting on the top of one of the mountains north of Mecca, the cave is closely isolated from the rest of the world.",
+"audio_s": 10.14,
+"took_s": 4.084
+},
+{
+"id": "2508559905589212221.wav",
+"ref": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but it is consistent with these being deep holes in the ground,\" said Glen Cushing of the United States Geological Survey (USGS) Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+"hyp": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but it's consistent with these being deep holes in the ground, said Glen Cushing of the United States Geological Survey Astrogeology team and of Northern Arizona University, located in Flagstaff, Arizona.",
+"audio_s": 29.3,
+"took_s": 4.774
+},
+{
+"id": "6915474618514234246.wav",
+"ref": "It also attacked anything that entered the water; even a giant dinosaur such as T. rex would be no match for it.",
+"hyp": "It also attacked anything that entered the water. Even a giant dinosaur such as T. rex would be no match for it.",
+"audio_s": 8.28,
+"took_s": 4.076
+},
+{
+"id": "1277588711703410007.wav",
+"ref": "A well rounded athlete, the tiger can climb (though not well), swim, leap great distances and pull with five times the force of a strong human.",
+"hyp": "A well-rounded athlete. The tiger can climb—though not well—swim, leap great distances, and pull with 5 times the force of a strong human.",
+"audio_s": 14.88,
+"took_s": 4.42
+},
+{
+"id": "17629209318705923135.wav",
+"ref": "There are of course Christian theological explanations for this tradition, but it may well be a pre-Christian Spring and Fertility ritual.",
+"hyp": "There are, of course, Christian theological explanations for this tradition, but it may be a well- be a pre-Christian spring and fertility ritual.",
+"audio_s": 9.36,
+"took_s": 4.233
+},
+{
+"id": "16685618834972658685.wav",
+"ref": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year.",
+"hyp": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 a year.",
+"audio_s": 10.58,
+"took_s": 4.284
+},
+{
+"id": "4937589470390171572.wav",
+"ref": "Aerosmith have cancelled their remaining concerts on their tour.",
+"hyp": "Aerosmith have canceled their remaining concerts on their tour.",
+"audio_s": 4.38,
+"took_s": 3.977
+},
+{
+"id": "7490665909832439995.wav",
+"ref": "Beyond Wednesday's event, Carpanedo competed in two individual races at the Championships.",
+"hyp": "Beyond Wednesday's event, Carpenedo competed in 2 individual races at the championships.",
+"audio_s": 7.8,
+"took_s": 4.142
+},
+{
+"id": "8613346643514615014.wav",
+"ref": "It is one of the main attractions of South Africa and it is considered the flagship of South African National Parks (SANParks).",
+"hyp": "It is one of the main attractions of South Africa, and it is considered the flagship of South African national parks, SANS parks.",
+"audio_s": 12.0,
+"took_s": 4.241
+},
+{
+"id": "8065205721681723081.wav",
+"ref": "One bomb exploded outside the governor general's office.",
+"hyp": "One bomb exploded outside the governor's general's office.",
+"audio_s": 4.86,
+"took_s": 3.788
+},
+{
+"id": "14278251866048014426.wav",
+"ref": "Using ships to transport goods is by far the most efficient way to move large amounts of people and goods across oceans.",
+"hyp": "Using ships to transport goods is by far the most efficient way to move large amounts of people and goods across oceans.",
+"audio_s": 7.62,
+"took_s": 4.003
+},
+{
+"id": "2749300928979585932.wav",
+"ref": "The word civilization comes from the Latin civilis, meaning civil, related to the Latin civis, meaning citizen, and civitas, meaning city or city-state, and that also somehow defines the size of the society.",
+"hyp": "The word civilization comes from the Latin civilis, meaning civil, related to the Latin civis, meaning citizen, and civitas, meaning city or city-state, and that also somehow defines the size of society.",
+"audio_s": 20.86,
+"took_s": 4.438
+},
+{
+"id": "4807942348083346744.wav",
+"ref": "There may be more maria on the near side because the crust is thinner. It was easier for lava to rise up to the surface.",
+"hyp": "There may be more Maria on the near side because the crust is thinner. It was easy for lava to rise up to the surface.",
+"audio_s": 8.96,
+"took_s": 4.231
+},
+{
+"id": "17858903836434412568.wav",
+"ref": "More traditional churches often hold an Easter Vigil on Saturday night during the Easter weekend, with the congregations often breaking into celebration at the stroke of midnight to celebrate Christ's resurrection.",
+"hyp": "More traditional churches often hold an Easter vigil on Saturday night during the Easter weekend, with the congregations often breaking into celebration at the stroke of midnight to celebrate Christ's resurrection.",
+"audio_s": 12.72,
+"took_s": 4.24
+},
+{
+"id": "14693330690944350091.wav",
+"ref": "Between 10:00-11:00 pm MDT, a fire was started by the inmates in the yard.",
+"hyp": "Between 10 to 11 PM Mountain Time, a fire was started by the inmates in the yard.",
+"audio_s": 8.94,
+"took_s": 4.062
+},
+{
+"id": "12921155570472263117.wav",
+"ref": "While Goma is reasonably safe, any visits outside of Goma should be researched to understand the state of the fighting that persists in the North Kivu province.",
+"hyp": "While Goma is reasonably safe, any visits outside of Goma should be researched to understand the state of the fighting that persists in the north Kivu province.",
+"audio_s": 9.84,
+"took_s": 4.219
+},
+{
+"id": "7733319748371867842.wav",
+"ref": "While Goma is reasonably safe, any visits outside of Goma should be researched to understand the state of the fighting that persists in the North Kivu province.",
+"hyp": "While Goma is reasonably safe, any visits outside of Goma should be researched to understand the state of the fighting that persists in the North Kivu province.",
+"audio_s": 13.92,
+"took_s": 4.237
+},
+{
+"id": "6873447881355850328.wav",
+"ref": "The surface of the Moon is made of rocks and dust. The outer layer of the Moon is called the crust.",
+"hyp": "The surface of the Moon is made of rocks and dust. The outer layer of the Moon is called the crust.",
+"audio_s": 5.64,
+"took_s": 3.834
+},
+{
+"id": "3986128848664857815.wav",
+"ref": "If you only go ashore using shipboard excursions you will not need a separate visa (as of 2009).",
+"hyp": "If you only go ashore using ship or excursions, you will not need a separate visa as of 2009.",
+"audio_s": 9.9,
+"took_s": 4.118
+},
+{
+"id": "17029455052229515619.wav",
+"ref": "If you only go ashore using shipboard excursions you will not need a separate visa (as of 2009).",
+"hyp": "If you only go ashore using ship-board excursions, you will not need a separate visa as of 2009.",
+"audio_s": 9.26,
+"took_s": 4.042
+},
+{
+"id": "6351367445025505944.wav",
+"ref": "Lions are the most social cats, living in large groups called prides.",
+"hyp": "Lions are the most social cats, living in large groups called prides.",
+"audio_s": 6.6,
+"took_s": 4.281
+},
+{
+"id": "1774013444539766052.wav",
+"ref": "Its renown for being an epicenter of luxury began in about 400 A.D. and lasted up until about 1100 A.D.",
+"hyp": "As we know for being in the epicenter of luxury, began in about 400 AD and lasted up until about 1100 AD.",
+"audio_s": 11.48,
+"took_s": 4.201
+},
+{
+"id": "7213249863906599090.wav",
+"ref": "Its renown for being an epicenter of luxury began in about 400 A.D. and lasted up until about 1100 A.D.",
+"hyp": "It's renowned for being at the center of luxury, began in about 400 AD and lasted up until about 1100 AD.",
+"audio_s": 11.74,
+"took_s": 4.238
+},
+{
+"id": "3364947814969998944.wav",
+"ref": "The document, according to the leak, will refer to the borders dispute, which Palestine wants based on the borders before the 1967 Mideast War.",
+"hyp": "The document, according to the leak, will refer to the borders dispute, which Palestine wants based on the borders before the 1967 Mideast War.",
+"audio_s": 8.28,
+"took_s": 4.01
+},
+{
+"id": "10235738076911595987.wav",
+"ref": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+"hyp": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+"audio_s": 11.42,
+"took_s": 4.238
+},
+{
+"id": "2074231104398719826.wav",
+"ref": "These are sometimes-crowded family beaches with a good range of shops lining the shore. Swimming is safe.",
+"hyp": "These are sometimes crowded family beaches with a good range of shops lining the shore. Swimming is safe.",
+"audio_s": 9.72,
+"took_s": 4.048
+},
+{
+"id": "13332753177678720249.wav",
+"ref": "Since the foundation of Asunción in 1537, Paraguay has managed to keep a lot of its indigenous character and identity.",
+"hyp": "Since the foundation of Asunción in 1537, Paraguay has managed to keep a lot of its indigenous character and identity.",
+"audio_s": 11.82,
+"took_s": 4.204
+},
+{
+"id": "4507570726474155114.wav",
+"ref": "There is no universal definition for which manufactured items are antiques. Some tax agencies define goods older than 100 years as antiques.",
+"hyp": "There is no universal definition for which manufactured items are antiques. Some tax agencies define goods older than 100 years as antiques.",
+"audio_s": 8.76,
+"took_s": 3.992
+},
+{
+"id": "13824971935266428986.wav",
+"ref": "The same month saw another airliner overrun a runway at Mashhad and strike a wall, killing seventeen.",
+"hyp": "The same month saw another airliner overrun a runway at Moshond and strike a wall, killing 17.",
+"audio_s": 6.96,
+"took_s": 4.061
+},
+{
+"id": "14572481585322233862.wav",
+"ref": "Greenland was settled sparsely. In the Norse sagas they say that Erik the Red was exiled from Iceland for murder, and when travelling further west, found Greenland and named it Greenland.",
+"hyp": "Greenland was settled sparsely. In the Norse sagas, they say that Erik the Red was exiled from Iceland for murder and, when traveling further west, found Greenland and named it Greenland.",
+"audio_s": 19.02,
+"took_s": 4.43
+},
+{
+"id": "13245569655363672734.wav",
+"ref": "In 1990, it was added to the list of world heritage sites in danger, due to the threat of desert sands.",
+"hyp": "In 1990, it was added to the list of World Heritage Sites in Danger due to the threat of desert sands.",
+"audio_s": 7.32,
+"took_s": 4.191
+},
+{
+"id": "14210445503617137582.wav",
+"ref": "Traffic Flow is the study of the movement of individual drivers and vehicles between two points and the interactions they make with one another.",
+"hyp": "Traffic flow is a study of the movement of individual drivers and vehicles between 2 points and the interactions they make with one another.",
+"audio_s": 7.68,
+"took_s": 4.003
+},
+{
+"id": "13153302236168048197.wav",
+"ref": "Large areas further north are quite sparsely populated and some is nearly uninhabited wilderness.",
+"hyp": "Large areas further north are quite sparsely populated, and some is nearly uninhabited wilderness.",
+"audio_s": 7.44,
+"took_s": 4.025
+},
+{
+"id": "14337122471415370884.wav",
+"ref": "Television reports show white smoke coming from the plant.",
+"hyp": "Television reports show white smoke coming from the plant.",
+"audio_s": 3.84,
+"took_s": 3.822
+},
+{
+"id": "10731896540541531669.wav",
+"ref": "His work is of such recognized quality and detail that he is one of the very few \"household names\" among philatelists. Some specialize in collecting his work alone.",
+"hyp": "His work is of such recognized quality and detail that he is one of the very few household names among philatelists. Some specialize in collecting his work alone.",
+"audio_s": 14.66,
+"took_s": 4.184
+},
+{
+"id": "1701461929359257439.wav",
+"ref": "The tenth named storm of the Atlantic Hurricane season, Subtropical Storm Jerry, formed in the Atlantic Ocean today.",
+"hyp": "The tensioning storm of the Atlantic hurricane season, subtropic storm Jerry, formed in the Atlantic Ocean today.",
+"audio_s": 8.66,
+"took_s": 4.218
+},
+{
+"id": "3926276660303924456.wav",
+"ref": "Be firm in turning down men, and don't be afraid to stand your ground (cultural differences or not, it doesn't make it ok!).",
+"hyp": "Be firm in turning down men, and don't be afraid to stand your ground. Cultural differences or not, it doesn't make it okay.",
+"audio_s": 8.68,
+"took_s": 4.069
+},
+{
+"id": "3195362600486929544.wav",
+"ref": "The center of Tibetan meditation is the Deity Yoga. Through the visualization of various deities the energy channels are cleaned, the chakras are activated and the enlightenment consciousness is created.",
+"hyp": "The center of Tibetan meditation is the deity yoga. Through the visualization of various deities, the energy channels are cleaned, the chakras are activated, and the enlightenment consciousness is created.",
+"audio_s": 16.9,
+"took_s": 4.756
+},
+{
+"id": "3709475786289139797.wav",
+"ref": "In many other cities of Italy and in the rest of the world, particularly in Poland, similar setups were made, which were viewed by a great number of people.",
+"hyp": "In many other cities of Italy and in the rest of the world, particularly in Poland, similar setups were made, which were viewed by a great number of people.",
+"audio_s": 8.4,
+"took_s": 4.022
+},
+{
+"id": "6203495122297129260.wav",
+"ref": "This sediment was necessary for creating sandbars and beaches, which served as wildlife habitats.",
+"hyp": "This sediment was necessary for creating sandbars and beaches, which served as wildlife habitats.",
+"audio_s": 5.82,
+"took_s": 3.985
+},
+{
+"id": "16528325964292062857.wav",
+"ref": "This sediment was necessary for creating sandbars and beaches, which served as wildlife habitats.",
+"hyp": "This settlement was, uh, necessary for creating sidebars and beaches, which served as wildlife habitats.",
+"audio_s": 11.22,
+"took_s": 4.219
+},
+{
+"id": "1036771894648013441.wav",
+"ref": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses, easier to reach than those built in modern times.",
+"hyp": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses easier to reach than those built in modern times.",
+"audio_s": 9.9,
+"took_s": 4.166
+},
+{
+"id": "10969774925516121312.wav",
+"ref": "This is an important way to distinguish between some verbs and objects.",
+"hyp": "This is an important way to distinguish between some verbs and objects.",
+"audio_s": 4.5,
+"took_s": 3.831
+},
+{
+"id": "6243143230365031162.wav",
+"ref": "As a result, the performers smoke cannabis joints on stage, and the theatre itself is encouraging the audience to join in.",
+"hyp": "As a result, the performers smoke cannabis joints on stage, and the theater itself is encouraging the audience to join in.",
+"audio_s": 7.32,
+"took_s": 4.032
+},
+{
+"id": "4690800207484418897.wav",
+"ref": "The vertical clearance under the bridge is 15 meters. Construction was completed in August 2011, it didn't open to traffic until March 2017.",
+"hyp": "The vertical clearance under the bridge is 15 meters. Construction was completed in August 2011. It didn't open to traffic until March 2017.",
+"audio_s": 9.84,
+"took_s": 4.419
+},
+{
+"id": "3795099655869307739.wav",
+"ref": "towards the end of the Middle Ages western Europe began to develop their own style. one of the biggest developments of the time as a result of the crusades people began to use buttons to fasten clothing.",
+"hyp": "Toward the end of the Middle Ages, Western Europe began to develop their own style. One of the biggest developments of the time, as a result of the Crusades, people began to use buttons to fasten clothing.",
+"audio_s": 15.6,
+"took_s": 4.212
+},
+{
+"id": "7963255664903240942.wav",
+"ref": "Also between each dynasty was an unstable age of divided provinces. The best-known of these periods was the Three Kingdoms epoch taking place for 60 years between the Han and the Jin Dynasty.",
+"hyp": "Also, between each dynasty was an unstable age of divided provinces. The best known of these periods was the Three Kingdoms Epoch, taking place for 60 years between the Han and the Jin dynasty.",
+"audio_s": 11.76,
+"took_s": 4.242
+},
+{
+"id": "14704091860070528032.wav",
+"ref": "So, it is likely that the notation was added simply as a label.",
+"hyp": "So it is likely that the notation was added simply as a label.",
+"audio_s": 5.86,
+"took_s": 3.85
+},
+{
+"id": "17551750048021783839.wav",
+"ref": "A full 20 percent of the water that pours out of the planet's rivers into the oceans comes from the Amazon.",
+"hyp": "A full 20% of the water that pours out of the planet's rivers into the oceans comes from the Amazon.",
+"audio_s": 7.32,
+"took_s": 5.59
+},
+{
+"id": "14291047344508554279.wav",
+"ref": "Severe weather is the generic term for any dangerous weather phenomenon with the potential to cause damage, serious social disruption, or loss of human life.",
+"hyp": "Severe weather is the generic term for any dangerous weather phenomenon with the potential to cause damage, serious social disruption, or loss of human life.",
+"audio_s": 10.8,
+"took_s": 4.211
+},
+{
+"id": "12200368278244671662.wav",
+"ref": "These couples may choose to make an adoption plan for their baby.",
+"hyp": "These couples may choose to make an adoption plan for their baby.",
+"audio_s": 4.8,
+"took_s": 3.818
+},
+{
+"id": "7266355212113564962.wav",
+"ref": "This is the place the British colonisers took as their own and so if you are looking for evidence of the territory's colonial past, this is a good place to start.",
+"hyp": "This is the place the British colonizers took as their own, and so if you are looking for evidence of the territory's colonial past, this is a good place to start.",
+"audio_s": 13.14,
+"took_s": 4.178
+},
+{
+"id": "8260950316138046112.wav",
+"ref": "This is the place the British colonisers took as their own and so if you are looking for evidence of the territory's colonial past, this is a good place to start.",
+"hyp": "This is the place the British colonizers took as their own, and so if you are looking for evidence of the territory's colonial past, this is a good place to start.",
+"audio_s": 10.32,
+"took_s": 4.234
+},
+{
+"id": "2024594662850694945.wav",
+"ref": "A curry is a dish based on herbs and spices, together with either meat or vegetables.",
+"hyp": "A curry is a dish based on herbs and spices, together with either meat or vegetables.",
+"audio_s": 9.06,
+"took_s": 4.05
+},
+{
+"id": "9177065516502908766.wav",
+"ref": "By 1976, thirty percent of Machu Picchu had been restored and restoration continues till today.",
+"hyp": "By 1976, 30% of Machu Picchu had been restored, and restoration continues till today.",
+"audio_s": 8.22,
+"took_s": 4.03
+},
+{
+"id": "13732033283623109766.wav",
+"ref": "By 1976, thirty percent of Machu Picchu had been restored and restoration continues till today.",
+"hyp": "By 1976, 30% of Machu Picchu has been restored, and restoration continues till today.",
+"audio_s": 6.78,
+"took_s": 4.026
+},
+{
+"id": "2013850546771709559.wav",
+"ref": "The city is in stark contrast to the rest of the country's cities, because it has more of an Arabic flair than of an African.",
+"hyp": "The city is in stark contrast to the rest of the country's cities because it is more of an Arabic flair than of an African.",
+"audio_s": 6.72,
+"took_s": 4.049
+},
+{
+"id": "1054805305879816018.wav",
+"ref": "It was ruled by the \"Vichy\" French. These were French people who had made peace with the Germans in 1940 and worked with the invaders instead of fighting them.",
+"hyp": "It was ruled by the Vichy French. These were French people who had made peace with the Germans in 1940 and worked with the invaders instead of fighting them.",
+"audio_s": 9.6,
+"took_s": 4.011
+},
+{
+"id": "1729210846741769405.wav",
+"ref": "Sleep interruption is the process of purposefully awakening during your normal sleep period and falling asleep a short time later (10–60 minutes).",
+"hyp": "Sleep interruption is the process of purposely awakening during your normal sleep period and falling asleep a short time later, 10 to 60 minutes.",
+"audio_s": 12.78,
+"took_s": 4.235
+},
+{
+"id": "18202922830718982906.wav",
+"ref": "Professor Pamela Ferguson of the University of Dundee notes \"journalists do seem to be walking a dangerous line if publishing photos etc of suspects.",
+"hyp": "Professor Pamela Ferguson of the University of Dundee notes journalists do seem to be walking a dangerous line if publishing photos, et cetera, of suspects.",
+"audio_s": 14.52,
+"took_s": 5.825
+},
+{
+"id": "12784232275162817860.wav",
+"ref": "Congress began funding the obscenity initiative in fiscal 2005 and specified that the FBI must devote 10 agents to adult pornography.",
+"hyp": "Congress began funding the Obscenity Initiative in fiscal 2005 and specified that the FBI must devote 10 agents to adult pornography.",
+"audio_s": 10.02,
+"took_s": 4.003
+},
+{
+"id": "1111475259790805601.wav",
+"ref": "Oliver Sacks, in his paper The President's Speech, indicated how people who are unable to understand speech because of brain damage are nevertheless able to assess sincerity accurately.",
+"hyp": "Oliver Sacks, in his paper The President's Speech, indicated how people who are unable to understand speech because of brain damage are nevertheless able to assess sincerity accurately.",
+"audio_s": 12.78,
+"took_s": 4.196
+},
+{
+"id": "16437430878550556483.wav",
+"ref": "USA Gymnastics and the USOC have the same goal — making the sport of gymnastics, and others, as safe as possible for athletes to follow their dreams in a safe, positive and empowered environment.",
+"hyp": "US Gymnastics and the USOC have the same goal: making the sport of gymnastics and others as safe as possible for athletes to follow their dreams in a safe, positive, and empowered environment.",
+"audio_s": 11.4,
+"took_s": 4.208
+},
+{
+"id": "9492244844910613453.wav",
+"ref": "The work done was mostly theoretical, but the program was written to simulate observations made of the Sagittarius galaxy.",
+"hyp": "The work done was mostly theoretical, but the program was written to simulate observations made of the Sagittarius Galaxy.",
+"audio_s": 6.84,
+"took_s": 3.98
+},
+{
+"id": "6927296460002744628.wav",
+"ref": "Plants look their best when in a natural environment, so resist the temptation to remove even \"just one\" specimen.",
+"hyp": "Plants look their best when in a natural environment, so resist the temptation to remove even just 1 specimen.",
+"audio_s": 9.66,
+"took_s": 4.065
+},
+{
+"id": "17477520783262554049.wav",
+"ref": "The use of video recording has led to important discoveries in the interpretation of micro-expressions, facial movements which last a few milliseconds.",
+"hyp": "The use of video recording has led to important discoveries in the interpretation of micro-expressions, facial movements, which last a few milliseconds.",
+"audio_s": 11.54,
+"took_s": 4.225
+},
+{
+"id": "5524098527613997160.wav",
+"ref": "The use of video recording has led to important discoveries in the interpretation of micro-expressions, facial movements which last a few milliseconds.",
+"hyp": "The use of video recording has led to important discoveries in the interpretation of micro-expressions, facial movements, which last a few milliseconds.",
+"audio_s": 10.3,
+"took_s": 4.006
+},
+{
+"id": "4666717028619624057.wav",
+"ref": "It states that the most effective place for the main subject is at the intersection of lines dividing the image into thirds vertically and horizontally (see example).",
+"hyp": "It states that the most effective place for the main subject is at the intersection of lines dividing the images into thirds vertically and horizontally. See example.",
+"audio_s": 9.84,
+"took_s": 4.006
+},
+{
+"id": "9951576861356531238.wav",
+"ref": "It isn’t alone though, experimentation, and an experiment is a test that is used to eliminate one or more of the possible hypotheses, asking questions, and making observations also guide scientific research.",
+"hyp": "It isn't alone, though. Experimentation and an experiment is a test that is used to eliminate one or more of the possible hypotheses, asking questions and making observations also guide scientific research.",
+"audio_s": 11.34,
+"took_s": 4.187
+},
+{
+"id": "3005219570158977238.wav",
+"ref": "The satellite was sent into space by a rocket. Scientists use telescopes in space because the Earth’s atmosphere distorts some of our light and view.",
+"hyp": "The satellite was sent into space by a rocket. Scientists use telescopes in space because the Earth's atmosphere distorts some of our light in view.",
+"audio_s": 12.96,
+"took_s": 5.759
+},
+{
+"id": "14240553912561192306.wav",
+"ref": "The lower the tension, the more positive the life force present. Every person has the potential to find absolute peace and contentment.",
+"hyp": "The lower the tension, the more positive the life force present. Every person has the potential to find absolute peace and contentment.",
+"audio_s": 10.4,
+"took_s": 4.046
+},
+{
+"id": "15278922555301201869.wav",
+"ref": "Mass car ownership also leads to a higher incidence of accidents on the roads, which leads to the invention of new techniques in healthcare for repairing damaged bodies.",
+"hyp": "Mass car ownership also leads to a higher incidence of accidents on the roads, which leads to the invention of new techniques in health care for repairing damaged bodies.",
+"audio_s": 11.22,
+"took_s": 4.49
+},
+{
+"id": "6701991686450020774.wav",
+"ref": "The correlation between brain pathology and behaviour supports scientists in their research.",
+"hyp": "The correlation between brain pathology and behavior supports scientists in their research.",
+"audio_s": 7.32,
+"took_s": 6.472
+},
+{
+"id": "7481269528554216749.wav",
+"ref": "He [Wales] basically lied to us from the start. First, by acting as if this was for legal reasons. Second, by pretending he was listening to us, right up to his art deletion.",
+"hyp": "He will basically lie to us from the start. First, by acting as if this was for legal reasons. Second, by pretending he was listening to us right up to his art deletion.",
+"audio_s": 15.7,
+"took_s": 4.913
+},
+{
+"id": "6909856093066898902.wav",
+"ref": "In 2002 Goma was destroyed by lava from the Nyiragongo volcano which buried most of the town’s streets, particularly the town centre.",
+"hyp": "In 2002, Goma was destroyed by lava from the Nyiragongo volcano, which buried most of the town's streets, particularly the town center.",
+"audio_s": 9.6,
+"took_s": 4.364
+},
+{
+"id": "16890607023935231060.wav",
+"ref": "Parisians have a reputation for being egocentric, rude and arrogant.",
+"hyp": "Parisians have a reputation for being egocentric, rude, and arrogant.",
+"audio_s": 7.54,
+"took_s": 4.1
+},
+{
+"id": "2690730742102184605.wav",
+"ref": "Some cruises feature Berlin, Germany in the brochures. As you can see from the map above Berlin is no where near the sea and a visit to the city is not included in the price of the cruise.",
+"hyp": "Some cruises feature Berlin, Germany, in the brochures. As you can see from the map above, Berlin is nowhere near the sea, and a visit to the city is not included in the price of the cruise.",
+"audio_s": 10.8,
+"took_s": 4.189
+},
+{
+"id": "18284781272143232129.wav",
+"ref": "Also to the north visit the great Sanctuary of Our Lady of Fatima (Shrine), a place of worldwide famous Marian apparitions.",
+"hyp": "Also to the north is the great sanctuary of Our Lady of Fatima Shrine, a place of worldwide famous Marian apparitions.",
+"audio_s": 7.56,
+"took_s": 4.063
+},
+{
+"id": "18050107333341461921.wav",
+"ref": "The archipelago lies 120 km north of the Peninsula. The largest is King George Island with the settlement of Villa Las Estrellas.",
+"hyp": "The Archipelago lies 120 km north of Peninsula. The largest is King George Island, with the settlement of Villa Las Estrellas.",
+"audio_s": 9.0,
+"took_s": 4.041
+},
+{
+"id": "15824575839049156888.wav",
+"ref": "The two compounds react with one another to form crystals that may block kidney function, researchers at the university said.",
+"hyp": "The 2 compounds react with one another to form crystals that may block kidney function, researchers at the university said.",
+"audio_s": 7.44,
+"took_s": 4.012
+},
+{
+"id": "1497068838470674354.wav",
+"ref": "The parade of buildings that make the Hong Kong skyline has been likened to a glittering bar chart that is made apparent by the presence of the waters of Victoria Harbour.",
+"hyp": "The parade of buildings that make the Hong Kong skyline has been likened to a glittering bar chart that is made apparent by the presence of the waters of Victoria Harbour.",
+"audio_s": 13.1,
+"took_s": 5.762
+},
+{
+"id": "7528221290776312797.wav",
+"ref": "The pH level is indicated by the amount of Hydrogen (the H in pH) ions in the tested chemical.",
+"hyp": "The pH levels level is indicated by the amount of hydrogen, the H, in pH, ions in the tested chemical.",
+"audio_s": 10.56,
+"took_s": 3.966
+},
+{
+"id": "11554335886429174193.wav",
+"ref": "Generally speaking, two behaviors can emerge as managers begin to lead their former peers. One end of the spectrum is trying to remain “one of the guys” (or gals).",
+"hyp": "Generally speaking, 2 behaviors can emerge as managers begin to lead their former peers. One end of the spectrum is trying to remain one of the guys or gals.",
+"audio_s": 14.22,
+"took_s": 4.909
+},
+{
+"id": "16200495359369533302.wav",
+"ref": "Saint Petersburg cruises include time in town. Cruise passengers are exempted from visa requirements (check the terms).",
+"hyp": "St. Petersburg cruises include time in town. Cruise passengers are exempted from visa requirements. Check the terms.",
+"audio_s": 7.5,
+"took_s": 4.032
+},
+{
+"id": "12442340605801616197.wav",
+"ref": "The aspect ratio of this format (dividing by twelve to obtain the simplest whole-number ratio) is therefore said to be 3:2.",
+"hyp": "The aspect ratio of this format dividing by 12 to obtain the simplest whole-number ratio is therefore said to be 3:2.",
+"audio_s": 8.76,
+"took_s": 4.076
+},
+{
+"id": "10344335557154974057.wav",
+"ref": "The aspect ratio of this format (dividing by twelve to obtain the simplest whole-number ratio) is therefore said to be 3:2.",
+"hyp": "The aspect ratio of this format, dividing by 12 to obtain the simplest whole-number ratio, is therefore said to be 3:2.",
+"audio_s": 11.04,
+"took_s": 4.23
+},
+{
+"id": "15966297335082605286.wav",
+"ref": "Because the dinosaur feathers do not have a well-developed shaft, called a rachis, but do have other features of feathers — barbs and barbules — the researchers inferred the rachis was likely a later evolutionary development that these other features.",
+"hyp": "Because the dinosaur feathers do not have a well-developed shaft called a rachis, but do have other features of feathers, barbs, and barbules, the researchers inferred the rachis was likely a later evolutionary development than these other features.",
+"audio_s": 12.96,
+"took_s": 4.223
+},
+{
+"id": "16482413846901462656.wav",
+"ref": "Plants make their food from the sun by photosynthesis. They also provide shade.",
+"hyp": "Plants make their food from the sun by photosynthesis. They also provide shade.",
+"audio_s": 9.06,
+"took_s": 4.024
+},
+{
+"id": "3794657101809943148.wav",
+"ref": "To get the best views of Hong Kong, leave the island and head for the Kowloon waterfront opposite.",
+"hyp": "To get the best views of Hong Kong, leave the island and head for the Kowloon Waterfront opposite.",
+"audio_s": 9.24,
+"took_s": 4.086
+},
+{
+"id": "14146977097620621690.wav",
+"ref": "To get the best views of Hong Kong, leave the island and head for the Kowloon waterfront opposite.",
+"hyp": "To get the best views of Hong Kong, leave the island and head for the Kowloon Waterfront opposite.",
+"audio_s": 6.9,
+"took_s": 4.079
+},
+{
+"id": "6810123023171733450.wav",
+"ref": "Madagascar is by far the biggest, and a continent on its own when it comes to wildlife.",
+"hyp": "Madagascar is by far the biggest on the continent on its own when it comes to wildlife.",
+"audio_s": 8.88,
+"took_s": 4.316
+},
+{
+"id": "5910253289107526048.wav",
+"ref": "All things considered, we should not be surprised if our own ancestors solved their \"protein problem\" in somewhat the same way that chimps on the savanna do today.",
+"hyp": "All things considered, we should not be surprised if our own ancestors solved their protein problem in somewhat the same way that chimps on the savanna do today.",
+"audio_s": 15.46,
+"took_s": 4.364
+},
+{
+"id": "3296442401947230785.wav",
+"ref": "This offers a good opportunity to see the Aurora borealis, as the sky will be dark more or less around the clock.",
+"hyp": "This offers a good opportunity to see the aurora borealis, as the sky will be dark more or less around the clock.",
+"audio_s": 6.72,
+"took_s": 4.044
+},
+{
+"id": "2133693849393745219.wav",
+"ref": "It is related to but usually not involving alpine style ski touring or mountaineering, the latter ones done in steep terrain and requiring much stiffer skis and boots.",
+"hyp": "It is related to, but usually not involving alpine-style ski touring or mountaineering. The latter one's done in steep terrain and requiring much stiffer skis and boots.",
+"audio_s": 9.9,
+"took_s": 4.157
+},
+{
+"id": "14738234113419638776.wav",
+"ref": "They have feet with scales and claws, they lay eggs, and they walk on their two back legs like a T-Rex.",
+"hyp": "They have feet with scales and claws, they lay eggs, and they ta- walk on their 2 back legs like a T. rex.",
+"audio_s": 6.6,
+"took_s": 4.096
+},
+{
+"id": "12190760535244332971.wav",
+"ref": "The Giza Plateau, or \"Giza Necropolis\" in the Egyptian Valley of the Dead contains several pyramids (of which the great pyramid is the largest), several small tombs, several temples, and the great Sphinx.",
+"hyp": "The Giza Plateau, or Giza Necropolis, in the Egyptian Valley of the Dead contains several pyramids, of which the Great Pyramid is the largest, several tombs, several temples, and the Great Sphinx.",
+"audio_s": 15.06,
+"took_s": 5.853
+},
+{
+"id": "11781376959217630586.wav",
+"ref": "The Plitvice Lakes national park is heavily forested, mainly with beech, spruce, and fir trees, and features a mixture of Alpine and Mediterranean vegetation.",
+"hyp": "The Plitvice Lakes National Park is heavily forested, mainly with beech, spruce, and fir trees, and features a mixture of alpine and Mediterranean vegetation.",
+"audio_s": 15.36,
+"took_s": 4.385
+},
+{
+"id": "3945532745541195136.wav",
+"ref": "At the other end of the spectrum, one morphs into an unrecognizable individual that feels he or she must change everything the team has been doing and make it their own.",
+"hyp": "At the other end of the spectrum, one morphs into an unrecognizable individual that feels he or she must change everything the team has been doing and make it their own.",
+"audio_s": 13.2,
+"took_s": 4.316
+},
+{
+"id": "10405958125670257178.wav",
+"ref": "Lion prides act much like packs of wolves or dogs, animals surprisingly similar to lions (but not other big cats) in behavior, and also very deadly to their prey.",
+"hyp": "Lion prides acts much like packs of wolves or dogs, animals surprisingly sim- similar to lions, but not other big cats in behavior, and also very deadly to their prey.",
+"audio_s": 10.92,
+"took_s": 4.236
+},
+{
+"id": "6284223441572848962.wav",
+"ref": "Martelly swore in a new Provisional Electoral Council (CEP) of nine members yesterday.",
+"hyp": "Martelly swore in a new provisional electoral council of 9 members yesterday.",
+"audio_s": 10.12,
+"took_s": 4.009
+},
+{
+"id": "1107772981946748169.wav",
+"ref": "But there are a lot of things about birds that still look like a dinosaur.",
+"hyp": "But there are a lot of things about birds that still look like a dinosaur.",
+"audio_s": 5.78,
+"took_s": 4.026
+},
+{
+"id": "18401388433019060091.wav",
+"ref": "Entertainment news website TMZ understands the photographer stopped his vehicle on the other side of Sepulveda Boulevard and attempted to take pictures of the police stop before crossing the road and continuing, prompting the California Highway Patrol police officer conducting the traffic stop to order him back across, twice.",
+"hyp": "Entertainment news website TNZ understands the photographer stopped his vehicle on the other side of Sepulveda Boulevard and attempted to take pictures of the police stop before crossing the road and continuing, prompting the California Highway Patrol police officer conducting the traffic stop to order him back across twice.",
+"audio_s": 18.96,
+"took_s": 4.48
+},
+{
+"id": "972042798956052862.wav",
+"ref": "Sharing a field trip virtually is also a great way to reflect a on a trip and share experiences with future classes.",
+"hyp": "Sharing a field trip virtually is also a great way to reflect on a trip and share experiences with future classes.",
+"audio_s": 7.74,
+"took_s": 4.088
+},
+{
+"id": "12316410148883063626.wav",
+"ref": "Sharing a field trip virtually is also a great way to reflect a on a trip and share experiences with future classes.",
+"hyp": "Sharing a field trip virtually is also a great way to reflect on a trip and share experiences with future classes.",
+"audio_s": 7.68,
+"took_s": 4.048
+},
+{
+"id": "9327483361259434782.wav",
+"ref": "Romanticism had a large element of cultural determinism, drawn from writers such as Goethe, Fichte, and Schlegel.",
+"hyp": "Romanticism had a large element of cultural determinism, drawn from writers such as Goethe, Fichte, and Schlegel.",
+"audio_s": 11.52,
+"took_s": 4.266
+},
+{
+"id": "8782270367315935727.wav",
+"ref": "A car bomb detonated at police headquarters in Gaziantep, Turkey yesterday morning killed two police officers and injured more than twenty other people.",
+"hyp": "A car bomb detonated at police headquarters in Gaziantep, Turkey, yesterday morning, killed 2 police officers and injured more than 20 other people.",
+"audio_s": 9.24,
+"took_s": 4.125
+},
+{
+"id": "13362021168025680919.wav",
+"ref": "Also after the Revolution occupations were open to all male applicants allowing the most ambitious and successful to succeed.",
+"hyp": "Also, after revolution, occupants were open to all male applicants, allowing the most ambitious and successful to succeed.",
+"audio_s": 10.28,
+"took_s": 4.014
+},
+{
+"id": "10751756685109361684.wav",
+"ref": "Danielle Lantagne, a UN expert on the disease, stated the outbreak was likely caused by the peacekeepers.",
+"hyp": "Danielle Lantagne, a UN expert on the disease, stated that the outbreak was likely caused by the peacekeepers.",
+"audio_s": 6.3,
+"took_s": 4.028
+},
+{
+"id": "8660282724455407027.wav",
+"ref": "Today, the only insects that cannot fold back their wings are dragon flies and mayflies.",
+"hyp": "Today, the only insects that cannot fold back their wings are dragonflies and mayflies.",
+"audio_s": 6.18,
+"took_s": 4.034
+},
+{
+"id": "1731561740051730459.wav",
+"ref": "Today, the only insects that cannot fold back their wings are dragon flies and mayflies.",
+"hyp": "Today, the only insects that cannot fold back their wings are dragonflies and mayflies.",
+"audio_s": 5.94,
+"took_s": 4.023
+},
+{
+"id": "7702334162140062110.wav",
+"ref": "This is not going to be goodbye. This is the closing of one chapter and the opening of a new one.",
+"hyp": "This is not going to be goodbye. This is going to be the closing of 1 chapter and the opening of a new one.",
+"audio_s": 6.36,
+"took_s": 4.058
+},
+{
+"id": "13049690085129854387.wav",
+"ref": "Several large television screens were installed in various places in Rome to let the people watch the ceremony.",
+"hyp": "Several large televi- television screens were installed in various places in Rome to let the people watch the ceremony.",
+"audio_s": 10.26,
+"took_s": 4.249
+},
+{
+"id": "9490718340956113423.wav",
+"ref": "Since 1988, ballot boxes must be transparent so that voters and observers can witness that no envelopes are present at the start of the vote and that no envelopes are added except those of the duly counted and authorized voters.",
+"hyp": "Since 1988, ballot boxes must be transparent so that voters and observers can witness that no envelopes are present at the start of the vote and that no envelopes are added except those of the duly counted and authorized voters.",
+"audio_s": 18.18,
+"took_s": 4.299
+},
+{
+"id": "129240607624460201.wav",
+"ref": "If you have watched the movie National Treasure, you may think a treasure map was written on the back of the Declaration of Independence.",
+"hyp": "If you have watched the movie National Tracer, you may think a treasure map was written on the back of the Declaration of Independence.",
+"audio_s": 6.6,
+"took_s": 4.06
+},
+{
+"id": "911543279759253336.wav",
+"ref": "The Moroccan sultan rebuilt the city as Daru l-Badya and it was given the name Casablanca by Spanish traders who established trading bases there.",
+"hyp": "The Moroccan sultan rebuilt the city as Daru Ibadiya, and it was given the name Casablanca by Spanish traders who were establishing trading bases there.",
+"audio_s": 10.32,
+"took_s": 4.059
+},
+{
+"id": "2634994688992335656.wav",
+"ref": "Other subjects on the agenda in Bali include saving the world's remaining forests, and sharing technologies to help developing nations grow in less-polluting ways.",
+"hyp": "Other subjects on the agenda in Bali include saving the world's remaining forests and sharing technologies to help developing nations growing in less polluting ways.",
+"audio_s": 13.54,
+"took_s": 4.254
+},
+{
+"id": "5220085499631368243.wav",
+"ref": "Virtual teams are held to the same standards of excellence as conventional teams, but there are subtle differences.",
+"hyp": "Virtual teams are held to the same standard of excellent as conventional teams, but there are subtle differences.",
+"audio_s": 6.24,
+"took_s": 4.044
+}
+]

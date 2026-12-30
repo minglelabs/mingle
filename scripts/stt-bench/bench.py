@@ -3,11 +3,12 @@
   python bench.py fetch                 # FLEURS test audio, ko ja en zh (streams ~8 GB, keeps ~1.5 GB)
   python bench.py tiny SET              # needs a TinyASR checkout, see README.md
   SONIOX_API_KEY=... python bench.py soniox SET
+  SONIOX_API_KEY=... python bench.py live     # first 20 of ko to the live model at speaking speed
   python bench.py score                 # table from results/*.json
 
 SET: ko ja en zh | ko-noisy (other talkers at 5 dB) | mix (Korean, then English, in one recording)
 """
-import concurrent.futures as cf, ctypes as C, io, json, os, re, struct, subprocess, sys, time, unicodedata, urllib.request, uuid, wave
+import concurrent.futures as cf, ctypes as C, io, json, os, re, struct, subprocess, sys, time, unicodedata, urllib.error, urllib.request, uuid, wave
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -95,12 +96,18 @@ def tiny(items, langs):
 
 def soniox(items, langs):
     """The file API with the model the app's voice messages use (mingle-app/src/server/voice-message/soniox-transcribe.ts)."""
-    key = os.environ['SONIOX_API_KEY'].strip()
+    key, waited = os.environ['SONIOX_API_KEY'].strip(), []
 
     def call(method, path, body=None, kind='application/json'):
         data = json.dumps(body).encode() if isinstance(body, dict) else body
         req = urllib.request.Request(f'https://api.soniox.com/v1{path}', data, {'Authorization': f'Bearer {key}', 'Content-Type': kind}, method=method)
-        with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b'{}')
+        for wait in (5, 10, 20, 40, 60, 0):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b'{}')
+            except urllib.error.HTTPError as e:
+                if e.code != 429 or not wait: raise
+                print('429', method, path.split('/')[1], e.read()[:300].decode(), file=sys.stderr, flush=True)
+                waited.append(wait); time.sleep(wait)
 
     def one(item):
         name, _, x = item
@@ -113,12 +120,13 @@ def soniox(items, langs):
         job = call('POST', '/transcriptions', {'model': 'stt-async-v6', 'file_id': file, 'enable_language_identification': True, 'language_hints': langs})
         try:
             while job['status'] not in ('completed', 'error'):
-                time.sleep(0.4); job = call('GET', f'/transcriptions/{job["id"]}')
+                time.sleep(1); job = call('GET', f'/transcriptions/{job["id"]}')
             if job['status'] == 'error': raise RuntimeError(job.get('error_message'))
             return name, call('GET', f'/transcriptions/{job["id"]}/transcript')['text'], time.perf_counter() - t
         finally:
             call('DELETE', f'/transcriptions/{job["id"]}'); call('DELETE', f'/files/{file}')
-    with cf.ThreadPoolExecutor(6) as pool: yield from pool.map(one, items)
+    with cf.ThreadPoolExecutor(3) as pool: yield from pool.map(one, items)  # more at once and Soniox answers 429; the limit is shared with the app
+    if waited: print(f'waited {sum(waited)} s for the rate limit: took_s is not the speed', file=sys.stderr)
 
 
 def run(engine, name):
@@ -130,6 +138,58 @@ def run(engine, name):
     os.makedirs(RESULTS, exist_ok=True)
     json.dump(rows, open(f'{RESULTS}/{engine}.{name}.json', 'w'), ensure_ascii=False, indent=0)
     print(engine, name, len(rows), 'done')
+
+
+def speech_start(x):
+    """Seconds until the voice begins: the first 60 ms that stay 20 dB above the quietest part and within 30 dB of the loudest."""
+    db = 10 * np.log10(np.mean(x[:len(x) // 160 * 160].reshape(-1, 160) ** 2, 1) + 1e-10)
+    loud = db > max(np.percentile(db, 5) + 20, np.percentile(db, 95) - 30) if np.ptp(db) > 20 else db > np.percentile(db, 95) - 15
+    run = np.convolve(loud, np.ones(6), 'valid') >= 6
+    return int(np.argmax(run)) / 100
+
+
+def live(count=20):
+    """Korean recordings sent to stt-rt-v6 as fast as they are spoken, with what mingle-stt sends for the app's
+    default settings (mingle-stt/stt-server.ts sonioxConfig: 'end' segmentation, 3000 ms, tuning step 2)."""
+    from websockets.sync.client import connect
+    import threading
+    config = {'model': 'stt-rt-v6', 'audio_format': 'pcm_s16le', 'sample_rate': 16000, 'num_channels': 1,
+              'enable_language_identification': True, 'enable_speaker_diarization': True, 'enable_endpoint_detection': True,
+              'endpoint_latency_adjustment_level': 1, 'endpoint_sensitivity': 0.5, 'max_endpoint_delay_ms': 3000, 'enable_agent_text_input': True}
+    step, tail = 1600, 4  # 100 ms at a time, then 4 s of silence as after a real sentence
+
+    def one(item):
+        key, ref, x = item
+        pcm = (np.clip(np.concatenate([x, np.zeros(16000 * tail, np.float32)]), -1, 1) * 32767).astype('<i2')
+        with connect('wss://stt-rt.soniox.com/transcribe-websocket', max_size=None) as ws:
+            ws.send(json.dumps({'api_key': os.environ['SONIOX_API_KEY'].strip(), **config}))
+            began, late = time.perf_counter(), [0.0]
+
+            def speak():
+                for i in range(0, len(pcm), step):
+                    wait = began + (i + step) / 16000 - time.perf_counter()  # a piece exists only once it has been said
+                    if wait > 0: time.sleep(wait)
+                    late[0] = max(late[0], -wait)
+                    ws.send(pcm[i:i + step].tobytes())
+                ws.send('')
+            voice = threading.Thread(target=speak, daemon=True); voice.start()
+            text, first, first_text, heard_at, last_final = '', None, None, None, None
+            for raw in ws:
+                now, msg = time.perf_counter() - began, json.loads(raw)
+                if msg.get('error_code'): raise RuntimeError(f"{msg['error_code']} {msg.get('error_message')}")
+                words = [t for t in msg.get('tokens', []) if not re.fullmatch(r'<\w+>', t['text'])]
+                if first is None and any(t['text'].strip() for t in words): first, first_text, heard_at = now, ''.join(t['text'] for t in words), words[0].get('start_ms')
+                final = ''.join(t['text'] for t in words if t.get('is_final'))
+                if final: text, last_final = text + final, now
+                if msg.get('finished'): break
+            voice.join()
+        start = speech_start(x)
+        print(key, start, heard_at, round(first - start, 3), first_text, flush=True)
+        return {'id': key, 'ref': ref, 'hyp': text.strip(), 'audio_s': round(len(x) / 16000, 2), 'speech_start_s': start,
+                     'first_text_s': round(first, 3), 'first_text': first_text, 'first_token_start_ms': heard_at, 'first_after_start_s': round(first - start, 3),
+                     'last_final_s': round(last_final, 3), 'late_s': round(late[0], 3)}
+    with cf.ThreadPoolExecutor(4) as pool: rows = list(pool.map(one, dataset('ko')[:count]))
+    json.dump(rows, open(f'{RESULTS}/soniox-live.ko.json', 'w'), ensure_ascii=False, indent=0)
 
 
 def units(text, lang, words):
@@ -164,4 +224,4 @@ def score():
 
 
 if __name__ == '__main__':
-    {'fetch': fetch, 'score': score}.get(sys.argv[1], lambda: run(sys.argv[1], sys.argv[2]))()
+    {'fetch': fetch, 'live': live, 'score': score}.get(sys.argv[1], lambda: run(sys.argv[1], sys.argv[2]))()
