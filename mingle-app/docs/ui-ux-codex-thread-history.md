@@ -7212,3 +7212,6 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - **Signing in** leads to Home: a new account once its answers are saved, and a returning one ("I already have an account") too, which stayed on Chats before.
   - **Unchanged:** an invitee goes into the inviter's room, a notification opens what it is about, an app closed in the background reopens where it was left, a phone that has not answered or signed in starts on the questions or the sign-in screen, and apps before 2.2.0 open on Chats.
   - **To compare later.** Joined in the 14 days before: Koreans who sent a message on their first day 12 of 66 (18%), foreigners 134 of 215 (62%).
+- `2026-12-31-top-posts-show-the-home-card` | Owner: "여기서 국적 (국기+코드) 볼 수 있게 해줘야 한다. 애초에 유저가 홈탭에서 보는 모든 정보 여기서도 한눈에 쫙 보이게 해줘야지" (staff list of top posts, `/admin/feed/top`).
+  - **Each post shows what its Home card shows:** author photo with the flag, name, nationality as flag and code ("🇯🇵 JP"), languages with levels, when it went up, the whole text (Korean translation first, the other languages by flag), every photo (tap to enlarge) or the background, the self-introduction / voice talk parts, and the like and comment counts. The results since it was chosen stay below. It is read through the app's own serializer.
+  - **A count per nationality** stands on top of each list. The admin feed shows flag and code beside the name too.
