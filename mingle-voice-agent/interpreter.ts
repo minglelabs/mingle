@@ -13,7 +13,7 @@ import {
 } from '@livekit/rtc-node';
 import { env } from './env';
 import { isVoiced } from './audio';
-import { beganOver, findEchoOf, mayBeEcho, noteSound, waitsForWords, type Heard } from './echo-guard';
+import { findEchoOf, mayBeEcho, noteSound, provesEcho, waitsForWords, type Heard } from './echo-guard';
 import { ChunkQueue } from './chunk-queue';
 import { SonioxStream, type SttPartial, type SttSegment } from './soniox-stream';
 import { translateUtterance, type TranslateTurn } from './translate';
@@ -29,13 +29,13 @@ const SAMPLES_PER_FRAME = (LANE_SAMPLE_RATE * FRAME_MS) / 1000;
 const STT_SAMPLE_RATE = 16000;
 // How long what was heard on the call is kept, to find its echo in a microphone.
 const HEARD_WINDOW_MS = 12_000;
-// A phone that sends the others' voices back: its audio goes to Soniox this
-// much late while they talk, so their words (agent text) are there before
-// their echo. Measured with Soniox v6: all of the echo went, no real word did.
-const ECHO_HOLD_MS = 600;
-const OTHERS_QUIET_MS = 1_200;
-// A line of such a phone waits at most this long for the other's words.
-const ECHO_DECIDE_MS = 1_500;
+// Words are written as they are said (owner, 2026-12-31: "STT야말로 바로 바로 떠야지"):
+// no microphone's audio is ever sent late. Only a phone that lately proved to
+// send the others' voices back has a line begun over another voice wait, and
+// at most this long, for the words it may be repeating.
+const ECHO_DECIDE_MS = 400;
+/** How long a phone counts as one that echoes after its last clear echo. */
+const ECHOING_FOR_MS = 60_000;
 const RECENT_TURNS = 4;
 const PARTIAL_THROTTLE_MS = 150;
 // A streamed translation is sent on at most this often (each piece holds all so far).
@@ -70,8 +70,10 @@ type Speaker = {
     waiting: Heard[];
     /** How much of the live line the others' streams were told (agent text). */
     toldLength: number;
-    /** Their phone sent the others' voices back in this call. */
-    echoes: boolean;
+    /** When their phone last sent another's voice back for certain (0: never). */
+    echoedAt: number;
+    /** When the first words of the line being said came in (0: none yet). */
+    partialSince: number;
     /** When their microphone had sound. */
     sounds: { startAt: number; endAt: number }[];
     partialSeq: number;
@@ -251,7 +253,8 @@ export class Interpreter {
             live: null,
             waiting: [],
             toldLength: 0,
-            echoes: false,
+            echoedAt: 0,
+            partialSince: 0,
             sounds: [],
             partialSeq: 0,
             lineId: null,
@@ -285,7 +288,6 @@ export class Interpreter {
 
     private hear(speaker: Speaker, samples: Int16Array): void {
         if (isVoiced(samples)) noteSound(speaker.sounds, Date.now());
-        speaker.stt.setHold(speaker.echoes && this.othersSound(speaker) ? ECHO_HOLD_MS : 0);
         speaker.stt.write(samples);
     }
 
@@ -357,28 +359,18 @@ export class Interpreter {
         return heard;
     }
 
-    /** The line may be another's voice whose words are still on their way. */
-    private undecided(speaker: Speaker, said: Heard): boolean {
-        if (Date.now() - said.endAt > ECHO_DECIDE_MS + (speaker.echoes ? ECHO_HOLD_MS : 0)) return false;
+    private echoes(speaker: Speaker): boolean {
+        return speaker.echoedAt > 0 && Date.now() - speaker.echoedAt < ECHOING_FOR_MS;
+    }
+
+    /** The line of an echoing phone may be another's voice whose words are still on their way; asked since `since`. */
+    private undecided(speaker: Speaker, said: Heard, since: number): boolean {
+        if (!this.echoes(speaker) || Date.now() - since > ECHO_DECIDE_MS) return false;
         const others = [...this.speakers.values()].filter((other) => other !== speaker);
-        // Until a phone here echoes, nobody's words wait.
-        if (!speaker.echoes && !others.some((other) => other.echoes)) return false;
         return waitsForWords(said, others.map((other) => ({
             stretches: other.sounds,
             texts: this.wordsOf(other),
         })));
-    }
-
-    private othersSound(speaker: Speaker): boolean {
-        const now = Date.now();
-        for (const other of this.speakers.values()) {
-            const sound = other === speaker ? undefined : other.sounds.at(-1);
-            if (!sound || now - sound.endAt >= OTHERS_QUIET_MS) continue;
-            // Their phone sending this person's own voice back is nobody talking.
-            if (other.echoes && beganOver(sound, speaker.sounds)) continue;
-            return true;
-        }
-        return this.lanesHeardBy(speaker).some((lane) => lane.playing || now - (lane.heard.at(-1)?.endAt ?? 0) < OTHERS_QUIET_MS);
     }
 
     /**
@@ -392,23 +384,24 @@ export class Interpreter {
         speaker.toldLength = ended ? 0 : Math.max(speaker.toldLength, text.length);
         if (!added && !(ended && told)) return;
         for (const other of this.speakers.values()) {
-            if (other !== speaker && other.echoes) other.stt.sendAgentText(added, ended);
+            if (other !== speaker && this.echoes(other)) other.stt.sendAgentText(added, ended);
         }
     }
 
     private onPartial(speaker: Speaker, partial: SttPartial): void {
         const now = Date.now();
         const said = { text: partial.text, startAt: partial.speechStartAt, endAt: partial.speechEndAt };
+        if (!speaker.partialSince) speaker.partialSince = now;
         const heard = this.heardBy(speaker);
         // The call's own sound in this microphone: not shown, and not told to
         // the others' streams (it is their words, which would then be left out).
         if (findEchoOf(said, heard)) {
-            speaker.echoes = true;
+            if (provesEcho(said.text)) speaker.echoedAt = now;
             speaker.live = null;
             return;
         }
         speaker.live = said;
-        if (mayBeEcho(said, heard) || this.undecided(speaker, said)) return;
+        if ((this.echoes(speaker) && now - speaker.partialSince <= ECHO_DECIDE_MS && mayBeEcho(said, heard)) || this.undecided(speaker, said, speaker.partialSince)) return;
         this.tellOthers(speaker, partial.text, false);
         if (now - speaker.lastPartialAt < PARTIAL_THROTTLE_MS) return;
         speaker.lastPartialAt = now;
@@ -517,12 +510,13 @@ export class Interpreter {
         const id = speaker.lineId ?? newLineId(this.roomName);
         const said = { text: segment.text, startAt: segment.speechStartAt, endAt: segment.speechEndAt };
         speaker.live = null;
+        speaker.partialSince = 0;
         const line: Line = speaker.line && speaker.line.id === id ? speaker.line : newLine(id);
         speaker.lineId = null;
         speaker.line = null;
         speaker.waiting.push(said);
         const decide = () => {
-            if (!speaker.stopped && this.undecided(speaker, said)) setTimeout(decide, 100);
+            if (!speaker.stopped && this.undecided(speaker, said, segment.finalizedAt)) setTimeout(decide, 50);
             else {
                 speaker.waiting.splice(speaker.waiting.indexOf(said), 1);
                 this.finishLine(speaker, segment, said, line, shown);
@@ -536,7 +530,7 @@ export class Interpreter {
         const partialId = id;
         const echo = findEchoOf(said, this.heardBy(speaker));
         if (echo) {
-            speaker.echoes = true;
+            if (provesEcho(said.text)) speaker.echoedAt = Date.now();
             this.tellOthers(speaker, '', true);
         } else {
             speaker.heard.push(said);
@@ -692,7 +686,7 @@ export class Interpreter {
     /** The streams of those a translation is read to are told its words before it plays. */
     private tellListeners(lane: Lane, text: string): void {
         for (const speaker of this.speakers.values()) {
-            if (speaker.echoes && this.lanesHeardBy(speaker).includes(lane)) speaker.stt.sendAgentText(text, true);
+            if (this.echoes(speaker) && this.lanesHeardBy(speaker).includes(lane)) speaker.stt.sendAgentText(text, true);
         }
     }
 
