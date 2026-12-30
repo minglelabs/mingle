@@ -13,7 +13,7 @@ import { stepZoomablePhoto, ZOOM_SRC_ATTR } from '../../_lib/zoom-step'
 const KEEP_MARGIN = '2500px 0px'
 
 /** A post photo that opens full screen on tap, as in the app. */
-export function ZoomableImage({ src, alt, ...rest }: ImgHTMLAttributes<HTMLImageElement> & { src: string; alt: string }) {
+export function ZoomableImage({ src, alt, thumbSrc, ...rest }: ImgHTMLAttributes<HTMLImageElement> & { src: string; alt: string; /** A smaller copy for the list; the tap opens `src`. */ thumbSrc?: string }) {
   const [open, setOpen] = useState(false)
   const [near, setNear] = useState(true)
   const box = useRef<HTMLButtonElement>(null)
@@ -38,7 +38,7 @@ export function ZoomableImage({ src, alt, ...rest }: ImgHTMLAttributes<HTMLImage
       <button ref={box} type="button" onClick={() => setOpen(true)} aria-label="사진 크게 보기" className="block w-full" {...{ [ZOOM_SRC_ATTR]: src }}>
         {near || !sized ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt={alt} {...rest} />
+          <img src={thumbSrc ?? src} alt={alt} {...rest} />
         ) : (
           <div aria-hidden="true" className={rest.className} style={{ ...rest.style, aspectRatio: `${width} / ${height}` }} />
         )}

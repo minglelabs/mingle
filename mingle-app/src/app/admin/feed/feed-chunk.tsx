@@ -4,12 +4,14 @@ import { prisma } from '@/lib/prisma'
 import { FEED_PAGE_SELECT, getFeed, type FeedResult } from '@/server/feed/feed-service'
 import { isSecondTierAuthor, loadStarterFeed, type StarterSegment } from '@/server/feed/starter-feed'
 import { loadOperatorPostStats } from '@/server/operator-post-stats/load'
+import { serializeAuthorNationality } from '@/server/posts/feed-post-serializer'
 import { visiblePostWhere } from '@/server/posts/post-visibility'
 import { OperatorPostStatsRow } from '../_components/operator-post-stats-row'
 import { adminProfileHref } from '../_lib/profile-href'
 import { InlinePostComments } from '../activity/_components/inline-post-comments'
 import { OperatorAvatar } from '../operators/_components/operator-ui'
 import { OperatorPostEditor } from './_components/operator-post-editor'
+import { NationalityTag } from './_components/nationality-tag'
 import { PostBody } from './_components/post-body'
 import { ZoomableImage } from './_components/zoomable-image'
 import { seedreamImageIds } from '@/server/seedream/drawn-images'
@@ -123,7 +125,10 @@ export async function loadFeedChunk(view: FeedView, cursor: string | null, here:
                     <OperatorAvatar image={post.author.image} name={post.author.name} size={40} languages={authorLanguages.get(post.author.id)} />
                   </Link>
                   <div className="min-w-0 flex-1">
-                    <Link href={profile} className="block truncate text-sm font-semibold text-slate-900">{post.author.name || '이름 없음'}</Link>
+                    <div className="flex items-center gap-2">
+                      <Link href={profile} className="min-w-0 truncate text-sm font-semibold text-slate-900">{post.author.name || '이름 없음'}</Link>
+                      <NationalityTag country={serializeAuthorNationality(post.author)} />
+                    </div>
                     <p className="truncate text-xs text-slate-500">
                       @{post.author.handle} · {relativeTime(post.publishedAt, now)}
                       {post.sourceLanguage ? ` · ${post.sourceLanguage}` : ''}
