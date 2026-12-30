@@ -21,7 +21,7 @@ import { synthesizeStream, TTS_SAMPLE_RATE } from './tts';
 import { createJoinToken, INTERPRETER_ROLE } from './token';
 import { addUsage, readersOf, type InterpreterUsage } from './service-logic';
 import { appReportsEnabled, newLineId, reportCaption, reportPlayback, requestSpeakerStt, requestTranslate, type TailState } from './app-report';
-import { buildPreviousPiece, buildRecentTurns, shouldRequestInterimFill, unspokenRest, type HistoryLine } from './tail-fill';
+import { buildConversationContext, buildPreviousPiece, buildRecentTurns, shouldRequestInterimFill, unspokenRest, type HistoryLine } from './tail-fill';
 
 const LANE_SAMPLE_RATE = TTS_SAMPLE_RATE;
 const FRAME_MS = 20;
@@ -90,6 +90,8 @@ type Speaker = {
 // aloud as soon as it is fixed.
 type Line = {
     id: string;
+    /** When its first words were said. */
+    beganAt: number;
     tail: TailState;
     lastRequestedText: string;
     /** What has been heard of it so far, and its language: asked for next. */
@@ -106,8 +108,8 @@ type Line = {
     settled?: boolean;
 };
 
-function newLine(id: string): Line {
-    return { id, tail: { translatedSource: '', translations: {} }, lastRequestedText: '', heard: { text: '', lang: '' }, inflight: null, spoken: {}, shown: {}, lastShownAt: 0 };
+function newLine(id: string, beganAt: number): Line {
+    return { id, beganAt, tail: { translatedSource: '', translations: {} }, lastRequestedText: '', heard: { text: '', lang: '' }, inflight: null, spoken: {}, shown: {}, lastShownAt: 0 };
 }
 
 export type InterpreterStats ={ segments: number; interpreted: number; echoSuppressed: number; errors: number };
@@ -445,7 +447,7 @@ export class Interpreter {
     // sentences are fixed and read aloud.
     private maybeFillLine(speaker: Speaker, text: string, sourceLang: string): void {
         if (!appReportsEnabled() || !speaker.lineId || !this.hasReaders(speaker)) return;
-        if (!speaker.line || speaker.line.id !== speaker.lineId) speaker.line = newLine(speaker.lineId);
+        if (!speaker.line || speaker.line.id !== speaker.lineId) speaker.line = newLine(speaker.lineId, speaker.live?.startAt ?? Date.now());
         const line = speaker.line;
         line.heard = { text, lang: sourceLang };
         if (line.inflight || !shouldRequestInterimFill(text, line.lastRequestedText)) return;
@@ -477,13 +479,14 @@ export class Interpreter {
             });
     }
 
-    /** The context a phone sends with an interim request: its tail (or the previous line's last piece), recent lines, model. */
+    /** The context a phone sends with a request: its tail (or the speaker's previous line's last piece), their recent lines, what the others said, model. */
     private contextFor(speaker: Speaker, line: Line) {
         const now = Date.now();
-        const previous = line.tail.translatedSource ? null : buildPreviousPiece(this.history, now, line.id);
+        const previous = line.tail.translatedSource ? null : buildPreviousPiece(this.history, speaker.identity, now, line.id);
         return {
             bubbleTail: previous ? { ...line.tail, ...previous } : line.tail,
-            recentTurns: buildRecentTurns(this.history, now, line.id),
+            recentTurns: buildRecentTurns(this.history, speaker.identity, line.beganAt, line.id),
+            conversationContext: buildConversationContext(this.history, speaker.identity, now, line.id),
             ...(speaker.translationModel ? { translationModel: speaker.translationModel } : {}),
         };
     }
@@ -511,7 +514,7 @@ export class Interpreter {
         const said = { text: segment.text, startAt: segment.speechStartAt, endAt: segment.speechEndAt };
         speaker.live = null;
         speaker.partialSince = 0;
-        const line: Line = speaker.line && speaker.line.id === id ? speaker.line : newLine(id);
+        const line: Line = speaker.line && speaker.line.id === id ? speaker.line : newLine(id, segment.speechStartAt);
         speaker.lineId = null;
         speaker.line = null;
         speaker.waiting.push(said);
@@ -570,6 +573,13 @@ export class Interpreter {
             line.finished = true;
             const context = this.contextFor(speaker, line);
             const previousState = this.previousStateOf(line, sourceLang);
+            // The next line may begin before this one's final translation is in, and be the rest of its sentence.
+            const past: HistoryLine = {
+                id, speaker: speaker.identity, lang: sourceLang, text: segment.text, translations: { ...line.shown }, settled: false,
+                startedAt: segment.speechStartAt, endedAt: segment.finalizedAt, tail: line.tail,
+            };
+            this.history.push(past);
+            if (this.history.length > 30) this.history.shift();
             const reply = await requestTranslate({
                 room: this.roomName,
                 text: segment.text,
@@ -578,6 +588,7 @@ export class Interpreter {
                 // As a phone's final: the tail only once something is fixed.
                 ...(line.tail.translatedSource ? { bubbleTail: line.tail } : {}),
                 recentTurns: context.recentTurns,
+                conversationContext: context.conversationContext,
                 ...(previousState ? { currentTurnPreviousState: previousState } : {}),
                 ...(segment.languages.length ? { sttLanguages: segment.languages } : {}),
                 ...(context.translationModel ? { translationModel: context.translationModel } : {}),
@@ -585,17 +596,14 @@ export class Interpreter {
             });
             const translations = reply ? reply.translations : await this.translateDirect(segment, sourceLang, recentTurns);
             line.settled = true;
+            past.settled = true;
+            if (Object.keys(translations).length > 0) past.translations = translations;
             this.showTranslations(line, translations, reply?.provider);
             // The rest after the clauses already read aloud.
             for (const lang of this.spokenLanguages(speaker, sourceLang)) {
                 const rest = unspokenRest(translations[lang] || '', line.spoken[lang] || '');
                 if (rest) this.speak(id, lang, rest, segment);
             }
-            this.history.push({
-                id, lang: sourceLang, text: segment.text, translations,
-                startedAt: segment.speechEndAt - segment.durationMs, endedAt: Date.now(), tail: line.tail,
-            });
-            if (this.history.length > 30) this.history.shift();
             await reportCaption({
                 room: this.roomName,
                 id,

@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events';
 import WebSocket from 'ws';
 import { env } from './env';
+import { sonioxNameContext } from './soniox-names';
 
 const SONIOX_WS_URL = 'wss://stt-rt.soniox.com/transcribe-websocket';
 const SAMPLE_RATE = 16000;
@@ -170,6 +171,7 @@ export class SonioxStream extends EventEmitter {
                 language_hints: [this.languageHint],
                 enable_language_identification: true,
                 enable_agent_text_input: true,
+                context: sonioxNameContext([this.languageHint]),
                 ...sonioxSegmentationConfig(this.segmentation),
             }));
             this.ready = true;

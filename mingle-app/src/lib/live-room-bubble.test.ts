@@ -128,6 +128,23 @@ describe('live room bubble: when it shows', () => {
     expect(getLiveRoomBubbleForTests()).toMatchObject({ count: 2, face: { userId: 'h', image: 'h.jpg', speaking: false } })
   })
 
+  // Owner, 2026-12-31: "Royce만 프사로 보여주면 안되고 스테이지에 올라 있는 사람들 여럿이면 여러명".
+  it('shows everybody on the stage of a voice room, the host first, lit up while they speak', () => {
+    const person = (userId: string, role: string) => ({ userId, role, image: `${userId}.jpg` })
+    const status = (participants: unknown[]) => applyNativeVoiceEvent({ type: 'status', conversationId: 'r9', call: { participants, stage: { hostUserId: 'h' } } })
+    applyNativeVoiceEvent(room('r9', [member('me', { isLocal: true }), member('b', { isSpeaking: true }), member('c'), member('h')]))
+    status([person('me', 'listener'), person('b', 'speaker'), person('c', 'listener'), person('h', 'speaker')])
+    expect(getLiveRoomBubbleForTests()?.members).toEqual([{ userId: 'h', image: 'h.jpg' }, { userId: 'b', image: 'b.jpg', speaking: true }])
+    // The host's card in the list of voice rooms still shows the host.
+    expect(getLiveRoomBubbleForTests()?.face?.userId).toBe('h')
+    // Somebody steps down.
+    status([person('me', 'listener'), person('b', 'listener'), person('c', 'listener'), person('h', 'speaker')])
+    expect(getLiveRoomBubbleForTests()?.members.map((photo) => photo.userId)).toEqual(['h'])
+    // Nobody but me: the host stands for the room.
+    status([person('me', 'speaker'), person('b', 'listener')])
+    expect(getLiveRoomBubbleForTests()).toMatchObject({ members: [], face: { userId: 'h' } })
+  })
+
   it('is a rounded square with a leave button tall enough to hit', () => {
     const source = readFileSync(join(process.cwd(), 'src/components/live-room-bubble.tsx'), 'utf8')
     expect(source).toContain('const BOX = { width: 124, height: 150 };')

@@ -71,18 +71,27 @@ export function unspokenRest(full: string, spoken: string): string {
 }
 
 // ===== Context sent with each translation (mingle-app use-realtime-stt) =====
-// The same context a phone sends with its own speech: the lines of the last
-// 10 s (buildRecentTurnContextPayload) and, while the line has nothing fixed
-// yet, the previous line's last piece (buildPreviousBubblePiece).
+// The same context a phone sends with its own speech: the speaker's lines of
+// the last 10 s (buildRecentTurnContextPayload); while the line has nothing
+// fixed yet, their previous line's last piece (buildPreviousBubblePiece); and
+// what everybody said just before (buildConversationContextLines). A sentence
+// is only ever finished by whoever began it, so the first two are the
+// speaker's own. A line counts from the moment it is over, with the translation
+// it has by then: the next one often begins before its final translation is in
+// (owner, 2026-12-31: "그 직전 메시지 꼬리까지 합쳐야지").
 
 export const RECENT_TURN_CONTEXT_WINDOW_MS = 10_000;
 export const PREVIOUS_BUBBLE_PIECE_WINDOW_MS = 10_000;
 
 export type HistoryLine = {
     id: string;
+    /** Who said it. */
+    speaker: string;
     lang: string;
     text: string;
     translations: Record<string, string>;
+    /** Its final translation is in. */
+    settled: boolean;
     startedAt: number;
     endedAt: number;
     tail: { translatedSource: string; translations: Record<string, string>; contextSource?: string; contextTranslations?: Record<string, string> } | null;
@@ -100,29 +109,51 @@ export type RecentTurn = {
 const withoutSource = (translations: Record<string, string>, lang: string) =>
     Object.fromEntries(Object.entries(translations).filter(([key, text]) => key !== lang && !!text));
 
-export function buildRecentTurns(history: readonly HistoryLine[], now: number, excludeId?: string): RecentTurn[] {
+/** The speaker's lines that ended shortly before the current one began (`beganAt`), however long they were. */
+export function buildRecentTurns(history: readonly HistoryLine[], speaker: string, beganAt: number, excludeId?: string): RecentTurn[] {
     const turns: RecentTurn[] = [];
     for (const line of history) {
-        if (line.id === excludeId || !line.text.trim()) continue;
-        if (line.startedAt < now - RECENT_TURN_CONTEXT_WINDOW_MS || line.startedAt > now) continue;
+        if (line.speaker !== speaker || line.id === excludeId || !line.text.trim()) continue;
+        if (beganAt - line.endedAt > RECENT_TURN_CONTEXT_WINDOW_MS) continue;
         const translations = withoutSource(line.translations, line.lang || 'unknown');
         turns.push({
             sourceLanguage: line.lang || 'unknown',
             sourceText: line.text.trim(),
             translations,
             occurredAtMs: line.startedAt,
-            ageMs: Math.max(0, now - line.startedAt),
-            isFinalized: Object.keys(translations).length > 0,
+            ageMs: Math.max(0, beganAt - line.endedAt),
+            isFinalized: line.settled && Object.keys(translations).length > 0,
         });
     }
     return turns.sort((a, b) => a.occurredAtMs - b.occurredAtMs);
 }
 
-export function buildPreviousPiece(history: readonly HistoryLine[], now: number, excludeId: string):
+export const CONVERSATION_CONTEXT_WINDOW_MS = 10 * 60_000;
+export const CONVERSATION_CONTEXT_MAX_LINES = 4;
+export const CONVERSATION_CONTEXT_MAX_CHARS = 200;
+
+export type ContextLine = { speaker: 'self' | 'other'; sourceLanguage: string; text: string };
+
+/** What was said just before, by anybody: what the speaker answers. A long line keeps its end. */
+export function buildConversationContext(history: readonly HistoryLine[], speaker: string, now: number, excludeId?: string): ContextLine[] {
+    const lines: ContextLine[] = [];
+    for (const line of history) {
+        const text = line.text.replace(/\s+/g, ' ').trim();
+        if (line.id === excludeId || !text || now - line.startedAt > CONVERSATION_CONTEXT_WINDOW_MS) continue;
+        lines.push({
+            speaker: line.speaker === speaker ? 'self' : 'other',
+            sourceLanguage: line.lang,
+            text: text.length > CONVERSATION_CONTEXT_MAX_CHARS ? `…${text.slice(1 - CONVERSATION_CONTEXT_MAX_CHARS).replace(/^[\uDC00-\uDFFF]/, '')}` : text,
+        });
+    }
+    return lines.slice(-CONVERSATION_CONTEXT_MAX_LINES);
+}
+
+export function buildPreviousPiece(history: readonly HistoryLine[], speaker: string, now: number, excludeId: string):
     { previousSource: string; previousSourceLanguage?: string; previousTranslations: Record<string, string> } | null {
     let previous: HistoryLine | null = null;
     for (const line of history) {
-        if (line.id === excludeId || !line.text.trim()) continue;
+        if (line.speaker !== speaker || line.id === excludeId || !line.text.trim()) continue;
         if (now - line.endedAt > PREVIOUS_BUBBLE_PIECE_WINDOW_MS || line.endedAt > now) continue;
         previous = line;
     }

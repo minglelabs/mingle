@@ -4,6 +4,8 @@ import { buildProfileImageTransform } from "@/lib/profile-image-crop";
 export type RoomMemberPhoto = {
   userId: string;
   image: string | null;
+  /** In a call: they are speaking now. */
+  speaking?: boolean;
   imageCropScale?: number | null;
   imageCropX?: number | null;
   imageCropY?: number | null;
@@ -70,7 +72,8 @@ export function RoomMemberPhotoCluster({ members, size, title }: { members: read
         return (
           <span
             key={member.userId}
-            className="absolute flex items-center justify-center overflow-hidden rounded-full border-2 border-white bg-gray-100"
+            className={`absolute flex items-center justify-center overflow-hidden rounded-full border-2 bg-gray-100 ${member.speaking ? "border-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" : "border-white"}`}
+            data-speaking={member.speaking ? "1" : undefined}
             style={{ top: position.top, left: position.left, width: itemSize, height: itemSize, zIndex: index + 1 }}
           >
             <RoomMemberFace member={member} size={itemSize} iconSize={Math.round(itemSize * 0.47)} />
