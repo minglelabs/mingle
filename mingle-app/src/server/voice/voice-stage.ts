@@ -58,7 +58,7 @@ export function isVoiceStageOpen(stage: { hostUserId: string }, activeUserIds: I
 }
 
 export type VoiceStageResult =
-  | { ok: true; call: VoiceCallView; /** Whose right to talk changed, for the media server. */ changed: { userId: string; role: VoiceRole } | null; /** The host's `invite` asked this listener. */ invitedUserId?: string }
+  | { ok: true; call: VoiceCallView; /** Whose right to talk changed, for the media server. */ changed: { userId: string; role: VoiceRole } | null; /** The host's `invite` asked this listener. */ invitedUserId?: string; /** This listener said no to an open invitation. */ declined?: true }
   | { ok: false; error: "no_call" | "not_in_call" | "forbidden" | "stage_full" | "invalid_target" | "not_invited" };
 
 export async function changeVoiceStage(
@@ -110,8 +110,8 @@ export async function changeVoiceStage(
     }
 
     if (input.action === "decline_invite") {
-      declineStageInvite(call.id, actor.userId, now.getTime());
-      return done(null);
+      const declined = declineStageInvite(call.id, actor.userId, now.getTime());
+      return { ok: true, call: toCallView(call, active), changed: null, ...(declined ? { declined: true as const } : {}) };
     }
 
     if (input.action === "accept_invite") {

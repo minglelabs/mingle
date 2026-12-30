@@ -15,7 +15,7 @@ export async function findNonMutualGroupInvitees(args: {
   inviteeUserIds: readonly string[]
   conversationId?: string | null
 }): Promise<string[]> {
-  const inviteeIds = [...new Set(args.inviteeUserIds.map((id) => id.trim()))]
+  let inviteeIds = [...new Set(args.inviteeUserIds.map((id) => id.trim()))]
     .filter((id) => id && id !== args.userId)
   if (inviteeIds.length === 0) return []
 
@@ -25,12 +25,17 @@ export async function findNonMutualGroupInvitees(args: {
       where: { id: args.conversationId },
       select: {
         pendingInviteeUserIds: true,
-        members: { where: { leftAt: null }, select: { userId: true } },
+        isVoiceRoom: true,
+        members: { select: { userId: true, leftAt: true } },
       },
     })
     if (room) {
+      // A voice room only sends an invitation, and one who was in it may always
+      // be asked back (owner, 2026-12-30: "다시 초대하기").
+      if (room.isVoiceRoom) inviteeIds = inviteeIds.filter((id) => !room.members.some((member) => member.userId === id))
+      if (inviteeIds.length === 0) return []
       const others = new Set([
-        ...room.members.map((member) => member.userId),
+        ...room.members.filter((member) => !member.leftAt).map((member) => member.userId),
         ...room.pendingInviteeUserIds,
       ])
       others.delete(args.userId)

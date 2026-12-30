@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { LEGAL_DOCUMENT_LOCALES } from '@/i18n/config'
 import { voiceStageCopy } from '@/i18n/voice-stage-copy'
-import { resolveVoiceStage, someoneSteppedUp, voiceStageTransition } from './voice-talk-stage'
+import { resolveVoiceStage, someoneSteppedUp, splitStageSeats, voiceStageTransition } from './voice-talk-stage'
 import { voiceStagePromotionRejoins } from './VoiceTalkPanel'
 
 const panelSource = readFileSync(new URL('./VoiceTalkPanel.tsx', import.meta.url), 'utf8')
@@ -51,7 +51,19 @@ describe('voice talk stage: the panel', () => {
   it('does not let the host invite someone who is only shown', () => {
     const view = resolveVoiceStage({ participants: [{ userId: 'op', name: 'Op', image: null, role: 'listener', away: true }], stage: { hostUserId: 'host' } }, 'host')
     expect(view.listeners[0].away).toBe(true)
-    expect(panelSource).toContain('const canInvite = stage.isHost && !listener.away')
+    expect(readFileSync(new URL('./VoiceListenerItem.tsx', import.meta.url), 'utf8')).toContain('const canInvite = props.isHost && !props.isMe && !listener.away')
+  })
+
+  // Owner, 2026-12-30: back in the room, the person stood on the stage for a moment.
+  it('takes somebody the call does not name yet for a listener, never for a speaker', () => {
+    const view = resolveVoiceStage({ stage: { hostUserId: 'host' }, participants: [person('host', 'speaker'), person('mina', 'speaker'), person('ken', 'listener')] }, 'host')
+    const seat = (userId: string) => ({ userId, name: userId, image: null, isLocal: userId === 'host' })
+    const split = splitStageSeats(view, ['host', 'mina', 'ken', 'back'].map(seat), 'host')
+    expect(split.onStage.map((one) => one.userId)).toEqual(['host', 'mina'])
+    expect(split.listeners.map((one) => [one.userId, one.away === true])).toEqual([['ken', false], ['back', true]])
+    // The host is on the stage even before the call says so; a chat room's call has no audience.
+    expect(splitStageSeats(resolveVoiceStage({ stage: { hostUserId: 'host' }, participants: [] }, 'host'), [seat('host')], 'host').onStage).toHaveLength(1)
+    expect(splitStageSeats(resolveVoiceStage({ participants: [] }, 'host'), [seat('a'), seat('b')], null)).toMatchObject({ onStage: [{ userId: 'a' }, { userId: 'b' }], listeners: [] })
   })
 
   it('draws only the speakers on the seats, and the listeners in their own row', () => {
@@ -65,7 +77,7 @@ describe('voice talk stage: the panel', () => {
   })
 
   it('lets the host put a listener on the stage and take a speaker off it', () => {
-    expect(panelSource).toContain("stageAct('invite', listener.userId)")
+    expect(panelSource).toContain("stageAct('invite', userId)")
     expect(panelSource).toContain("stageAct('remove', s.userId)")
     expect(panelSource).toContain('stage.enabled && stage.isHost && s && s.userId !== viewerUserId')
   })
@@ -134,6 +146,9 @@ describe('voice talk stage: the panel', () => {
       for (const key of ['inviteTitle', 'inviteDeclined', 'inviteMissed', 'wantsUp'] as const) expect(voiceStageCopy(locale)[key]('Mina')).toContain('Mina')
     }
     expect(voiceStageCopy('ko').raiseHand).toBe('손들기')
+    // The count is the stage's, not the people in the talk's.
+    expect(voiceStageCopy('ko').onStage(2)).toBe('스테이지 · 2/8')
+    expect(panelSource.split('stageCopy.onStage(').length - 1).toBe(2)
   })
 })
 

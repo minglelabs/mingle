@@ -5,6 +5,9 @@ import MessageMediaDialog from './MessageMediaDialog'
 import EarphoneModeNoticeContent from './EarphoneModeNotice'
 import EarphoneCaptureSourceNoticeContent, { type EarphoneListeningNoticeResult } from './EarphoneCaptureSourceNotice'
 import { voiceTalkCopy } from '@/i18n/voice-talk-copy'
+import { voiceStageCopy } from '@/i18n/voice-stage-copy'
+import { useHeldRoomTopHeight, useStillRowsUnderRoomTop } from './use-still-room-top'
+import LeftPersonDialog, { type LeftPerson } from './LeftPersonDialog'
 import { takeVoiceTalkDefault } from '@/lib/voice-talk-defaults'
 import { visibleVoiceTalkNotices, type VoiceTalkNotice } from '@/lib/voice-talk-notice'
 import { EarphoneMicrophoneSettingControl } from './EarphoneMicrophoneSetting'
@@ -1966,16 +1969,17 @@ const MemoizedLivePhoneDemoChatMessageRow = memo(
 function LivePhoneDemoLeaveNoticeRow({
   notice,
   uiLocale,
-  onOpenProfile,
+  onOpenLeftPerson,
 }: {
   notice: ConversationLeaveNotice
   uiLocale: string
-  onOpenProfile?: (userId: string) => void
+  onOpenLeftPerson?: (person: LeftPerson) => void
 }) {
   const displayName = notice.name?.trim() || (notice.handle ? `@${notice.handle.trim()}` : '')
   if (!displayName) return null
   // Plain-text label ("Mina (운영 계정)"): the name sits inside a sentence.
   const labeledName = labelNameWithAccountBadge(displayName, resolveAccountBadge(notice), uiLocale)
+  const line = formatLivePhoneDemoLeaveNoticeText(uiLocale, labeledName)
 
   return (
     <div
@@ -1983,20 +1987,20 @@ function LivePhoneDemoLeaveNoticeRow({
       style={CHAT_MESSAGE_ROW_STYLE}
       className="flex justify-center py-1"
     >
-      {onOpenProfile ? (
-        // Tapping the line opens the profile of the one who left (they are no
-        // longer in the people list, so this is the only way to them).
+      {onOpenLeftPerson ? (
+        // Tapping the line opens who left (they are no longer in the people
+        // list): their profile, and asking them back in.
         <button
           type="button"
-          data-qa="leave-notice-open-profile"
-          onClick={() => onOpenProfile(notice.userId)}
+          data-qa="leave-notice-open-person"
+          onClick={() => onOpenLeftPerson({ userId: notice.userId, name: labeledName, image: notice.image, country: notice.nationalityCountry, line })}
           className="rounded-full bg-gray-100 px-3 py-1 text-[0.78rem] text-gray-500 transition active:bg-gray-200"
         >
-          {formatLivePhoneDemoLeaveNoticeText(uiLocale, labeledName)}
+          {line}
         </button>
       ) : (
         <span className="rounded-full bg-gray-100 px-3 py-1 text-[0.78rem] text-gray-500">
-          {formatLivePhoneDemoLeaveNoticeText(uiLocale, labeledName)}
+          {line}
         </span>
       )}
     </div>
@@ -2006,13 +2010,39 @@ function LivePhoneDemoLeaveNoticeRow({
 const MemoizedLivePhoneDemoLeaveNoticeRow = memo(LivePhoneDemoLeaveNoticeRow)
 
 /** "<name> joined / left the voice talk", in the same small line as "<name> left". */
-function VoiceTalkNoticeRow({ notice, isMe, uiLocale }: { notice: VoiceTalkNotice; isMe: boolean; uiLocale: string }) {
+function VoiceTalkNoticeRow({ notice, isMe, uiLocale, onOpenProfile, onOpenLeftPerson }: {
+  notice: VoiceTalkNotice
+  isMe: boolean
+  uiLocale: string
+  onOpenProfile?: (userId: string) => void
+  /** A voice room: whoever left its talk left the room, and can be asked back. */
+  onOpenLeftPerson?: (person: LeftPerson) => void
+}) {
   const copy = voiceTalkCopy(uiLocale)
+  const stageCopy = voiceStageCopy(uiLocale)
   const name = notice.name?.trim() ?? ''
   if (!isMe && !name) return null
   const text = notice.kind === 'joined'
     ? (isMe ? copy.noticeJoinedMe : copy.noticeJoined(name))
-    : (isMe ? copy.noticeLeftMe : copy.noticeLeft(name))
+    : notice.kind === 'left'
+      ? (isMe ? copy.noticeLeftMe : copy.noticeLeft(name))
+      : notice.kind === 'stage_declined' ? stageCopy.inviteDeclined(name) : stageCopy.inviteMissed(name)
+  if (!isMe && (onOpenProfile || onOpenLeftPerson)) {
+    return (
+      <div data-voice-talk-notice={notice.kind} style={CHAT_MESSAGE_ROW_STYLE} className="flex justify-center py-1">
+        <button
+          type="button"
+          onClick={() => {
+            if (notice.kind === 'left' && onOpenLeftPerson) onOpenLeftPerson({ userId: notice.userId, name, image: notice.image, country: notice.country, line: text })
+            else onOpenProfile?.(notice.userId)
+          }}
+          className="rounded-full bg-gray-100 px-3 py-1 text-[0.78rem] text-gray-500 transition active:bg-gray-200"
+        >
+          {text}
+        </button>
+      </div>
+    )
+  }
   return (
     <div data-voice-talk-notice={notice.kind} style={CHAT_MESSAGE_ROW_STYLE} className="flex justify-center py-1">
       <span className="rounded-full bg-gray-100 px-3 py-1 text-[0.78rem] text-gray-500">{text}</span>
@@ -2439,6 +2469,9 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // Blocking hides the counterpart's PHOTO and stops messaging — their name
   // stays visible, and tapping my own avatar should keep opening my own
   // profile.
+  // Whoever's "<name> left" line was tapped (LeftPersonDialog).
+  const [leftPerson, setLeftPerson] = useState<LeftPerson | null>(null)
+  const closeLeftPerson = useCallback(() => setLeftPerson(null), [])
   const handleOpenProfileForBubble = useCallback((userId: string) => {
     if (isBlockedCounterpart && userId !== viewerUserId) return
     onOpenProfile?.(userId)
@@ -4351,6 +4384,15 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
     if (!menuOpen || menuScreen !== 'root') return
     pushMenuHistoryEntry(2, 'invite')
   }, [menuOpen, menuScreen, pushMenuHistoryEntry])
+
+  // The "+" on an empty seat of the voice talk (owner, 2026-12-30): the same
+  // friend picker in one tap; back goes to the room, not to the menu.
+  const handleInviteFromVoiceSeat = useCallback(() => {
+    closeLanguageSelector({ syncHistory: 'replace' })
+    if (menuOpen) return
+    menuHistorySkippedDepthRef.current = 1
+    pushMenuHistoryEntry(2, 'invite')
+  }, [closeLanguageSelector, menuOpen, pushMenuHistoryEntry])
 
   // The room's Hash Rush page, and its rankings and how-to pages over it.
   const handleHashRushPageOpen = useCallback(() => {
@@ -9338,7 +9380,8 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   const nativeChatBottomSpacerPx = Math.max(0, Math.round(effectiveNativeBottomBannerInsetPx))
   // The voice room's stage covers the top of the room: the chat starts below it.
   const baseChatPaddingTop = trialTopInsetPx && trialTopInsetPx > 0 ? `${trialTopInsetPx}px` : '0.625rem'
-  const roomTopHeightPx = voiceRoomStageHeightPx + watchHeightPx
+  const roomTopHeightPx = useHeldRoomTopHeight(voiceRoomStageHeightPx, isDuoCall) + watchHeightPx
+  useStillRowsUnderRoomTop(chatRef, roomTopHeightPx)
   const chatPaddingTop = roomTopHeightPx > 0 && !(trialTopInsetPx && trialTopInsetPx > 0)
     ? `${roomTopHeightPx + 10}px`
     : baseChatPaddingTop
@@ -9747,6 +9790,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
             onReadingChange={setVoiceTalkReading}
             earphonesConnected={nativeAudioRoute.earphonesConnected}
             onOpenProfile={handleOpenProfileForBubble}
+            onInviteFriends={isDuoCall ? undefined : handleInviteFromVoiceSeat}
             viewerUserId={viewerUserId}
           />
         ) : null}
@@ -11702,7 +11746,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                       <MemoizedLivePhoneDemoLeaveNoticeRow
                         notice={item.notice}
                         uiLocale={uiLocale}
-                        onOpenProfile={handleOpenProfileForBubble}
+                        onOpenLeftPerson={item.notice.userId === viewerUserId || isBlockedCounterpart ? undefined : setLeftPerson}
                       />
                     ) : item.kind === 'invite-notice' ? (
                       <MemoizedLivePhoneDemoInviteNoticeRow
@@ -11711,7 +11755,13 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                         onOpenProfile={handleOpenProfileForBubble}
                       />
                     ) : item.kind === 'voice-talk-notice' ? (
-                      <MemoizedVoiceTalkNoticeRow notice={item.notice} isMe={item.notice.userId === viewerUserId} uiLocale={uiLocale} />
+                      <MemoizedVoiceTalkNoticeRow
+                        notice={item.notice}
+                        isMe={item.notice.userId === viewerUserId}
+                        uiLocale={uiLocale}
+                        onOpenProfile={handleOpenProfileForBubble}
+                        onOpenLeftPerson={isVoiceRoom ? setLeftPerson : undefined}
+                      />
                     ) : item.kind === 'date-divider' ? (
                       <MemoizedLivePhoneDemoDateDividerRow
                         dayStartMs={item.dayStartMs}
@@ -12017,6 +12067,17 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
                   </div>
                 </motion.div>
               </motion.div>
+            )}
+            {leftPerson && (
+              <LeftPersonDialog
+                key={leftPerson.userId}
+                person={leftPerson}
+                conversationId={conversationId || null}
+                uiLocale={uiLocale}
+                canInvite={!voiceTalkParticipants.some((participant) => participant.userId === leftPerson.userId)}
+                onOpenProfile={handleOpenProfileForBubble}
+                onClose={closeLeftPerson}
+              />
             )}
             {deleteConversationDialogOpen && (
               <motion.div

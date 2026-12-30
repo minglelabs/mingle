@@ -35,9 +35,11 @@ export function resetStageInvitesForTests(): void {
 }
 
 /** The listener said no: the host is told. Not when there was nothing to answer any more. */
-export function declineStageInvite(callId: string, userId: string, now: number): void {
-  if (isInvitedToStage(callId, userId, now)) declinedAt.set(keyOf(callId, userId), now);
+export function declineStageInvite(callId: string, userId: string, now: number): boolean {
+  const asked = isInvitedToStage(callId, userId, now);
+  if (asked) declinedAt.set(keyOf(callId, userId), now);
   endStageInvite(callId, userId);
+  return asked;
 }
 
 /** For the host: an invitation that came to nothing a moment ago. */

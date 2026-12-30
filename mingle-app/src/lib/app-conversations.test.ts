@@ -76,11 +76,16 @@ vi.mock("@/lib/prisma", () => {
     appConversationChannelInvite: {
       findMany: mockChannelInviteFindMany,
       createMany: mockChannelInviteCreateMany,
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+    },
+    appVoiceCallParticipant: {
+      findMany: vi.fn(async () => [{ userId: "in-talk" }]),
     },
     user: {
       findUnique: mockUserFindUnique,
       findMany: mockUserFindMany,
       update: mockUserUpdate,
+      count: vi.fn(async (args: { where: { id: { in: string[] } } }) => args.where.id.in.length),
     },
     userBlock: {
       findFirst: mockUserBlockFindFirst,
@@ -2388,6 +2393,27 @@ describe("app-conversations", () => {
       });
     });
 
+    // Owner, 2026-12-30: "친구 초대하면 바로 초대돼?" A voice room sends an
+    // invitation; the person is in it (and counted) once they come in.
+    it("puts nobody into a voice room: only the invitation is written, for those not in its talk", async () => {
+      mockFindConversationFirst.mockResolvedValue({ id: "voice", pendingInviteeUserIds: [], isPublic: true, isVoiceRoom: true });
+      mockChannelMemberFindMany.mockResolvedValue([
+        { channelId: "voice", userId: "user-1", selectedLanguages: ["en"], user: { name: "Alice", handle: "alice" } },
+      ]);
+      mockUserFindMany.mockResolvedValue([]);
+      mockFindConversationUnique.mockResolvedValue({ ...soloRecord, id: "voice", pendingInviteeUserIds: [], isPublic: true, isVoiceRoom: true });
+
+      const result = await inviteMembersToConversationChannel({ conversationId: "voice", userId: "user-1", inviteeUserIds: ["user-2", "in-talk"] });
+      expect(result?.isVoiceRoom).toBe(true);
+      expect(result?.isMultiMember).toBe(false);
+      expect(mockUpdateConversation).not.toHaveBeenCalled();
+      expect(mockChannelInviteCreateMany).toHaveBeenCalledWith({
+        data: [{ channelId: "voice", inviteeUserId: "user-2", invitedByUserId: "user-1" }],
+        skipDuplicates: true,
+      });
+      await expect(inviteMembersToConversationChannel({ conversationId: "voice", userId: "user-1", inviteeUserIds: ["in-talk"] })).rejects.toThrow("already_members");
+    });
+
     it("dedupes against existing pending invitees and only appends the new ones", async () => {
       mockFindConversationFirst.mockResolvedValue({ id: "conv-solo", pendingInviteeUserIds: ["user-2"] });
       mockChannelMemberFindMany.mockResolvedValue([
@@ -4133,6 +4159,7 @@ describe("app-conversations", () => {
           status: true,
           pausedAt: true,
           pendingInviteeUserIds: true,
+          isVoiceRoom: true,
         },
       });
       expect(mockChannelMemberCreateMany).toHaveBeenCalledWith({

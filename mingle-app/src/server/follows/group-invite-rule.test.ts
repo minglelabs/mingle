@@ -43,6 +43,12 @@ describe('findNonMutualGroupInvitees', () => {
     expect(await findNonMutualGroupInvitees({ userId: 'me', inviteeUserIds: ['stranger'], conversationId: 'room' })).toEqual([])
   })
 
+  it('lets somebody who was in a voice room be asked back, a stranger not', async () => {
+    prismaMock.appConversationChannel.findUnique.mockResolvedValue({ pendingInviteeUserIds: [], isVoiceRoom: true, members: [{ userId: 'me', leftAt: null }, { userId: 'x', leftAt: null }, { userId: 'left', leftAt: new Date() }] })
+    expect(await findNonMutualGroupInvitees({ userId: 'me', inviteeUserIds: ['left'], conversationId: 'room' })).toEqual([])
+    expect(await findNonMutualGroupInvitees({ userId: 'me', inviteeUserIds: ['left', 'stranger'], conversationId: 'room' })).toEqual(['stranger'])
+  })
+
   it('needs a mutual follow to add a third person, a pending invitee counted', async () => {
     prismaMock.appConversationChannel.findUnique.mockResolvedValue({ pendingInviteeUserIds: ['x'], members: [{ userId: 'me' }] })
     follows(['stranger'], [])

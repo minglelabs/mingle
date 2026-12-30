@@ -6,7 +6,8 @@ export type TeamNotificationType = (typeof TEAM_NOTIFICATION_TYPES)[number];
 
 // Everything the in-app notification list shows.
 // contact_joined: a friend whose number is in the recipient's synced contacts joined (src/server/contacts/contact-joined.ts).
-export const IN_APP_NOTIFICATION_TYPES = ["follow", "contact_joined", ...TEAM_NOTIFICATION_TYPES] as const;
+// voice_room_invite: somebody invited the recipient to a voice room; `targetId` is the room, `body` its title (src/server/voice/voice-room-invite.ts).
+export const IN_APP_NOTIFICATION_TYPES = ["follow", "contact_joined", "voice_room_invite", ...TEAM_NOTIFICATION_TYPES] as const;
 
 // The statuses a report_status notification is sent for (its `body`).
 export const NOTIFIED_REPORT_STATUSES = ["resolved", "rejected"] as const;

@@ -3,6 +3,8 @@ import { resolveRoyceRoomHost, withRoyceInCall } from "@/server/voice/royce-room
 import { readCallAudioReport } from "@/server/voice/call-audio-report";
 import { leaveVoiceRoomLater, leaveVoiceRoomNow, VOICE_ROOM_CLOSED_CALL_MS } from "@/server/voice/voice-room-leave";
 import { isInvitedToStage, stageInviteResult } from "@/server/voice/voice-stage-invites";
+import { noteStageInviteDeclined, watchStageInvite } from "@/server/voice/voice-stage-notices";
+import { markVoiceTalkLeftByChoice } from "@/server/voice/voice-talk-presence";
 import { endRoyceRing, royceRing, ringRoyce, type HostRingState } from "@/server/voice/royce-room-ring";
 import { canSpendCoins } from "@/server/coins/wallet";
 import { after, NextRequest, NextResponse } from "next/server";
@@ -346,6 +348,10 @@ export async function postVoiceCallStageResponse(request: NextRequest, conversat
     const status = result.error === "forbidden" ? 403 : result.error === "invalid_target" ? 400 : 409;
     return NextResponse.json({ error: result.error }, { status });
   }
+  // For the host, in the chat as well as on the panel (voice-stage-notices.ts).
+  const invite = { conversationId, sessionKey: member.sessionKey, callId: result.call.id };
+  if (result.invitedUserId) watchStageInvite({ ...invite, userId: result.invitedUserId });
+  if (result.declined) after(() => noteStageInviteDeclined({ ...invite, userId: member.userId }));
   if (result.changed) {
     // The media server takes the voice away at once (or allows it again).
     const config = readLiveKitConfig();
@@ -402,6 +408,7 @@ export async function postVoiceCallLeaveResponse(request: NextRequest, conversat
     // No seat on the stage is kept for someone who left by choice.
     await changeVoiceStage(store, { channelId: conversationId, actorUserId: userId, hostUserId: userId, action: "step_down" })
       .catch((error) => console.warn("[voice] seat_give_up_failed", error instanceof Error ? error.name : "unknown"));
+    if (sessionKey) await markVoiceTalkLeftByChoice(sessionKey, userId).catch((error) => console.warn("[voice] leave_mark_failed", error instanceof Error ? error.name : "unknown"));
     await leaveVoiceRoomNow({ conversationId, userId });
   } else {
     leaveVoiceRoomLater(conversationId, userId, VOICE_ROOM_CLOSED_CALL_MS);

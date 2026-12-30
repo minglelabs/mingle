@@ -1,3 +1,6 @@
+import { resolveVoiceRoomInviteCopy } from "@/i18n/voice-room-invite-copy";
+import { displayRoomTitle } from "@/lib/royce-room-title";
+import { voiceRoomInvitePath } from "@/lib/voice-room-invite";
 import { resolveContactJoinedCopy } from "@/i18n/contact-joined-copy";
 import { createHash, createPrivateKey, createSign } from "node:crypto";
 import { connect } from "node:http2";
@@ -320,6 +323,11 @@ export function resolvePushCopy(message: PushMessage): { title: string; body: st
       actorLabel: label,
       messagePreview: message.messagePreview,
     });
+  }
+  if (message.type === "voice_room_invite") {
+    const copy = resolveVoiceRoomInviteCopy(message.recipientLanguage);
+    const room = displayRoomTitle((message.messagePreview || "").trim(), message.recipientLanguage).slice(0, 60) || "…";
+    return { title: copy.pushTitle, body: copy.pushBody.replace("{name}", () => label).replace("{room}", () => room) };
   }
   if (message.type === "contact_joined") {
     const copy = resolveContactJoinedCopy(message.recipientLanguage);
@@ -651,6 +659,7 @@ export async function sendPushNotificationForUserNotification(notificationId: st
       postId: true,
       commentId: true,
       body: true,
+      targetId: true,
       recipient: {
         select: {
           language: true,
@@ -678,6 +687,7 @@ export async function sendPushNotificationForUserNotification(notificationId: st
 
   const recipientLanguage = resolveRecipientLanguage(notification.recipient);
   const recipientLocale = resolveSupportedLocaleTag(recipientLanguage) ?? "en";
+  const isVoiceRoomInvite = notification.type === "voice_room_invite";
   const navigationUrl = notification.postId
     ? feedHref(recipientLocale, {
         postId: notification.postId,
@@ -687,7 +697,9 @@ export async function sendPushNotificationForUserNotification(notificationId: st
       // Follow taps open the new follower's profile (same path the web push-tap
       // receiver resolves for `/{locale}/users/{id}`).
       ? `/${recipientLocale}/users/${encodeURIComponent(actor.id)}`
-      : undefined;
+      : isVoiceRoomInvite && notification.targetId
+        ? voiceRoomInvitePath(recipientLocale, notification.targetId)
+        : undefined;
 
   const message: PushMessage = {
     notificationId: notification.id,
@@ -700,7 +712,7 @@ export async function sendPushNotificationForUserNotification(notificationId: st
     actorImage: actor?.image,
     recipientLanguage,
     ...(navigationUrl ? { navigationUrl } : {}),
-    ...(actor ? {} : { messagePreview: notification.body ?? "" }),
+    ...(!actor || isVoiceRoomInvite ? { messagePreview: notification.body ?? "" } : {}),
   };
   const targets = notification.recipient.pushTokens as PushTarget[];
   await settlePushDeliveries(targets.map((target) => ({
