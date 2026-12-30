@@ -14,6 +14,7 @@ import ContactSyncHost from "@/components/contacts/contact-sync-host";
 import ProfileBasicsGate from "@/components/profile-basics-gate";
 import PendingProfileSync from "@/components/pending-profile-sync";
 import DormantAccountGate from "@/components/dormant-account-gate";
+import PhotoChangeGate from "@/components/photo-change-gate";
 import PostCallHost from "@/components/post-call/post-call-host";
 import { CHAT_LIST_POPSTATE_SCRIPT } from "@/lib/chat-list-popstate";
 import { FIRST_RUN_COVER_SCRIPT } from "@/lib/first-run-cover";
@@ -178,6 +179,7 @@ export default async function RootLayout({
                   <DeferredNativeConversationShareOverlay />
                   <PendingProfileSync />
                   <DormantAccountGate />
+                  <PhotoChangeGate />
                   <PostCallHost />
                   <FirstMessageGate />
                   <DmOpenCoinsGate />

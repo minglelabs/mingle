@@ -125,6 +125,8 @@ export async function POST(request: NextRequest) {
         imageFaceCheck,
         // The badge vouches for this photo's face; a new photo needs a new selfie check.
         faceVerifiedAt: null,
+        // Staff had asked for another photo: this is it, unless the phone found no face in it.
+        ...(imageFaceCheck === "no_face" ? {} : { photoChangeRequestedAt: null }),
       },
       select: userProfileSelect,
     });

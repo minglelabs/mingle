@@ -32,6 +32,8 @@ export type AdminAuditAction =
   | 'comment.deleted_by_staff'
   | 'user.dormant_by_staff'
   | 'user.woken_by_staff'
+  | 'user.photo_change_requested'
+  | 'user.photo_change_cancelled'
   | 'inbox.auto_reply'
   | 'inbox.follow_up'
   | 'inbox.opener'

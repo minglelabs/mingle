@@ -19,6 +19,7 @@ import { useIsPostingFeedSupported } from "@/components/feed/use-posting-feed-gu
 import { feedHref as buildFeedHref } from "@/lib/feed-routes";
 import { exploreHref as buildExploreHref } from "@/lib/home-routes";
 import { voiceRoomsCopy } from "@/i18n/voice-rooms-copy";
+import { PHOTO_CHANGE_FREE_ATTRIBUTE } from "@/lib/photo-change-gate";
 import {
   buildNativeAwareTabPath as buildNativeAwareTabPathInternal,
   isNativeTabRootHref,
@@ -510,6 +511,7 @@ export default function BottomTabBar({
           router.replace(mypageHref);
         }}
         className="flex flex-1 items-center justify-center transition active:opacity-60"
+        {...{ [PHOTO_CHANGE_FREE_ATTRIBUTE]: "" }}
         aria-label={dictionary.titles.my}
         aria-current={isMypageActive ? "page" : undefined}
       >

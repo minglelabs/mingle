@@ -39,6 +39,7 @@ import { ensureSignupWelcomeOnboarding, waitForSignupWelcomeOnboarding } from "@
 import { adoptFirstConversationLanguagesForUser } from "@/lib/app-conversations";
 import { matchesExpectedAccount } from "@/lib/request-account-guard";
 import { isDormantAccount } from "@/server/dormancy";
+import { isPhotoChangeRequested } from "@/server/photo-change-request";
 
 import { getPublishedBioText, updateProfileWithBio, runBioVersion } from "@/server/profile-bio";
 
@@ -63,6 +64,7 @@ type PrivateProfileResponse = UserProfile & {
   /** Only on the account's own profile: left the explore tab. */
   exploreHidden?: boolean;
   dormant?: boolean;
+  photoChangeRequested?: boolean;
 };
 
 function profileResponse(profile: PrivateProfileResponse): NextResponse {
@@ -236,7 +238,7 @@ export async function GET() {
     getUserProfile(userId),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { birthDate: true, blockMaleDms: true, exploreHidden: true, dormantAt: true, isOperator: true, isOfficial: true, email: true, phoneE164: true },
+      select: { birthDate: true, blockMaleDms: true, exploreHidden: true, dormantAt: true, photoChangeRequestedAt: true, isOperator: true, isOfficial: true, email: true, phoneE164: true },
     }),
   ]);
   if (!profile) {
@@ -250,6 +252,8 @@ export async function GET() {
     exploreHidden: privateFields?.exploreHidden === true,
     // Dormant account (src/server/dormancy.ts): the app shows only the wake-up screen.
     dormant: privateFields ? isDormantAccount(privateFields) : false,
+    // Staff want another photo (src/server/photo-change-request.ts): asked at the first tap.
+    photoChangeRequested: privateFields ? isPhotoChangeRequested(privateFields) : false,
   });
 }
 
