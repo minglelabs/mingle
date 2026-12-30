@@ -16,7 +16,7 @@ export const NATIVE_VOICE_EVENT_NAME = 'mingle:native-voice'
 export type LiveRoomMember = { userId: string; name: string; isLocal: boolean; isSpeaking: boolean }
 
 /** One of a room's other members, with the photo the chat list shows (components/room-member-photos.tsx). */
-export type LiveRoomPhoto = { userId: string; image: string | null; imageCropScale?: number | null; imageCropX?: number | null; imageCropY?: number | null }
+export type LiveRoomPhoto = { userId: string; image: string | null; /** Lit up while they speak. */ speaking?: boolean; imageCropScale?: number | null; imageCropX?: number | null; imageCropY?: number | null }
 
 export type LiveSttRoom = {
   conversationId: string
@@ -39,13 +39,18 @@ export type LiveRoomBubbleView = {
   conversationId: string
   title: string
   /**
-   * The face to show: a voice room's host (owner, 2026-11-25), in the call or
-   * not; in a chat's voice talk whoever is speaking, else somebody else in it.
+   * A voice room's host (owner, 2026-11-25), in the call or not; in a chat's
+   * voice talk whoever is speaking, else somebody else in it. Drawn when
+   * `members` is empty.
    */
   face: { userId: string; name: string; image: string | null; speaking: boolean } | null
   /** How many people are in the call (0 for speech recognition). */
   count: number
-  /** The chat's own photo, one face or a group's overlapping ones (owner, 2026-12-24). Empty for a voice room. */
+  /**
+   * Whose photos to show, overlapping: a voice room's stage, the host first
+   * (owner, 2026-12-31: "Royce만 프사로 보여주면 안되고 스테이지에 올라 있는
+   * 사람들 여럿이면 여러명"), or a chat's own photo (owner, 2026-12-24).
+   */
   members: readonly LiveRoomPhoto[]
   /** A voice room's call (it has a host), not a voice talk in a chat. */
   isVoiceRoom: boolean
@@ -58,6 +63,8 @@ const remembered = new Map<string, Remembered>()
 const images = new Map<string, string>()
 /** Room id → the host of its call (open rooms have one). */
 const hosts = new Map<string, string>()
+/** Room id → who is on the stage of its call. */
+const stages = new Map<string, readonly LiveRoomPhoto[]>()
 const listeners = new Set<() => void>()
 let view: LiveRoomBubbleView | null = null
 let listening = false
@@ -74,6 +81,8 @@ export function resolveLiveRoomBubble(input: {
   imageOf: (userId: string) => string | null
   /** The host of a room's call, when the server said who it is; a private chat's call has none. */
   hostOf: (conversationId: string) => string | null
+  /** Who is on the stage of a voice room's call. */
+  stageOf?: (conversationId: string) => readonly LiveRoomPhoto[]
   /** The chat's photo in the list. */
   photosOf?: (conversationId: string) => readonly LiveRoomPhoto[]
 }): LiveRoomBubbleView | null {
@@ -82,13 +91,17 @@ export function resolveLiveRoomBubble(input: {
   if (voice && hostId && voice.conversationId !== visibleRoomId) {
     // The host's photo, whether or not the host is in the call right now.
     const host = voice.members.find((member) => member.userId === hostId) ?? null
+    const speaking = new Set(voice.members.filter((member) => member.isSpeaking).map((member) => member.userId))
+    const stage = [...(input.stageOf?.(voice.conversationId) ?? [])].sort((left, right) => Number(right.userId === hostId) - Number(left.userId === hostId))
+    // My own face alone does not stand for somebody else's room.
+    const onlyMe = stage.length === 1 && stage[0].userId !== hostId && voice.members.some((member) => member.isLocal && member.userId === stage[0].userId)
     return {
       kind: 'voice',
       conversationId: voice.conversationId,
       title: input.titleOf(voice.conversationId),
       face: { userId: hostId, name: host?.name ?? '', image: input.imageOf(hostId), speaking: host?.isSpeaking === true },
       count: voice.members.length,
-      members: [],
+      members: onlyMe ? [] : stage.map((person) => (speaking.has(person.userId) ? { ...person, speaking: true } : person)),
       isVoiceRoom: true,
     }
   }
@@ -142,6 +155,7 @@ function refresh(): void {
     titleOf: (conversationId) => remembered.get(conversationId)?.title ?? '',
     imageOf: (userId) => images.get(userId) ?? null,
     hostOf: (conversationId) => hosts.get(conversationId) ?? null,
+    stageOf: (conversationId) => stages.get(conversationId) ?? [],
     photosOf: (conversationId) => remembered.get(conversationId)?.members ?? [],
   })
   if (sameView(view, next)) return
@@ -184,9 +198,14 @@ export function applyNativeVoiceEvent(detail: unknown): void {
   } else if (event.type === 'status') {
     // The server's list has the photos; keep them for the bubble's face.
     const participants = Array.isArray(event.call?.participants) ? event.call.participants : []
-    for (const entry of participants as Array<{ userId?: unknown; image?: unknown }>) {
-      if (typeof entry?.userId === 'string' && typeof entry.image === 'string' && entry.image) images.set(entry.userId, entry.image)
+    const onStage: LiveRoomPhoto[] = []
+    for (const entry of participants as Array<{ userId?: unknown; image?: unknown; role?: unknown }>) {
+      if (typeof entry?.userId !== 'string') continue
+      const image = typeof entry.image === 'string' && entry.image ? entry.image : null
+      if (image) images.set(entry.userId, image)
+      if (entry.role === 'speaker') onStage.push({ userId: entry.userId, image })
     }
+    if (conversationId && event.call) stages.set(conversationId, onStage)
     const hostUserId = event.call?.stage?.hostUserId
     if (conversationId && typeof hostUserId === 'string' && hostUserId) {
       hosts.set(conversationId, hostUserId)
@@ -298,6 +317,7 @@ export function useLiveRoomBubble(): LiveRoomBubbleView | null {
 
 export function resetLiveRoomBubbleForTests(): void {
   hosts.clear()
+  stages.clear()
   ownCallRoomIds.clear()
   visibleRooms.clear()
   hostImageAsked.clear()

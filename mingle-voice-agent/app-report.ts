@@ -92,6 +92,7 @@ export async function requestTranslate(input: {
     bubbleTail?: TailState & { previousSource?: string; previousSourceLanguage?: string; previousTranslations?: Record<string, string> };
     currentTurnPreviousState?: { sourceLanguage: string; sourceText: string; translations: Record<string, string> };
     recentTurns?: unknown[];
+    conversationContext?: unknown[];
     sttLanguages?: string[];
     translationModel?: string;
     /** For a room the app has no call for (a Hash Seoul talk): the languages its readers read in. */

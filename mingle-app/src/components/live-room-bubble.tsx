@@ -7,7 +7,8 @@
 // throw it past an edge and it folds into a thin handle; drop it on the circle at
 // the bottom, or press its bottom strip, to leave. Leaving a call asks nothing and
 // offers "Undo" for a few seconds. See lib/live-room-bubble.ts for where the state
-// comes from. Not system picture-in-picture.
+// comes from. Not system picture-in-picture. A voice room shows everybody on
+// its stage, up to four faces.
 //
 // On the edge of the screen it goes before the iPhone's own back and forward
 // swipe (owner, 2026-12-31: pulling the folded handle back in went forward to
@@ -62,6 +63,8 @@ const TOP_CLEAR_PX = 64;
 const BOTTOM_CLEAR_PX = 52 + 34;
 const DRAG_START_PX = 6;
 const UNDO_MS = 5000;
+/** How often the people on a voice room's stage are read again. */
+const STAGE_POLL_MS = 10_000;
 // Where the bubble was left, kept across tabs (each tab draws its own bubble).
 let lastRest: BubbleRest = { side: "right", y: 420, folded: false };
 
@@ -108,6 +111,24 @@ export default function LiveRoomBubble({
       return typeof profile?.image === "string" && profile.image ? profile.image : null;
     });
   }, []);
+  // The app reports who is on the stage only while the room itself is open:
+  // outside it the bubble asks, at once when somebody comes or goes.
+  const callRoomId = bubble?.kind === "voice" ? bubble.conversationId : null;
+  const isVoiceRoom = bubble?.isVoiceRoom === true;
+  const callCount = bubble?.count ?? 0;
+  useEffect(() => {
+    if (!callRoomId) return;
+    let over = false;
+    const read = async () => {
+      if (document.visibilityState !== "visible") return;
+      const response = await fetch(buildClientApiPath(`/conversations/${encodeURIComponent(callRoomId)}/voice`), { cache: "no-store" }).catch(() => null);
+      const body = response?.ok ? await response.json().catch(() => null) as { call?: unknown } | null : null;
+      if (!over && body?.call) applyNativeVoiceEvent({ type: "status", conversationId: callRoomId, call: body.call });
+    };
+    void read();
+    const timer = isVoiceRoom ? setInterval(() => void read(), STAGE_POLL_MS) : undefined;
+    return () => { over = true; clearInterval(timer); };
+  }, [callRoomId, isVoiceRoom, callCount]);
   const router = useRouter();
   const copy = liveRoomBubbleCopy(locale);
   const voiceCopy = voiceTalkCopy(locale);
@@ -202,6 +223,8 @@ export default function LiveRoomBubble({
 
   if (!mounted) return null;
 
+  // Of those shown, somebody is speaking.
+  const speaking = Boolean(bubble?.isVoiceRoom && bubble.members.length > 0 ? bubble.members.some((member) => member.speaking) : bubble?.face?.speaking);
   const resting = { left: bubbleLeft(rest, BOX, area), top: restTop };
   const position = drag ?? { x: resting.left, y: resting.top };
   const dropPoint = bubbleDropPoint(area);
@@ -297,7 +320,7 @@ export default function LiveRoomBubble({
           <div className={`relative h-full w-full overflow-hidden bg-slate-950 text-white shadow-[0_10px_28px_rgba(15,23,42,0.35)] ${folded ? (rest.side === "left" ? "rounded-r-xl" : "rounded-l-xl") : "rounded-2xl"}`}>
           {folded ? (
             <span className="flex h-full w-full items-center justify-center" aria-hidden="true">
-              <span className={`h-8 w-1 rounded-full ${bubble.face?.speaking ? "bg-emerald-400" : "bg-white/60"}`} />
+              <span className={`h-8 w-1 rounded-full ${speaking ? "bg-emerald-400" : "bg-white/60"}`} />
             </span>
           ) : (
             <>
@@ -307,8 +330,8 @@ export default function LiveRoomBubble({
                     <RoomMemberPhotoCluster members={bubble.members} size={PHOTO_PX} />
                   ) : (
                     <span
-                      className={`flex h-[72px] w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/15 text-white/80 ring-2 ${bubble.face?.speaking ? "ring-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.9)]" : "ring-white/25"}`}
-                      data-live-room-speaking={bubble.face?.speaking ? "1" : "0"}
+                      className={`flex h-[72px] w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/15 text-white/80 ring-2 ${speaking ? "ring-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.9)]" : "ring-white/25"}`}
+                      data-live-room-speaking={speaking ? "1" : "0"}
                     >
                       {bubble.members.length === 1 ? (
                         <RoomMemberFace member={bubble.members[0]} size={PHOTO_PX} iconSize={34} />

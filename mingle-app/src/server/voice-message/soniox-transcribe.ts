@@ -4,6 +4,8 @@
  * delete both there. About $0.10 per hour of audio. Live speech recognition
  * (mingle-stt) is separate and is not touched by this.
  */
+import { sonioxNameContext } from './soniox-names'
+
 const API = 'https://api.soniox.com/v1'
 const MODEL = 'stt-async-v6'
 const POLL_MS = 400
@@ -56,6 +58,7 @@ export async function transcribeVoiceRecording(bytes: Uint8Array, languageHints:
       model: MODEL,
       file_id: fileId,
       enable_language_identification: true,
+      context: sonioxNameContext(languageHints),
       ...(languageHints.length > 0 ? { language_hints: languageHints } : {}),
     } })
     jobId = job.id

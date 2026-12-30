@@ -303,6 +303,7 @@ test('v6 start enables agent text, and agent text reaches Soniox in order with t
     const start = JSON.parse(f.providerFrames[0].data.toString());
     assert.equal(start.model, 'stt-rt-v6');
     assert.equal(start.enable_agent_text_input, true);
+    assert.equal(start.context.terms[0], 'HashChat');
     assert.deepEqual(f.providerFrames[1].data, Buffer.from([1, 2]));
     assert.equal(f.providerFrames[2].binary, false);
     assert.deepEqual(JSON.parse(f.providerFrames[2].data.toString()), {

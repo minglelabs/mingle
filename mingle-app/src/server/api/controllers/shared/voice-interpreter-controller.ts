@@ -64,6 +64,7 @@ export async function postVoiceTranslateResponse(request: NextRequest) {
         recentTurns: body.recentTurns,
         immediatePreviousTurn: body.recentTurns[body.recentTurns.length - 1],
       } : {}),
+      ...(Array.isArray(body.conversationContext) && body.conversationContext.length ? { conversationContext: body.conversationContext } : {}),
       ...(Array.isArray(body.sttLanguages) && body.sttLanguages.length ? { sttLanguages: body.sttLanguages } : {}),
       // No model is passed on: voice talk interpretation always runs on the
       // default translation model, whatever a speaker picked for their own rooms.

@@ -6,6 +6,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import fetch from 'node-fetch';
 import { config as loadDotenv } from 'dotenv';
 import { COIN_INSUFFICIENT_ERROR, createSttCoinMeter, readCoinBillingEnv, type SttCoinMeter } from './coin-billing';
+import { sonioxNameContext } from './soniox-names';
 import {
     buildSonioxAgentTextFrames,
     SONIOX_REALTIME_MODEL,
@@ -1419,6 +1420,7 @@ function handleSttConnection(
                     num_channels: 1,
                     enable_language_identification: true,
                     enable_speaker_diarization: true,
+                    context: sonioxNameContext(config.languages),
                     ...buildSonioxEndpointDetectionConfig(segmentationRuntime, { endpointTuningProfile }),
                     // Always on: the client reports the translated TTS it plays so
                     // Soniox can drop that echo from the transcript.
