@@ -3,9 +3,9 @@ import { sendPushNotificationForVoiceCallStarted } from "@/server/push-notificat
 
 /**
  * Someone came into the always-open room while its host (@royce) is not there:
- * the host gets the app's push, whose tap opens the room, and again while nobody
- * has answered. People stayed 23 seconds (median of 69 visits), so it starts at
- * once.
+ * the host gets the app's push, whose tap opens the room: once, right away
+ * (people stayed 23 seconds, median of 69 visits). It came again after 8 and 16
+ * seconds until 2026-12-31, which looked like somebody going in and out (owner).
  *
  * A real phone call was planned with it and dropped (owner, 2026-12-25: "그냥
  * 앱알림만 받을게"): the phone company takes no call from a number to itself, and
@@ -16,7 +16,6 @@ import { sendPushNotificationForVoiceCallStarted } from "@/server/push-notificat
 const RING_GAP_MS = 60_000;
 /** The same person going in and out does not ring again and again. */
 const VISITOR_GAP_MS = 5 * 60_000;
-const PUSH_AT_MS = [0, 8_000, 16_000];
 const CALLING_MS = 60_000;
 const MISSED_MS = 10 * 60_000;
 
@@ -53,9 +52,6 @@ export async function ringRoyce(input: {
   callId: string;
   visitorUserId: string;
   hostUserId: string;
-  /** Somebody is still in the room and the host is not. */
-  stillWaiting: () => Promise<boolean>;
-  wait?: (ms: number) => Promise<void>;
 }): Promise<void> {
   const now = Date.now();
   if (!mayRing(input.visitorUserId, now)) return;
@@ -72,21 +68,12 @@ export async function ringRoyce(input: {
     for (const [userId, at] of visitorRangAt) if (now - at >= VISITOR_GAP_MS) visitorRangAt.delete(userId);
   }
 
-  const wait = input.wait ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
-  let waited = 0;
-  for (const at of PUSH_AT_MS) {
-    if (at > waited) {
-      await wait(at - waited);
-      waited = at;
-      if (!(await input.stillWaiting().catch(() => false))) break;
-    }
-    await sendPushNotificationForVoiceCallStarted({
-      channelId: input.conversationId,
-      callId: input.callId,
-      starterUserId: input.visitorUserId,
-      memberUserIds: [input.hostUserId],
-      evenIfLeft: true,
-      ownRoomVisit: true,
-    }).catch((error) => console.error("[royce-room] host_push_failed", error instanceof Error ? error.name : "unknown"));
-  }
+  await sendPushNotificationForVoiceCallStarted({
+    channelId: input.conversationId,
+    callId: input.callId,
+    starterUserId: input.visitorUserId,
+    memberUserIds: [input.hostUserId],
+    evenIfLeft: true,
+    ownRoomVisit: true,
+  }).catch((error) => console.error("[royce-room] host_push_failed", error instanceof Error ? error.name : "unknown"));
 }
