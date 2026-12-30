@@ -16,6 +16,7 @@ import {
   seoulGuestSub,
   seoulTranslateReply,
 } from "@/server/seoul/seoul";
+import { readNpcLineRequest, writeNpcLine } from "@/server/seoul/npc-line";
 import { mintVoiceJoinToken, readLiveKitConfig, setRoomParticipantAttributes } from "@/server/voice/livekit-auth";
 
 export const runtime = "nodejs";
@@ -185,4 +186,22 @@ export async function postSeoulNpcTtsResponse(request: NextRequest) {
     return NextResponse.json({ error: "tts_failed" }, { status: 502 });
   }
   return NextResponse.json({ audio: result.audio.toString("base64"), mime: result.mime });
+}
+
+/**
+ * POST /api/internal/seoul/npc-line { name, home, lang, turns: [{ role, content }] }:
+ * what an AI passer-by answers, one short line -> { line }. `line` is null when
+ * there is none (the world server has stock answers).
+ */
+export async function postSeoulNpcLineResponse(request: NextRequest) {
+  if (!isSeoulInternalRequestAuthorized(request.headers.get("x-seoul-internal-secret"))) return unauthorized();
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const input = readNpcLineRequest(body, readSeoulLanguage(body?.lang));
+  if (!input) return NextResponse.json({ error: "invalid_npc_line" }, { status: 400 });
+  try {
+    return NextResponse.json({ line: await writeNpcLine(input) });
+  } catch (error) {
+    console.warn("[seoul] npc line failed", { code: (error as { code?: unknown })?.code ?? "unknown" });
+    return NextResponse.json({ error: "npc_line_failed" }, { status: 502 });
+  }
 }

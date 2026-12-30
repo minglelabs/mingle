@@ -228,7 +228,7 @@ browser (src/)  ──ws──▶  world server (server/)  ──http──▶  
   microphone on who stands (not walks) within 3.5 m of a passer-by, and is in no talk with people, gets a talk of their own with
   them (`voice-seoul-<copy>-npc<id>`, `TalkState.npc`). The passer-by stops, turns to them and says hello. The
   interpreter hears the visitor in that room as in any talk; the page sends each finished sentence on (`npc_say`),
-  the passer-by answers with Claude (as for typed chat) and the line is spoken with Gemini TTS, each passer-by in
+  the passer-by answers with GPT-6 Luna (as for typed chat: HashChat `POST /api/internal/seoul/npc-line`) and the line is spoken with Gemini TTS, each passer-by in
   their own voice (HashChat `POST /api/internal/seoul/npc-tts`, sent to the page as `npc_voice`, a whole clip).
   The page does not send on what its microphone hears while that clip plays. It ends when the visitor walks 8 m
   off, when people come near (their talk wins), or after 20 to 25 quiet seconds (then not again for 30 s). A guest

@@ -7154,3 +7154,7 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - GPT sometimes wrote in the other person's language (a Japanese account answering in Korean, a Korean profile in Portuguese). Replies, comments and profiles without one letter of their own language are written again.
   - Asked whether it is a bot, it said "no" at first. The rule now says that denying is wrong too; it asks back instead.
   - The staff status page says "GPT가 대신 답하고 있어요" instead of "Haiku가…".
+- `2026-12-30-hash-seoul-passers-by-on-gpt` | Owner: "GPT로 옮기라고. … 다 옮겨." The AI passers-by of Hash Seoul answer with GPT-6 Luna, not Claude.
+  - HashChat writes the line (`POST /api/internal/seoul/npc-line`), as it already speaks it. The Windows PC needs no model key for it.
+  - A line in the wrong language is asked for once more; else the stock answer. Asked whether it is a person, a passer-by says it is an AI.
+  - The homepage demo translates with Gemini, then GPT-6 Luna; its Claude fallback is gone.

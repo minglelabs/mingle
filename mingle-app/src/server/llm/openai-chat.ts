@@ -28,6 +28,8 @@ export class OpenAIChatError extends Error {
 export type OpenAIChatRequest = {
   system: string
   user: string
+  /** What was said before `user` in a conversation, oldest first. */
+  history?: ReadonlyArray<{ role: 'user' | 'assistant'; content: string }>
   /** JPEG photos the model looks at, before the text. */
   photos?: readonly Buffer[]
   /** Defaults to `OPENAI_TEXT_MODEL`. */
@@ -59,6 +61,7 @@ export async function openaiChat(request: OpenAIChatRequest, fetchImpl: typeof f
     model: request.model?.trim() || OPENAI_TEXT_MODEL,
     messages: [
       { role: 'system', content: request.system },
+      ...(request.history ?? []).map(({ role, content }) => ({ role, content })),
       {
         role: 'user',
         content: request.photos?.length
