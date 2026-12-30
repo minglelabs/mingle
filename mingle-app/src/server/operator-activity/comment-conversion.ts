@@ -21,7 +21,7 @@ import { isUndetectableText } from '@/server/translation/detect-source-language'
  * actually type it: spoken, casual comment language, never written or
  * literary style (staff, 2026-11-23: "世の中には変態がどれだけ多いことか…"
  * read like a book). The model sees who writes, who it answers, the post and
- * the thread, so the tone fits the conversation. Claude Haiku 5.5: staff
+ * the thread, so the tone fits the conversation. GPT-6 Luna: staff
  * already write casually, so this is translation with a tone rule, not
  * writing (staff, 2026-11-23).
  */
@@ -64,6 +64,7 @@ export function buildCommentConversionInstructions(targetLanguage: string): stri
     'Never written, literary, formal or textbook style: no essay phrasing, no rhetorical exclamations from books, no stiff polite set phrases. In Japanese, for example, avoid literary forms like 〜ことか, 〜であろう, 〜のである; in Korean avoid 문어체 endings like 〜이다/〜한다 in a chat.',
     'Fit the conversation: read "post", "thread" (the comment being answered and its replies) and "otherComments". Match how close the writer is to the "addressee" and how they have been talking; if the addressee wrote casually, answer casually.',
     'Keep the draft\'s meaning and attitude. Do not add facts, questions, greetings or emoji that are not in the draft, and do not drop anything. Keep @mentions, URLs and emoji unchanged.',
+    'Typed laughter is a word, not an emoji: write it the way it is typed in the target language (Korean ㅋㅋ, Japanese 笑 or w, English lol or haha, Spanish jaja, Thai 555, Chinese 哈哈).',
     'When the draft already is in the target language, return it unchanged.',
   ].join('\n')
 }

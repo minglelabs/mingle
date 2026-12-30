@@ -44,7 +44,7 @@ describe('how the replies are doing', () => {
     expect(line({})).toEqual(['good', '잘 나가고 있어요'])
     expect(line({ late: 2 })).toEqual(['bad', '답장이 밀리고 있어요'])
     expect(line({ writer: 'away', heardAt: minutesAgo(12) })).toEqual(['waiting', '맥이 조용해요'])
-    expect(line({ writer: 'gone', heardAt: minutesAgo(200) })).toEqual(['waiting', 'Haiku가 대신 답하고 있어요'])
+    expect(line({ writer: 'gone', heardAt: minutesAgo(200) })).toEqual(['waiting', 'GPT가 대신 답하고 있어요'])
     expect(line({ enabled: false })).toEqual(['off', 'AI 자동 답장이 꺼져 있어요'])
   })
 
@@ -57,7 +57,7 @@ describe('how the replies are doing', () => {
     ])
     expect(describeReplyStatus({ ...good, today: { cli: 80, api: 4 }, lastReplyAt: null, late: null }, NOW).rows.slice(0, 2)).toEqual([
       ['마지막 답장', '없음'],
-      ['오늘 나간 답장', '84개 (클로드 CLI 80 · Haiku 4)'],
+      ['오늘 나간 답장', '84개 (클로드 CLI 80 · GPT 4)'],
     ])
   })
 })

@@ -29,7 +29,7 @@ export function describeReplyStatus(status: AutoReplyStatus, now: Date): {
         ? ['good', '잘 나가고 있어요', null]
         : status.writer === 'away'
           ? ['waiting', '맥이 조용해요', '맥이 꺼졌거나 잠들었어요. 답할 메시지가 오면 맥이 켜질 때까지 기다려요.']
-          : ['waiting', 'Haiku가 대신 답하고 있어요', '맥이 2시간 넘게 꺼져 있어요. 맥을 켜면 클로드 CLI가 다시 답해요.']
+          : ['waiting', 'GPT가 대신 답하고 있어요', '맥이 2시간 넘게 꺼져 있어요. 맥을 켜면 클로드 CLI가 다시 답해요.']
   return {
     tone,
     headline,
@@ -37,7 +37,7 @@ export function describeReplyStatus(status: AutoReplyStatus, now: Date): {
     lastReply: ago(status.lastReplyAt, now),
     rows: [
       ['마지막 답장', ago(status.lastReplyAt, now)],
-      ['오늘 나간 답장', api > 0 ? `${cli + api}개 (클로드 CLI ${cli} · Haiku ${api})` : `${cli}개 (모두 클로드 CLI)`],
+      ['오늘 나간 답장', api > 0 ? `${cli + api}개 (클로드 CLI ${cli} · GPT ${api})` : `${cli}개 (모두 클로드 CLI)`],
       ...(status.late === null ? [] : [['15분 넘게 밀린 답장', `${status.late}개`] as [string, string]]),
       ['맥의 마지막 신호', ago(status.heardAt, now)],
     ],

@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/server/llm/generate-json', () => ({ generateJson: vi.fn(), OPERATOR_TEXT_MODEL: 'claude-haiku-5-5' }))
+vi.mock('@/server/llm/generate-json', () => ({ generateJson: vi.fn(), OPERATOR_TEXT_MODEL: 'gpt-6-luna' }))
 
 import { clearHostileVerdicts, isHostileComment } from './hostile-comment'
 
 describe('isHostileComment', () => {
   beforeEach(() => clearHostileVerdicts())
 
-  it('asks Haiku once per comment and remembers the verdict', async () => {
+  it('asks the model once per comment and remembers the verdict', async () => {
     const judge = vi.fn(async (request: { validate: (value: unknown) => boolean; model: string }) => {
-      expect(request.model).toBe('claude-haiku-5-5')
+      expect(request.model).toBe('gpt-6-luna')
       return request.validate({ hostile: true })
     })
     expect(await isHostileComment('c1', '我还讨厌你们越南人呢', judge as never)).toBe(true)

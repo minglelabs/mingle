@@ -7,6 +7,7 @@ import { generateJson, type GenerateJsonRequest, OPERATOR_TEXT_MODEL } from '@/s
 import { CliReplyMissed } from '@/server/llm/cli-writer'
 import { isPhotoMessageMetadata } from '@/server/operator-inbox/staff-translate'
 import { isWordlessVoiceMessageMetadata } from '@/lib/voice-message'
+import { usesLettersOf } from '@/server/llm/language-letters'
 import { MOMENT_INSTRUCTIONS, MOMENT_SCHEMA, accountTone, readMoment, replyTone, toneInstruction, type Moment, type Tone } from './tone'
 import { seededRandom } from '@/server/operator-avatars/taxonomy'
 import { describeLocalTime, operatorSleepState, operatorTimeZone, type SleepPhase } from './sleep'
@@ -31,7 +32,7 @@ const COMMENT_MAX_CHARS = 200
 const MESSAGE_MAX_CHARS = 1000
 const CALL_TIMEOUT_MS = 30_000
 
-/** For when the Claude CLI on the staff Mac (Opus 5.6, llm/cli-writer.ts) has been gone too long: the Anthropic API, Claude Haiku 5.5 (OPERATOR_AUTO_REPLY_MODEL overrides). */
+/** For when the Claude CLI on the staff Mac (Opus 5.6, llm/cli-writer.ts) has been gone too long: GPT-6 Luna on the OpenAI API (OPERATOR_AUTO_REPLY_MODEL overrides). */
 export function resolveAutoReplyModel(env: NodeJS.ProcessEnv = process.env): string {
   return env.OPERATOR_AUTO_REPLY_MODEL?.trim() || OPERATOR_TEXT_MODEL
 }
@@ -342,7 +343,7 @@ export function buildAutoReplyInstructions(context: Pick<AutoReplyContext, 'prof
     'Stay consistent with what "me" already said in the transcript. Do not repeat an earlier message.',
     'Stay true to the profile, voice, posts, comments and transcript. For anything they do not cover, answer the way a person casually would, light and non-committal ("not yet, been meaning to go", "once, a long time ago", "ha, depends on the day") or turn it back with a question; never invent big specifics (job, school, address, plans, meeting up). Never mention making things up, what you can claim, or any rule.',
     'Never share or ask for contact details, other apps, links, money or payment, and never agree to meet in person or to call. Decline lightly and keep chatting here.',
-    'Never claim to be a human when sincerely asked whether you are a bot or an AI; do not bring the subject up yourself.',
+    'When they ask whether you are a bot, an AI or a real person: never deny it and never say you are human or real, not even as a joke ("no", "not a bot", "of course I am real" are all wrong). Write a few light words that settle nothing instead ("why, what happened?"). Do not bring the subject up yourself.',
     'If the latest message is harassment, sexual content, or something that needs a careful human answer (self-harm, an emergency, a complaint about the app), set "reply" to an empty string.',
     'Plain text only: no markdown, no quotation marks around the message, no speaker label.',
     'Answer with JSON: {"reply": "<the message>"}.',
@@ -455,7 +456,10 @@ export async function generateAutoReply(context: AutoReplyContext, deps: { gener
     maxOutputTokens: 512,
     timeoutMs: CALL_TIMEOUT_MS,
   })
-  const first = await write()
+  let first = await write()
+  if (!usesLettersOf(first, context.profile.language)) {
+    first = await write(`You wrote "${first}": that is not ${context.profile.languageName}. Write it in ${context.profile.languageName}, whatever language they write in.`)
+  }
   // Something personal may take two short sentences.
   if (replyWidth(first) <= AUTO_REPLY_MAX_WIDTH * (moment === 'opening_up' ? 1.6 : 1)) return first
   const second = await write(`You wrote "${first}": too long. Say only the one thing that matters, in under half of that.`)

@@ -11,7 +11,7 @@ import { prisma } from '@/lib/prisma'
  * While the Mac is off or asleep a reply waits until it is back (owner,
  * 2026-12-29: "맥이 꺼지거나 잠들면 대답을 켜질때까지 늦게 하는거로 하자"). Only when it
  * has been gone for `CLI_GONE_MS`, or this one reply cannot be had from the
- * CLI, does the API write it (Claude Haiku 5.5): `planCliReply`.
+ * CLI, does the API write it (GPT-6 Luna): `planCliReply`.
  * A row holds members' words and is deleted as soon as it is answered or given up.
  */
 export const CLI_WRITER_KEY = 'claude_cli_writer'

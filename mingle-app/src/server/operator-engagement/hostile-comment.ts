@@ -4,8 +4,8 @@ import { generateJson, OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
 /**
  * Whether a real person's comment is hostile, so an operator never likes it
  * (staff, 2026-11-23: a Vietnamese operator account liked
- * "我还讨厌你们越南人呢…", a comment attacking Vietnamese people). Claude Haiku
- * 5.5, one short call per comment, remembered in this process so a comment
+ * "我还讨厌你们越南人呢…", a comment attacking Vietnamese people). GPT-6
+ * Luna, one short call per comment, remembered in this process so a comment
  * is judged once per deploy. A failed call counts as hostile: a like that is
  * not given never hurts, a like on an insult does.
  */

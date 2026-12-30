@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma'
  * scheduled Claude Code task on the staff Mac (owner, 2026-12-29), every two
  * hours in the daytime. This server only steps in for what that task left:
  * while the task ran lately, a comment waits `COMMENT_GRACE_MS` past its time
- * before the server writes it (Claude Haiku 5.5), and the daily posts are left
+ * before the server writes it (GPT-6 Luna), and the daily posts are left
  * to the task. When the Mac sleeps or the task stops, the mark goes stale and
  * the server writes everything on time again.
  *

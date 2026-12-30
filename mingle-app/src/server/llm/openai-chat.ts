@@ -1,6 +1,7 @@
 /**
  * One bounded OpenAI chat call for server-side text work that is not live
- * conversation translation (profile bios, conversation titles, JSON drafts).
+ * conversation translation (profile bios, conversation titles, JSON drafts,
+ * what a photo shows).
  *
  * - Runs on the standard tier: no `service_tier`. Only live translation uses
  *   Fast mode (see `translate-texts.ts`).
@@ -27,6 +28,8 @@ export class OpenAIChatError extends Error {
 export type OpenAIChatRequest = {
   system: string
   user: string
+  /** JPEG photos the model looks at, before the text. */
+  photos?: readonly Buffer[]
   /** Defaults to `OPENAI_TEXT_MODEL`. */
   model?: string
   /** Ask for one JSON object (the system prompt must say what it holds). */
@@ -56,7 +59,15 @@ export async function openaiChat(request: OpenAIChatRequest, fetchImpl: typeof f
     model: request.model?.trim() || OPENAI_TEXT_MODEL,
     messages: [
       { role: 'system', content: request.system },
-      { role: 'user', content: request.user },
+      {
+        role: 'user',
+        content: request.photos?.length
+          ? [
+            ...request.photos.map((jpeg) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpeg.toString('base64')}` } })),
+            { type: 'text', text: request.user },
+          ]
+          : request.user,
+      },
     ],
     temperature: request.temperature ?? 0,
     reasoning_effort: 'none',

@@ -1,15 +1,14 @@
-import Anthropic from '@anthropic-ai/sdk'
 import sharp from 'sharp'
-import { OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
+import { openaiChat } from '@/server/llm/openai-chat'
 import { PERSONA_COUNTRIES } from '@/server/operators/persona-countries'
 import { isReferenceKind, referenceKindHasGender, type ReferenceGender, type ReferenceKind } from './library'
 
 /**
- * A look at an uploaded reference photo (Claude Haiku, text only): its kind
+ * A look at an uploaded reference photo (GPT-6 Luna, text only): its kind
  * and gender, a detailed description, and every axis our photo prompts pick
  * from (taxonomy.ts, photo-realism.ts, post-photo.ts), so a photo can be
  * matched to what a prompt asks for. Values are what the photo appears to
- * show, never who anyone is. Null when Claude is not set up or does not
+ * show, never who anyone is. Null when the model is not set up or does not
  * answer; staff can set kind, gender and note by hand on the page.
  */
 
@@ -23,7 +22,7 @@ export function referenceAutoTagEnabled(now: Date = new Date()): boolean {
   return now.getTime() < REFERENCE_AUTO_TAG_UNTIL_MS
 }
 
-/** The fixed choices per axis; Claude must answer one of them (else the axis is left out). */
+/** The fixed choices per axis; the model must answer one of them (else the axis is left out). */
 export const REFERENCE_AXES = {
   style: ['photo', 'anime', 'illustration', 'screenshot'],
   layout: ['single', 'photo_booth', 'collage'],
@@ -86,7 +85,7 @@ const PERSONA_COUNTRY_CODES = new Set(PERSONA_COUNTRIES.map((country) => country
 const INSTRUCTIONS = [
   'You tag one photo for a library of reference photos that an image generator will redraw (with new faces). Look carefully and answer with JSON only.',
   'First count the people who are a subject of the photo (not tiny passers-by far away). A photo-booth strip or collage that shows the same person in several panels counts that person once in peopleCount, and every figure in appearances.',
-  'kind: "thing" when nobody is a subject (food, drinks, a place or view, an object, an animal, a screen); "group" when two or more people are; "face" when one person is and their face can be seen (even partly: sunglasses, a hand, a phone in a mirror); "person" when one person is but the face cannot be seen (from behind, turned away, cropped, covered, a silhouette).',
+  'kind: "thing" when nobody is a subject (food, drinks, a place or view, an object, an animal, a screen; also when only the hand, lap or legs of the one holding or photographing it show); "group" when two or more people are; "face" when one person is and their face can be seen (even partly: sunglasses, a hand, a phone in a mirror); "person" when one person is but the face cannot be seen (from behind, turned away, cropped, covered, a silhouette).',
   'gender: "female" or "male" for that one person when kind is face or person and it is clear; else null.',
   'summary: a detailed description in English (80 to 150 words) so an artist could redraw the photo without seeing it: each person\'s apparent age, hairstyle and color, outfit and accessories, pose, gesture, expression and gaze; the objects, food or animals and their arrangement; the place and background; camera angle, distance and framing; light, colors, weather and time of day; the mood; any visible text or app interface; and for a strip or collage, how the panels are laid out.',
   'attributes, each one value from its list (leave a key out only when it cannot be told):',
@@ -183,24 +182,16 @@ export function parseClassification(text: string): ReferenceClassification | nul
 }
 
 export async function classifyReferencePhoto(bytes: Buffer, options: { timeoutMs?: number } = {}): Promise<ReferenceClassification | null> {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim()
-  if (!apiKey) return null
   try {
     const jpeg = await sharp(bytes).rotate().resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer()
-    const client = new Anthropic({ apiKey, maxRetries: 1 })
-    const message = await client.messages.create({
-      model: OPERATOR_TEXT_MODEL,
-      max_tokens: 2000,
+    return parseClassification(await openaiChat({
       system: INSTRUCTIONS,
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg.toString('base64') } },
-          { type: 'text', text: 'The photo.' },
-        ],
-      }],
-    }, { timeout: options.timeoutMs ?? 45_000 })
-    return parseClassification(message.content.map((block) => (block.type === 'text' ? block.text : '')).join(''))
+      user: 'The photo.',
+      photos: [jpeg],
+      json: true,
+      maxOutputTokens: 2000,
+      timeoutMs: options.timeoutMs ?? 45_000,
+    }))
   } catch (error) {
     console.warn('[reference-library] classify_failed', { error: error instanceof Error ? error.name : 'unknown' })
     return null

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_MODEL: 'claude-haiku-5-5', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: vi.fn() }))
+vi.mock('@/server/llm/generate-json', () => ({ OPERATOR_TEXT_MODEL: 'gpt-6-luna', resolveJsonProvider: () => 'gemini', extractJsonText: (t: string) => t, generateJson: vi.fn() }))
 
 import { threadBlocksAutoReply } from './comment'
 import { buildCommentInstructions, cleanGeneratedComment, commentLanguageFor, generateOperatorComment, pickCommentKind, resolveOperatorCommentModel, resolveRealUserReplyModel, mixesScripts, AUTHOR_REPLY_KINDS, COMMENT_KINDS, OTHER_REPLY_KINDS } from './generate'
@@ -39,12 +39,12 @@ describe('generated comments', () => {
       commenter, post: { text: '상추튀김 먹음', language: 'ko' }, existingComments: [], generate: generate as never, random: () => 0,
     })
     expect(result).toMatchObject({ text: '상추튀김 진짜 맛있죠', language: 'ko' })
-    expect(generate.mock.calls[0][0]).toMatchObject({ model: 'claude-haiku-5-5', provider: 'direct' })
+    expect(generate.mock.calls[0][0]).toMatchObject({ model: 'gpt-6-luna', provider: 'direct' })
   })
 
-  it('writes on Claude Haiku 5.5 unless overridden', () => {
-    expect(resolveOperatorCommentModel({} as NodeJS.ProcessEnv)).toBe('claude-haiku-5-5')
-    expect(resolveRealUserReplyModel({} as NodeJS.ProcessEnv)).toBe('claude-haiku-5-5')
+  it('writes on GPT-6 Luna unless overridden', () => {
+    expect(resolveOperatorCommentModel({} as NodeJS.ProcessEnv)).toBe('gpt-6-luna')
+    expect(resolveRealUserReplyModel({} as NodeJS.ProcessEnv)).toBe('gpt-6-luna')
     expect(resolveRealUserReplyModel({ OPERATOR_REAL_REPLY_MODEL: 'claude-sonnet-5-5' } as unknown as NodeJS.ProcessEnv)).toBe('claude-sonnet-5-5')
   })
 
@@ -62,7 +62,7 @@ describe('generated comments', () => {
       commenter, post: { text: '상추튀김 먹음', language: 'ko' }, existingComments: [], generate: generate as never, random: () => 0,
       replyTo: { text: '맛있겠다', language: 'ko', thread: [], asPostAuthor: true }, toRealUser: true,
     })
-    expect(generate.mock.calls[0][0]).toMatchObject({ model: 'claude-haiku-5-5', provider: 'direct' })
+    expect(generate.mock.calls[0][0]).toMatchObject({ model: 'gpt-6-luna', provider: 'direct' })
     const request = generate.mock.calls[0][0] as unknown as { instructions: string; input: { asLearner: boolean } }
     expect(request.instructions).toContain('(ko)')
     expect(request.input.asLearner).toBe(false)

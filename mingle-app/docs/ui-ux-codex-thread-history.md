@@ -7148,3 +7148,9 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - When OpenAI fails, Gemini 3.5 Flash-Lite answers (it was Claude).
   - Compared on eight made-up chat lines in six languages: median 1.1 s (Haiku 1.4 s), about the same cost per message, tone equal or more natural.
   - Not changed: texts operator accounts write while the staff Mac is away are still written by Claude Haiku on the API.
+- `2026-12-30-operator-text-on-gpt` | Owner: "운영계정 답장 말고 또 뭐가 있지? 댓글이나 그런 건가? 그것도 옮겨줘." Nothing on the HashChat server calls the Claude API any more; all of it runs on `gpt-6-luna`.
+  - Written while the staff Mac has been away for 2 hours: chat replies of operator accounts, Hamzzi, comments, replies under posts, daily posts. While the Mac is on, the Claude subscription (Opus 5.6) still writes them.
+  - Always on the server: new profiles for operator accounts, staff comments turned into the account's language, whether a comment is hostile, what a post's photo shows, tags of reference photos, the list of what a new photo must change.
+  - GPT sometimes wrote in the other person's language (a Japanese account answering in Korean, a Korean profile in Portuguese). Replies, comments and profiles without one letter of their own language are written again.
+  - Asked whether it is a bot, it said "no" at first. The rule now says that denying is wrong too; it asks back instead.
+  - The staff status page says "GPT가 대신 답하고 있어요" instead of "Haiku가…".

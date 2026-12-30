@@ -24,13 +24,14 @@ export const DEFAULT_JSON_MODEL = OPENAI_TEXT_MODEL
 
 /**
  * Every operator text (posts, comments, replies to real people, chat
- * replies, persona drafts, translations) and Hamzzi run on Claude Haiku 5.5
- * on the Anthropic API (owner, 2026-12-29; Opus 5.6 before) whenever Claude
- * Code on the staff Mac has been gone too long to write it (./cli-writer.ts for chat,
+ * replies, persona drafts), Hamzzi and what the server reads off a photo run on
+ * GPT-6 Luna on the OpenAI API (owner, 2026-12-30, the Claude credit was used up;
+ * Claude Haiku 5.5 before) whenever Claude Code on the staff Mac has been gone
+ * too long to write it (./cli-writer.ts for chat,
  * operator-automation/claude-code-writer.ts for posts and comments), never the
  * ChatGPT pool (staff decided 2026-11-22; the pool only draws photos).
  */
-export const OPERATOR_TEXT_MODEL = 'claude-haiku-5-5'
+export const OPERATOR_TEXT_MODEL = OPENAI_TEXT_MODEL
 
 /** Haiku has no server-side refusal fallback; the bigger models take `fallbacks: 'default'`. */
 export function claudeSupportsServerFallback(model: string): boolean {
