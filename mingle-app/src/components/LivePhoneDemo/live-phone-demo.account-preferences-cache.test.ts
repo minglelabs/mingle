@@ -63,6 +63,18 @@ describe('account preferences client cache', () => {
     vi.unstubAllGlobals()
   })
 
+  it('says how a room opens here: the account\'s choice, then the device\'s last one, then voice', () => {
+    const identity = { apiNamespace: 'ios/v2.2.0', userId: 'user-1', trackingUserId: 'device-1' }
+    expect(preferencesModule.readDeviceInputMode(identity)).toBe('voice')
+    localStorage.setItem('mingle_demo_input_mode', 'text')
+    expect(preferencesModule.readDeviceInputMode(identity)).toBe('text')
+    preferencesModule.writeCachedAccountPreferences(identity, { ...buildPreferences(), inputMode: 'voice' }, { pendingSync: false })
+    expect(preferencesModule.readDeviceInputMode(identity)).toBe('voice')
+    preferencesModule.writeCachedAccountPreferences(identity, buildPreferences(), { pendingSync: false })
+    localStorage.setItem('mingle_demo_input_mode', 'voice')
+    expect(preferencesModule.readDeviceInputMode(identity)).toBe('text')
+  })
+
   it('restores a pending local edit after the room component is recreated', async () => {
     const identity = {
       apiNamespace: 'ios/v2.0.0',

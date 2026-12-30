@@ -1,5 +1,6 @@
 import {
   DEFAULT_INPUT_MODE,
+  LS_KEY_INPUT_MODE,
   DEFAULT_SONIOX_ENDPOINT_MAX_DELAY_MS,
   DEFAULT_SONIOX_ENDPOINT_TUNING_STEP,
   DEFAULT_SONIOX_SILENCE_MS,
@@ -306,6 +307,21 @@ export function keepDeviceAccountPreferences(
     ...(body?.inputMode === undefined && deviceInputMode ? { inputMode: deviceInputMode } : {}),
     ...(body?.speakerEnabled === undefined && typeof device.speakerEnabled === 'boolean' ? { speakerEnabled: device.speakerEnabled } : {}),
     ...(body?.echoAllowed === undefined && typeof device.echoAllowed === 'boolean' ? { echoAllowed: device.echoAllowed } : {}),
+  }
+}
+
+/**
+ * Whether a room opens with the keyboard or with voice (Start) on this device,
+ * read the way the room itself reads it: the account's choice kept here, then
+ * the device's last one.
+ */
+export function readDeviceInputMode(identity: AccountPreferencesCacheIdentity): LivePhoneDemoInputMode {
+  const cached = readCachedAccountPreferencesSnapshot(identity, false)?.preferences.inputMode
+  if (cached) return cached
+  try {
+    return normalizeLivePhoneDemoInputMode(window.localStorage.getItem(LS_KEY_INPUT_MODE)) ?? DEFAULT_INPUT_MODE
+  } catch {
+    return DEFAULT_INPUT_MODE
   }
 }
 
