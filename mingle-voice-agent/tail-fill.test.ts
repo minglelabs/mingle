@@ -1,12 +1,30 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { shouldRequestInterimFill, unspokenRest } from './tail-fill';
+import { readStreamedAnswer, shouldRequestInterimFill, unspokenRest } from './tail-fill';
 
-test('a clause is asked for when a new mark appears after enough new words, or after a long stretch', () => {
-    assert.equal(shouldRequestInterimFill('안녕하세요 반가워요, 오늘', ''), true);
-    assert.equal(shouldRequestInterimFill('안녕', ''), false);
-    assert.equal(shouldRequestInterimFill('안녕하세요 반가워요, 오늘', '안녕하세요 반가워요, 오늘'), false);
-    assert.equal(shouldRequestInterimFill('a'.repeat(80), ''), true);
+test('the first words are asked for at once, then every ten new characters, as a phone does', () => {
+    assert.equal(shouldRequestInterimFill('안녕', ''), true);
+    assert.equal(shouldRequestInterimFill('안녕하세요', '안녕'), false);
+    assert.equal(shouldRequestInterimFill('안녕하세요 반가워요 오늘', '안녕'), true);
+    assert.equal(shouldRequestInterimFill('안녕하세요 반가워요', '안녕하세요 반가워요'), false);
+    assert.equal(shouldRequestInterimFill('  ', ''), false);
+});
+
+test("the app's streamed answer: pieces as they come, then the finished one", async () => {
+    const encoder = new TextEncoder();
+    const whole = encoder.encode([
+        JSON.stringify({ type: 'partial', translations: { en: 'Hel' } }),
+        JSON.stringify({ type: 'partial', translations: { en: 'Hello 你' } }),
+        'not json',
+        JSON.stringify({ type: 'final', status: 200, body: { translations: { en: 'Hello there' } } }),
+    ].join('\n') + '\n');
+    async function* pieces() { for (let at = 0; at < whole.length; at += 7) yield whole.slice(at, at + 7); }
+    const seen: string[] = [];
+    const answer = await readStreamedAnswer(pieces(), (translations) => seen.push(translations.en));
+    assert.deepEqual(seen, ['Hel', 'Hello 你']);
+    assert.deepEqual(answer, { status: 200, body: { translations: { en: 'Hello there' } } });
+    async function* cut() { yield encoder.encode(JSON.stringify({ type: 'partial', translations: { en: 'Hel' } })); }
+    assert.equal(await readStreamedAnswer(cut(), () => undefined), null);
 });
 
 test('the final reads aloud only what the clauses did not', () => {

@@ -5,6 +5,7 @@ import type { DeletedMessageContent } from '@/lib/deleted-message-content';
 import { normalizeVoiceCallMessage, type VoiceCallMessage } from '@/lib/voice-call-message';
 import { voiceTalkNoticesSinceJoining, type VoiceTalkNotice } from '@/lib/voice-talk-notice';
 import { readVoiceTalkNotices } from '@/server/voice/voice-talk-presence';
+import { readOperatorsInRoyceRoom, type OperatorInRoom } from '@/server/voice/royce-room-operator';
 import { normalizeVoiceMessage, type VoiceMessage } from '@/lib/voice-message';
 import { normalizeHashRushMessage, type HashRushMessage } from '@/lib/hash-rush-message';
 import { readVoiceCaptionTag } from '@/lib/voice-caption';
@@ -2704,6 +2705,16 @@ export type ConversationReadReceiptMember = {
   lastReadAtMs: number | null;
 };
 
+/**
+ * The operator accounts shown listening in Royce's own voice room right now
+ * (server/voice/royce-room-operator.ts): nobody's membership, but people of the
+ * room to everyone who looks at it. Empty for every other room.
+ */
+async function listShownRoomListeners(conversationId: string): Promise<OperatorInRoom[]> {
+  const { roomId } = await readRoyceRoomIds().catch(() => ({ roomId: null }));
+  return roomId === conversationId ? readOperatorsInRoyceRoom() : [];
+}
+
 // Per-member read cursors for the room's per-message "N unread" badge. Only
 // active members count: someone who left no longer owes the room a read.
 // Membership-gated like the other per-conversation reads (null → 404).
@@ -2726,13 +2737,20 @@ export async function listConversationReadReceipts(args: {
     },
   });
   if (!record) return null;
+  const memberUserIds = new Set(record.members.map((member) => member.userId));
+  // An operator account shown listening in Royce's room is one of the people
+  // there: it has not read what is written while it sits there (owner, 2026-12-30).
+  const shownListeners = (await listShownRoomListeners(args.conversationId)).filter((person) => !memberUserIds.has(person.userId));
   return {
     sessionKey: record.sessionKey,
-    members: record.members.map((member) => ({
-      userId: member.userId,
-      joinedAtMs: member.joinedAt.getTime(),
-      lastReadAtMs: member.lastReadAt ? member.lastReadAt.getTime() : null,
-    })),
+    members: [
+      ...record.members.map((member) => ({
+        userId: member.userId,
+        joinedAtMs: member.joinedAt.getTime(),
+        lastReadAtMs: member.lastReadAt ? member.lastReadAt.getTime() : null,
+      })),
+      ...shownListeners.map((person) => ({ userId: person.userId, joinedAtMs: person.sinceMs, lastReadAtMs: null })),
+    ],
   };
 }
 
@@ -2786,10 +2804,11 @@ export async function listConversationMembersForUser(args: {
   }
 
   const pendingInviteeUserIds = conversationRecord.pendingInviteeUserIds ?? [];
-  const [membersByChannelId, pendingInviteeProfileById, blockedUserIds] = await Promise.all([
+  const [membersByChannelId, pendingInviteeProfileById, blockedUserIds, shownListeners] = await Promise.all([
     listChannelMembersByChannelId([conversationRecord.id]),
     listPendingInviteeProfilesByUserIds(pendingInviteeUserIds),
     listUserIdsBlockedWith(args.userId),
+    listShownRoomListeners(conversationRecord.id),
   ]);
   const members = membersByChannelId.get(conversationRecord.id) ?? [];
   const pendingInviteeProfiles = pendingInviteeUserIds
@@ -2845,7 +2864,26 @@ export async function listConversationMembersForUser(args: {
     ...identityBadgeFlags(profile),
   }));
 
-  return [...realMemberSummaries, ...pendingMemberSummaries];
+  // Owner, 2026-12-30: "운영계정은 참여자 목록에 왜 안떠?" They listen without being
+  // members of the room, so the list of its members left them out.
+  const listed = new Set([...realMemberSummaries, ...pendingMemberSummaries].map((member) => member.userId));
+  const shownListenerSummaries = shownListeners.filter((person) => !listed.has(person.userId)).map((person) => ({
+    userId: person.userId,
+    name: person.name,
+    handle: person.handle,
+    image: person.image,
+    imageCropScale: null,
+    imageCropX: null,
+    imageCropY: null,
+    // Not part of the room's languages: they say and write nothing.
+    selectedLanguages: [],
+    nationality: person.languages[0] ?? null,
+    nationalityCountry: person.country ?? null,
+    primaryLanguages: person.languages,
+    blocked: false,
+  }));
+
+  return [...realMemberSummaries, ...pendingMemberSummaries, ...shownListenerSummaries];
 }
 
 // Adds people to an ALREADY-CREATED room — the missing counterpart to

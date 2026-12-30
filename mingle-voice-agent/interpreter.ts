@@ -38,6 +38,8 @@ const OTHERS_QUIET_MS = 1_200;
 const ECHO_DECIDE_MS = 1_500;
 const RECENT_TURNS = 4;
 const PARTIAL_THROTTLE_MS = 150;
+// A streamed translation is sent on at most this often (each piece holds all so far).
+const TRANSLATION_THROTTLE_MS = 100;
 const IDLE_LEAVE_MS = 30_000;
 export const CAPTION_TOPIC = 'interpreter';
 export const LANE_TRACK_PREFIX = 'tr:';
@@ -88,14 +90,23 @@ type Line = {
     id: string;
     tail: TailState;
     lastRequestedText: string;
+    /** What has been heard of it so far, and its language: asked for next. */
+    heard: { text: string; lang: string };
     inflight: Promise<void> | null;
     /** Per language, the translation already queued to be read aloud. */
     spoken: Record<string, string>;
     /** Per language, what readers were last sent. */
     shown: Record<string, string>;
-    /** The line is finished: an interim answer still on its way is not used. */
+    lastShownAt: number;
+    /** The line is finished: an interim answer still on its way is only shown, until the final one is in. */
     finished?: boolean;
+    /** The final translation is in: nothing older is shown over it. */
+    settled?: boolean;
 };
+
+function newLine(id: string): Line {
+    return { id, tail: { translatedSource: '', translations: {} }, lastRequestedText: '', heard: { text: '', lang: '' }, inflight: null, spoken: {}, shown: {}, lastShownAt: 0 };
+}
 
 export type InterpreterStats ={ segments: number; interpreted: number; echoSuppressed: number; errors: number };
 
@@ -434,22 +445,32 @@ export class Interpreter {
         return [...langs];
     }
 
-    // While the line is said: ask for the next clause when a phone would (a new
-    // punctuation mark, or a long stretch of new words), one request at a time.
+    // While the line is said: translated as a phone does its own speech. The
+    // first words are asked for at once, then every few new characters, one
+    // request at a time (what was heard meanwhile is asked for as soon as the
+    // answer is in). Each answer is shown as it is written; only its finished
+    // sentences are fixed and read aloud.
     private maybeFillLine(speaker: Speaker, text: string, sourceLang: string): void {
         if (!appReportsEnabled() || !speaker.lineId || !this.hasReaders(speaker)) return;
-        if (!speaker.line || speaker.line.id !== speaker.lineId) {
-            speaker.line = { id: speaker.lineId, tail: { translatedSource: '', translations: {} }, lastRequestedText: '', inflight: null, spoken: {}, shown: {} };
-        }
+        if (!speaker.line || speaker.line.id !== speaker.lineId) speaker.line = newLine(speaker.lineId);
         const line = speaker.line;
+        line.heard = { text, lang: sourceLang };
         if (line.inflight || !shouldRequestInterimFill(text, line.lastRequestedText)) return;
         const previousState = this.previousStateOf(line, sourceLang);
         line.lastRequestedText = text;
-        line.inflight = requestTranslate({ room: this.roomName, ...this.contextFor(speaker, line), ...this.readerHint(speaker, sourceLang), text, sourceLanguage: sourceLang, isFinal: false, ...(previousState ? { currentTurnPreviousState: previousState } : {}) })
+        line.inflight = requestTranslate(
+            { room: this.roomName, ...this.contextFor(speaker, line), ...this.readerHint(speaker, sourceLang), text, sourceLanguage: sourceLang, isFinal: false, ...(previousState ? { currentTurnPreviousState: previousState } : {}) },
+            (translations) => {
+                if (line.settled || Date.now() - line.lastShownAt < TRANSLATION_THROTTLE_MS) return;
+                line.lastShownAt = Date.now();
+                this.showTranslations(line, translations);
+            },
+        )
             .then((reply) => {
-                if (!reply?.tailFill || line.finished) return;
+                if (!reply || line.settled) return;
+                this.showTranslations(line, reply.translations, reply.provider);
+                if (!reply.tailFill || line.finished) return;
                 line.tail = reply.tailFill;
-                this.showTranslations(line, reply.tailFill.translations, reply.provider);
                 for (const lang of this.spokenLanguages(speaker, sourceLang)) {
                     const piece = (reply.tailFill.contextTranslations[lang] || '').trim();
                     if (!piece) continue;
@@ -457,7 +478,10 @@ export class Interpreter {
                     this.speak(line.id, lang, piece);
                 }
             })
-            .finally(() => { line.inflight = null; });
+            .finally(() => {
+                line.inflight = null;
+                if (!line.finished && speaker.line === line) this.maybeFillLine(speaker, line.heard.text, line.heard.lang);
+            });
     }
 
     /** The context a phone sends with an interim request: its tail (or the previous line's last piece), recent lines, model. */
@@ -493,9 +517,7 @@ export class Interpreter {
         const id = speaker.lineId ?? newLineId(this.roomName);
         const said = { text: segment.text, startAt: segment.speechStartAt, endAt: segment.speechEndAt };
         speaker.live = null;
-        const line: Line = speaker.line && speaker.line.id === id
-            ? speaker.line
-            : { id, tail: { translatedSource: '', translations: {} }, lastRequestedText: '', inflight: null, spoken: {}, shown: {} };
+        const line: Line = speaker.line && speaker.line.id === id ? speaker.line : newLine(id);
         speaker.lineId = null;
         speaker.line = null;
         speaker.waiting.push(said);
@@ -568,6 +590,7 @@ export class Interpreter {
                 ...this.readerHint(speaker, sourceLang),
             });
             const translations = reply ? reply.translations : await this.translateDirect(segment, sourceLang, recentTurns);
+            line.settled = true;
             this.showTranslations(line, translations, reply?.provider);
             // The rest after the clauses already read aloud.
             for (const lang of this.spokenLanguages(speaker, sourceLang)) {

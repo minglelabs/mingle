@@ -55,6 +55,8 @@ export async function postVoiceTranslateResponse(request: NextRequest) {
       sourceLanguage,
       targetLanguages,
       isFinal: body.isFinal === true,
+      // A line still being said is streamed, as on a phone: shown as it is written.
+      ...(body.stream === true && body.isFinal !== true ? { stream: true } : {}),
       ...(body.bubbleTail ? { bubbleTail: body.bubbleTail } : {}),
       // The context a phone sends with its own speech, so the prompt is the same.
       ...(body.currentTurnPreviousState ? { currentTurnPreviousState: body.currentTurnPreviousState } : {}),
@@ -71,6 +73,9 @@ export async function postVoiceTranslateResponse(request: NextRequest) {
     }),
   });
   const response = await handleTranslateFinalizeV1(forwarded);
+  if ((response.headers.get("content-type") || "").includes("application/x-ndjson")) {
+    return new NextResponse(response.body, { status: response.status, headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store, no-transform" } });
+  }
   const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
   return NextResponse.json({ ...payload, targetLanguages }, { status: response.status });
 }

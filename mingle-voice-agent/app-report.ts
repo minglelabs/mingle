@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { readStreamedAnswer } from './tail-fill';
 
 // What the interpreter tells the mingle app (its internal API, header
 // x-voice-internal-secret). Without APP_INTERNAL_URL and VOICE_INTERNAL_SECRET
@@ -80,7 +81,8 @@ export type TranslateReply = {
 /**
  * POST /api/internal/voice/translate: the room's own translation (the request
  * a phone sends for its speech), into all of the room's languages. Null when
- * the app could not be asked.
+ * the app could not be asked. With `onPartial` (a line still being said) the
+ * answer is streamed: the translations so far come as the model writes them.
  */
 export async function requestTranslate(input: {
     room: string;
@@ -94,20 +96,30 @@ export async function requestTranslate(input: {
     translationModel?: string;
     /** For a room the app has no call for (a Hash Seoul talk): the languages its readers read in. */
     readerLanguages?: string[];
-}): Promise<TranslateReply | null> {
+}, onPartial?: (translations: Record<string, string>) => void): Promise<TranslateReply | null> {
     if (!appReportsEnabled()) return null;
     try {
         const response = await fetch(`${APP_INTERNAL_URL}/api/internal/voice/translate`, {
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-voice-internal-secret': VOICE_INTERNAL_SECRET },
-            body: JSON.stringify(input),
+            body: JSON.stringify(onPartial && !input.isFinal ? { ...input, stream: true } : input),
             signal: AbortSignal.timeout(input.isFinal ? 15_000 : 8_000),
         });
         if (!response.ok) {
             console.warn(`[app] /api/internal/voice/translate -> HTTP ${response.status}`);
             return null;
         }
-        const data = await response.json() as Partial<TranslateReply>;
+        let data: Partial<TranslateReply>;
+        if (onPartial && response.body && (response.headers.get('content-type') || '').includes('application/x-ndjson')) {
+            const answer = await readStreamedAnswer(response.body as unknown as AsyncIterable<Uint8Array>, onPartial);
+            if (!answer || answer.status < 200 || answer.status >= 300) {
+                console.warn(`[app] /api/internal/voice/translate -> stream ${answer ? `HTTP ${answer.status}` : 'broke off'}`);
+                return null;
+            }
+            data = answer.body as Partial<TranslateReply>;
+        } else {
+            data = await response.json() as Partial<TranslateReply>;
+        }
         return {
             translations: data.translations && typeof data.translations === 'object' ? data.translations : {},
             ...(data.tailFill ? { tailFill: data.tailFill } : {}),
