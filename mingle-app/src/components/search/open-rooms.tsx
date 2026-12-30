@@ -83,6 +83,8 @@ export default function OpenRooms({
   currentRoom,
   liveHeading,
   voiceRooms,
+  invitedRoomId,
+  onInvitedRoomTaken,
 }: {
   locale: string;
   /**
@@ -111,6 +113,9 @@ export default function OpenRooms({
   onOpenRoom: (conversationId: string) => void;
   /** How many rooms are shown, once known (search results hide "no results" when a room matched). */
   onCountChange?: (count: number) => void;
+  /** Somebody invited the viewer to this room: go in and open it. */
+  invitedRoomId?: string | null;
+  onInvitedRoomTaken?: () => void;
 }) {
   const copy = useCopy(locale);
   const searching = Boolean(query.trim());
@@ -193,7 +198,7 @@ export default function OpenRooms({
   }, [error]);
 
   /** Joins and opens. Returns the error code when the join was refused. */
-  const join = useCallback(async (room: OpenRoomCard, password?: string): Promise<string | null> => {
+  const join = useCallback(async (room: Pick<OpenRoomCard, "id">, password?: string): Promise<string | null> => {
     try {
       const response = await fetch(buildClientApiPath(`/conversations/${encodeURIComponent(room.id)}/public-join`), {
         method: "POST",
@@ -210,6 +215,20 @@ export default function OpenRooms({
       return "failed";
     }
   }, [onOpenRoom]);
+
+  const takenInvitationRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!invitedRoomId) {
+      takenInvitationRef.current = null;
+      return;
+    }
+    if (takenInvitationRef.current === invitedRoomId) return;
+    takenInvitationRef.current = invitedRoomId;
+    onInvitedRoomTaken?.();
+    void join({ id: invitedRoomId }).then((failure) => {
+      if (failure && aliveRef.current) setError(openRoomJoinErrorText(failure, copy));
+    });
+  }, [copy, invitedRoomId, join, onInvitedRoomTaken]);
 
   const enter = useCallback(async (room: OpenRoomCard) => {
     if (room.isMember) {

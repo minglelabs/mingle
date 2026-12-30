@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { beganOver, echoShare, findEchoOf, mayBeEcho, noteSound, waitsForWords } from './echo-guard';
+import { echoShare, findEchoOf, mayBeEcho, noteSound, provesEcho, waitsForWords } from './echo-guard';
 
 const heard = [{ text: '저는 어제 친구랑 같이 영화를 보고 저녁도 먹었어요.', startAt: 10_000, endAt: 13_900 }];
 
@@ -60,10 +60,13 @@ test('a piece of a longer line is its echo, letter for letter', () => {
     assert.ok(findEchoOf({ text: '영화를', startAt: 11_800, endAt: 12_200 }, heard));
 });
 
-test('sound is kept in stretches, and one begun over another voice is told apart', () => {
+test('sound is kept in stretches', () => {
     const sounds: { startAt: number; endAt: number }[] = [];
     for (const at of [0, 20, 300, 1_500, 1_520]) noteSound(sounds, at);
     assert.deepEqual(sounds, [{ startAt: 0, endAt: 300 }, { startAt: 1_500, endAt: 1_520 }]);
-    assert.equal(beganOver({ startAt: 350 }, sounds.slice(0, 1)), true);
-    assert.equal(beganOver({ startAt: 0 }, [{ startAt: 350, endAt: 900 }]), false);
+});
+
+test('a word everybody says does not make a phone one that echoes', () => {
+    assert.equal(provesEcho('네네네'), false);
+    assert.equal(provesEcho('영화를 보고 저녁도'), true);
 });

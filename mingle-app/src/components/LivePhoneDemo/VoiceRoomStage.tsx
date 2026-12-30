@@ -1,10 +1,11 @@
 'use client'
 
-import { ArrowDown, ArrowUp, BellRing, ChevronUp, Clock, Crown, Hand, Headphones, Languages, Loader2, Mic, MicOff, PhoneOff, Plus, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, BellRing, ChevronUp, Crown, Hand, Headphones, Languages, Loader2, Mic, MicOff, PhoneOff, Plus, Volume2, VolumeX } from 'lucide-react'
 import type { ReactNode } from 'react'
 import FlagEmoji from '@/components/flag-emoji'
 import { countryFlagEmoji } from '@/lib/nationality'
 import LiveBars from '@/components/live-bars'
+import VoiceListenerItem, { SmallFaceFlag, type VoiceListener } from './VoiceListenerItem'
 
 /**
  * The voice room screen's stage (owner, 2026-11-25): what an open room shows
@@ -31,11 +32,11 @@ export type VoiceRoomSeat = {
   micOn: boolean
 }
 
-export type VoiceRoomListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; invited?: boolean; inviteResult?: 'declined' | 'missed'; away?: boolean }
-export type VoiceRoomBystander = { id: string; name: string | null; image: string | null; viewing: boolean }
+export type VoiceRoomListener = VoiceListener
+export type VoiceRoomBystander = { id: string; name: string | null; image: string | null; country?: string | null; viewing: boolean }
 
 export type VoiceRoomStageLabels = {
-  /** The line next to the live dot, e.g. "Voice talk · 3". */
+  /** The line next to the live dot, e.g. "Stage · 2/8". */
   status: string
   join: string
   host: string
@@ -51,6 +52,7 @@ export type VoiceRoomStageLabels = {
   audience: string
   quiet: string
   toStage: string
+  inviteShort: string
   /** A listener the host invited, who has not answered yet. */
   invited: string
   offStage: string
@@ -104,6 +106,8 @@ export type VoiceRoomStageProps = {
   onStepDown: () => void
   onStepUp: () => void
   onOpenProfile?: (userId: string) => void
+  /** The friend picker, behind an empty seat. */
+  onInviteFriends?: () => void
   onToggleFold: () => void
 }
 
@@ -170,9 +174,11 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
   const slotCount = voiceRoomSlotCount(slots.length, props.seatCount)
   while (slots.length < slotCount) slots.push(null)
   const audienceCount = listeners.length + bystanders.length
-  // An empty seat is a way in: join the voice talk, or (a listener) ask for the stage.
+  // An empty seat is a way in: join the voice talk, and from inside it invite a
+  // friend, the same screen as the menu's invite button (owner, 2026-12-30).
   const emptySeatAction = !props.joined
     ? props.onJoin
+    : props.onInviteFriends ? props.onInviteFriends
     : props.stageEnabled && props.myRole === 'listener' && props.stageOpen ? props.onStepUp
     : props.stageEnabled && props.myRole === 'listener' && !props.myHandRaised ? props.onToggleHand : null
 
@@ -318,38 +324,25 @@ export default function VoiceRoomStage(props: VoiceRoomStageProps) {
 
           {/* The people who only listen, then everyone else in the room: one row that scrolls sideways. */}
           {audienceCount > 0 ? (
-            <div data-qa="voice-room-audience" className="flex items-center gap-2 overflow-x-auto px-4 pb-1 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {listeners.map((listener) => {
-                const canInvite = props.isHost && !listener.away
-                const face = (
-                  <span className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center">
-                    <Face image={listener.image} name={listener.name} className="h-9 w-9 text-[0.75rem]" />
-                    {listener.handRaised ? (
-                      <span data-qa="voice-room-hand" className="absolute -right-1 -top-1 inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-amber-400 text-white ring-2 ring-white">
-                        <Hand size={10} strokeWidth={2.6} />
-                      </span>
-                    ) : null}
-                    {canInvite ? (
-                      <span aria-hidden="true" data-invited={listener.invited ? '1' : '0'} data-invite-result={listener.inviteResult} className={`absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-white ring-2 ring-white ${listener.inviteResult ? 'bg-rose-500' : listener.invited ? 'bg-slate-400' : 'bg-emerald-500'}`}>
-                        {listener.inviteResult ? <X size={9} strokeWidth={3} /> : listener.invited ? <Clock size={9} strokeWidth={3} /> : <ArrowUp size={9} strokeWidth={3} />}
-                      </span>
-                    ) : null}
-                  </span>
-                )
-                return canInvite ? (
-                  <button key={listener.userId} type="button" data-qa="voice-room-invite" aria-label={`${listener.invited ? labels.invited : labels.toStage}: ${listener.name || ''}`} title={listener.invited ? labels.invited : labels.toStage} disabled={props.busy} onClick={() => props.onInvite(listener.userId)} className="shrink-0 disabled:opacity-50">
-                    {face}
-                  </button>
-                ) : (
-                  <button key={listener.userId} type="button" data-qa="voice-room-listener" aria-label={listener.name || labels.audience} onClick={() => { if (listener.userId !== viewerUserId) props.onOpenProfile?.(listener.userId) }} className="shrink-0">
-                    {face}
-                  </button>
-                )
-              })}
+            <div data-qa="voice-room-audience" className="flex items-start gap-3 overflow-x-auto px-4 pb-1 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {listeners.map((listener) => (
+                <VoiceListenerItem
+                  key={listener.userId}
+                  qa="voice-room"
+                  listener={listener}
+                  isMe={listener.userId === viewerUserId}
+                  isHost={props.isHost}
+                  busy={props.busy}
+                  labels={{ listening: labels.audience, toStage: labels.toStage, invited: labels.invited, inviteShort: labels.inviteShort, hand: labels.hand }}
+                  onInvite={props.onInvite}
+                  onOpenProfile={props.onOpenProfile}
+                />
+              ))}
               {bystanders.map((member) => (
-                <span key={member.id} data-qa="voice-room-bystander" title={member.name || undefined} className={`shrink-0 transition-opacity duration-300 ${member.viewing ? '' : 'opacity-40'}`}>
-                  <Face image={member.image} name={member.name} className="h-7 w-7 text-[0.62rem]" />
-                </span>
+                <button key={member.id} type="button" data-qa="voice-room-bystander" aria-label={member.name || labels.audience} disabled={!props.onOpenProfile || member.id === viewerUserId} onClick={() => props.onOpenProfile?.(member.id)} className={`relative shrink-0 rounded-full transition-opacity duration-300 ${member.viewing ? '' : 'opacity-40'}`}>
+                  <Face image={member.image} name={member.name} className="h-8 w-8 text-[0.68rem]" />
+                  <SmallFaceFlag country={member.country} />
+                </button>
               ))}
             </div>
           ) : null}

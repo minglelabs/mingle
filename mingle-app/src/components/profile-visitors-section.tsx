@@ -4,6 +4,7 @@ import { Eye, Loader2, Lock, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useReaderNames } from "@/lib/reader-names";
 import HashSeedIcon from "@/components/coins/hash-seed-icon";
 import { fillCoins, resolvePeopleSafetyCopy } from "@/i18n/people-safety-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
@@ -99,6 +100,7 @@ function VisitorHintDetail({ hints, locale }: { hints?: VisitorHints; locale: st
  * Each visitor is blurred until paid for (see @/server/profile-visitors).
  */
 export default function ProfileVisitorsSection({ locale }: { locale: string }) {
+  const readerNameOf = useReaderNames(locale);
   const router = useRouter();
   const copy = useMemo(() => resolvePeopleSafetyCopy(locale), [locale]);
   const [visitors, setVisitors] = useState<Visitor[] | null>(null);
@@ -187,7 +189,7 @@ export default function ProfileVisitorsSection({ locale }: { locale: string }) {
                         <span className="flex h-full w-full items-center justify-center text-gray-400"><UserRound size={26} aria-hidden="true" /></span>
                       )}
                     </span>
-                    <span className="w-full truncate text-center text-[11px] font-semibold text-slate-700">{visitor.user.name || visitor.user.handle}</span>
+                    <span className="w-full truncate text-center text-[11px] font-semibold text-slate-700">{readerNameOf(visitor.user.id, visitor.user.name) || visitor.user.handle}</span>
                   </button>
                 ) : (
                   <button

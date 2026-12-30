@@ -1000,6 +1000,8 @@ type ConversationHydrationLeaveNoticePayload = {
   name?: string | null
   handle?: string | null
   leftAtMs?: number
+  image?: string
+  nationalityCountry?: string
   isOfficial?: boolean
   isOperator?: boolean
 }
@@ -1043,6 +1045,9 @@ export type ConversationLeaveNotice = {
   name: string | null
   handle: string | null
   leftAtMs: number
+  image?: string
+  /** 국적 for the flag on the photo. */
+  nationalityCountry?: string
   // Badge flags of the member who left, only when true — the notice names
   // them, so an operator's name is rendered with its label.
   isOfficial?: true
@@ -1064,6 +1069,8 @@ export function normalizeConversationHydrationLeaveNotices(rawNotices: unknown):
       name: typeof record.name === 'string' ? record.name : null,
       handle: typeof record.handle === 'string' ? record.handle : null,
       leftAtMs: Math.floor(leftAtMs),
+      ...(typeof record.image === 'string' && record.image ? { image: record.image } : {}),
+      ...(typeof record.nationalityCountry === 'string' && record.nationalityCountry ? { nationalityCountry: record.nationalityCountry } : {}),
       ...readAccountBadgeFlags(record as Record<string, unknown>),
     })
   }

@@ -1,46 +1,61 @@
-// When to ask for the next clause of a line being said: the same rule as a
+// When to ask for the next piece of a line being said: the same rule as a
 // phone's own speech (mingle-app `src/lib/bubble-tail.ts`,
-// `shouldRequestInterimFill`), copied here because this service is built on
-// its own. Keep the two in step.
+// `shouldRequestInterimFill`, and `shouldTriggerPartialTranslate` for the
+// first words), copied here because this service is built on its own. Keep the
+// two in step: this copy once stayed on an older, rarer rule, and a voice
+// talk's translation then came only after each sentence was over (2026-12-30).
 
-const CUT_CANDIDATE = /[.,!?;:…。、，！？；：،؛؟।]/g;
-const SENTENCE_END = /[.!?…。！？؟।]$/;
-const DENSE_SCRIPT_CHAR = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Myanmar}\p{Script=Khmer}]/gu;
-const LETTER = /\p{L}/gu;
+/** New characters (spaces included) that trigger the next interim request. */
+export const INTERIM_FILL_STEP_CHARS = 10;
 
-export const INTERIM_FILL_FALLBACK_CHARS_DENSE = 40;
-export const INTERIM_FILL_FALLBACK_CHARS_DEFAULT = 80;
-const INTERIM_FILL_MIN_CHARS_DIVISOR = 4;
-
-export function countInterimCutCandidates(text: string): number {
-    const trimmed = (text || '').trim();
-    let count = 0;
-    for (const match of trimmed.matchAll(CUT_CANDIDATE)) {
-        const index = match.index ?? 0;
-        const before = trimmed[index - 1] || '';
-        const after = trimmed[index + 1] || '';
-        if (/\d/.test(before) && /\d/.test(after)) continue;
-        if (index < trimmed.length - 1 || SENTENCE_END.test(trimmed)) count += 1;
-    }
-    return count;
-}
-
-export function resolveInterimFillFallbackChars(text: string): number {
-    const total = (text.match(LETTER) || []).length;
-    if (total === 0) return INTERIM_FILL_FALLBACK_CHARS_DEFAULT;
-    const dense = (text.match(DENSE_SCRIPT_CHAR) || []).length;
-    return dense * 2 >= total ? INTERIM_FILL_FALLBACK_CHARS_DENSE : INTERIM_FILL_FALLBACK_CHARS_DEFAULT;
-}
-
+/** The first words are asked for at once, then every few new characters. */
 export function shouldRequestInterimFill(currentText: string, lastRequestedText: string): boolean {
     const current = (currentText || '').trim();
     const last = (lastRequestedText || '').trim();
     if (!current || current === last) return false;
-    const grown = current.length - last.length;
-    const fallbackChars = resolveInterimFillFallbackChars(current);
-    const minChars = fallbackChars / INTERIM_FILL_MIN_CHARS_DIVISOR;
-    if (grown >= minChars && countInterimCutCandidates(current) > countInterimCutCandidates(last)) return true;
-    return grown >= fallbackChars;
+    if (!last) return true;
+    return current.length - last.length >= INTERIM_FILL_STEP_CHARS;
+}
+
+// ===== The app's streamed answer (translate-finalize-handler, NDJSON) =====
+// `partial` lines carry the translations so far, the `final` line the status
+// and the body a plain JSON answer would have.
+
+export type StreamedAnswer = { status: number; body: Record<string, unknown> };
+
+/** Reads one line; the finished answer when this line is it. */
+export function readStreamedLine(line: string, onPartial: (translations: Record<string, string>) => void): StreamedAnswer | null {
+    if (!line.trim()) return null;
+    let parsed: Record<string, unknown>;
+    try {
+        parsed = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+        return null;
+    }
+    const record = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {});
+    if (parsed.type === 'partial') {
+        const translations = Object.fromEntries(Object.entries(record(parsed.translations))
+            .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && !!entry[1]));
+        if (Object.keys(translations).length > 0) onPartial(translations);
+        return null;
+    }
+    if (parsed.type !== 'final') return null;
+    return { status: typeof parsed.status === 'number' ? parsed.status : 500, body: record(parsed.body) };
+}
+
+/** Null when the answer broke off before it was finished. */
+export async function readStreamedAnswer(chunks: AsyncIterable<Uint8Array>, onPartial: (translations: Record<string, string>) => void): Promise<StreamedAnswer | null> {
+    const decoder = new TextDecoder();
+    let answer: StreamedAnswer | null = null;
+    let buffer = '';
+    for await (const chunk of chunks) {
+        buffer += decoder.decode(chunk, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) answer = readStreamedLine(line, onPartial) ?? answer;
+    }
+    buffer += decoder.decode();
+    return readStreamedLine(buffer, onPartial) ?? answer;
 }
 
 /**

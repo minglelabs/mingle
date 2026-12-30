@@ -15,7 +15,7 @@ const noop = () => undefined
 const labels: VoiceRoomStageProps['labels'] = {
   status: '보이스톡 3명', join: '보이스룸 참여하기', host: '방장', me: '나', emptySeat: '빈 자리', micMuted: '마이크 꺼짐',
   mic: '마이크', hand: '손들기', lowerHand: '손 내리기', interpret: '통역', listen: '듣기', leave: '나가기', audience: '듣는 사람 2',
-  quiet: '아직 아무도 없어요', toStage: '무대로 초대하기', invited: '초대했어요', offStage: '무대에서 내리기', stepDown: '무대에서 내려가기', stepUp: '무대 올라가기', fold: '접기', open: '펼치기',
+  quiet: '아직 아무도 없어요', toStage: '스테이지로 초대하기', inviteShort: '초대', invited: '초대했어요', offStage: '스테이지에서 내리기', stepDown: '무대에서 내려가기', stepUp: '무대 올라가기', fold: '접기', open: '펼치기',
 }
 const seat = (id: string, more: Partial<VoiceRoomStageProps['seats'][number]> = {}) => ({
   key: id, userId: id, name: id, isLocal: false, isSpeaking: false, image: null, lang: 'ko', micOn: true, ...more,
@@ -66,7 +66,7 @@ describe('the voice room stage', () => {
 
   it('shows the host who said no, and who wants to come up with the button for it', () => {
     const html = render({ isHost: true, viewerUserId: 'host', note: 'Ken님이 초대를 거절했어요', noteQuiet: true, listeners: [{ userId: 'l1', name: 'Ken', image: null, handRaised: false, inviteResult: 'declined' }],
-      handRequest: { userId: 'l2', text: 'Ana님이 무대에 올라오고 싶어 해요', accept: '올리기' } })
+      handRequest: { userId: 'l2', text: 'Ana님이 스테이지에 올라오고 싶어 해요', accept: '올리기' } })
     expect(html).toContain('data-invite-result="declined"')
     expect(html).toContain('Ken님이 초대를 거절했어요')
     expect(html).toContain('data-qa="voice-room-hand-accept"')
@@ -77,7 +77,25 @@ describe('the voice room stage', () => {
     const waiting = render({ isHost: true, viewerUserId: 'host', listeners: [{ userId: 'l1', name: 'Ken', image: null, handRaised: false, invited: true }] })
     expect(waiting).toContain('data-invited="1"')
     expect(waiting).toContain('aria-label="초대했어요: Ken"')
-    expect(render({ isHost: true, viewerUserId: 'host' })).toContain('aria-label="무대로 초대하기: Ken"')
+    expect(render({ isHost: true, viewerUserId: 'host' })).toContain('aria-label="스테이지로 초대하기: Ken"')
+  })
+
+  // Owner, 2026-12-30: "작은 프로필 누르면 프로필 볼수있게 하고 스테이지 초대는 좀 다르게".
+  it('opens the profile from every small face, and has the invitation on a button of its own', () => {
+    const listeners = [{ userId: 'l1', name: 'Ken', image: null, handRaised: false, country: 'JP' }, { userId: 'op', name: 'Ava', image: null, handRaised: false, away: true }]
+    const host = render({ isHost: true, viewerUserId: 'host', listeners, onOpenProfile: noop })
+    expect(count(host, 'data-qa="voice-room-listener"')).toBe(2)
+    expect(host).toMatch(/data-qa="voice-room-listener" aria-label="Ken" class/)
+    // Nobody to invite where the account is only shown.
+    expect(count(host, 'data-qa="voice-room-invite"')).toBe(1)
+    expect(host).toContain('>초대</span>')
+    // The flag of the one whose country is known.
+    expect(count(host, 'data-qa="voice-listener-flag"')).toBe(1)
+    const guest = render({ listeners, onOpenProfile: noop })
+    expect(guest).not.toContain('data-qa="voice-room-invite"')
+    expect(guest).toMatch(/data-qa="voice-room-listener" aria-label="Ken" class/)
+    // My own face opens nothing.
+    expect(render({ viewerUserId: 'l1', listeners, onOpenProfile: noop })).toMatch(/data-qa="voice-room-listener" aria-label="Ken" disabled/)
   })
 
   it('lets a listener raise a hand instead of the mic, and the host move people', () => {
@@ -112,7 +130,7 @@ describe('the voice room stage', () => {
     expect(room).toContain("variant={isDuoCall ? 'duo' : isVoiceRoom ? 'room' : 'panel'}")
     expect(room).toContain("setVoiceRoomId(body.isVoiceRoom === true ? conversationId : null)")
     // Under the video being watched together too, when there is one.
-    expect(room).toContain('const roomTopHeightPx = voiceRoomStageHeightPx + watchHeightPx')
+    expect(room).toContain('const roomTopHeightPx = useHeldRoomTopHeight(voiceRoomStageHeightPx, isDuoCall) + watchHeightPx')
     expect(room).toContain('? `${roomTopHeightPx + 10}px`')
     expect(read('src/components/LivePhoneDemo/VoiceTalkPanel.tsx')).toContain('<VoiceRoomStage')
     for (const locale of PRIMARY_UI_LOCALES) {

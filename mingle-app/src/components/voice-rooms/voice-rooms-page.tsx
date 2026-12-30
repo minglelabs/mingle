@@ -16,6 +16,7 @@ import { pushRoomOverVoiceTab } from "@/lib/direct-conversation-navigation";
 import { useLiveRoomBubble } from "@/lib/live-room-bubble";
 import { markVoiceRoomEntry } from "@/lib/voice-room-entry";
 import { buildNativeAwareTabPath } from "@/lib/tab-navigation";
+import { readInvitedVoiceRoomId, VOICE_TAB_ROOM_QUERY_KEY } from "@/lib/voice-room-invite";
 
 type VoiceRoomsPageProps = {
   dictionary: AppDictionary;
@@ -39,6 +40,13 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
   const { status: sessionStatus } = useSession();
   const copy = useMemo(() => voiceRoomsCopy(locale), [locale]);
   const liveRoom = useLiveRoomBubble();
+  // Opened from an invitation (`?room=`): the list goes into that room and opens it.
+  const invitedRoomId = readInvitedVoiceRoomId(searchParams.toString());
+  const forgetInvitedRoom = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete(VOICE_TAB_ROOM_QUERY_KEY);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, []);
 
   // Back on the tab: a later Hash Seoul screen opened from a link closes to the tab, not "back".
   useEffect(() => {
@@ -117,6 +125,8 @@ export default function VoiceRoomsPage({ dictionary, locale }: VoiceRoomsPagePro
                 currentRoom={currentRoom}
                 voiceRooms={{ createTitle: copy.createRoomTitle, heading: copy.roomsHeading, createSignal }}
                 onOpenRoom={openRoom}
+                invitedRoomId={invitedRoomId}
+                onInvitedRoomTaken={forgetInvitedRoom}
               />
             ) : null}
           </>

@@ -71,9 +71,6 @@ export class SonioxStream extends EventEmitter {
     private stopped = false;
     private ready = false;
     private pending: Buffer[] = [];
-    /** Audio kept back while `holdMs` is set, oldest first. */
-    private held: { chunk: Buffer; at: number }[] = [];
-    private holdMs = 0;
     private finalText = '';
     private finalLangs = new Map<string, number>();
     private lastFinalEndMs = 0;
@@ -115,19 +112,14 @@ export class SonioxStream extends EventEmitter {
         const chunk = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
         if (this.audioStartedAt === 0) this.audioStartedAt = Date.now();
         this.sentMs += (samples.length / SAMPLE_RATE) * 1000;
-        this.held.push({ chunk: Buffer.from(chunk), at: Date.now() });
-        this.releaseHeld();
-    }
-
-    /**
-     * Sends this speaker's audio `ms` late (0: at once, catching up on what was
-     * kept back). While someone else talks, their words have to reach Soniox
-     * before their echo in this microphone does; no audio is lost.
-     */
-    setHold(ms: number): void {
-        if (ms === this.holdMs) return;
-        this.holdMs = ms;
-        this.releaseHeld();
+        // Never kept back: the words are on the screens as soon as they are said.
+        if (!this.ready || !this.ws) {
+            this.pending.push(Buffer.from(chunk));
+            if (this.pending.length > 250) this.pending.shift();
+            return;
+        }
+        this.ws.send(Buffer.from(chunk));
+        this.lastSendAt = Date.now();
     }
 
     /**
@@ -141,20 +133,6 @@ export class SonioxStream extends EventEmitter {
             const piece = chars.splice(0, AGENT_TEXT_MAX_CHARS).join('');
             this.ws.send(JSON.stringify({ type: 'agent_text', text: piece, end_of_segment: endOfSegment && chars.length === 0 }));
         } while (chars.length > 0);
-    }
-
-    private releaseHeld(): void {
-        const due = Date.now() - this.holdMs;
-        while (this.held.length && (this.holdMs === 0 || this.held[0].at <= due)) {
-            const { chunk } = this.held.shift()!;
-            if (!this.ready || !this.ws) {
-                this.pending.push(chunk);
-                if (this.pending.length > 250) this.pending.shift();
-                continue;
-            }
-            this.ws.send(chunk);
-            this.lastSendAt = Date.now();
-        }
     }
 
     stop(): void {
@@ -258,7 +236,7 @@ export class SonioxStream extends EventEmitter {
             }
             return;
         }
-        if (!pending || now - this.textChangedAt < this.segmentation.silenceMs + this.holdMs) return;
+        if (!pending || now - this.textChangedAt < this.segmentation.silenceMs) return;
         this.finalizeSentAt = now;
         this.ws.send(JSON.stringify({ type: 'finalize' }));
     }

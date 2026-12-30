@@ -1,5 +1,6 @@
 import { findNonMutualGroupInvitees } from "@/server/follows/group-invite-rule";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { notifyVoiceRoomInvitees } from "@/server/voice/voice-room-invite-notify";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth-options";
 import {
@@ -581,6 +582,16 @@ export async function postConversationMembersResponse(
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
+  // A voice room: the invited person gets an invitation, and is in the room
+  // once they come in (server/voice/voice-room-invite.ts).
+  const invitedToVoiceRoom = conversation.isVoiceRoom === true;
+  if (invitedToVoiceRoom) {
+    const { id, title } = conversation;
+    const inviterUserId = resolvedUser.userId;
+    after(() => notifyVoiceRoomInvitees({ conversationId: id, roomTitle: title, inviterUserId, inviteeUserIds: inviteeUserIds.map((userId) => userId.trim()) })
+      .catch((error: unknown) => console.error("[voice-room-invite] failed", error instanceof Error ? error.name : "unknown")));
+  }
+
   // Same best-effort push used for a landed message/leave — lets any
   // already-open room and conversation-list screen for the existing members
   // pick up the new member (and the avatar/title switch that comes with
@@ -594,7 +605,7 @@ export async function postConversationMembersResponse(
         sessionKey: resolvedUser.tracking.sessionKey,
       }
     : resolvedUser.identity;
-  const response = NextResponse.json({ conversation });
+  const response = NextResponse.json({ conversation, ...(invitedToVoiceRoom ? { invitationSent: true } : {}) });
   applyTrackingCookies(request, response, trackingHints);
   return response;
 }

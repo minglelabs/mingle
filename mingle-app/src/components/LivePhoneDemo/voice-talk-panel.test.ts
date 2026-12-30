@@ -233,12 +233,12 @@ describe('room members not in the call', () => {
     expect(parseRoomMemberSummaries({ members: 'x' })).toEqual([])
   })
 
-  it('draws them as small plain circles above the buttons, dimmed while away', () => {
+  it('draws them as small circles with their flag above the buttons, dimmed while away', () => {
     const row = panelSource.indexOf('data-qa="voice-talk-bystanders"')
     expect(row).toBeGreaterThan(0)
     expect(row).toBeLessThan(panelSource.indexOf('data-qa="voice-talk-mic-toggle"'))
     const markup = panelSource.slice(row, row + 1200)
-    expect(markup).toContain('h-6 w-6')
+    expect(markup).toContain('h-8 w-8')
     expect(markup).toContain("member.viewing ? '' : 'opacity-35'")
     expect(markup).not.toContain('LanguageFlag')
   })

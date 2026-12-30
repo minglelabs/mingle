@@ -65,19 +65,6 @@ export function chooseTooltipSide(aboveSpace: number, belowSpace: number): 'abov
     : 'below'
 }
 
-/** The bubble has scrolled wholly above or below the screen. */
-export function isBubbleOffScreen(rect: { top: number; bottom: number }, viewportHeight: number): boolean {
-  return rect.bottom <= 0 || rect.top >= viewportHeight
-}
-
-export function isSameTooltipPos(left: TooltipPos | null, right: TooltipPos | null): boolean {
-  if (!left || !right) return left === right
-  if (left.side !== right.side || Math.abs(left.left - right.left) >= 0.5) return false
-  return left.side === 'above' && right.side === 'above'
-    ? Math.abs(left.bottom - right.bottom) < 0.5
-    : left.side === 'below' && right.side === 'below' && Math.abs(left.top - right.top) < 0.5
-}
-
 /**
  * True where bubbles are read with a mouse (the admin inbox on a PC): the text
  * can be dragged over and copied, a double-click picks a word, and the
@@ -178,7 +165,8 @@ export default function CopyableBubbleSurface({
   // The room moving does not close it (owner, 2026-12-09): a new message, a
   // bubble growing as its text streams in or the keyboard all scroll or
   // resize the list, and the menu closed under the finger reaching for a
-  // reaction. It follows its bubble instead (see the effect below).
+  // reaction. Nor does it move with its bubble (owner, 2026-12-30: "툴팁은 뜨면
+  // 고정시켜줘"): it stays where it opened until a tap picks or closes it.
   useEffect(() => {
     if (!isCopyMenuOpen) return
 
@@ -201,26 +189,6 @@ export default function CopyableBubbleSurface({
       document.removeEventListener('pointerdown', handlePointerDown, true)
     }
   }, [isCopyMenuOpen, closeMenu])
-
-  // While open, the menu stays on its bubble: each frame its place is read
-  // again, so a scroll, a resize or a bubble changing size moves the menu
-  // with it. It closes only once the bubble has left the screen.
-  useEffect(() => {
-    if (!isCopyMenuOpen) return
-    let frame = 0
-    const follow = () => {
-      const rect = surfaceRef.current?.getBoundingClientRect()
-      if (!rect || isBubbleOffScreen(rect, window.innerHeight)) {
-        closeMenu()
-        return
-      }
-      const next = calcTooltipPos()
-      if (next) setTooltipPos((current) => (isSameTooltipPos(current, next) ? current : next))
-      frame = window.requestAnimationFrame(follow)
-    }
-    frame = window.requestAnimationFrame(follow)
-    return () => window.cancelAnimationFrame(frame)
-  }, [isCopyMenuOpen, calcTooltipPos, closeMenu])
 
   // Android back closes the open menu only; the room stays.
   useEffect(() => {

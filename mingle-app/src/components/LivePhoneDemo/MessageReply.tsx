@@ -2,6 +2,7 @@
 
 import { CornerUpLeft, X } from 'lucide-react'
 import { createContext, useContext, type ReactNode } from 'react'
+import { useReaderNames, type ReaderNameOf } from '@/lib/reader-names'
 import { localizeFixedMessagePreview } from '@/i18n/fixed-message-preview-copy'
 import {
   resolveMessageReplyCopy,
@@ -30,10 +31,10 @@ export function MessageReplyScope({ reference, children }: { reference: MessageR
   return <Message.Provider value={reference}>{children}</Message.Provider>
 }
 
-function resolveSpeakerLabel(reference: MessageReplyReference, room: RoomContext): string {
+function resolveSpeakerLabel(reference: MessageReplyReference, room: RoomContext, readerNameOf: ReaderNameOf): string {
   const copy = resolveMessageReplyCopy(room.locale)
   if (reference.speakerUserId && reference.speakerUserId === room.viewerUserId) return copy.you
-  return reference.speakerName || ''
+  return readerNameOf(reference.speakerUserId, reference.speakerName)
 }
 
 function resolveQuoteText(reference: MessageReplyReference, room: RoomContext): string {
@@ -61,10 +62,11 @@ export function MessageReplyMenuItem({ onDone }: { onDone: () => void }) {
 // Quote shown above a reply's bubble; tapping it jumps to the original.
 export function MessageReplyQuote({ reference, align }: { reference: MessageReplyReference; align: 'left' | 'right' }) {
   const room = useContext(Room)
+  const readerNameOf = useReaderNames(room?.locale ?? 'en')
   if (!room) return null
   const copy = resolveMessageReplyCopy(room.locale)
   const text = resolveQuoteText(reference, room)
-  const speaker = resolveSpeakerLabel(reference, room)
+  const speaker = resolveSpeakerLabel(reference, room, readerNameOf)
   return (
     <button
       type="button"
@@ -83,9 +85,10 @@ export function MessageReplyQuote({ reference, align }: { reference: MessageRepl
 // "Replying to …" strip above the composer while a reply target is set.
 export function MessageReplyComposerBar({ reference, onCancel }: { reference: MessageReplyReference; onCancel: () => void }) {
   const room = useContext(Room)
+  const readerNameOf = useReaderNames(room?.locale ?? 'en')
   if (!room) return null
   const copy = resolveMessageReplyCopy(room.locale)
-  const speaker = resolveSpeakerLabel(reference, room)
+  const speaker = resolveSpeakerLabel(reference, room, readerNameOf)
   return (
     <div data-qa="live-demo-reply-bar" className="mb-1.5 flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-1.5">
       <CornerUpLeft className="h-4 w-4 shrink-0 text-amber-500" aria-hidden />

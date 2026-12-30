@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { useSession } from "next-auth/react";
 import { animate, motion, useDragControls, useMotionValue, type PanInfo } from "framer-motion";
 import { X } from "lucide-react";
+import { useReaderNames } from "@/lib/reader-names";
 import { cn } from "@/lib/utils";
 import { commentsCopy, formatCommentsCopy, formatViewReplies } from "@/i18n/comments-copy";
 import { moderationCopy } from "@/i18n/moderation-copy";
@@ -71,6 +72,7 @@ export default function CommentSheet(props: CommentSheetProps) {
   const copy = commentsCopy(locale);
 
   const { data: session } = useSession();
+  const readerNameOf = useReaderNames(locale);
   const viewer = useMemo(() => {
     if (!viewerId) return null;
     const user = session?.user as
@@ -347,7 +349,7 @@ export default function CommentSheet(props: CommentSheetProps) {
           ...(comment.author.isOfficial === true ? { isOfficial: true } : {}),
           ...(comment.author.isOperator === true ? { isOperator: true } : {}),
         },
-        label: comment.author.name ?? comment.author.handle,
+        label: (comment.author.id === viewer?.id ? comment.author.name : readerNameOf(comment.author.id, comment.author.name)) || comment.author.handle,
       };
       sheet.startReply(target);
     },

@@ -70,7 +70,7 @@ export type NotificationListItem = {
   groupKey: string;
   /** Every distinct actor id in this entry (uncapped, for cross-page merges). */
   actorIds: string[];
-  /** Team notifications only (feedback_reply, report_reply, report_status). */
+  /** Team notifications (feedback_reply, report_reply, report_status) and voice_room_invite (the room's title and id). */
   body?: string;
   targetId?: string | null;
 };
@@ -153,7 +153,7 @@ export function buildNotificationListResponse(rows: RawNotificationRow[]): {
       actorCount: isGrouped ? group.actorIds.size : group.actorIds.size > 0 ? 1 : 0,
       groupKey: key,
       actorIds: [...group.actorIds],
-      ...(isTeamNotificationType(newest.type) ? { body: newest.body ?? "", targetId: newest.targetId ?? null } : {}),
+      ...(isTeamNotificationType(newest.type) || newest.type === "voice_room_invite" ? { body: newest.body ?? "", targetId: newest.targetId ?? null } : {}),
     };
   });
 

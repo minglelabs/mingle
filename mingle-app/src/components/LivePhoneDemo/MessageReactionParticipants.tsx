@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { useReaderNames } from '@/lib/reader-names'
 import { registerNativeBackHandler } from '@/lib/native-back-handler'
 import { useNativeBannerSuppression } from '@/lib/use-native-banner-suppression'
 import { fetchReactionJson } from '@/lib/message-reaction-request'
@@ -70,6 +71,7 @@ export default function MessageReactionParticipants({ endpoint, messageId, initi
 }
 function ParticipantList({ endpoint, messageId, kind, locale }: { endpoint: string; messageId: string; kind: MessageReactionKind; locale: string }) {
   const copy = messageReactionCopy(locale)
+  const readerNameOf = useReaderNames(locale)
   const [people, setPeople] = useState<MessageReactionParticipant[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [pending, setPending] = useState(true)
@@ -106,7 +108,7 @@ function ParticipantList({ endpoint, messageId, kind, locale }: { endpoint: stri
           <div aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold">{(person.name || person.handle).slice(0, 1)}</div>
           <div className="min-w-0 flex-1">
             <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
-              <span className="truncate">{person.name || person.handle}{person.mine ? ` · ${copy.me}` : ''}</span>
+              <span className="truncate">{(person.mine ? person.name : readerNameOf(person.id, person.name)) || person.handle}{person.mine ? ` · ${copy.me}` : ''}</span>
               {accountBadge ? <ChatAccountBadge kind={accountBadge} locale={locale} tone="dark" /> : null}
             </p>
             <p className="truncate text-xs text-slate-500">@{person.handle}</p>

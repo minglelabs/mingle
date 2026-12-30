@@ -14,6 +14,18 @@ describe('voice talk notices', () => {
     expect(visibleVoiceTalkNotices(list).map((n) => n.id)).toEqual(['1', '4', '5'])
     expect(visibleVoiceTalkNotices([notice('1', 'left', 1000), notice('2', 'joined', 2000, 'other')])).toHaveLength(2)
   })
+  it('shows somebody who left with the button and came straight back, invited again say', () => {
+    const list = [{ ...notice('1', 'left', 1000), byChoice: true as const }, notice('2', 'joined', 4000)]
+    expect(visibleVoiceTalkNotices(list).map((n) => n.id)).toEqual(['1', '2'])
+    expect(normalizeVoiceTalkNotices(list)[0].byChoice).toBe(true)
+    // The mark may come after the line itself: the newer copy wins.
+    expect(mergeVoiceTalkNotices([notice('1', 'left', 1000)], [list[0]])[0].byChoice).toBe(true)
+  })
+  it('draws the two lines about an invitation to the stage, whatever came before', () => {
+    const declined: VoiceTalkNotice = { ...notice('2', 'left', 3000), kind: 'stage_declined' }
+    expect(visibleVoiceTalkNotices(normalizeVoiceTalkNotices([notice('1', 'left', 1000), declined, { ...declined, id: '3', kind: 'stage_missed', atMs: 4000 }])).map((n) => n.kind)).toEqual(['left', 'stage_declined', 'stage_missed'])
+    expect(normalizeVoiceTalkNotices([{ ...declined, kind: 'other' }])).toEqual([])
+  })
   it('leaves out the drop of someone alone, whose return starts a new call', () => {
     expect(visibleVoiceTalkNotices([notice('1', 'left', 1000), { ...notice('2', 'joined', 4000), callId: 'd' }])).toEqual([])
   })

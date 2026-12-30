@@ -1,8 +1,10 @@
 "use client";
 
+import { useReaderNames } from "@/lib/reader-names";
 import { groupInviteMutualOnlyMessage } from "@/i18n/group-invite-mutual-copy";
+import { resolveVoiceRoomInviteCopy } from "@/i18n/voice-room-invite-copy";
 import { requestProfileBasics } from "@/lib/profile-basics";
-import { parseFirstMessageSetupNeeds, requestFirstMessageSetup } from "@/lib/first-message-setup";
+import { isNotMutualFollowRefusal, sendPassingFirstMessageGate } from "@/lib/first-message-send";
 import type { AppDictionary, AppLocale } from "@/i18n";
 import { getConversationDictionary } from "@/i18n/conversations";
 import { buildClientApiPath } from "@/lib/api-contract";
@@ -22,6 +24,7 @@ import { resolveInviteTicketCopy } from "@/i18n/invite-ticket-copy";
 import { openInviteTicket } from "@/lib/native-invite";
 import { motion, useAnimationControls } from "framer-motion";
 import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -71,11 +74,6 @@ function isMutualFollow(user: InviteFriendsUser): boolean {
   return user.isFollowing === true && user.isFollowedBy === true;
 }
 
-async function isNotMutualFollowRefusal(response: Response): Promise<boolean> {
-  const body = await response.clone().json().catch(() => null) as { error?: unknown } | null;
-  return body?.error === "not_mutual_follow";
-}
-
 const INVITE_FRIENDS_TRANSITION = {
   duration: 0.32,
   ease: [0.22, 1, 0.36, 1] as const,
@@ -101,20 +99,8 @@ function AvatarCircle({ image, size }: { image: string | null; size: number }) {
   );
 }
 
-/**
- * Sends, and when the server asks for the first-message setup (someone new in
- * the room, see @/lib/first-message-setup) shows it and sends once more.
- * Closing the setup keeps the refusal, so the caller shows its usual error.
- */
-async function sendPassingFirstMessageGate(send: () => Promise<Response>): Promise<Response> {
-  const response = await send();
-  if (response.status !== 403) return response;
-  const needs = parseFirstMessageSetupNeeds(response.status, await response.clone().json().catch(() => null));
-  if (!needs || !(await requestFirstMessageSetup(needs))) return response;
-  return send();
-}
-
 export default function InviteFriendsScreen({ dictionary, locale, conversationId, onRequestClose, active = true }: InviteFriendsScreenProps) {
+  const readerNameOf = useReaderNames(locale);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data: session } = useSession();
@@ -314,7 +300,10 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
     ));
     if (response.status === 403 && await isNotMutualFollowRefusal(response)) throw new Error("not_mutual_follow");
     if (!response.ok) throw new Error("conversation_member_invite_failed");
-  }, [normalizedConversationId, selectedUsers]);
+    // A voice room sends an invitation: nobody new shows in the room yet, so say it went out.
+    const body = await response.json().catch(() => null) as { invitationSent?: unknown } | null;
+    if (body?.invitationSent === true) toast.success(resolveVoiceRoomInviteCopy(locale).sent);
+  }, [locale, normalizedConversationId, selectedUsers]);
 
   useNativeBannerSuppression(active);
 
@@ -387,6 +376,7 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
     }
   }, [
     handleBackToConversation,
+    locale,
     isAddingToExistingConversation,
     isStarting,
     navigateToConversation,
@@ -499,7 +489,7 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
                 <span className="max-w-[56px] truncate text-[11px] text-gray-500">{viewerName}</span>
               </div>
               {selectedUsers.map((user) => {
-                const name = user.name?.trim() || labels.userFallback;
+                const name = readerNameOf(user.id, user.name) || labels.userFallback;
                 const badge = resolveAccountBadge(user);
                 const chip = (
                   <button
@@ -622,7 +612,7 @@ export default function InviteFriendsScreen({ dictionary, locale, conversationId
           ) : (
             <ul className="border-t border-gray-100">
               {visibleUsers.map((user) => {
-                const name = user.name?.trim() || labels.userFallback;
+                const name = readerNameOf(user.id, user.name) || labels.userFallback;
                 const badge = resolveAccountBadge(user);
                 const nameLabel = withAccountBadgeLabel(name, badge, locale);
                 const isSelected = selectedIds.has(user.id);

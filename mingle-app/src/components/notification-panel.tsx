@@ -1,5 +1,6 @@
 "use client";
 
+import { useReaderNames } from "@/lib/reader-names";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import type { AppDictionary, AppLocale } from "@/i18n";
 import { resolveLegalDocumentLocale } from "@/i18n/config";
@@ -20,17 +21,22 @@ import {
 import { markNotificationsReadOptimistically } from "@/components/notifications/notification-read-sync";
 import AccountBadge from "@/components/posts/account-badge";
 import { resolveContactJoinedCopy } from "@/i18n/contact-joined-copy";
+import { resolveVoiceRoomInviteCopy } from "@/i18n/voice-room-invite-copy";
+import { displayRoomTitle } from "@/lib/royce-room-title";
+import { voiceRoomInviteHref } from "@/lib/voice-room-invite";
 import ProfileNationalityBadge from "@/components/profile-nationality-badge";
 import IdentityRow from "@/components/posts/identity-row";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { resolveLivePhoneDemoFeedbackCopy } from "@/components/LivePhoneDemo/live-phone-demo.feedback-copy";
 import { ArrowLeft, Check, Loader2, MessageSquareText, UserRound } from "lucide-react";
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 type NotificationType =
   | "follow"
   | "contact_joined"
+  | "voice_room_invite"
   | "post_like"
   | "comment_like"
   | "comment"
@@ -115,6 +121,7 @@ function readLeftList(userId: string | null): LeftList | null {
 const NOTIFICATION_TYPES: ReadonlySet<string> = new Set([
   "follow",
   "contact_joined",
+  "voice_room_invite",
   "post_like",
   "comment_like",
   "comment",
@@ -184,7 +191,7 @@ function parseNotification(value: unknown): NotificationRecord | null {
     isFollowing: value.isFollowing === true,
     groupKey: nullableString(value.groupKey) ?? `row:${value.id}`,
     actorIds,
-    ...(isTeamNotificationType(value.type)
+    ...(isTeamNotificationType(value.type) || value.type === "voice_room_invite"
       ? { body: typeof value.body === "string" ? value.body : "", targetId: nullableString(value.targetId) }
       : {}),
   };
@@ -264,6 +271,7 @@ export default function NotificationPanel({
 }: NotificationPanelProps) {
   const copy = useMemo(() => resolveNotificationCopy(locale), [locale]);
   const contactJoinedCopy = useMemo(() => resolveContactJoinedCopy(locale), [locale]);
+  const router = useRouter();
   const teamCopy = useMemo(() => resolveTeamNotificationCopy(locale), [locale]);
   const feedbackCopy = useMemo(() => resolveLivePhoneDemoFeedbackCopy(locale), [locale]);
   const { data: session } = useSession();
@@ -466,6 +474,10 @@ export default function NotificationPanel({
       case "contact_joined":
         if (primaryActor) onOpenProfile(primaryActor.id);
         return;
+      case "voice_room_invite":
+        // The voice tab goes into the room and opens it (voice-rooms-page.tsx).
+        if (notification.targetId) router.push(voiceRoomInviteHref(locale, notification.targetId, new URLSearchParams(window.location.search)));
+        return;
       case "post_like":
         if (notification.postId) onOpenPost?.(notification.postId, null);
         return;
@@ -528,16 +540,18 @@ export default function NotificationPanel({
   const unreadNotifications = notifications.filter((notification) => !notification.isRead);
   const readNotifications = notifications.filter((notification) => notification.isRead);
 
+  const readerNameOf = useReaderNames(locale);
   const resolveActorName = useCallback((actor: NotificationActor | null): string => {
     if (!actor) return dictionary.connect.userFallbackLabel ?? "HashChat user";
-    return actor.name
+    return readerNameOf(actor.id, actor.name)
       || (actor.handle ? formatHandle(actor.handle) : (dictionary.connect.userFallbackLabel ?? "HashChat user"));
-  }, [dictionary.connect.userFallbackLabel]);
+  }, [dictionary.connect.userFallbackLabel, readerNameOf]);
 
   const resolveMessage = useCallback((notification: NotificationRecord): string => {
     switch (notification.type) {
       case "follow": return copy.followMessage;
       case "contact_joined": return contactJoinedCopy.listMessage;
+      case "voice_room_invite": return resolveVoiceRoomInviteCopy(locale).listMessage.replace("{room}", () => displayRoomTitle(notification.body?.trim() || "…", locale));
       case "post_like": return copy.postLikeMessage;
       case "comment_like": return copy.commentLikeMessage;
       case "comment": return copy.commentMessage;
@@ -549,7 +563,7 @@ export default function NotificationPanel({
       case "sign_in_attached": return "";
       case "post_removed": return "";
     }
-  }, [contactJoinedCopy, copy]);
+  }, [contactJoinedCopy, copy, locale]);
 
   const renderTeamNotification = (notification: NotificationRecord) => {
     const text = resolveTeamNotificationText(teamCopy, notification.type as TeamNotificationType, notification.body ?? "");
@@ -670,6 +684,15 @@ export default function NotificationPanel({
             >
               {isPending ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
               {isPending ? <span className="sr-only">{followLabel}</span> : followLabel}
+            </button>
+          ) : notification.type === "voice_room_invite" ? (
+            <button
+              type="button"
+              data-qa="voice-room-invite-enter"
+              onClick={() => handleOpenNotification(notification)}
+              className="min-h-9 shrink-0 rounded-full bg-slate-900 px-3 text-[12px] font-semibold text-white transition active:bg-slate-700"
+            >
+              {resolveVoiceRoomInviteCopy(locale).enter}
             </button>
           ) : null}
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useReaderNames } from "@/lib/reader-names";
 import AppTopHeader from "@/components/app-top-header";
 import NotificationPanel from "@/components/notification-panel";
 import ComposeOverlay from "@/components/compose/compose-overlay";
@@ -944,11 +945,12 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
   // The viewer keeps the bar of the screen it was opened from, laid over the
   // card: My page's own bar (compose, name, menu) for the viewer's own posts,
   // otherwise a back chevron and the author's name.
+  const readerNameOf = useReaderNames(locale);
   const viewerAuthorId = source.kind === "author" ? source.authorId : null;
   const viewerIsOwnPosts = Boolean(viewerId) && viewerAuthorId === viewerId;
   const viewerTitle =
     source.kind === "author" || source.kind === "post"
-      ? posts[0]?.author.name ?? (viewerIsOwnPosts ? session?.user?.name ?? "" : "")
+      ? (posts[0] && !viewerIsOwnPosts ? readerNameOf(posts[0].author.id, posts[0].author.name) : posts[0]?.author.name) ?? (viewerIsOwnPosts ? session?.user?.name ?? "" : "")
       : source.kind === "search"
         ? source.query
         : source.kind === "mine"

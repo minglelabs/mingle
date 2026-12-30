@@ -5,6 +5,8 @@ import type { DeletedMessageContent } from '@/lib/deleted-message-content';
 import { normalizeVoiceCallMessage, type VoiceCallMessage } from '@/lib/voice-call-message';
 import { voiceTalkNoticesSinceJoining, type VoiceTalkNotice } from '@/lib/voice-talk-notice';
 import { readVoiceTalkNotices } from '@/server/voice/voice-talk-presence';
+import { readVoiceTalkUserIds, wasInvitedToRoom } from '@/server/voice/voice-room-invite';
+import { readOperatorsInRoyceRoom, type OperatorInRoom } from '@/server/voice/royce-room-operator';
 import { normalizeVoiceMessage, type VoiceMessage } from '@/lib/voice-message';
 import { normalizeHashRushMessage, type HashRushMessage } from '@/lib/hash-rush-message';
 import { readVoiceCaptionTag } from '@/lib/voice-caption';
@@ -197,6 +199,8 @@ export type ConversationHydrationLeaveNotice = {
   name: string | null;
   handle: string | null;
   leftAtMs: number;
+  image?: string;
+  nationalityCountry?: string;
   // Badge flags of the member who left (identityBadgeFlags, only when true):
   // the notice names them, so an operator's name carries its label.
   isOfficial?: true;
@@ -2070,9 +2074,16 @@ export async function materializePendingConversationInvitees(
       status: true,
       pausedAt: true,
       pendingInviteeUserIds: true,
+      isVoiceRoom: true,
     },
   });
   if (!channel || channel.pendingInviteeUserIds.length === 0) return null;
+  if (channel.isVoiceRoom) {
+    // Nobody is put into a voice room from outside (voice-room-invite.ts); one
+    // invited before 2026-12-30 still waits here.
+    await prisma.appConversationChannel.update({ where: { id: channel.id }, data: { pendingInviteeUserIds: [] } });
+    return null;
+  }
 
   // Older rows may contain ids that were accepted before invite validation
   // existed. Filter those rows before the foreign-key write so a bad pending
@@ -2704,6 +2715,16 @@ export type ConversationReadReceiptMember = {
   lastReadAtMs: number | null;
 };
 
+/**
+ * The operator accounts shown listening in Royce's own voice room right now
+ * (server/voice/royce-room-operator.ts): nobody's membership, but people of the
+ * room to everyone who looks at it. Empty for every other room.
+ */
+async function listShownRoomListeners(conversationId: string): Promise<OperatorInRoom[]> {
+  const { roomId } = await readRoyceRoomIds().catch(() => ({ roomId: null }));
+  return roomId === conversationId ? readOperatorsInRoyceRoom() : [];
+}
+
 // Per-member read cursors for the room's per-message "N unread" badge. Only
 // active members count: someone who left no longer owes the room a read.
 // Membership-gated like the other per-conversation reads (null → 404).
@@ -2726,13 +2747,20 @@ export async function listConversationReadReceipts(args: {
     },
   });
   if (!record) return null;
+  const memberUserIds = new Set(record.members.map((member) => member.userId));
+  // An operator account shown listening in Royce's room is one of the people
+  // there: it has not read what is written while it sits there (owner, 2026-12-30).
+  const shownListeners = (await listShownRoomListeners(args.conversationId)).filter((person) => !memberUserIds.has(person.userId));
   return {
     sessionKey: record.sessionKey,
-    members: record.members.map((member) => ({
-      userId: member.userId,
-      joinedAtMs: member.joinedAt.getTime(),
-      lastReadAtMs: member.lastReadAt ? member.lastReadAt.getTime() : null,
-    })),
+    members: [
+      ...record.members.map((member) => ({
+        userId: member.userId,
+        joinedAtMs: member.joinedAt.getTime(),
+        lastReadAtMs: member.lastReadAt ? member.lastReadAt.getTime() : null,
+      })),
+      ...shownListeners.map((person) => ({ userId: person.userId, joinedAtMs: person.sinceMs, lastReadAtMs: null })),
+    ],
   };
 }
 
@@ -2786,10 +2814,11 @@ export async function listConversationMembersForUser(args: {
   }
 
   const pendingInviteeUserIds = conversationRecord.pendingInviteeUserIds ?? [];
-  const [membersByChannelId, pendingInviteeProfileById, blockedUserIds] = await Promise.all([
+  const [membersByChannelId, pendingInviteeProfileById, blockedUserIds, shownListeners] = await Promise.all([
     listChannelMembersByChannelId([conversationRecord.id]),
     listPendingInviteeProfilesByUserIds(pendingInviteeUserIds),
     listUserIdsBlockedWith(args.userId),
+    listShownRoomListeners(conversationRecord.id),
   ]);
   const members = membersByChannelId.get(conversationRecord.id) ?? [];
   const pendingInviteeProfiles = pendingInviteeUserIds
@@ -2845,7 +2874,26 @@ export async function listConversationMembersForUser(args: {
     ...identityBadgeFlags(profile),
   }));
 
-  return [...realMemberSummaries, ...pendingMemberSummaries];
+  // Owner, 2026-12-30: "운영계정은 참여자 목록에 왜 안떠?" They listen without being
+  // members of the room, so the list of its members left them out.
+  const listed = new Set([...realMemberSummaries, ...pendingMemberSummaries].map((member) => member.userId));
+  const shownListenerSummaries = shownListeners.filter((person) => !listed.has(person.userId)).map((person) => ({
+    userId: person.userId,
+    name: person.name,
+    handle: person.handle,
+    image: person.image,
+    imageCropScale: null,
+    imageCropX: null,
+    imageCropY: null,
+    // Not part of the room's languages: they say and write nothing.
+    selectedLanguages: [],
+    nationality: person.languages[0] ?? null,
+    nationalityCountry: person.country ?? null,
+    primaryLanguages: person.languages,
+    blocked: false,
+  }));
+
+  return [...realMemberSummaries, ...pendingMemberSummaries, ...shownListenerSummaries];
 }
 
 // Adds people to an ALREADY-CREATED room — the missing counterpart to
@@ -2874,12 +2922,13 @@ export async function inviteMembersToConversationChannel(args: {
       ...buildVisibleMembershipWhere(args.userId),
       ...buildVisibleConversationWhere(),
     },
-    select: { id: true, pendingInviteeUserIds: true, isPublic: true },
+    select: { id: true, pendingInviteeUserIds: true, isPublic: true, isVoiceRoom: true },
   });
 
   if (!existing) {
     return null;
   }
+  if (existing.isVoiceRoom && existing.isPublic) return inviteToVoiceRoom(existing.id, args.userId, requestedInviteeUserIds);
   const memberCap = maxRoomMembers(existing);
 
   const membersByChannelId = await listChannelMembersByChannelId([args.conversationId]);
@@ -2998,6 +3047,30 @@ export async function inviteMembersToConversationChannel(args: {
   }
 
   return serializeConversationChannelWithPreview(record, args.userId);
+}
+
+/**
+ * A voice room: only the invitation is written down (the host reads "A invited
+ * B"). The invited person is a member when they come in, not before
+ * (server/voice/voice-room-invite.ts, which tells them).
+ */
+async function inviteToVoiceRoom(channelId: string, inviterUserId: string, requestedUserIds: string[]): Promise<ConversationChannelSummary | null> {
+  const inTalk = new Set(await readVoiceTalkUserIds(channelId));
+  const inviteeUserIds = requestedUserIds.filter((id) => !inTalk.has(id));
+  if (inviteeUserIds.length === 0) throw new Error("already_members");
+  if (inviteeUserIds.length > MAX_CONVERSATION_MEMBERS) throw new Error("too_many_invitees");
+  await assertNoBlockAmong(inviterUserId, inviteeUserIds);
+  const found = await prisma.user.count({ where: { id: { in: inviteeUserIds } } });
+  if (found !== inviteeUserIds.length) throw new Error("target_user_not_found");
+  await prisma.$transaction([
+    prisma.appConversationChannelInvite.deleteMany({ where: { channelId, inviteeUserId: { in: inviteeUserIds } } }),
+    prisma.appConversationChannelInvite.createMany({
+      data: inviteeUserIds.map((inviteeUserId) => ({ channelId, inviteeUserId, invitedByUserId: inviterUserId })),
+      skipDuplicates: true,
+    }),
+  ]);
+  const record = await prisma.appConversationChannel.findUnique({ where: { id: channelId }, select: conversationChannelSelect });
+  return record ? serializeConversationChannelWithPreview(record, inviterUserId) : null;
 }
 
 export async function getConversationHydrationStateForUser(args: {
@@ -3697,7 +3770,10 @@ async function getConversationHydrationStateForRecord(args: {
   // (see inviteMembersToConversationChannel) — so their name/handle always
   // resolve via the member map. An invitee resolves the same way once
   // materialized, or via pendingInviteeProfileById before that.
-  const effectiveInviteRecords = cutoffMs !== null
+  // Who was invited to a voice room is its host's to know (owner, 2026-12-30:
+  // "초대 메시지는 방장 말고는 볼 수 없어야 함"); the others see who comes in.
+  const isVoiceRoomGuest = conversationRecord.isVoiceRoom && conversationRecord.ownerUserId !== args.viewerUserId;
+  const effectiveInviteRecords = cutoffMs !== null || isVoiceRoomGuest
     ? []
     : inviteRecords;
 
@@ -3705,9 +3781,14 @@ async function getConversationHydrationStateForRecord(args: {
   const allVoiceTalkNotices = cutoffMs !== null ? [] : await readVoiceTalkNotices({
     sessionKey: conversationRecord.sessionKey,
     since: hasMoreUtterances ? oldestMessage?.createdAt ?? null : null,
-    nameOf: (userId) => nameByUserId.get(userId) ?? null,
+    forHost: conversationRecord.ownerUserId === args.viewerUserId,
+    personOf: (userId) => ({
+      name: nameByUserId.get(userId) ?? null,
+      image: userId === blockedCounterpartUserId ? null : imageByUserId.get(userId) ?? null,
+      country: userId === blockedCounterpartUserId ? null : countryByUserId.get(userId) ?? null,
+    }),
   }).catch(() => []);
-  const voiceTalkNotices = conversationRecord.isVoiceRoom && conversationRecord.ownerUserId !== args.viewerUserId
+  const voiceTalkNotices = isVoiceRoomGuest
     ? voiceTalkNoticesSinceJoining(allVoiceTalkNotices, args.viewerUserId)
     : allVoiceTalkNotices;
 
@@ -3838,6 +3919,8 @@ async function getConversationHydrationStateForRecord(args: {
         name: member.name,
         handle: member.handle,
         leftAtMs: (member.leftAt as Date).getTime(),
+        ...(member.image && member.userId !== blockedCounterpartUserId ? { image: member.image } : {}),
+        ...(member.nationalityCountry && member.userId !== blockedCounterpartUserId ? { nationalityCountry: member.nationalityCountry } : {}),
         ...identityBadgeFlags(member),
       })),
     inviteNotices,
@@ -4187,6 +4270,13 @@ export async function refreshConversationShareSnapshot(args: {
 // (resolveViewerFacingTitle and friends deliberately read the FULL member
 // list, not just active ones) while buildVisibleMembershipWhere makes the
 // room behave as if it doesn't exist for the caller from now on.
+async function forgetStageSeats(channelId: string, userId: string): Promise<void> {
+  await prisma.appVoiceCallParticipant.updateMany({
+    where: { userId, role: "speaker", call: { channelId } },
+    data: { role: "listener" },
+  }).catch((error: unknown) => console.warn("[voice] seat_forget_failed", error instanceof Error ? error.name : "unknown"));
+}
+
 export async function leaveConversationChannel(args: {
   conversationId: string;
   userId: string;
@@ -4197,12 +4287,16 @@ export async function leaveConversationChannel(args: {
       ...buildVisibleMembershipWhere(args.userId),
       ...buildVisibleConversationWhere(),
     },
-    select: { id: true, ownerUserId: true },
+    select: { id: true, ownerUserId: true, isPublic: true },
   });
 
   if (!existing) {
     return null;
   }
+  // Whoever left an open room comes back into its voice talk listening, however
+  // soon (owner, 2026-12-30: "한 번 나가면 다시 게스트로만 들어와야돼"): the seat on the
+  // stage is kept only across a dropped connection, which does not leave the room.
+  if (existing.isPublic) await forgetStageSeats(existing.id, args.userId);
 
   const activeMemberCount = await prisma.appConversationChannelMember.count({
     where: { channelId: args.conversationId, leftAt: null },
@@ -4448,7 +4542,11 @@ export async function joinPublicConversationChannel(args: {
     select: { id: true, passwordHash: true },
   });
   if (!record) return null;
-  await assertOpenRoomPassword({ conversationId: record.id, userId: args.userId, passwordHash: record.passwordHash, password: args.password });
+  // Somebody in the room asked them in: the invitation is the way past its password.
+  const invited = record.passwordHash && !args.password ? await wasInvitedToRoom(record.id, args.userId) : false;
+  if (!invited) {
+    await assertOpenRoomPassword({ conversationId: record.id, userId: args.userId, passwordHash: record.passwordHash, password: args.password });
+  }
   return joinConversationChannelById({ conversationId: args.conversationId, userId: args.userId });
 }
 

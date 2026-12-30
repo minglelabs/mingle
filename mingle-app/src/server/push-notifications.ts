@@ -1,3 +1,6 @@
+import { resolveVoiceRoomInviteCopy } from "@/i18n/voice-room-invite-copy";
+import { displayRoomTitle } from "@/lib/royce-room-title";
+import { voiceRoomInvitePath } from "@/lib/voice-room-invite";
 import { resolveContactJoinedCopy } from "@/i18n/contact-joined-copy";
 import { createHash, createPrivateKey, createSign } from "node:crypto";
 import { connect } from "node:http2";
@@ -7,6 +10,7 @@ import { feedHref } from "@/lib/feed-routes";
 import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge";
 import { resolveLegalDocumentLocale, resolveSupportedLocaleTag, type LegalDocumentLocale } from "@/i18n/config";
 import { resolvePushNotificationCopy } from "@/i18n/notification-copy";
+import { storedNameIn } from "@/server/reader-names";
 import { resolveOperatorInboxPushCopy } from "@/server/operator-inbox/push-copy";
 import { isTeamNotificationType } from "@/lib/user-notification-types";
 import { messageRecallCopy } from "@/lib/message-recall";
@@ -320,6 +324,11 @@ export function resolvePushCopy(message: PushMessage): { title: string; body: st
       actorLabel: label,
       messagePreview: message.messagePreview,
     });
+  }
+  if (message.type === "voice_room_invite") {
+    const copy = resolveVoiceRoomInviteCopy(message.recipientLanguage);
+    const room = displayRoomTitle((message.messagePreview || "").trim(), message.recipientLanguage).slice(0, 60) || "…";
+    return { title: copy.pushTitle, body: copy.pushBody.replace("{name}", () => label).replace("{room}", () => room) };
   }
   if (message.type === "contact_joined") {
     const copy = resolveContactJoinedCopy(message.recipientLanguage);
@@ -651,6 +660,7 @@ export async function sendPushNotificationForUserNotification(notificationId: st
       postId: true,
       commentId: true,
       body: true,
+      targetId: true,
       recipient: {
         select: {
           language: true,
@@ -678,6 +688,7 @@ export async function sendPushNotificationForUserNotification(notificationId: st
 
   const recipientLanguage = resolveRecipientLanguage(notification.recipient);
   const recipientLocale = resolveSupportedLocaleTag(recipientLanguage) ?? "en";
+  const isVoiceRoomInvite = notification.type === "voice_room_invite";
   const navigationUrl = notification.postId
     ? feedHref(recipientLocale, {
         postId: notification.postId,
@@ -687,7 +698,9 @@ export async function sendPushNotificationForUserNotification(notificationId: st
       // Follow taps open the new follower's profile (same path the web push-tap
       // receiver resolves for `/{locale}/users/{id}`).
       ? `/${recipientLocale}/users/${encodeURIComponent(actor.id)}`
-      : undefined;
+      : isVoiceRoomInvite && notification.targetId
+        ? voiceRoomInvitePath(recipientLocale, notification.targetId)
+        : undefined;
 
   const message: PushMessage = {
     notificationId: notification.id,
@@ -695,12 +708,12 @@ export async function sendPushNotificationForUserNotification(notificationId: st
     actorId: actor?.id ?? "",
     // An operator / official actor keeps its badge on the lock screen too.
     actorLabel: actor
-      ? withAccountBadgeLabel(actor.name?.trim() || `@${actor.handle}`, resolveAccountBadge(actor), recipientLanguage)
+      ? withAccountBadgeLabel((await storedNameIn(actor, recipientLanguage)) || actor.name?.trim() || `@${actor.handle}`, resolveAccountBadge(actor), recipientLanguage)
       : "HashChat",
     actorImage: actor?.image,
     recipientLanguage,
     ...(navigationUrl ? { navigationUrl } : {}),
-    ...(actor ? {} : { messagePreview: notification.body ?? "" }),
+    ...(!actor || isVoiceRoomInvite ? { messagePreview: notification.body ?? "" } : {}),
   };
   const targets = notification.recipient.pushTokens as PushTarget[];
   await settlePushDeliveries(targets.map((target) => ({
@@ -872,6 +885,10 @@ async function deliverConversationMessagePush(args: {
   if (!args.recalled && !toPreview(args.sourceText)) return;
   const collapseKey = conversationMessageCollapseKey(args.messageId);
 
+  // The sender's name as each recipient reads it (owner, 2026-12-30).
+  const languages = [...new Set(users.filter((user) => user.id !== args.senderUserId).map(resolveRecipientLanguage))];
+  const senderNameIn = new Map(await Promise.all(languages.map(async (language) => [language, await storedNameIn(sender, language)] as const)));
+
   const targetEntries: PushDelivery[] = [];
   for (const recipientUserId of recipientUserIds) {
     const recipient = users.find((user) => user.id === recipientUserId);
@@ -893,7 +910,7 @@ async function deliverConversationMessagePush(args: {
       actorId: args.senderUserId,
       // An operator sender is labeled in each recipient's own language:
       // "Mina (운영 계정)" / "Mina (Run by HashChat)".
-      actorLabel: withAccountBadgeLabel(senderName || resolvePushFallbackCopy(recipientLanguage).someone, senderBadge, recipientLanguage),
+      actorLabel: withAccountBadgeLabel(senderNameIn.get(recipientLanguage) || senderName || resolvePushFallbackCopy(recipientLanguage).someone, senderBadge, recipientLanguage),
       actorImage: sender?.image,
       recipientLanguage,
       messagePreview,

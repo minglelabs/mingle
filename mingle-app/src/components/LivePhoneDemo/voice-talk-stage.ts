@@ -6,13 +6,13 @@
 export type VoiceStageRole = 'speaker' | 'listener'
 
 type StageCall = {
-  participants: ReadonlyArray<{ userId: string; name: string | null; image: string | null; role?: string; handRaised?: boolean; invited?: boolean; inviteResult?: string; away?: boolean }>
+  participants: ReadonlyArray<{ userId: string; name: string | null; image: string | null; country?: string | null; role?: string; handRaised?: boolean; invited?: boolean; inviteResult?: string; away?: boolean }>
   stage?: { hostUserId: string; open?: boolean; hostRing?: string } | null
 } | null
 
 export type VoiceStageInviteResult = 'declined' | 'missed'
 
-export type VoiceStageListener = { userId: string; name: string | null; image: string | null; handRaised: boolean; /** Asked up by the host, no answer yet. */ invited: boolean; /** For the host: the invitation came to nothing a moment ago. */ inviteResult?: VoiceStageInviteResult; /** Shown listening but not connected (Royce's room): nobody to invite. */ away?: boolean }
+export type VoiceStageListener = { userId: string; name: string | null; image: string | null; country?: string | null; handRaised: boolean; /** Asked up by the host, no answer yet. */ invited: boolean; /** For the host: the invitation came to nothing a moment ago. */ inviteResult?: VoiceStageInviteResult; /** Shown listening but not connected (Royce's room): nobody to invite. */ away?: boolean }
 
 export type VoiceStageView = {
   /** The room's call has a stage. */
@@ -29,17 +29,19 @@ export type VoiceStageView = {
   /** The people who only listen, raised hands first. */
   listeners: VoiceStageListener[]
   listenerIds: ReadonlySet<string>
+  /** The people the server's call has on the stage. */
+  speakerIds: ReadonlySet<string>
   /** The always-open room's host is not in yet: being called, or did not come. */
   hostRing: 'calling' | 'missed' | null
 }
 
-const NONE: VoiceStageView = { enabled: false, open: false, isHost: false, myRole: null, myHandRaised: false, myInvited: false, listeners: [], listenerIds: new Set(), hostRing: null }
+const NONE: VoiceStageView = { enabled: false, open: false, isHost: false, myRole: null, myHandRaised: false, myInvited: false, listeners: [], listenerIds: new Set(), speakerIds: new Set(), hostRing: null }
 
 export function resolveVoiceStage(call: StageCall, viewerUserId: string | null | undefined): VoiceStageView {
   if (!call?.stage) return NONE
   const listeners = call.participants
     .filter((participant) => participant.role === 'listener')
-    .map((participant) => ({ userId: participant.userId, name: participant.name, image: participant.image, handRaised: participant.handRaised === true, invited: participant.invited === true, ...(participant.inviteResult === 'declined' || participant.inviteResult === 'missed' ? { inviteResult: participant.inviteResult as VoiceStageInviteResult } : {}), ...(participant.away ? { away: true } : {}) }))
+    .map((participant) => ({ userId: participant.userId, name: participant.name, image: participant.image, country: participant.country ?? null, handRaised: participant.handRaised === true, invited: participant.invited === true, ...(participant.inviteResult === 'declined' || participant.inviteResult === 'missed' ? { inviteResult: participant.inviteResult as VoiceStageInviteResult } : {}), ...(participant.away ? { away: true } : {}) }))
     .sort((left, right) => Number(right.handRaised) - Number(left.handRaised))
   const me = viewerUserId ? call.participants.find((participant) => participant.userId === viewerUserId) : undefined
   return {
@@ -51,8 +53,29 @@ export function resolveVoiceStage(call: StageCall, viewerUserId: string | null |
     myInvited: me?.role === 'listener' && me.invited === true,
     listeners,
     listenerIds: new Set(listeners.map((listener) => listener.userId)),
+    speakerIds: new Set(call.participants.filter((participant) => participant.role !== 'listener').map((participant) => participant.userId)),
     hostRing: call.stage.hostRing === 'calling' || call.stage.hostRing === 'missed' ? call.stage.hostRing : null,
   }
+}
+
+/**
+ * The people of a call with a stage, split into the seats and the audience.
+ * Somebody the media server has and the server's call does not name yet (it is
+ * read every few seconds) has just come in: a listener, as everybody is who
+ * comes in. Taken for a speaker, they stood on the stage for a moment (owner,
+ * 2026-12-30: "나간사람 다시 들어오니까 스테이지에 바로 올라와 있던데").
+ */
+export function splitStageSeats<T extends { userId: string; name: string; image: string | null; country?: string | null; isLocal: boolean }>(
+  stage: VoiceStageView,
+  seats: readonly T[],
+  hostUserId: string | null,
+): { onStage: T[]; listeners: VoiceStageListener[] } {
+  if (!stage.enabled) return { onStage: [...seats], listeners: [] }
+  const onStage = seats.filter((seat) => stage.speakerIds.has(seat.userId) || seat.userId === hostUserId)
+  const arrivals = seats
+    .filter((seat) => !onStage.includes(seat) && !stage.listenerIds.has(seat.userId))
+    .map((seat): VoiceStageListener => ({ userId: seat.userId, name: seat.name || null, image: seat.image, country: seat.country ?? null, handRaised: false, invited: false, away: true }))
+  return { onStage, listeners: [...stage.listeners, ...arrivals] }
 }
 
 /**

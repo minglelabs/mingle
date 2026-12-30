@@ -19,8 +19,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
-import { ArrowDown, ArrowUp, ChevronUp, Clock, Hand, Headphones, Languages, Mic, MicOff, PhoneOff, Phone, Plus, UserPlus, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDown, ChevronUp, Hand, Headphones, Languages, Mic, MicOff, PhoneOff, Phone, Plus, UserPlus, Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
+import { useReaderNames } from '@/lib/reader-names'
 import FlagEmoji from '@/components/flag-emoji'
 import { countryFlagEmoji } from '@/lib/nationality'
 import VoiceTalkParticipantStrip, { sameVoiceTalkParticipants, type VoiceTalkParticipantChip } from './VoiceTalkParticipantStrip'
@@ -32,13 +33,14 @@ import { voiceStageCopy } from '@/i18n/voice-stage-copy'
 import { voiceRoomsCopy } from '@/i18n/voice-rooms-copy'
 import { voiceRoomCopy } from '@/i18n/voice-room-copy'
 import VoiceRoomStage from './VoiceRoomStage'
+import VoiceListenerItem, { SmallFaceFlag } from './VoiceListenerItem'
 import DuoCallStage, { type DuoCallPhase } from './DuoCallStage'
 import { usePostCallRoom } from './use-post-call-room'
 import { resolvePostCallCopy } from '@/i18n/post-call-copy'
 import { isPostCallOver } from '@/lib/post-call'
 import { voiceRoomRejoinDelayMs, voiceRoomRejoins } from '@/lib/voice-room-rejoin'
 import { takeVoiceTalkDefault, voiceTalkTranslatesByDefault } from '@/lib/voice-talk-defaults'
-import { resolveVoiceStage, someoneSteppedUp, voiceStageTransition, type VoiceStageRole } from './voice-talk-stage'
+import { resolveVoiceStage, someoneSteppedUp, splitStageSeats, voiceStageTransition, type VoiceStageRole } from './voice-talk-stage'
 import { useNativeBannerSuppression } from '@/lib/use-native-banner-suppression'
 import { VOICE_TALK_MAX_SEATS, voiceTalkCopy } from '@/i18n/voice-talk-copy'
 import { readDeclinedInvite, writeDeclinedInvite } from '@/lib/declined-invites'
@@ -343,6 +345,8 @@ export type VoiceTalkPanelProps = {
   earphonesConnected?: boolean
   /** Opens a member's profile when their seat is tapped. */
   onOpenProfile?: (userId: string) => void
+  /** Opens the friend picker (the menu's invite) when an empty seat is tapped. */
+  onInviteFriends?: () => void
   /** This viewer's account id: always counted as having the room open. */
   viewerUserId?: string | null
   /**
@@ -364,7 +368,7 @@ export type VoiceTalkPanelProps = {
 }
 
 export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
-  const { conversationId, conversationTitle, myLang, openSignal, leaveSignal, onAvailabilityChange, onParticipantsChange, onListenOnlyChange, onOpenProfile } = props
+  const { conversationId, conversationTitle, myLang, openSignal, leaveSignal, onAvailabilityChange, onParticipantsChange, onListenOnlyChange, onOpenProfile, onInviteFriends } = props
   const listenOnly = props.listenOnly === true
   const interpretOn = props.interpretOn === true
   const { onInterpretChange, onListenChange, onListenDefaultOff } = props
@@ -390,7 +394,18 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
     // Only the transition matters; the handler identity does not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outOfHashWhileInterpreting])
-  const [call, setCall] = useState<StatusCall>(null)
+  const [statusCall, setCall] = useState<StatusCall>(null)
+  // The people of the call, with their names as this viewer reads them (their own stays).
+  const readerNameOf = useReaderNames(props.uiLocale)
+  const call = useMemo<StatusCall>(() => {
+    if (!statusCall) return null
+    const nameOf = (userId: string, name: string | null) => (userId === viewerUserId ? name : readerNameOf(userId, name) || null)
+    return {
+      ...statusCall,
+      participants: statusCall.participants.map((p) => ({ ...p, name: nameOf(p.userId, p.name) })),
+      ...(statusCall.startedBy ? { startedBy: { ...statusCall.startedBy, name: nameOf(statusCall.startedBy.userId, statusCall.startedBy.name) } } : {}),
+    }
+  }, [readerNameOf, statusCall, viewerUserId])
   const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
   // The call could not be joined, or broke off: a voice room joins it again by itself (below).
@@ -711,7 +726,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
       ? [...away, ...room.members.map((m) => ({
           key: m.identity,
           userId: m.userId,
-          name: m.name,
+          name: m.isLocal ? m.name : readerNameOf(m.userId, m.name),
           isLocal: m.isLocal,
           isSpeaking: m.isSpeaking,
           image: call?.participants.find((p) => p.userId === m.userId)?.image ?? null,
@@ -732,15 +747,16 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
           micOn: !p.away,
           ...(p.away ? { away: true } : {}),
         }))
-    return people.slice(0, MAX_SEATS)
-  }, [call, joined, listenOnly, myLang, room])
+    // With a stage the listeners are among them too: the seats are counted below.
+    return call?.stage ? people : people.slice(0, MAX_SEATS)
+  }, [call, joined, listenOnly, myLang, readerNameOf, room])
 
   // An open room's call has a stage: speakers on it, listeners below.
   const stageCopy = voiceStageCopy(props.uiLocale)
   const roomsCopy = voiceRoomsCopy(props.uiLocale)
-  const stageSeats = useMemo(
-    () => (stage.enabled ? seats.filter((seat) => !stage.listenerIds.has(seat.userId)) : seats),
-    [seats, stage],
+  const { onStage: stageSeats, listeners: stageListeners } = useMemo(
+    () => splitStageSeats(stage, seats, call?.stage?.hostUserId ?? null),
+    [call?.stage?.hostUserId, seats, stage],
   )
   const [stageNote, setStageNote] = useState<string | null>(null)
   useEffect(() => {
@@ -883,8 +899,9 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
   }, [conversationId, panelShown])
   const bystanders = useMemo(
     // Nobody is in a voice room without being in its talk.
-    () => (roomVariant ? [] : resolveVoiceTalkBystanders({ members: roomMembers, seatUserIds: seats.map((seat) => seat.userId), presence, viewerUserId })),
-    [presence, roomMembers, roomVariant, seats, viewerUserId],
+    () => (roomVariant ? [] : resolveVoiceTalkBystanders({ members: roomMembers, seatUserIds: seats.map((seat) => seat.userId), presence, viewerUserId })
+      .map((member) => ({ ...member, name: readerNameOf(member.id, member.name) || null }))),
+    [presence, readerNameOf, roomMembers, roomVariant, seats, viewerUserId],
   )
 
   // The voice room's stage tells the room how tall it is: the chat starts below it.
@@ -1278,7 +1295,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
         <div ref={roomStageRef} className={`pointer-events-none absolute inset-x-0 z-30 ${props.tuckedAway ? 'hidden' : ''}`} style={{ top: props.topOffset }}>
           <VoiceRoomStage
             labels={{
-              status: connectingNow || rejoining ? copy.connecting : (live || joined ? copy.live(onStage) : copy.idle),
+              status: connectingNow || rejoining ? copy.connecting : (live || joined ? (stage.enabled ? stageCopy.onStage(onStage) : copy.live(onStage)) : copy.idle),
               join: roomCopy.join,
               host: roomCopy.host,
               me: copy.me,
@@ -1290,9 +1307,10 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
               interpret: roomCopy.interpret,
               listen: roomCopy.listen,
               leave: roomCopy.leave,
-              audience: roomCopy.audience(stage.listeners.length + bystanders.length),
+              audience: roomCopy.audience(stageListeners.length + bystanders.length),
               quiet: roomCopy.quiet,
               toStage: stageCopy.toStage,
+              inviteShort: stageCopy.inviteShort,
               invited: stageCopy.invited,
               offStage: stageCopy.offStage,
               stepDown: stageCopy.stepDown,
@@ -1304,7 +1322,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             seatCount={MAX_SEATS}
             hostUserId={call?.stage?.hostUserId ?? null}
             viewerUserId={viewerUserId}
-            listeners={stage.listeners}
+            listeners={stageListeners}
             bystanders={bystanders}
             joined={joined || rejoining}
             connecting={connectingNow || rejoining}
@@ -1339,6 +1357,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             onStepDown={() => void stageAct('step_down')}
             onStepUp={() => void stageAct('step_up')}
             onOpenProfile={onOpenProfile}
+            onInviteFriends={onInviteFriends}
             onToggleFold={() => setFolded((value) => !value)}
           />
         </div>
@@ -1385,7 +1404,7 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
           </span>
           <span className="min-w-0 flex-1 truncate text-[0.88rem] font-semibold text-gray-900">
-            {connectingNow ? copy.connecting : (live || joined ? copy.live(count) : copy.idle)}
+            {connectingNow ? copy.connecting : (live || joined ? (stage.enabled ? stageCopy.onStage(count) : copy.live(count)) : copy.idle)}
           </span>
           {joined && listenOnly ? (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[0.72rem] font-semibold text-gray-600">
@@ -1452,6 +1471,8 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
                       label={s ? (s.isLocal ? copy.me : s.name) : copy.empty}
                       mutedLabel={copy.micMuted}
                       onOpenProfile={onOpenProfile}
+                      onInviteFriends={onInviteFriends}
+                      inviteLabel={copy.invite}
                     />
                     {/* The host takes a speaker off the stage. */}
                     {stage.enabled && stage.isHost && s && s.userId !== viewerUserId ? (
@@ -1490,80 +1511,51 @@ export default function VoiceTalkPanel(props: VoiceTalkPanelProps) {
                 </div>
               ) : null}
 
-              {stage.enabled && stage.listeners.length > 0 ? (
-                // The people who only listen. A raised hand shows on the face; the
-                // host's tap puts that person on the stage, or asks one who did not raise it.
+              {stage.enabled && stageListeners.length > 0 ? (
+                // The people who only listen. A raised hand shows on the face, which opens
+                // the profile; the host's button under it puts that person on the stage, or
+                // asks one who did not raise a hand.
                 <div data-qa="voice-stage-listeners" className="border-t border-gray-100 px-3 pb-2 pt-2">
-                  <p className="pb-1.5 text-[0.72rem] font-semibold text-gray-500">{stageCopy.listeners} {stage.listeners.length}</p>
+                  <p className="pb-1.5 text-[0.72rem] font-semibold text-gray-500">{stageCopy.listeners} {stageListeners.length}</p>
                   <div className="flex flex-wrap gap-x-2.5 gap-y-2">
-                    {stage.listeners.map((listener) => {
-                      const canInvite = stage.isHost && !listener.away
-                      const face = (
-                        <span className="relative inline-flex h-9 w-9 items-center justify-center overflow-visible">
-                          <span className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-amber-100 text-[0.75rem] font-bold text-amber-800">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            {listener.image ? <img src={listener.image} alt="" className="h-full w-full object-cover" /> : initial(listener.name)}
-                          </span>
-                          {listener.handRaised ? (
-                            <span data-qa="voice-stage-hand" aria-label={stageCopy.raiseHand} className="absolute -right-1 -top-1 inline-flex h-4.5 w-4.5 items-center justify-center rounded-full bg-amber-400 p-0.5 text-white shadow">
-                              <Hand size={11} strokeWidth={2.6} />
-                            </span>
-                          ) : null}
-                          {canInvite ? (
-                            <span aria-hidden="true" className={`absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-white shadow ${listener.invited ? 'bg-slate-400' : 'bg-emerald-500'}`}>
-                              {listener.invited ? <Clock size={10} strokeWidth={2.8} /> : <ArrowUp size={10} strokeWidth={2.8} />}
-                            </span>
-                          ) : null}
-                        </span>
-                      )
-                      return canInvite ? (
-                        <button
-                          key={listener.userId}
-                          type="button"
-                          data-qa="voice-stage-invite"
-                          aria-label={`${listener.invited ? stageCopy.invited : stageCopy.toStage}: ${listener.name || ''}`}
-                          title={listener.invited ? stageCopy.invited : stageCopy.toStage}
-                          disabled={stageBusy}
-                          onClick={() => void stageAct('invite', listener.userId)}
-                          className="disabled:opacity-50"
-                        >
-                          {face}
-                        </button>
-                      ) : (
-                        <button
-                          key={listener.userId}
-                          type="button"
-                          data-qa="voice-stage-listener"
-                          aria-label={listener.name || stageCopy.listeners}
-                          onClick={() => {
-                            if (listener.userId !== viewerUserId) onOpenProfile?.(listener.userId)
-                          }}
-                        >
-                          {face}
-                        </button>
-                      )
-                    })}
+                    {stageListeners.map((listener) => (
+                      <VoiceListenerItem
+                        key={listener.userId}
+                        qa="voice-stage"
+                        listener={listener}
+                        isMe={listener.userId === viewerUserId}
+                        isHost={stage.isHost}
+                        busy={stageBusy}
+                        labels={{ listening: stageCopy.listeners, toStage: stageCopy.toStage, invited: stageCopy.invited, inviteShort: stageCopy.inviteShort, hand: stageCopy.raiseHand }}
+                        onInvite={(userId) => void stageAct('invite', userId)}
+                        onOpenProfile={onOpenProfile}
+                      />
+                    ))}
                   </div>
                 </div>
               ) : null}
 
               {bystanders.length > 0 ? (
-                // Everyone in the room who is not in the call: a small plain
+                // Everyone in the room who is not in the call: a small
                 // circle each, dimmed while they do not have the room open.
-                <div data-qa="voice-talk-bystanders" className="flex items-center gap-1.5 overflow-x-auto px-3 pb-2">
+                <div data-qa="voice-talk-bystanders" className="flex items-center gap-2.5 overflow-x-auto px-3 pb-2 pt-1">
                   {bystanders.map((member) => (
-                    <span
+                    <button
                       key={member.id}
-                      title={member.name || undefined}
+                      type="button"
+                      aria-label={member.name || stageCopy.listeners}
+                      disabled={!onOpenProfile || member.id === viewerUserId}
+                      onClick={() => onOpenProfile?.(member.id)}
                       data-qa="voice-talk-bystander"
                       data-viewing={member.viewing ? 'true' : 'false'}
-                      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-amber-100 text-[0.6rem] font-bold text-amber-800 transition-opacity duration-300 ${
-                        member.viewing ? '' : 'opacity-35'
-                      }`}
+                      className={`relative shrink-0 rounded-full transition-opacity duration-300 ${member.viewing ? '' : 'opacity-35'}`}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {member.image ? <img src={member.image} alt="" className="h-full w-full object-cover" /> : initial(member.name)}
-                    </span>
+                      <span className="inline-flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-amber-100 text-[0.68rem] font-bold text-amber-800">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {member.image ? <img src={member.image} alt="" className="h-full w-full object-cover" /> : initial(member.name)}
+                      </span>
+                      <SmallFaceFlag country={member.country} />
+                    </button>
                   ))}
                 </div>
               ) : null}
@@ -1690,7 +1682,7 @@ export function visibleVoiceTalkSeats<T>(seats: readonly T[], maxSeats: number):
   return people.length < maxSeats ? [...people, null] : people
 }
 
-export type RoomMemberSummary = { id: string; name: string | null; image: string | null }
+export type RoomMemberSummary = { id: string; name: string | null; image: string | null; country?: string | null }
 
 /** The room's members from the members API (`{ members: [{ id, name, image }] }`). */
 export function parseRoomMemberSummaries(body: unknown): RoomMemberSummary[] {
@@ -1699,12 +1691,13 @@ export function parseRoomMemberSummaries(body: unknown): RoomMemberSummary[] {
   const out: RoomMemberSummary[] = []
   for (const raw of list) {
     // The members route names the person `userId`.
-    const record = raw as { userId?: unknown; name?: unknown; image?: unknown } | null
+    const record = raw as { userId?: unknown; name?: unknown; image?: unknown; nationalityCountry?: unknown } | null
     if (!record || typeof record.userId !== 'string' || !record.userId) continue
     out.push({
       id: record.userId,
       name: typeof record.name === 'string' && record.name.trim() ? record.name.trim() : null,
       image: typeof record.image === 'string' && record.image ? record.image : null,
+      ...(typeof record.nationalityCountry === 'string' && record.nationalityCountry ? { country: record.nationalityCountry } : {}),
     })
   }
   return out
@@ -1757,6 +1750,9 @@ export function VoiceTalkSeatView(props: {
   label: string
   mutedLabel: string
   onOpenProfile?: (userId: string) => void
+  /** An empty seat's "+". */
+  onInviteFriends?: () => void
+  inviteLabel?: string
 }) {
   const { seat, label, mutedLabel, onOpenProfile } = props
   const speaking = !!seat && seat.isSpeaking && seat.micOn
@@ -1797,6 +1793,16 @@ export function VoiceTalkSeatView(props: {
             data-qa="voice-talk-seat-profile"
             aria-label={label}
             onClick={() => onOpenProfile(seat.userId)}
+            className="relative rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+          >
+            {face}
+          </button>
+        ) : !seat && props.onInviteFriends ? (
+          <button
+            type="button"
+            data-qa="voice-talk-empty-seat-invite"
+            aria-label={props.inviteLabel || label}
+            onClick={props.onInviteFriends}
             className="relative rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
           >
             {face}

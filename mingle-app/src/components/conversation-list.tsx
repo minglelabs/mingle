@@ -1,5 +1,6 @@
 "use client";
 
+import { readerRoomTitle, useReaderNames, type ReaderNameOf } from "@/lib/reader-names";
 import { resolveOpenChatLabel } from '@/i18n/open-chat-label';
 import { clearFirstRunCover } from "@/lib/first-run-cover";
 import { LoadingMessage } from "@/components/loading-message";
@@ -1064,6 +1065,11 @@ function formatConversationTime(isoTimestamp: string, locale: string): string {
       ? timestamp.toLocaleTimeString()
       : `${timestamp.getMonth() + 1}/${timestamp.getDate()}`;
   }
+}
+
+function withReaderTitle(conversation: ConversationChannelSummary, readerNameOf: ReaderNameOf): ConversationChannelSummary {
+  const title = readerRoomTitle(conversation.title, conversation.otherMembers, readerNameOf);
+  return title === conversation.title ? conversation : { ...conversation, title };
 }
 
 function mapConversationSummaryToItem(
@@ -2541,9 +2547,11 @@ export default function ConversationList({
     () => sortConversationsForDisplay(conversations.filter(isChatListConversation), conversationSortMode),
     [conversationSortMode, conversations],
   );
+  // Rooms are called after the people in them: those names as the viewer reads them.
+  const readerNameOf = useReaderNames(locale);
   const toConversationItem = useCallback((conversation: ConversationChannelSummary): ConversationItem => {
     const item = mapConversationSummaryToItem(
-      conversation,
+      withReaderTitle(conversation, readerNameOf),
       locale,
       timeLabelsReady,
       {
@@ -2560,6 +2568,7 @@ export default function ConversationList({
     conversationLocalStats,
     copy,
     locale,
+    readerNameOf,
     timeLabelsReady,
   ]);
   // Only the rows that are drawn. An account in 813 rooms made all of them anew
@@ -4919,7 +4928,7 @@ export default function ConversationList({
   // on screen, shows the room whose speech recognition is running, and asks
   // this list to stop that recognition.
   const activeConversationIdForBubble = activeConversation?.id ?? null;
-  const activeConversationTitleForBubble = displayRoomTitle(activeConversation?.title ?? "", locale);
+  const activeConversationTitleForBubble = displayRoomTitle(readerRoomTitle(activeConversation?.title ?? "", activeConversation?.otherMembers, readerNameOf), locale);
   const activeConversationMembers = activeConversation?.otherMembers;
   const activeConversationBlocked = activeConversation?.isBlockedCounterpart === true;
   const bubbleSource = useRef(null);
@@ -4935,7 +4944,7 @@ export default function ConversationList({
   const liveConversationForBubble = liveConversationId
     ? conversations.find((conversation) => conversation.id === liveConversationId) ?? null
     : null;
-  const liveConversationTitle = displayRoomTitle(liveConversationForBubble?.title ?? "", locale);
+  const liveConversationTitle = displayRoomTitle(readerRoomTitle(liveConversationForBubble?.title ?? "", liveConversationForBubble?.otherMembers, readerNameOf), locale);
   const liveConversationMembers = liveConversationForBubble?.otherMembers;
   const liveConversationBlocked = liveConversationForBubble?.isBlockedCounterpart === true;
   useEffect(() => {
@@ -6463,7 +6472,8 @@ export default function ConversationList({
                     type="button"
                     onClick={() => {
                       setRenameDialogConversationId(rowActionMenu.item.id);
-                      setRenameConversationValue(rowActionMenu.item.title);
+                      // Renaming starts from the title itself, not from its spelling for this viewer.
+                      setRenameConversationValue(displayRoomTitle(conversations.find((room) => room.id === rowActionMenu.item.id)?.title ?? rowActionMenu.item.title, locale));
                       setRowActionMenu(null);
                     }}
                     className="flex w-full items-center justify-between rounded-t-2xl px-4 py-3 text-[14px] font-medium text-slate-700 transition hover:bg-slate-50 active:bg-slate-100"
