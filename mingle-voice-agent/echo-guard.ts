@@ -78,6 +78,15 @@ export function findEchoOf(line: { text: string; startAt: number; endAt: number 
     return echoShare(line.text, source) >= ECHO_SHARE ? source : null;
 }
 
+/**
+ * Whether an echoed line says that this phone echoes. A word like "네" does not:
+ * people also say it right after each other ("네네네" once made a real person's
+ * every line wait for the rest of the call).
+ */
+export function provesEcho(text: string): boolean {
+    return echoLetters(text).length > SHORT_LETTERS;
+}
+
 /** Too few words yet to tell, begun while another sound was heard: not shown until more is said or it ends. */
 export function mayBeEcho(line: { text: string; startAt: number }, heard: readonly Heard[]): boolean {
     return echoLetters(line.text).length <= SHORT_LETTERS && heard.some((sound) => startsWithin(line.startAt, sound));
@@ -116,9 +125,4 @@ export function noteSound(stretches: { startAt: number; endAt: number }[], now: 
     if (last && now - last.endAt <= STRETCH_GAP_MS) last.endAt = now;
     else stretches.push({ startAt: now, endAt: now });
     while (stretches.length > 20) stretches.shift();
-}
-
-/** The stretch began while `original` was heard: an echoing phone's sound then is most likely that voice. */
-export function beganOver(stretch: { startAt: number }, original: readonly { startAt: number; endAt: number }[]): boolean {
-    return original.some((own) => own.startAt + ECHO_MIN_DELAY_MS <= stretch.startAt && stretch.startAt <= own.endAt + ECHO_MAX_DELAY_MS);
 }

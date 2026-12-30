@@ -7170,3 +7170,8 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 - `2026-12-30-new-room-stt-voice-mode-only` | Owner: "새 대화방 만들었을때 저절로 STT 켜지는거 좀 헷갈린다. 그거 '키보드 모드' 가 디폴트인 유저들한테는 끄자. 음성모드가 디폴트인 유저들만 켜줘."
   - A new room (`혼자서 시작하기`) starts listening by itself only for people whose rooms open in voice mode. For those whose rooms open with the keyboard nothing starts, and the web does not ask for the microphone.
   - The mode is read the way the room reads it (`readDeviceInputMode`): the account's choice kept on the device, then the device's last one, then voice. Somebody who never chose is in voice mode, so it still starts for them.
+
+- `2026-12-31-voice-talk-stt-no-wait` | Owner, in a live voice talk: "STT조차 더늦게 뜨는데... STT야말로 바로 바로 떠야지", then "한두턴 빨랐는데", "또 빠르다".
+  - Cause: the echo guard of #1160. One short word of a phone taken for an echo marked that phone for the rest of the call; from then on its audio went to the recognizer 600 ms late whenever another microphone had any sound, and its words were held back until the other's were known. Measured in that call: lines closed later than 1 s went from 8% to 48% for that person, the others did not change.
+  - Now no audio is ever sent late, and words are shown as they come. Only a phone that sent back a clear line of another (more than 6 letters) within the last minute has a line begun over another voice wait, 400 ms at most.
+  - What it costs: on a phone that really echoes, the other's words may show up for a moment on the wrong side before they are taken back.
