@@ -9,9 +9,9 @@ import {
 } from './translation-models'
 
 describe('translation model catalog', () => {
-  it('uses Claude Haiku 5.5 for unset accounts and for new registered accounts', () => {
-    expect(DEFAULT_SELECTABLE_TRANSLATION_MODEL).toBe('claude-haiku-5-5')
-    expect(NEW_REGISTERED_USER_TRANSLATION_MODEL).toBe('claude-haiku-5-5')
+  it('uses GPT-6 Luna for unset accounts and for new registered accounts', () => {
+    expect(DEFAULT_SELECTABLE_TRANSLATION_MODEL).toBe('gpt-6-luna')
+    expect(NEW_REGISTERED_USER_TRANSLATION_MODEL).toBe('gpt-6-luna')
   })
 
   it('keeps closed-state labels compact while exposing open-menu badges as metadata', () => {
@@ -20,10 +20,6 @@ describe('translation model catalog', () => {
         value: 'gpt-6-luna',
         label: 'gpt-6-luna',
         badge: 'Best',
-      },
-      {
-        value: 'claude-haiku-5-5',
-        label: 'claude-haiku-5-5',
       },
     ])
   })
@@ -36,6 +32,14 @@ describe('translation model catalog', () => {
     })
     expect(normalizeRetiredTranslationModel('gemini-2.5-flash-lite')).toBe('gemini-2.5-flash-lite')
     expect(normalizeRetiredTranslationModel('gpt-6-luna')).toBeNull()
+  })
+
+  it('runs an account or phone that still names Claude Haiku 5.5 on GPT-6 Luna, and keeps it countable', () => {
+    for (const stored of ['claude-haiku-5-5', 'Claude Haiku 5.5', 'anthropic/claude-haiku-5-5']) {
+      expect(normalizeSelectableTranslationModel(stored)).toBe('gpt-6-luna')
+      expect(resolveTranslationRuntimeSelection(stored)).toMatchObject({ engineProvider: 'openai', runtimeModel: 'gpt-6-luna' })
+    }
+    expect(normalizeRetiredTranslationModel('anthropic/claude-haiku-5-5')).toBe('claude-haiku-5-5')
   })
 
   it('rejects the removed Qwen aliases', () => {
@@ -58,12 +62,6 @@ describe('translation model catalog', () => {
       engineProvider: 'openai',
       infrastructureProvider: 'openai',
       runtimeModel: 'gpt-6-luna',
-    })
-    expect(normalizeSelectableTranslationModel('anthropic/claude-haiku-5-5')).toBe('claude-haiku-5-5')
-    expect(resolveTranslationRuntimeSelection('claude-haiku-5-5')).toMatchObject({
-      engineProvider: 'claude',
-      infrastructureProvider: 'anthropic',
-      runtimeModel: 'claude-haiku-5-5',
     })
   })
 })

@@ -54,6 +54,7 @@ import {
   type TranslationEngineResult,
   type TranslationProviderConfig,
   type TranslateContext,
+  resolveFallbackTranslationConfigs,
   resolveTranslationProviderConfig,
   resolveActiveProviderRateLimitCooldownMs,
   rememberProviderRateLimitCooldown,
@@ -271,20 +272,6 @@ async function resolveStoredTranslationModel(
 /** True when the text has no letter or digit in any script: only marks and spaces. */
 export function isPunctuationOnlyText(text: string): boolean {
   return Boolean(text.trim()) && !/[\p{L}\p{N}]/u.test(text)
-}
-
-// When the selected model errors or answers nothing usable, the request moves on to the
-// next of these (skipping the selected one and any whose API key is missing).
-const TRANSLATION_FALLBACK_MODELS: UserSelectableTranslationModel[] = [
-  'gpt-6-luna',
-  'claude-haiku-5-5',
-]
-
-function resolveFallbackProviderConfigs(selectedModel: UserSelectableTranslationModel): TranslationProviderConfig[] {
-  return TRANSLATION_FALLBACK_MODELS
-    .filter((model) => model !== selectedModel)
-    .map((model) => resolveTranslationProviderConfig(model))
-    .flatMap((resolution) => resolution.ok ? [resolution.config] : [])
 }
 
 function sumTranslationUsage(first: TranslationUsage, second: TranslationUsage | undefined): TranslationUsage {
@@ -578,7 +565,7 @@ async function translateFinalize(
   // Test faults exercise the previous-state fallback, so they stay on the selected provider.
   const providerConfigs = [
     providerConfig,
-    ...(testFaultMode ? [] : resolveFallbackProviderConfigs(selectedTranslationModel)),
+    ...(testFaultMode ? [] : resolveFallbackTranslationConfigs()),
   ]
   const billedTranslationConfig = providerConfigs[0]
 

@@ -7141,3 +7141,10 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - Removed: the 19 animal pictures, their assignment per voice, and the fields they travelled in (`speakerAvatarSeed`, `speakerAvatarIndex`, `latestSpeaker*`). Old messages keep them in their stored metadata, unread.
   - A message said before anybody else came to the room gets no "읽음": nobody was there to read it.
 - `2026-12-30-royce-room-push-words` | Owner: "방금 보이스톡 초대장 나간 거 같은데 … 이거 무슨 이유야? 꺼야돼". Nothing had gone out to the members: at 13:49 a new member walked into Royce's room from the voice tab, and the push that goes to Royce alone said "○○님이 보이스톡을 시작했어요", which reads like an invitation to everybody. It now says "내 보이스룸 / ○○님이 들어왔어요" (15 languages). Also, when the server cannot tell which kind of room a call started in, it tells nobody, instead of treating Royce's room as an ordinary one.
+- `2026-12-30-everybody-on-gpt-luna` | Owner: "GPT 루나 최신버전으로 바꾸고 유저들 전부 claude 대신 GPT로 번역하도록 데이터도 변경 ㄱㄱ". The Claude API credit had $1.16 left and does not refill.
+  - Every translation members see runs on `gpt-6-luna` (the newest Luna on 2026-12-30): chat and speech, posts and comments (operators' too), name spelling and pronunciation, the self-introduction preview. Claude Haiku 5.5 is retired like Gemini 2.5 Flash-Lite before it: an account or phone that still names it runs on GPT, and the dashboard keeps counting its old messages.
+  - All accounts were set to `gpt-6-luna` in the database, the ones without a stored model too.
+  - The settings row "번역 모델" is hidden: there is only one model. It comes back by itself when a second one is added.
+  - When OpenAI fails, Gemini 3.5 Flash-Lite answers (it was Claude).
+  - Compared on eight made-up chat lines in six languages: median 1.1 s (Haiku 1.4 s), about the same cost per message, tone equal or more natural.
+  - Not changed: texts operator accounts write while the staff Mac is away are still written by Claude Haiku on the API.

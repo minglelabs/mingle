@@ -2,6 +2,7 @@ import { SchemaType, type ResponseSchema } from '@google/generative-ai'
 import { canonicalizeSttLanguageCode } from '@/lib/stt-languages'
 import { prisma } from '@/lib/prisma'
 import { generateJson } from '@/server/llm/generate-json'
+import { OPENAI_TEXT_MODEL } from '@/server/llm/openai-chat'
 
 /**
  * Names in the reader's language (owner, 2026-11-25): a name is not
@@ -9,9 +10,9 @@ import { generateJson } from '@/server/llm/generate-json'
  * 李伟 reads 리웨이 to a Korean, Li Wei to an English reader, キム・ミンジ is
  * 김민지 for a Japanese one. Only for the four languages every profile is
  * translated into; a name already in the reader's script stays as it is.
- * Made by Claude Haiku in the background and kept per user and language.
+ * Made by GPT-6 Luna in the background and kept per user and language.
  */
-export const NAME_TRANSLITERATION_MODEL = 'claude-haiku-5-5'
+export const NAME_TRANSLITERATION_MODEL = OPENAI_TEXT_MODEL
 export const NAME_LANGUAGES = ['en', 'ko', 'ja', 'zh-CN'] as const
 export type NameLanguage = (typeof NAME_LANGUAGES)[number]
 const MAX_BATCH = 20

@@ -1235,19 +1235,11 @@ describe('/api/translate/finalize route', () => {
     }
   })
 
-  it('uses the account model over the model the app sends', async () => {
+  it('translates on GPT-6 Luna for an account and an app that still name Claude', async () => {
     setAuthenticatedTranslationModel('claude-haiku-5-5')
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(
-        JSON.stringify({
-          id: 'msg_1',
-          type: 'message',
-          role: 'assistant',
-          model: 'claude-haiku-5-5',
-          content: [{ type: 'text', text: '{"ko":"안녕하세요"}' }],
-          stop_reason: 'end_turn',
-          usage: { input_tokens: 10, output_tokens: 5 },
-        }),
+        JSON.stringify({ choices: [{ message: { content: '{"ko":"안녕하세요"}' }, finish_reason: 'stop' }], usage: {} }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       ))
 
@@ -1261,14 +1253,16 @@ describe('/api/translate/finalize route', () => {
       sourceLanguage: 'en',
       targetLanguages: ['ko'],
       isFinal: true,
-      translationModel: 'gpt-6-luna',
+      translationModel: 'claude-haiku-5-5',
     }) as never)
     const json = await res.json()
 
     expect(res.status).toBe(200)
-    expect(json.provider).toBe('claude')
+    expect(json.provider).toBe('openai')
+    expect(json.model).toBe('gpt-6-luna')
+    expect(json.unavailableModel).toBeUndefined()
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('api.anthropic.com')
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('api.openai.com')
   })
 
   it('uses the model the app sends when the account has none stored', async () => {
@@ -1655,25 +1649,14 @@ describe('/api/translate/finalize route', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('falls back from GPT-6 Luna to Claude Haiku when OpenAI rejects the request', async () => {
+  it('falls back from GPT-6 Luna to Gemini, never Claude, when OpenAI rejects the request', async () => {
     setAuthenticatedTranslationModel('gpt-6-luna')
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(
         JSON.stringify({ error: { message: 'Incorrect API key provided' } }),
         { status: 401, headers: { 'Content-Type': 'application/json' } },
       ))
-      .mockResolvedValueOnce(new Response(
-        JSON.stringify({
-          id: 'msg_1',
-          type: 'message',
-          role: 'assistant',
-          model: 'claude-haiku-5-5',
-          content: [{ type: 'text', text: '{"ko":"안녕하세요"}' }],
-          stop_reason: 'end_turn',
-          usage: { input_tokens: 10, output_tokens: 5 },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ))
+    mockGenerateContent.mockResolvedValue({ response: { text: () => '{"ko":"안녕하세요"}' } })
 
     vi.stubGlobal('fetch', fetchMock)
     const POST = await importRouteWithEnv()
@@ -1689,10 +1672,11 @@ describe('/api/translate/finalize route', () => {
     const json = await res.json()
 
     expect(res.status).toBe(200)
-    expect(json.provider).toBe('claude')
+    expect(json.provider).toBe('gemini')
+    expect(json.unavailableModel).toBe('gpt-6-luna')
     expect(json.translations).toEqual({ ko: '안녕하세요' })
-    expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(mockGenerateContent).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1)
   })
 
   it('asks GPT-6 Luna once more with a longer wait when a final request times out', async () => {
@@ -1742,6 +1726,7 @@ describe('/api/translate/finalize route', () => {
     vi.stubGlobal('fetch', fetchMock)
     const POST = await importRouteWithEnv()
     process.env.OPENAI_API_KEY = 'test-openai-key'
+    delete process.env.GEMINI_API_KEY
 
     const res = await POST(makeJsonRequest({
       text: 'Oh',

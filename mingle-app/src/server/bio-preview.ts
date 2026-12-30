@@ -1,14 +1,15 @@
 import { SchemaType, type ResponseSchema } from '@google/generative-ai'
 import { canonicalizeSttLanguageCode, STT_LANGUAGE_NAME_MAP } from '@/lib/stt-languages'
 import { generateJson } from '@/server/llm/generate-json'
+import { OPENAI_TEXT_MODEL } from '@/server/llm/openai-chat'
 
 /**
  * The self-introduction written during onboarding, shown translated before
- * the account exists (owner, 2026-11-25): Claude Haiku, one call for up to
+ * the account exists (owner, 2026-11-25): GPT-6 Luna, one call for up to
  * BIO_PREVIEW_MAX_LANGUAGES languages. Only a preview: the saved bio is
  * translated again by the profile pipeline (@/server/profile-bio).
  */
-export const BIO_PREVIEW_MODEL = 'claude-haiku-5-5'
+export const BIO_PREVIEW_MODEL = OPENAI_TEXT_MODEL
 export const BIO_PREVIEW_MAX_LANGUAGES = 6
 export const BIO_PREVIEW_MAX_TEXT = 160
 

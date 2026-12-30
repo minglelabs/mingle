@@ -2,22 +2,21 @@ export type TranslationEngineProvider = 'gemini' | 'openai' | 'claude'
 
 export type TranslationInfrastructureProvider = 'google' | 'openai' | 'anthropic'
 
-export type UserSelectableTranslationModel =
-  | 'gpt-6-luna'
-  | 'claude-haiku-5-5'
+export type UserSelectableTranslationModel = 'gpt-6-luna'
 
 /**
- * Models users could pick before; they are no longer offered and run on GPT-6 Luna.
+ * Models users could pick before; they are no longer offered and run on GPT-6 Luna
+ * (Claude Haiku 5.5: owner, 2026-12-30, "전부 claude 대신 GPT로 번역하도록").
  * Kept so the admin dashboard can still count the messages they translated.
  */
-export const RETIRED_TRANSLATION_MODELS = ['gemini-2.5-flash-lite'] as const
+export const RETIRED_TRANSLATION_MODELS = ['claude-haiku-5-5', 'gemini-2.5-flash-lite'] as const
 export type RetiredTranslationModel = typeof RETIRED_TRANSLATION_MODELS[number]
 
 /** A recorded translation_model value that names a retired model, else null. */
 export function normalizeRetiredTranslationModel(value: unknown): RetiredTranslationModel | null {
   if (typeof value !== 'string') return null
   const normalized = value.trim().toLowerCase()
-  return RETIRED_TRANSLATION_MODELS.find((model) => model === normalized) ?? null
+  return RETIRED_TRANSLATION_MODELS.find((model) => model === normalized || normalized === `anthropic/${model}`) ?? null
 }
 
 export type TranslationModelBadge = 'Best' | 'Slow'
@@ -37,19 +36,16 @@ export type TranslationRuntimeSelection = {
 }
 
 // Fallback for users whose stored preference is unset (app_users.translation_model is NULL).
-export const DEFAULT_SELECTABLE_TRANSLATION_MODEL: UserSelectableTranslationModel = 'claude-haiku-5-5'
+export const DEFAULT_SELECTABLE_TRANSLATION_MODEL: UserSelectableTranslationModel = 'gpt-6-luna'
 // Written to the account at creation.
-export const NEW_REGISTERED_USER_TRANSLATION_MODEL: UserSelectableTranslationModel = 'claude-haiku-5-5'
+export const NEW_REGISTERED_USER_TRANSLATION_MODEL: UserSelectableTranslationModel = 'gpt-6-luna'
 
+/** The settings show a choice only while there is more than one. */
 export const TRANSLATION_MODEL_OPTIONS: TranslationModelOption[] = [
   {
     value: 'gpt-6-luna',
     label: 'gpt-6-luna',
     badge: 'Best',
-  },
-  {
-    value: 'claude-haiku-5-5',
-    label: 'claude-haiku-5-5',
   },
 ]
 
@@ -61,12 +57,6 @@ const TRANSLATION_RUNTIME_SELECTIONS: Record<UserSelectableTranslationModel, Tra
     runtimeModel: 'gpt-6-luna',
     baseUrl: 'https://api.openai.com/v1',
   },
-  'claude-haiku-5-5': {
-    value: 'claude-haiku-5-5',
-    engineProvider: 'claude',
-    infrastructureProvider: 'anthropic',
-    runtimeModel: 'claude-haiku-5-5',
-  },
 }
 
 function canonicalizeTranslationModel(rawValue: string): UserSelectableTranslationModel | null {
@@ -75,21 +65,14 @@ function canonicalizeTranslationModel(rawValue: string): UserSelectableTranslati
 
   if (
     normalized === 'gpt-6-luna'
-    // Retired option: accounts that stored it now run on GPT-6 Luna.
-    || normalized === 'gemini-2.5-flash-lite'
+    // Retired options: accounts and phones that stored one now run on GPT-6 Luna.
+    || normalizeRetiredTranslationModel(normalized)
+    || normalized === 'claude haiku 5.5'
     || normalized === 'gpt 6 luna'
     || normalized === 'models/gpt-6-luna'
     || normalized === 'openai/gpt-6-luna'
   ) {
     return 'gpt-6-luna'
-  }
-
-  if (
-    normalized === 'claude-haiku-5-5'
-    || normalized === 'claude haiku 5.5'
-    || normalized === 'anthropic/claude-haiku-5-5'
-  ) {
-    return 'claude-haiku-5-5'
   }
 
   return null

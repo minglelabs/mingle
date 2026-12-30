@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { BIO_PREVIEW_MODEL, parseBioPreviewRequest, takeBioPreviewSlot, validateBioPreview } from './bio-preview'
 
 describe('onboarding self-introduction preview', () => {
-  it('runs on Haiku', () => {
-    expect(BIO_PREVIEW_MODEL).toBe('claude-haiku-5-5')
+  it('runs on the model everything else is translated with', () => {
+    expect(BIO_PREVIEW_MODEL).toBe('gpt-6-luna')
   })
 
   it('takes a short text and up to six known languages', () => {

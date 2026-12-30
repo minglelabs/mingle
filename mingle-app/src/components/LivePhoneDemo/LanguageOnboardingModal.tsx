@@ -226,7 +226,7 @@ export default function LanguageOnboardingModal({
   // locked once saved, so Continue waits until the person picked it (owner, 2026-11-25).
   const [heightPicked, setHeightPicked] = useState(() => draft?.heightPicked === true);
   const [bio, setBio] = useState(() => readPendingBio() ?? "");
-  // The self-introduction shown in other languages (Haiku, @/server/bio-preview):
+  // The self-introduction shown in other languages (GPT-6 Luna, @/server/bio-preview):
   // asked BIO_PREVIEW_IDLE_MS after the typing stops.
   const [bioPreview, setBioPreview] = useState<{ text: string; translations: Record<string, string> } | null>(null);
   const [bioPreviewBusy, setBioPreviewBusy] = useState(false);

@@ -13,6 +13,7 @@ import { isTailRestKey, pickTailRests, tailRestKey } from '@/lib/bubble-tail'
 import { isChineseLanguage, toChineseVariant } from '@/lib/chinese-variant'
 import { dropHalfCharacters } from '@/lib/half-characters'
 import {
+  DEFAULT_SELECTABLE_TRANSLATION_MODEL,
   resolveTranslationRuntimeSelection,
   type TranslationInfrastructureProvider,
   type UserSelectableTranslationModel,
@@ -29,11 +30,12 @@ import {
 } from '@/app/api/translate/finalize/utils'
 import { sanitizeNonNegativeInt } from '@/lib/app-analytics'
 import { chatgptPoolChat } from '@/server/chatgpt-pool/client'
-import { extractJsonText, OPERATOR_TEXT_MODEL } from '@/server/llm/generate-json'
+import { extractJsonText } from '@/server/llm/generate-json'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-// Only used when TRANSLATE_PROVIDER=gemini is set without TRANSLATE_MODEL.
+// Answers when GPT-6 Luna fails (resolveFallbackTranslationConfigs), and when
+// TRANSLATE_PROVIDER=gemini is set without TRANSLATE_MODEL.
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'
 // The fast tier runs only for live conversation translation (`TranslateContext.fast`, set by
 // the finalize handler). Posts, comments, language detection, retranslation and operator text
@@ -138,8 +140,8 @@ export type TranslateTextsInput = {
   /** Optional user prompt override */
   userPromptOverride?: string
   /**
-   * `operator`: operator/staff text (operatorTextProvider), translated on
-   * Claude Haiku 5.5 whatever modelSelection says. `chatgpt-pool`: on the
+   * `operator`: operator/staff text (operatorTextProvider), translated on the
+   * app's own model whatever modelSelection says. `chatgpt-pool`: on the
    * ChatGPT pool (home PC); nothing in the app passes it any more.
    */
   provider?: TextProvider
@@ -147,7 +149,7 @@ export type TranslateTextsInput = {
 
 export type TextProvider = 'chatgpt-pool' | 'operator'
 
-/** Operator and staff text: Claude Haiku 5.5 on the Anthropic API, never the ChatGPT pool (staff decided 2026-11-22). */
+/** Operator and staff text: the app's own translation model like everybody's (GPT-6 Luna since 2026-12-30), never the ChatGPT pool (staff decided 2026-11-22). */
 export function operatorTextProvider(): 'operator' {
   return 'operator'
 }
@@ -478,22 +480,6 @@ export function resolveTranslationProviderConfig(requestedModelRaw?: unknown): T
         ok: true,
         config: {
           provider: 'gemini',
-          infrastructureProvider: requestedModelSelection.infrastructureProvider,
-          model: requestedModelSelection.runtimeModel,
-          apiKey,
-        },
-      }
-    }
-
-    if (requestedModelSelection.engineProvider === 'claude') {
-      const apiKey = (process.env.ANTHROPIC_API_KEY || '').trim()
-      if (!apiKey) {
-        return { ok: false, error: 'missing_api_key', details: 'ANTHROPIC_API_KEY is missing.' }
-      }
-      return {
-        ok: true,
-        config: {
-          provider: 'claude',
           infrastructureProvider: requestedModelSelection.infrastructureProvider,
           model: requestedModelSelection.runtimeModel,
           apiKey,
@@ -1689,6 +1675,15 @@ export async function translateWithOpenAICompatible(
 
 // ─── Dispatch to correct provider ────────────────────────────────────────────
 
+/**
+ * Where a live translation goes when the app's model errors or answers nothing usable: Gemini, a
+ * different company with its own bill. Not Claude: its prepaid credit runs out (2026-12-30).
+ */
+export function resolveFallbackTranslationConfigs(): TranslationProviderConfig[] {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim()
+  return apiKey ? [{ provider: 'gemini', infrastructureProvider: 'google', model: DEFAULT_GEMINI_MODEL, apiKey }] : []
+}
+
 export async function requestTranslationFromProvider(
   ctx: TranslateContext,
   config: TranslationProviderConfig,
@@ -1707,7 +1702,7 @@ export async function requestTranslationFromProvider(
  */
 export async function translateTexts(input: TranslateTextsInput): Promise<TranslateTextsResult> {
   if (input.provider === 'chatgpt-pool') return translateTextsWithPool(input)
-  const providerResolution = resolveTranslationProviderConfig(input.provider === 'operator' ? OPERATOR_TEXT_MODEL : input.modelSelection)
+  const providerResolution = resolveTranslationProviderConfig(input.provider === 'operator' ? DEFAULT_SELECTABLE_TRANSLATION_MODEL : input.modelSelection)
   if (!providerResolution.ok) {
     throw new Error(`Translation provider error: ${providerResolution.details}`)
   }

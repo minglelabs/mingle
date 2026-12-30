@@ -3,7 +3,6 @@ import { resolvePrimaryUiLocaleTag, type PrimaryUiLocale } from "@/i18n/mingle-l
 /** Names shown to users; unknown ids fall back to the id itself. */
 const TRANSLATION_MODEL_DISPLAY_NAMES: Record<string, string> = {
   "gpt-6-luna": "GPT-6 Luna",
-  "claude-haiku-5-5": "Claude Haiku 5.5",
   "gemini-2.5-flash-lite": "Gemini 2.5 Flash-Lite",
 };
 
