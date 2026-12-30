@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Owner, 2026-12-24: someone who comes into the always-open room rings its
-// host's phone, with the app's push until somebody answers; no phone call (12-25).
+// host's phone with one push; no phone call (12-25), no second and third push (12-31).
 const mocks = vi.hoisted(() => ({ findUser: vi.fn(), countDevices: vi.fn(), push: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: { user: { findUnique: mocks.findUser }, userPushToken: { count: mocks.countDevices } } }));
 vi.mock("@/server/push-notifications", () => ({ sendPushNotificationForVoiceCallStarted: mocks.push }));
@@ -13,12 +13,10 @@ const T0 = Date.parse("2026-12-24T14:00:00.000Z");
 const MINUTE = 60_000;
 let operators: string[] = [];
 
-const ring = (visitorUserId: string, stillWaiting: () => Promise<boolean> = async () => true) => ringRoyce({
-  conversationId: "room", callId: "call", visitorUserId, hostUserId: "host", stillWaiting, wait: async () => undefined,
-});
+const ring = (visitorUserId: string) => ringRoyce({ conversationId: "room", callId: "call", visitorUserId, hostUserId: "host" });
 
-/** Who rang, one entry for each ring (three pushes when nobody answers). */
-const rung = () => mocks.push.mock.calls.map(([sent]) => sent.starterUserId as string).filter((_, index) => index % 3 === 0);
+/** Who rang, one entry for each push. */
+const rung = () => mocks.push.mock.calls.map(([sent]) => sent.starterUserId as string);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -38,11 +36,10 @@ afterEach(() => {
 });
 
 describe("ringing the host of the always-open room", () => {
-  it("pushes until the host is in", async () => {
-    let asked = 0;
-    await ring("guest", async () => (asked += 1) < 2);
-    // At once, once more, then the host was in.
-    expect(mocks.push).toHaveBeenCalledTimes(2);
+  it("pushes once for one person coming in", async () => {
+    await ring("guest");
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(mocks.push).toHaveBeenCalledTimes(1);
     expect(mocks.push.mock.calls[0][0]).toEqual({ channelId: "room", callId: "call", starterUserId: "guest", memberUserIds: ["host"], evenIfLeft: true, ownRoomVisit: true });
   });
 
@@ -80,10 +77,9 @@ describe("ringing the host of the always-open room", () => {
     expect(royceRing("room", T0)).toBeNull();
   });
 
-  it("goes on when one push fails", async () => {
+  it("does not throw when the push fails", async () => {
     mocks.push.mockRejectedValueOnce(new Error("apns_unavailable"));
-    await ring("guest");
-    expect(mocks.push).toHaveBeenCalledTimes(3);
+    await expect(ring("guest")).resolves.toBeUndefined();
   });
 
   it("is rung by joining the always-open room's call only, and never by the host", () => {

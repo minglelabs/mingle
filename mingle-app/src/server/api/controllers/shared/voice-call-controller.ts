@@ -286,10 +286,6 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
         callId: call.id,
         visitorUserId,
         hostUserId,
-        stillWaiting: async () => {
-          const view = await getLiveCallView(store, conversationId);
-          return !!view && view.participants.length > 0 && !hostIsIn(view);
-        },
       }).catch((error) => console.error("[royce-room] ring_failed", error instanceof Error ? error.name : "unknown")));
     }
   }

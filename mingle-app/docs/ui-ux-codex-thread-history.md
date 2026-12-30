@@ -7225,3 +7225,5 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - **Hash he got free is said to be free**: "무료로 받은 해씨로 열 수 있어요", no money shown (free Hash is spent before bought Hash).
   - **The store shows three packs**, each with how many chats it is good for; the two big ones are behind "더 큰 묶음 보기". Women, who never pay for a chat, do not see the chat lines.
   - No price changed, and nothing is shown as a discount that is not one. When the store does not answer, the old words stay.
+- `2026-12-31-voice-room-one-push` | Owner: "지금 누가 보이스룸 들어오면은 알림 3번씩 오는데 들락날락 직접 하는 거 아닌 것 같은데."
+  - **One push when somebody comes into Royce's room.** The server sent the same one again after 8 and 16 seconds while Royce was not in. The same person coming back within 5 minutes still does not ring again.
