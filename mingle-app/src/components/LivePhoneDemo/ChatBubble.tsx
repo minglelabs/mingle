@@ -25,6 +25,7 @@ import {
 } from './chat-bubble.timestamp'
 import ChatBubbleTimestamp from './ChatBubbleTimestamp'
 import CopyableBubbleSurface from './CopyableBubbleSurface'
+import { isInsideElement } from './portal-event'
 import ConversationImageBubble from './ConversationImageBubble'
 import DeletedMessageForStaff from './DeletedMessageForStaff'
 import VoiceCallStartedBubble from './VoiceCallStartedBubble'
@@ -981,6 +982,10 @@ function ChatBubble({
   const lastBubbleToggleAtRef = useRef(0)
   const bubbleLongPressRef = useRef<{ x: number, y: number, timer: ReturnType<typeof setTimeout> } | null>(null)
   const suppressBubbleClickUntilRef = useRef(0)
+  // Decided once, when the row appears: only the newest message slides in, and
+  // the next one made the row change its element, which built the bubble anew
+  // and lost its open menu and its fold (2026-12-31).
+  const [animatesEntrance] = useState(shouldAnimateEntrance)
   const [isBubbleExpanded, setIsBubbleExpanded] = useState(
     bubbleDisplayMode === 'expanded',
   )
@@ -1182,6 +1187,8 @@ function ChatBubble({
   const bubbleGestureProps = !messageImage && !isRecalled ? {
     ...(canToggleBubble ? { 'data-chat-bubble-double-tap': 'toggle' } : {}),
     onTouchStartCapture: (event: TouchEvent<HTMLDivElement>) => {
+      // A tap in the open menu is not a tap on the bubble.
+      if (!isInsideElement(event)) { lastBubbleTapRef.current = null; clearBubbleLongPress(); return }
       const touch = event.touches.length === 1 ? event.touches[0] : null
       // Two quick taps on the play button play and stop; they do not fold the bubble.
       if (touch && isOnVoicePlayRow(event.target)) { lastBubbleTapRef.current = null; startBubbleLongPress(event, touch); return }
@@ -1215,12 +1222,12 @@ function ChatBubble({
     onTouchCancelCapture: clearBubbleLongPress,
     // The finger lifting after a long press on a flag must not also pick it.
     onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
-      if (Date.now() >= suppressBubbleClickUntilRef.current) return
+      if (!isInsideElement(event) || Date.now() >= suppressBubbleClickUntilRef.current) return
       suppressBubbleClickUntilRef.current = 0
       event.preventDefault()
       event.stopPropagation()
     },
-    ...(canToggleBubble ? { onDoubleClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => { if (!isOnVoicePlayRow(event.target)) toggleBubbleExpanded() } } : {}),
+    ...(canToggleBubble ? { onDoubleClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => { if (isInsideElement(event) && !isOnVoicePlayRow(event.target)) toggleBubbleExpanded() } } : {}),
   } : {}
   // The text surfaces inside leave the double tap to the bubble.
   const surfaceDoubleTap = canToggleBubble ? ignoreSurfaceDoubleTap : undefined
@@ -1667,7 +1674,7 @@ function ChatBubble({
     </MessageRecallScope>
   </MessageReactionScope>
 
-  if (!shouldAnimateEntrance) {
+  if (!animatesEntrance) {
     return (
       <div className={`flex items-start gap-1.5 ${isOwnMessage ? 'w-full justify-end' : ''}`}>
         {reactiveContent}
