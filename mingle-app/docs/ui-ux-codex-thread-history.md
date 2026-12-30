@@ -7175,3 +7175,16 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - Cause: the echo guard of #1160. One short word of a phone taken for an echo marked that phone for the rest of the call; from then on its audio went to the recognizer 600 ms late whenever another microphone had any sound, and its words were held back until the other's were known. Measured in that call: lines closed later than 1 s went from 8% to 48% for that person, the others did not change.
   - Now no audio is ever sent late, and words are shown as they come. Only a phone that sent back a clear line of another (more than 6 letters) within the last minute has a line begun over another voice wait, 400 ms at most.
   - What it costs: on a phone that really echoes, the other's words may show up for a moment on the wrong side before they are taken back.
+
+- `2026-12-31-voice-room-invites-search-names` | Owner (12-30, from Royce's voice room), fifteen points in a row; what each became:
+  - "작은 프로필 누르면 프로필 볼수있게 하고 스테이지 초대는 좀 다르게": a listener's small face opens the profile; the host's invitation to the stage is its own `초대` button under it. "국적 표시가 작은 프사 좌측하단에": the flag is on listeners' photos too.
+  - "거절도 메시지로 띄워", then "주인장한테만 보여야돼": a refused or unanswered stage invitation is a line in the chat, for the host only.
+  - "메시지 검색 … 원문/번역문 전부 … 이그잭트일치": room menu → `메시지 검색`. The letters as typed (capital letters aside) in the original and in every stored translation of the room's last 20,000 messages, newest first, 100 results. A result closes the menu and goes to the message, reading older pages on the way.
+  - "운영계정은 참여자 목록에 왜 안떠?", "안읽은 사람수": operator accounts in Royce's room are shown, not members; the list and the unread number count them now. "2/8 … 스테이지 2/8": so it reads.
+  - "나갔습니다 메시지 누르면 모달": the line opens a dialog with the profile and `다시 초대하기`. "한 번 나가면 다시 게스트로만": leaving gives up the seat that was kept for a lost connection; somebody who has just come in is drawn among the listeners, never on the stage (they stood on it until the next reading of the call, a few seconds).
+  - "친구 초대하면 바로 초대돼?": an invitation to a voice room is a notification and a push; the person is counted when they come in, and the line that says so can be tapped by everybody. Ordinary chats still add people at once.
+  - "번역 … 너무 느려서 짜증나": a voice talk's line is translated from its first words, like a phone's own speech, not clause by clause.
+  - "운영계정 보이스룸 로테이션 더 자주": they come and go more often, with more time with few of them.
+  - "툴팁은 뜨면 고정시켜줘": a message's menu stays where it opened while new messages come in. "패널만 움직여야하는데": folding the stage moves no message.
+  - "빈자리 + 누르면 초대 화면": the empty seat opens the same friend picker as the invite button.
+  - "번역본이 있는 사람이면 번역본으로 보여줘": names are shown in the viewer's comfortable language (ko, en, ja, zh) everywhere: chat list and room titles, bubbles, quotes, joined / left / invited lines, stage, people list, search, feed, comments, notifications, follow lists, visitors, message pushes. A name nobody wrote again yet is made in the background and shown the next time. One's own name and renaming a room keep the real one; the staff pages do too.
