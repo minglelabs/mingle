@@ -129,6 +129,13 @@ describe("POST /conversations/direct (message this person)", () => {
     expect(m.charge).not.toHaveBeenCalled();
   });
 
+  // Owner, 2026-12-31: his first three rooms with women are free.
+  it("opens a free one without a word about Hash, and writes it down", async () => {
+    m.quote.mockResolvedValue({ coins: 0, refundHours: 48, balance: 0 });
+    expect((await answer(await open())).status).toBe(201);
+    expect(m.charge).toHaveBeenCalledWith({ userId: "me", targetUserId: "mina", channelId: "new-room", coins: 0 });
+  });
+
   // Owner, 2026-12-30: a man could write to three new women a day until then.
   it("does not count how many new people somebody writes to in a day", async () => {
     m.quote.mockResolvedValue({ coins: 100, refundHours: 48, balance: 5000 });

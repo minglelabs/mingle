@@ -7215,3 +7215,7 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 - `2026-12-31-top-posts-show-the-home-card` | Owner: "여기서 국적 (국기+코드) 볼 수 있게 해줘야 한다. 애초에 유저가 홈탭에서 보는 모든 정보 여기서도 한눈에 쫙 보이게 해줘야지" (staff list of top posts, `/admin/feed/top`).
   - **Each post shows what its Home card shows:** author photo with the flag, name, nationality as flag and code ("🇯🇵 JP"), languages with levels, when it went up, the whole text (Korean translation first, the other languages by flag), every photo (tap to enlarge) or the background, the self-introduction / voice talk parts, and the like and comment counts. The results since it was chosen stay below. It is read through the app's own serializer.
   - **A count per nationality** stands on top of each list. The admin feed shows flag and code beside the name too.
+- `2026-12-31-three-free-first-chats` | Owner: "비싼거 어떻게 공짜느낌 주려고 하지? 헬로톡은 재화를 먼저 안보여주고 그냥 앱을 쓰게한뒤에 …", then "3명 무료로".
+  - **A man's first three new chats with women are free**, and nothing about Hash is shown. From the fourth on it is 100 Hash as before, given back when she does not answer in 48 hours. Every account has its three, members from before too; rooms already paid for do not count, nor do chats that were free anyway (she follows him, a room exists).
+  - **The daily stamp card waits** for a man until his three are used, unless he has stamped before.
+  - **Why:** of 64 men who joined in two weeks, 28 (all by phone or email) had 0 Hash and met "해씨가 부족해요" at their first message. None of the 28 opened a paid chat.

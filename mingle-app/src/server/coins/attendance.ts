@@ -2,6 +2,7 @@ import { coinsToMicro } from '@/lib/coin-units'
 import { prisma } from '@/lib/prisma'
 import { resolveUserCoinBillingMode } from '@/server/coins/config'
 import { isFreeCoinGrantEligible } from '@/server/coins/free-grants'
+import { isBeforeFirstPaidRoom } from '@/server/dm-open-charge'
 import { grantLot, hasLedgerEntry, withLockedWallet } from '@/server/coins/ledger'
 
 // Daily attendance (owner, 2026-11-26): a day (Korea time) pays 100 Hash; the
@@ -81,6 +82,9 @@ export async function readAttendanceStatus(userId: string, now: Date = new Date(
     orderBy: { createdAt: 'desc' },
     select: { meta: true },
   })
+  // Somebody new is not shown Hash before it is of use to him (owner, 2026-12-31).
+  // Who has stamped before keeps the card.
+  if (!lastLot && await isBeforeFirstPaidRoom(userId)) return { status: 'off' }
   return attendanceStatusFrom(readMark(lastLot?.meta), kstDate(now), amounts)
 }
 
