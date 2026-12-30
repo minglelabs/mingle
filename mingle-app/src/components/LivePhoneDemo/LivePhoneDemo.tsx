@@ -21,6 +21,7 @@ import { compareUtteranceOrder, utteranceOrderTime } from './utterance-order'
 import { resolveFirstUnreadUtteranceId, shouldAnchorConversationEntry } from './live-phone-demo.scroll.logic'
 import { resolveAccessibilityCopy } from '@/i18n/accessibility-copy'
 import { MessageReplyComposerBar, MessageReplyProvider } from './MessageReply'
+import { PinyinReaderProvider } from './PinyinText'
 import SpeechLengthCard from '@/components/LivePhoneDemo/SpeechLengthCard'
 import { resolveFirstRunCopy } from '@/i18n/first-run-copy'
 import { captureMingleClientEvent } from '@/lib/posthog-client'
@@ -9763,6 +9764,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
 
   return (
     <PhoneFrame>
+      <PinyinReaderProvider viewerUserId={viewerUserId} uiLocale={uiLocale}>
       <MessageReplyProvider value={replyRoomContext}>
       <VoiceTalkRoomContext.Provider value={voiceTalkRoom}>
       <HashRushRoomContext.Provider value={hashRushRoom}>
@@ -12796,6 +12798,7 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       </HashRushRoomContext.Provider>
       </VoiceTalkRoomContext.Provider>
       </MessageReplyProvider>
+      </PinyinReaderProvider>
     </PhoneFrame>
   )
 })

@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { contactAvoidSql } from '@/server/contact-avoid'
+import { wantedPersonSql, WANTED_SEEN_WITHIN_MS, type WantedPeople } from "@/server/wanted-people";
 import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
 
 /**
@@ -24,6 +25,9 @@ import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
  * groups 0-7 are online now, 8-15 recently active, 16-19 the rest.
  * "Recently active" has one tier for members (24) and one after it for
  * operator accounts (36): none of the other keys count there, only the time.
+ * A Korean in their first week sees the people they want to meet before all
+ * of these, when seen in the last three days (server/wanted-people): everyone
+ * else then comes 60 later.
  * Pagination is keyset on (tier asc, lastSeenAt desc, id desc). Someone can go
  * offline between two pages and show up again; the client drops repeats.
  *
@@ -40,7 +44,8 @@ export const RECENTLY_ACTIVE_WINDOW_MS = 12 * 60 * 60 * 1000;
 export const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 /** A member who wrote a message this recently is likely to answer one. */
 export const ANSWERING_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
-export const MAX_DISCOVERY_TIER = 59;
+export const MAX_DISCOVERY_TIER = 119;
+const NOT_WANTED_TIER_OFFSET = 60;
 export const MAX_DISCOVERY_CURSOR_LENGTH = 512;
 
 export type PeopleDiscoveryCursor = {
@@ -169,6 +174,8 @@ export type PeopleDiscoverySqlInput = {
   /** Which side the viewer is on; the other side is ranked first. */
   viewerIsKorean: boolean;
   cursor: PeopleDiscoveryCursor | null;
+  /** The people to show before everybody else. */
+  wanted?: WantedPeople | null;
   /** Rows to fetch (page size + 1 to detect another page). */
   take: number;
   /** The moment "online" is measured from; defaults to now. */
@@ -182,6 +189,7 @@ export function buildPeopleDiscoverySql({
   take,
   now = new Date(),
   filters = {},
+  wanted = null,
 }: PeopleDiscoverySqlInput): Prisma.Sql {
   const anonPrefix = ANONYMOUS_HANDLE_PREFIX.toLowerCase();
   const reserved = RESERVED_SEARCH_HANDLE.toLowerCase();
@@ -218,7 +226,9 @@ export function buildPeopleDiscoverySql({
   const tier = Prisma.sql`(CASE
     WHEN u.last_seen_at < (${onlineSince}::timestamptz AT TIME ZONE 'UTC')
       AND u.last_seen_at >= (${recentSince}::timestamptz AT TIME ZONE 'UTC') THEN ${onlineRank} * 3
-    ELSE (${onlineRank} + ${sideRank} + ${photoRank}) * 3 + ${reachRank} END)::int`;
+    ELSE (${onlineRank} + ${sideRank} + ${photoRank}) * 3 + ${reachRank} END${wanted
+      ? Prisma.sql` + CASE WHEN NOT ${isKorean} AND ${wantedPersonSql(wanted, new Date(now.getTime() - WANTED_SEEN_WITHIN_MS))} THEN 0 ELSE ${NOT_WANTED_TIER_OFFSET}::int END`
+      : Prisma.empty})::int`;
 
   // Born between these dates = the age range (today in UTC).
   const yearsAgo = (years: number) => {

@@ -39,7 +39,7 @@ vi.mock('./real-engagement', async (importOriginal) => ({
 vi.mock('./starter-feed', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./starter-feed')>()),
   loadStarterFeed: async () => null,
-  starterSegmentOfUser: async () => 'foreign',
+  feedReaderOf: async () => ({ segment: 'foreign', wanted: null }),
 }))
 
 vi.mock('@/lib/prisma', () => {

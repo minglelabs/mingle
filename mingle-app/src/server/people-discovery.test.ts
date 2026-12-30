@@ -30,7 +30,7 @@ describe("people-discovery", () => {
     expect(decodePeopleDiscoveryCursor(null)).toBeNull();
     expect(decodePeopleDiscoveryCursor("nope")).toBe("invalid");
     expect(decodePeopleDiscoveryCursor("x".repeat(600))).toBe("invalid");
-    const outOfRange = Buffer.from(JSON.stringify({ tier: 60, lastSeenAt: cursor.lastSeenAt.toISOString(), id: "u1" })).toString("base64url");
+    const outOfRange = Buffer.from(JSON.stringify({ tier: 120, lastSeenAt: cursor.lastSeenAt.toISOString(), id: "u1" })).toString("base64url");
     expect(decodePeopleDiscoveryCursor(outOfRange)).toBe("invalid");
   });
 

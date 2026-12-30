@@ -11,6 +11,7 @@ import { calculateProfileAge } from "@/server/user-profile";
 import { BIO_DEFAULT_LANGUAGES, resolveBioDisplayLanguage, sameBioLanguage } from "@/lib/profile-bio";
 import { requestBioTranslation } from "@/server/profile-bio";
 import { fillNameTransliterations, nameLanguageOf, readNameTransliterations } from "@/server/name-transliteration";
+import { wantedPeopleOf } from "@/server/wanted-people";
 import {
   buildPeopleDiscoverySql,
   parsePeopleDiscoveryFilters,
@@ -98,7 +99,7 @@ export async function GET(request: NextRequest) {
 
   const viewer = await prisma.user.findUnique({
     where: { id: viewerId },
-    select: { nationalityCountry: true, nationality: true, primaryLanguages: true, defaultDisplayLanguage: true, defaultConversationLanguages: true, exploreHidden: true },
+    select: { nationalityCountry: true, nationality: true, primaryLanguages: true, defaultDisplayLanguage: true, defaultConversationLanguages: true, exploreHidden: true, interestLanguages: true, createdAt: true },
   });
   // Bios and names read in the viewer's own language (owner, 2026-11-25).
   const readingLanguage = resolveBioDisplayLanguage(
@@ -117,6 +118,7 @@ export async function GET(request: NextRequest) {
   const rankedRows = await prisma.$queryRaw<PeopleDiscoveryRow[]>(buildPeopleDiscoverySql({
     viewerId,
     viewerIsKorean,
+    wanted: wantedPeopleOf(viewer, new Date()),
     cursor,
     take: DISCOVERY_PAGE_SIZE + 1,
     // gender, ageMin, ageMax, online=1 (the explore filter sheet).
