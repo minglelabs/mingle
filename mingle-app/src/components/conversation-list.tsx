@@ -92,9 +92,9 @@ import {
   clearDiscoveryPromptDue,
   completeFirstSpeak,
   isDiscoveryPromptDue,
-  isExploreDueAfterSignUp,
+  isHomeDueAfterSignUp,
   isFirstSpeakPending,
-  markExploreAfterSignUp,
+  markHomeAfterSignUp,
   markFirstSpeakPending,
 } from "@/lib/first-run";
 import { readLastSignInMethod } from "@/lib/last-sign-in-method";
@@ -257,7 +257,7 @@ import { useUnreadNotifications } from "@/components/notifications/use-unread-no
 import { notifiedPostHref } from "@/lib/feed-routes";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import { feedCopy } from "@/i18n/feed-copy";
-import { exploreHref } from "@/lib/home-routes";
+import { homeHref } from "@/lib/home-routes";
 import { buildNativeAwareTabPath, clearTopLevelTabSwitch, NATIVE_SKIP_CONVERSATION_RESTORE_QUERY_KEY, NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
 import { displayRoomTitle, ROYCE_ROOM_TITLE } from "@/lib/royce-room-title";
 import { localizeFixedMessagePreview } from "@/i18n/fixed-message-preview-copy";
@@ -2412,13 +2412,13 @@ export default function ConversationList({
     : 0;
   const conversationListScrollPaddingBottomPx = CONVERSATION_CREATE_BUTTON_HEIGHT_PX + 20;
 
-  // A new account that just signed in goes to Explore (owner, 2026-12-24),
-  // where it can write to someone at once. The mark is cleared by Explore once
+  // An account that just signed in goes to Home (owner, 2026-12-31; Explore
+  // from 12-24). The mark is cleared by Home once
   // it is on screen: signing in can reload this page or come back to it.
-  const goToExploreAfterSignUp = useCallback(() => {
-    if (activeConversationRef.current !== null || !isExploreDueAfterSignUp()) return;
-    captureMingleClientEvent("mingle_first_run_step", { step: "explore_after_sign_up" });
-    router.replace(buildNativeAwareTabPath(exploreHref(locale), new URLSearchParams(window.location.search), { tabRoot: true }));
+  const goToHomeAfterSignUp = useCallback(() => {
+    if (activeConversationRef.current !== null || !isHomeDueAfterSignUp()) return;
+    captureMingleClientEvent("mingle_first_run_step", { step: "home_after_sign_up" });
+    router.replace(buildNativeAwareTabPath(homeHref(locale), new URLSearchParams(window.location.search), { tabRoot: true }));
   }, [locale, router]);
 
   useEffect(() => {
@@ -2442,7 +2442,7 @@ export default function ConversationList({
       && !pendingUsagePurpose
       && pendingInterestLanguages.length === 0
     ) {
-      goToExploreAfterSignUp();
+      goToHomeAfterSignUp();
       return;
     }
 
@@ -2532,16 +2532,16 @@ export default function ConversationList({
     };
 
     // Only once the answers are saved: leaving this tab stops the save, and
-    // Explore picks people by the languages in the profile. A save that failed
+    // Home picks posts by the languages in the profile. A save that failed
     // is tried again the next time this tab opens.
     void syncPendingLanguagePreferences().finally(() => {
-      if (!cancelled) goToExploreAfterSignUp();
+      if (!cancelled) goToHomeAfterSignUp();
     });
 
     return () => {
       cancelled = true;
     };
-  }, [authenticatedUserId, goToExploreAfterSignUp, languageOnboardingPhase, sessionStatus]);
+  }, [authenticatedUserId, goToHomeAfterSignUp, languageOnboardingPhase, sessionStatus]);
 
   const listedConversations = useMemo(
     () => sortConversationsForDisplay(conversations.filter(isChatListConversation), conversationSortMode),
@@ -5908,14 +5908,15 @@ export default function ConversationList({
       setHaveAccountChecked((count) => count + 1);
       if (sessionStatus === "authenticated") window.dispatchEvent(new Event(PENDING_PROFILE_SYNC_EVENT));
     }
-    // A new account starts on Explore (owner, 2026-12-24; the voice tab from
-    // 12-16, Chats from 12-01). Still signed out, it stays here for the
-    // sign-in screen and goes there once signed in (goToExploreAfterSignUp):
+    // A new account starts on Home (owner, 2026-12-31; Explore from 12-24, the
+    // voice tab from 12-16, Chats from 12-01). Still signed out, it stays here for the
+    // sign-in screen and goes there once signed in (goToHomeAfterSignUp):
     // moved on before, it met an empty tab asking it to sign in.
-    // An invitee still goes into the inviter's room; a returning account stays here.
-    const startsOnExplore = !options.existingAccount && !hasPendingInvite();
-    const goesToExploreNow = startsOnExplore && sessionStatus === "authenticated";
-    if (startsOnExplore && !goesToExploreNow) markExploreAfterSignUp();
+    // An invitee still goes into the inviter's room; a returning account goes
+    // Home too, once it has been looked at (below).
+    const startsOnHome = !options.existingAccount && !hasPendingInvite();
+    const goesToHomeNow = startsOnHome && sessionStatus === "authenticated";
+    if (startsOnHome && !goesToHomeNow) markHomeAfterSignUp();
     // A new account is asked for notifications right away, with a reason
     // (push-permission-prompt.tsx opens the sheet once it lands; owner, 2026-12-16).
     holdPushPrompt();
@@ -5938,13 +5939,13 @@ export default function ConversationList({
     storeAppLocale(nextUiLocale);
     if (nextUiLocale !== locale) {
       setLanguageOnboardingPhase("locale-switching");
-      window.location.assign(buildPathWithCurrentSearchParams(goesToExploreNow ? exploreHref(nextUiLocale) : `/${nextUiLocale}/conversations`));
+      window.location.assign(buildPathWithCurrentSearchParams(goesToHomeNow ? homeHref(nextUiLocale) : `/${nextUiLocale}/conversations`));
       return;
     }
 
     resolvedLanguageOnboardingPhase = "ready";
     setLanguageOnboardingPhase("ready");
-    if (goesToExploreNow) router.replace(buildPathWithCurrentSearchParams(exploreHref(locale)));
+    if (goesToHomeNow) router.replace(buildPathWithCurrentSearchParams(homeHref(locale)));
   }, [locale, router, sessionStatus]);
 
   // An account that finished onboarding is signed in here: the iOS shell keeps
@@ -5978,6 +5979,10 @@ export default function ConversationList({
         if (profile.gender || profile.birthDate) {
           clearHaveAccountSkip();
           setHaveAccountChecked((count) => count + 1);
+          if (!hasPendingInvite()) {
+            markHomeAfterSignUp();
+            goToHomeAfterSignUp();
+          }
           return;
         }
         captureMingleClientEvent("mingle_first_run_step", { step: "have_account_was_new" });
@@ -5990,7 +5995,7 @@ export default function ConversationList({
     return () => {
       cancelled = true;
     };
-  }, [languageOnboardingPhase, sessionStatus]);
+  }, [goToHomeAfterSignUp, languageOnboardingPhase, sessionStatus]);
 
   // The first translation in any room ends the first run.
   const handleFirstSpeakCompleted = useCallback(() => {

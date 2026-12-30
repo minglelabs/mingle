@@ -5,10 +5,8 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { hasConfirmedLanguageOnboarding } from "@/components/LivePhoneDemo/language-onboarding.storage";
 import { conversationsHref } from "@/lib/posting-feed-guard";
-import { homeHref } from "@/lib/home-routes";
-import { isDocumentLoadedOnFeed, isFirstSpeakPending, shouldMoveFeedLaunchToHome, shouldOpenConversationsInsteadOfFeed } from "@/lib/first-run";
+import { isDocumentLoadedOnFeed, shouldOpenConversationsInsteadOfFeed } from "@/lib/first-run";
 import { readLastSignInMethod } from "@/lib/last-sign-in-method";
-import { NATIVE_TAB_ROOT_QUERY_KEY } from "@/lib/tab-navigation";
 
 export type FirstRunHomeStatus = "checking" | "feed" | "conversations";
 
@@ -29,15 +27,6 @@ function readDocumentUrl(): string | null {
   }
 }
 
-function readNavigationType(): string | null {
-  try {
-    const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-    return entry?.type ?? null;
-  } catch {
-    return null;
-  }
-}
-
 function isNativeAppRuntime(): boolean {
   const bridge = (window as { ReactNativeWebView?: { postMessage?: unknown } }).ReactNativeWebView;
   return typeof bridge?.postMessage === "function";
@@ -51,8 +40,7 @@ function isNativeAppRuntime(): boolean {
  * the posting guard, so the first paint matches the server render; the caller
  * shows blank chrome while "checking" and after "conversations".
  */
-export function useFirstRunHome(locale: string, options: { launchHome?: boolean } = {}): FirstRunHomeStatus {
-  const launchHome = options.launchHome === true;
+export function useFirstRunHome(locale: string): FirstRunHomeStatus {
   const router = useRouter();
   const { status: sessionStatus } = useSession();
   const [status, setStatus] = useState<FirstRunHomeStatus>(() => (launchJudged ? "feed" : "checking"));
@@ -70,7 +58,6 @@ export function useFirstRunHome(locale: string, options: { launchHome?: boolean 
         isNativeApp: isNativeAppRuntime(),
         launchedOnFeed: isDocumentLoadedOnFeed(readDocumentUrl(), window.location.pathname),
         onboardingConfirmed: hasConfirmedLanguageOnboarding(),
-        firstSpeakPending: isFirstSpeakPending(),
         hasPostTarget: params.has("postId") || params.has("commentId"),
       };
       // Only a device that never signed in waits for the session; the rest is
@@ -86,20 +73,6 @@ export function useFirstRunHome(locale: string, options: { launchHome?: boolean 
         signInDue: mayOweSignIn && sessionStatus === "unauthenticated",
       });
       if (!moveToConversations) {
-        // The app shell opens the feed on launch, and the launch moves on to
-        // home (explore); a post link stays. Only a page that was loaded on the
-        // feed: the feed reached later in the same page (back from a profile
-        // after the WebView reloaded on it, or a tab tap) stays on the feed.
-        if (shouldMoveFeedLaunchToHome({
-          launchHome,
-          ...base,
-          navigationType: readNavigationType(),
-          isTabRoot: params.get(NATIVE_TAB_ROOT_QUERY_KEY) === "1",
-        })) {
-          setStatus("conversations");
-          router.replace(`${homeHref(locale)}${window.location.search}`);
-          return;
-        }
         setStatus("feed");
         return;
       }
@@ -109,7 +82,7 @@ export function useFirstRunHome(locale: string, options: { launchHome?: boolean 
     return () => {
       cancelled = true;
     };
-  }, [launchHome, locale, router, sessionStatus]);
+  }, [locale, router, sessionStatus]);
 
   return status;
 }
