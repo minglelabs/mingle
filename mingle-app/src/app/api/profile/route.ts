@@ -65,6 +65,7 @@ type PrivateProfileResponse = UserProfile & {
   exploreHidden?: boolean;
   dormant?: boolean;
   photoChangeRequested?: boolean;
+  photoChangeReason?: string | null;
 };
 
 function profileResponse(profile: PrivateProfileResponse): NextResponse {
@@ -238,7 +239,7 @@ export async function GET() {
     getUserProfile(userId),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { birthDate: true, blockMaleDms: true, exploreHidden: true, dormantAt: true, photoChangeRequestedAt: true, isOperator: true, isOfficial: true, email: true, phoneE164: true },
+      select: { birthDate: true, blockMaleDms: true, exploreHidden: true, dormantAt: true, photoChangeRequestedAt: true, photoChangeReason: true, isOperator: true, isOfficial: true, email: true, phoneE164: true },
     }),
   ]);
   if (!profile) {
@@ -254,6 +255,7 @@ export async function GET() {
     dormant: privateFields ? isDormantAccount(privateFields) : false,
     // Staff want another photo (src/server/photo-change-request.ts): asked at the first tap.
     photoChangeRequested: privateFields ? isPhotoChangeRequested(privateFields) : false,
+    photoChangeReason: privateFields?.photoChangeReason ?? null,
   });
 }
 

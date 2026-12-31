@@ -10,7 +10,8 @@ vi.mock('@/server/admin/audit', () => ({ writeAdminAudit }))
 
 import { isPhotoChangeRequested, readPhotoChangeState, setPhotoChangeByStaff } from '@/server/photo-change-request'
 import { isTapFreeWhilePhotoChangeDue, PHOTO_CHANGE_FREE_ATTRIBUTE } from '@/lib/photo-change-gate'
-import { PHOTO_CHANGE_COPY_LOCALES, resolvePhotoChangeCopy } from '@/i18n/photo-change-copy'
+import { PHOTO_CHANGE_COPY_LOCALES, resolvePhotoChangeCopy, resolvePhotoChangeReasonText } from '@/i18n/photo-change-copy'
+import { PHOTO_CHANGE_REASONS, toPhotoChangeReason } from '@/lib/photo-change-reason'
 
 const at = new Date('2026-12-30T04:00:00Z')
 const member = { photoChangeRequestedAt: null as Date | null, isOperator: false, isOfficial: false, isDeleted: false, email: 'a@b.test', phoneE164: null }
@@ -36,11 +37,21 @@ describe('photo change request', () => {
     expect(writeAdminAudit.mock.calls[0][1]).toMatchObject({ action: 'user.photo_change_requested', targetId: 'u1' })
     findUnique.mockReset().mockResolvedValueOnce({ ...member, photoChangeRequestedAt: at }).mockResolvedValueOnce(member)
     expect(await setPhotoChangeByStaff(null, 'u1', false)).toBe('none')
-    expect(updateMany.mock.calls[1][0].data).toEqual({ photoChangeRequestedAt: null })
+    expect(updateMany.mock.calls[1][0].data).toEqual({ photoChangeRequestedAt: null, photoChangeReason: null })
+  })
+
+  it('keeps the reason staff chose, also when asked again (owner, 2026-12-31)', async () => {
+    findUnique.mockResolvedValue({ ...member, photoChangeRequestedAt: at })
+    await setPhotoChangeByStaff(null, 'u1', true, { reason: 'not_you' })
+    expect(updateMany.mock.calls[0][0].data.photoChangeReason).toBe('not_you')
+    expect(writeAdminAudit.mock.calls[0][1]).toMatchObject({ metadata: { reason: 'not_you' } })
+    expect(toPhotoChangeReason('anything')).toBeNull()
+    for (const locale of PHOTO_CHANGE_COPY_LOCALES) for (const reason of PHOTO_CHANGE_REASONS) expect(resolvePhotoChangeReasonText(locale, reason)).toBeTruthy()
+    expect(resolvePhotoChangeReasonText('ko', null)).toBeNull()
   })
 
   it('ends with the next photo, unless the phone found no face in it', () => {
-    expect(read('../app/api/profile/image/route.ts')).toContain('...(imageFaceCheck === "no_face" ? {} : { photoChangeRequestedAt: null })')
+    expect(read('../app/api/profile/image/route.ts')).toContain('...(imageFaceCheck === "no_face" ? {} : { photoChangeRequestedAt: null, photoChangeReason: null })')
   })
 })
 

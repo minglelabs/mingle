@@ -11,7 +11,7 @@ import { profilePhotoGalleryLabels } from "@/i18n/compose-photo-copy";
 import { DEFAULT_LOCALE, resolveSupportedLocaleTag } from "@/i18n/config";
 import { resolveDormantAccountCopy } from "@/i18n/dormant-account-copy";
 import { resolveFirstMessageGateCopy } from "@/i18n/first-message-gate-copy";
-import { resolvePhotoChangeCopy } from "@/i18n/photo-change-copy";
+import { resolvePhotoChangeCopy, resolvePhotoChangeReasonText } from "@/i18n/photo-change-copy";
 import { pickProfilePhotoFromAppGallery } from "@/lib/native-photo-gallery";
 import { fetchOwnProfile } from "@/lib/own-profile-request";
 import { isTapFreeWhilePhotoChangeDue } from "@/lib/photo-change-gate";
@@ -34,7 +34,7 @@ export default function PhotoChangeGate() {
   const copy = resolvePhotoChangeCopy(locale);
   const photoCopy = resolveFirstMessageGateCopy(locale);
   // Whose photo is asked for, and the photo to change.
-  const [request, setRequest] = useState<{ userId: string; image: string | null } | null>(null);
+  const [request, setRequest] = useState<{ userId: string; image: string | null; reason: string | null } | null>(null);
   const [open, setOpen] = useState(false);
   const [photo, setPhoto] = useState<"idle" | "busy" | "no_face" | "failed">("idle");
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -48,10 +48,10 @@ export default function PhotoChangeGate() {
     const read = async () => {
       readAtRef.current = Date.now();
       const response = await fetchOwnProfile().catch(() => null);
-      const profile = response?.ok ? await response.json().catch(() => null) as { photoChangeRequested?: unknown; image?: unknown } | null : null;
+      const profile = response?.ok ? await response.json().catch(() => null) as { photoChangeRequested?: unknown; image?: unknown; photoChangeReason?: unknown } | null : null;
       // Offline: what is known stays.
       if (cancelled || !profile) return;
-      setRequest(profile.photoChangeRequested === true ? { userId, image: typeof profile.image === "string" ? profile.image : null } : null);
+      setRequest(profile.photoChangeRequested === true ? { userId, image: typeof profile.image === "string" ? profile.image : null, reason: typeof profile.photoChangeReason === "string" ? profile.photoChangeReason : null } : null);
       if (profile.photoChangeRequested !== true) setOpen(false);
     };
     const back = () => {
@@ -93,7 +93,7 @@ export default function PhotoChangeGate() {
     captureMingleClientEvent("mingle_photo_change_gate", { step: "changed" });
     setPhoto("idle");
     setOpen(false);
-    setRequest((current) => (current ? { userId: "", image: current.image } : null));
+    setRequest((current) => (current ? { ...current, userId: "" } : null));
     toast(copy.changed);
   }, [copy.changed, userId]);
 
@@ -110,6 +110,7 @@ export default function PhotoChangeGate() {
 
   // Kept while it slides out.
   if (!request) return null;
+  const reasonText = resolvePhotoChangeReasonText(locale, request.reason);
   const notice = photo === "no_face" ? photoCopy.photoNoFace : photo === "failed" ? photoCopy.photoFailed : null;
 
   return (
@@ -156,6 +157,7 @@ export default function PhotoChangeGate() {
             </span>
           </button>
           <h1 className="mt-7 text-[24px] font-bold leading-tight">{copy.title}</h1>
+          {reasonText ? <p data-qa="photo-change-reason" className="mt-4 max-w-[340px] text-balance rounded-2xl bg-amber-50 px-4 py-3 text-[15.5px] font-semibold leading-snug text-amber-900">{reasonText}</p> : null}
           <p className="mt-3 max-w-[340px] text-balance text-[15.5px] leading-relaxed text-slate-600">{copy.body}</p>
           {notice ? <p role="alert" className="mt-4 text-[14px] font-semibold leading-snug text-rose-600">{notice}</p> : null}
         </div>

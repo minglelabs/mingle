@@ -7236,3 +7236,6 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 - `2026-12-31-no-answer-to-are-you-ai` | Owner: "실제 사람인지 AI인지 물어보면 앞으로 아무 답도 하지마. 다른 얘기가 나오면 그거엔 답해도."
   - **An operator account does not answer whether it is a bot, an AI or a real person**, in chats and under comments: no yes, no no, no light words. Anything else in the same or a later message is answered. A plain question about nationality or age is not this question.
   - **Why:** GPT had answered "아니요 AI예요" on 12-30, and on 12-19 an account had claimed to be a real Korean. Tried with Claude CLI and GPT-6 Luna on eight kinds of message. Hamzzi is openly an AI and is unchanged.
+- `2026-12-31-photo-change-reason` | Owner: "프로필 사진 교체 요청할 떄 무슨 메시지로 교체요청할지 (요청 사유랄까) 그거 골라서 신청하게 모달띄워줘".
+  - **Staff's 사진 교체 요청 opens a modal with six reasons** (face not visible, not their own photo, blurry or dark, several people, heavy filter, inappropriate); one has to be chosen.
+  - **The member's screen says the reason** in their language, over the general text. Stored in `app_users.photo_change_reason`, cleared by a new photo or a cancel; a request from before shows no reason.

@@ -49,6 +49,8 @@ model User {
   /// Staff asked for another profile photo (owner, 2026-12-30;
   /// src/server/photo-change-request.ts). Cleared by the next upload.
   photoChangeRequestedAt       DateTime? @map("photo_change_requested_at")
+  /// Why they were asked (src/lib/photo-change-reason.ts): the member's screen says it.
+  photoChangeReason            String?   @map("photo_change_reason")
   latestIpAddress              String?   @map("latest_ip_address")
   latestUserAgent              String?   @map("latest_user_agent")
   language                     String?
