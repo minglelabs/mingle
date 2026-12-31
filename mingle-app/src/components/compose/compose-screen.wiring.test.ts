@@ -46,3 +46,13 @@ describe('edit post (QA 12-12)', () => {
     expect(editor).toContain('previewImage && keptPhotos.length ? [previewImage, ...keptPhotos] : undefined')
   })
 })
+
+describe('write screen: "text only" in the app\'s gallery (owner, 2027-01-01)', () => {
+  it('folds the kinds and focuses the text box once the gallery is gone', () => {
+    expect(screen).toContain("if (outcome === 'skipped' && options.first) writeStraightAway()")
+    const start = screen.indexOf('function writeStraightAway()')
+    const body = screen.slice(start, screen.indexOf('\n  }', start))
+    expect(body).toContain('setCategoryChosen(true)')
+    expect(body).toContain("getElementById('compose-body')?.focus({ preventScroll: true })")
+  })
+})

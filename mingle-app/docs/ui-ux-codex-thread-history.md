@@ -7265,3 +7265,6 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 - `2026-12-31-invite-reward-all-signups` | Owner: "당연히 넣어야 되는 거 아니야?" (phone sign-ups), "(이메)일도 마찬가지로"
   - Phone and email sign-ups get the invite reward too; the card no longer says Google or Apple. The sign-up bonus and attendance stay Apple/Google only.
   - Known: an email account needs no verification, so one person can invite themselves repeatedly.
+
+- `2027-01-01-text-only-opens-the-keyboard` | Owner: "글만 쓰기 눌렀을 때 바로 포커스 가면서 … 키보드도 올라왔으면 좋겠어 … 키보드가 … 텍스트 에리어를 가리면 안 되고"
+  - `글만 쓰기` in the app's gallery: the kinds fold to `자유` (tap it to change), the text box takes the focus and the keyboard.

@@ -94,6 +94,9 @@ function DraftThumbnail({ draftId, label }: { draftId: string; label: string }) 
   )
 }
 
+/** How long the app's gallery takes to slide off before the page can take the keyboard. */
+const TEXT_ONLY_FOCUS_DELAY_MS = 450
+
 export default function ComposeScreen({
   locale,
   initialDraftId,
@@ -583,8 +586,17 @@ export default function ComposeScreen({
       }
       if (prepared.length) handleAddPhotos(prepared)
       options.onClosed?.()
+      if (outcome === 'skipped' && options.first) writeStraightAway()
     })
     return true
+  }
+
+  // "Text only" means writing now (owner, 2027-01-01): the kinds fold to the
+  // free one, and the text box takes the focus and the keyboard once the app's
+  // gallery is off the screen.
+  function writeStraightAway() {
+    setCategoryChosen(true)
+    window.setTimeout(() => document.getElementById('compose-body')?.focus({ preventScroll: true }), TEXT_ONLY_FOCUS_DELAY_MS)
   }
 
   function handleRemovePhoto(index: number) {
