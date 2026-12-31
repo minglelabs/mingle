@@ -7261,3 +7261,7 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - The sentence says the friend signs up with Google or Apple: only such an account is paid for.
 - `2026-12-31-left-room-photo` | Owner: "상대방이 나간 채팅방에서 … 내 프로필 사진이 보이는데 … 그냥 기본 프로필 사진 올려줘"
   - A room somebody left shows the placeholder in the chat list. A room nobody else was ever in still shows the viewer's photo.
+
+- `2026-12-31-invite-reward-all-signups` | Owner: "당연히 넣어야 되는 거 아니야?" (phone sign-ups), "(이메)일도 마찬가지로"
+  - Phone and email sign-ups get the invite reward too; the card no longer says Google or Apple. The sign-up bonus and attendance stay Apple/Google only.
+  - Known: an email account needs no verification, so one person can invite themselves repeatedly.
