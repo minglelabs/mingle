@@ -12,6 +12,8 @@ import { resolveNotificationCopy } from "@/i18n/notification-copy";
 import { conversationSortCopy } from "@/i18n/conversation-sort-copy";
 import NotificationPanel from "@/components/notification-panel";
 import CoinBalanceChip from "@/components/coins/coin-balance-chip";
+import InviteRewardCard from "@/components/coins/invite-reward-card";
+import { isCoinBillingActive, useCoinWallet } from "@/lib/coin-wallet-client";
 import PublicUserProfileScreen from "@/components/public-user-profile-screen";
 import SlideSurface from "@/components/slide-surface";
 import { storeAppLocale } from "@/components/app-locale-preference-sync";
@@ -2329,6 +2331,7 @@ export default function ConversationList({
   ));
   const languageOnboardingModalOpen = languageOnboardingPhase === "selection";
   const inviteTicketLabel = resolveInviteTicketCopy(locale).sendTicket;
+  const inviteRewardShown = isCoinBillingActive(useCoinWallet().wallet);
   const inviteOnboarding = useHasPendingInvite();
   // First run on this device: until the first translation every room is
   // ready to show the speech length choice. The "say something" card that led
@@ -6476,12 +6479,19 @@ export default function ConversationList({
                 <Ticket size={18} strokeWidth={2.2} aria-hidden="true" />
                 {inviteTicketLabel}
               </button>
+              <InviteRewardCard locale={locale} className="mt-4" />
             </div>
           ) : (
             <div className="border-t border-gray-100">
+              {/* The reward, on top of every list; a full card while there are few rooms. */}
+              {inviteRewardShown ? (
+                <div className="border-b border-gray-100 px-4 py-2.5">
+                  <InviteRewardCard locale={locale} variant={listedConversations.length <= INVITE_TICKET_BANNER_MAX_CONVERSATIONS ? "card" : "row"} />
+                </div>
+              ) : null}
               {/* Someone with only a room or two has nobody to talk to yet:
                   the way to bring a friend in sits right on top of the list. */}
-              {listedConversations.length <= INVITE_TICKET_BANNER_MAX_CONVERSATIONS ? (
+              {!inviteRewardShown && listedConversations.length <= INVITE_TICKET_BANNER_MAX_CONVERSATIONS ? (
                 <div className="border-b border-gray-100 px-4 py-3">
                   <button
                   type="button"

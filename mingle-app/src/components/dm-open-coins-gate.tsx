@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import HashSeedIcon from "@/components/coins/hash-seed-icon";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/i18n";
+import InviteRewardCard from "@/components/coins/invite-reward-card";
 import { fillDmOpenCoins, resolveDmOpenCoinsCopy } from "@/i18n/dm-open-coins-copy";
 import { fillHashPrice, resolveHashPriceCopy } from "@/i18n/hash-price-copy";
 import { buildClientApiPath } from "@/lib/api-contract";
@@ -173,6 +174,8 @@ export default function DmOpenCoinsGate() {
           >
             {copy.cancel}
           </button>
+          {/* Short of Hash, or about to spend it: a friend who joins pays for more. */}
+          <InviteRewardCard locale={locale} variant="row" onOpen={() => finish(false)} />
         </div>
       </div>
     </div>

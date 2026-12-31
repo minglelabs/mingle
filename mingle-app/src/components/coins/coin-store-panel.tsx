@@ -21,6 +21,7 @@ import {
 import { dismissSoftKeyboard, isUsageFree, refreshCoinWallet, useCoinWallet } from "@/lib/coin-wallet-client";
 import { formatCoinCount, useAnimatedCoinCount, useCoinClock } from "./coin-balance-chip";
 import CoinUsageSection from "./coin-usage-section";
+import InviteRewardCard from "./invite-reward-card";
 import CoinPriceListSection from "./coin-price-list-section";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -171,6 +172,9 @@ export default function CoinStorePanel({
                 </p>
               ) : null}
             </section>
+
+            {/* Free Hash, said before anything that costs money (owner, 2026-12-31). */}
+            <InviteRewardCard locale={locale} />
 
             {/* The daily top-up card exists only while a daily cap is configured (off by default). */}
             {wallet && wallet.dailyFreeCap > 0 ? (

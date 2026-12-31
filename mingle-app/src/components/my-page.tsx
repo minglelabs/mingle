@@ -120,6 +120,7 @@ import {
   postNativeAndroidBackCapability,
   registerNativeBackHandler,
 } from "@/lib/native-back-handler";
+import InviteRewardCard from "@/components/coins/invite-reward-card";
 import CoinBalanceChip, { formatCoinCount } from "@/components/coins/coin-balance-chip";
 import HashSeedIcon from "@/components/coins/hash-seed-icon";
 import AttendanceStampSheet from "@/components/coins/attendance-stamp-sheet";
@@ -2970,6 +2971,8 @@ export default function MyPage({ dictionary, initialProfile, locale }: MyPagePro
               </button>
             </div>
           </div>
+
+          <InviteRewardCard locale={locale} className="mt-3" />
 
           {/* Above the edit buttons, where it is seen without scrolling (owner, 2026-12-29). */}
           <MyPageChecks
