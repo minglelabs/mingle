@@ -7227,3 +7227,7 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - No price changed, and nothing is shown as a discount that is not one. When the store does not answer, the old words stay.
 - `2026-12-31-voice-room-one-push` | Owner: "지금 누가 보이스룸 들어오면은 알림 3번씩 오는데 들락날락 직접 하는 거 아닌 것 같은데."
   - **One push when somebody comes into Royce's room.** The server sent the same one again after 8 and 16 seconds while Royce was not in. The same person coming back within 5 minutes still does not ring again.
+- `2026-12-31-chat-list-search` | Owner: "내가 대화로 가지고 있는 것 중에 국기로 필터링 할 수 있게 해줄래? 그리고 상대 이름으로도 검색할 수 있게 … 필터링도 검색창에서 선택하게 하면 될 듯 … 모든 메시지 내용으로 검색 다 할 수 있으면 제일 좋지만".
+  - **Flags stand under the search box** of the chat list, the country with the most chats first, each with its number of chats. One or more can be chosen, alone or together with words. Open chats have no flag.
+  - **Words find chats** by room name, the other person's own name or handle, and their country ("일본"); and **messages**, original or translation, of all rooms: one row per room with the newest hit, marked. A tap opens the room at that message.
+  - **What it costs the database:** a search starts from the member's own rooms and reads their latest 5,000 messages (all of them for 98 of 100 active members), from two letters on, once typing stops, one search at a time per member. No new index: one over 4.2 million texts would make every message slower to save.
