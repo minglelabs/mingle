@@ -3,6 +3,7 @@
  * microphone). Raw samples are kept and turned into the one format every
  * phone plays (see voice-message.ts).
  */
+import { reportUiDiagnostic } from './ui-diagnostics'
 import { encodeVoiceWav, resampleToVoiceRate, VOICE_MESSAGE_MAX_MS, VOICE_MESSAGE_SAMPLE_RATE } from './voice-message'
 
 export type VoiceRecording = { wav: Uint8Array<ArrayBuffer>; durationMs: number }
@@ -37,17 +38,26 @@ export async function startVoiceRecorder(options: { onLevel: (level: number) => 
   const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext: AudioContextClass }).webkitAudioContext
   // Made before the first await, while the tap still allows audio to run.
   const context = new Context()
+  // How long the phone takes to hand over the microphone (owner, 2026-12-31: "마이크를 켜는 중 … 꽤 오래 걸리는데").
+  const askedAt = Date.now()
   let stream: MediaStream
   try {
     void context.resume().catch(() => {})
     stream = await microphone()
   } catch (error) {
+    reportUiDiagnostic('voice_mic_start', { failed: error instanceof Error ? error.name : 'unknown', micMs: Date.now() - askedAt })
     void context.close().catch(() => {})
     throw error
   }
   const stop = () => { release(stream); void context.close().catch(() => {}) }
   if (options.signal.aborted) { stop(); throw new DOMException('aborted', 'AbortError') }
+  const micMs = Date.now() - askedAt
   if (context.state !== 'running') await context.resume().catch(() => {})
+  reportUiDiagnostic('voice_mic_start', {
+    micMs, totalMs: Date.now() - askedAt, state: context.state, gaveUp: options.signal.aborted,
+    // Only whether it is a wireless earphone: the name of a device can name its owner.
+    wireless: /airpods|bluetooth|buds|hands.?free/i.test(stream.getAudioTracks?.()[0]?.label ?? ''),
+  })
   if (options.signal.aborted) { stop(); throw new DOMException('aborted', 'AbortError') }
 
   const chunks: Float32Array[] = []
