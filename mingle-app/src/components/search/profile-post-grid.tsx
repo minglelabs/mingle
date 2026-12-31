@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import type { AppLocale } from "@/i18n";
-import { feedSourceEndpoint, postViewerHref } from "@/lib/feed-routes";
+import { feedSourceEndpoint, postViewerHref, PROFILE_POST_OPEN_EVENT } from "@/lib/feed-routes";
 import TopPostPickerGrid from "@/components/top-posts/top-post-picker-grid";
 
 /**
@@ -34,6 +34,7 @@ export default function ProfilePostGrid({
 }: ProfilePostGridProps) {
   const router = useRouter();
   const openPost = useCallback((postId: string) => {
+    window.dispatchEvent(new Event(PROFILE_POST_OPEN_EVENT));
     router.push(postViewerHref(locale, { kind: "author", authorId }, postId));
   }, [locale, authorId, router]);
 
