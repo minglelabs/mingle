@@ -32,6 +32,7 @@
 - [AI Translators Comparison](https://hashchat.minglelabs.app/blogs/ai-translators-comparison): HashChat compared with Felo Translator, Transync, Google Translate, Apple Translate, Microsoft Translator, Papago, and DeepL for live spoken conversations
 - [Hash Seoul guide](https://hashchat.minglelabs.app/blogs/hash-seoul): Hash Seoul, a free 3D Gwanghwamun Square in the browser by the HashChat team, where people talk by voice and chat interpreted live between 15 languages; how to get in, things to do, landmarks, Seoul-time schedule and FAQ (live at https://hashseoul-win.minglelabs.app/)
 - [The most famous quotes by great figures of history](https://hashchat.minglelabs.app/blogs/famous-quotes-fact-check): the single most famous line of the world’s best-known figures in six themes, each with its source; lines that are not really theirs are marked, with something they did say
+- [How to watch YouTube without ads and play music in the background without Premium](https://hashchat.minglelabs.app/blogs/mave): Mave, a separate free iPhone browser by Mingle Labs that filters YouTube video ads and keeps music playing with the screen off; how it works, limits, comparison with YouTube Premium, Brave and NewPipe, FAQ; Korean at ?lang=ko
 - [HashChat Blog](https://hashchat.minglelabs.app/blogs): all posts
 
 ## Legal

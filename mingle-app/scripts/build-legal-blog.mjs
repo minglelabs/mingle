@@ -108,10 +108,15 @@ const ARTICLES = [
     logos: ["logo-mingle.png", "logo-google-translate.jpg", "logo-apple-translate.jpg", "logo-microsoft-translator.png", "logo-papago.jpg", "logo-deepl.png"] },
 ];
 
-export function siteHeader(lang, current) {
+// Plain text posts, built here from legal-blog-i18n/text/<slug>.<lang>.json, in the languages named.
+// sections: [heading, paragraphs, list, [question, answer][]]; paragraphs and lists may hold HTML links.
+const TEXTS = [{ slug: "mave", date: "2026-12-31", langs: ["en", "ko"], og: { en: "/assets/og-mave-en.png", ko: "/assets/og-mave-ko.png" } }];
+const textOf = (slug, lang) => JSON.parse(readFileSync(join(HERE, "legal-blog-i18n", "text", `${slug}.${lang}.json`), "utf8"));
+
+export function siteHeader(lang, current, langs = null) {
   const t = T[lang].ui.nav;
   const link = (href, label, extra = "") => `<a${extra} href="${esc(withLang(href, lang))}">${esc(label)}</a>`;
-  const options = LANGS.map(
+  const options = LANGS.filter((l) => !langs || langs.includes(l.code)).map(
     (l) => `              <option value="${l.code}"${l.code === lang ? " selected" : ""}>${l.flag} ${esc(l.name)}</option>`,
   ).join("\n");
   return `    <header class="site-header">
@@ -169,14 +174,14 @@ export function footer(lang) {
     </footer>`;
 }
 
-export function alternates(path) {
+export function alternates(path, langs = null) {
   return [
-    ...LANGS.map((l) => `    <link rel="alternate" hreflang="${l.code}" href="${esc(SITE + withLang(path, l.code))}" />`),
+    ...LANGS.filter((l) => !langs || langs.includes(l.code)).map((l) => `    <link rel="alternate" hreflang="${l.code}" href="${esc(SITE + withLang(path, l.code))}" />`),
     `    <link rel="alternate" hreflang="x-default" href="${esc(SITE + path)}" />`,
   ].join("\n");
 }
 
-function head({ lang, title, description, path, image, type = "website", extra = "" }) {
+function head({ lang, title, description, path, image, type = "website", extra = "", langs = null }) {
   const url = SITE + withLang(path, lang);
   const imageUrl = image.startsWith("http") ? image : SITE + image;
   const og = LANGS.find((l) => l.code === lang).og;
@@ -189,7 +194,7 @@ function head({ lang, title, description, path, image, type = "website", extra =
     <title>${esc(title)}</title>
     <meta name="description" content="${esc(description)}" />
     <link rel="canonical" href="${esc(url)}" />
-${alternates(path)}
+${alternates(path, langs)}
     <meta property="og:site_name" content="HashChat" />
     <meta property="og:locale" content="${og}" />
     <meta property="og:type" content="${type}" />
@@ -332,6 +337,52 @@ ${LANGUAGE_SCRIPT}
 `;
 }
 
+function textPost(post, lang) {
+  const c = textOf(post.slug, lang);
+  const path = `/blogs/${post.slug}`;
+  const url = SITE + withLang(path, lang);
+  const org = { "@type": "Organization", name: "Mingle Labs", url: "https://minglelabs.app/" };
+  const ld = [
+    { "@context": "https://schema.org", "@type": "BlogPosting", headline: c.title, description: c.description, inLanguage: lang, datePublished: post.date, dateModified: post.date, mainEntityOfPage: url, image: SITE + ogOf(post, lang), author: org, publisher: org },
+    { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: c.sections.flatMap((s) => s[3] ?? []).map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+  ];
+  const extra = ld.map((x) => `    <script type="application/ld+json">${JSON.stringify(x)}</script>\n`).join("");
+  const section = ([title, paragraphs, list, faq = []]) => [
+    `<h2>${esc(title)}</h2>`,
+    ...paragraphs.map((p) => `<p>${p}</p>`),
+    ...(list.length ? [`<ul>${list.map((x) => `<li>${x}</li>`).join("")}</ul>`] : []),
+    ...faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n            <p>${esc(a)}</p>`),
+  ].map((x) => `            ${x}`).join("\n");
+  return `${head({ lang, title: c.title, description: c.description, path, image: ogOf(post, lang), type: "article", extra, langs: post.langs })}
+  <body>
+${siteHeader(lang, "blog", post.langs)}
+
+    <main>
+      <article>
+        <section class="deck-post-hero">
+          <div class="section-inner">
+            <p class="eyebrow">${esc(c.eyebrow)}</p>
+            <h1>${esc(c.title)}</h1>
+            <p class="deck-post-meta">Mingle Labs · <time datetime="${post.date}">${esc(c.dateLabel)}</time></p>
+            <p class="deck-post-lede">${esc(c.lede)}</p>
+          </div>
+        </section>
+        <section class="deck-post-body">
+          <div class="section-inner">
+            <p>${esc(c.note)}</p>
+${c.sections.map(section).join("\n")}
+            <p><a href="${esc(withLang("/blogs", lang))}">← ${esc(T[lang].ui.backToBlog)}</a></p>
+          </div>
+        </section>
+      </article>
+    </main>
+${footer(lang)}
+${LANGUAGE_SCRIPT}
+  </body>
+</html>
+`;
+}
+
 function blogIndex(lang) {
   const t = T[lang].ui;
   const deckCards = DECKS.map((post) => {
@@ -369,7 +420,21 @@ ${a.logos.map((logo) => `                  <span><img src="/assets/${logo}" alt=
               </div>
             </a>`;
   });
-  const cards = [...DECKS.map((p, i) => ({ date: p.date, html: deckCards[i] })), ...ARTICLES.map((a, i) => ({ date: a.date, html: articleCards[i] }))]
+  const textCards = TEXTS.filter((p) => p.langs.includes(lang)).map((post) => {
+    const c = textOf(post.slug, lang);
+    return { date: post.date, html: `            <a class="post-card" href="${esc(withLang(`/blogs/${post.slug}`, lang))}">
+              <div class="post-visual post-visual--cover" aria-hidden="true">
+                <img src="${esc(ogOf(post, lang))}" alt="" loading="lazy" />
+              </div>
+              <div class="post-copy">
+                <p class="post-meta">${esc(c.meta)}</p>
+                <h3>${esc(c.title)}</h3>
+                <p>${esc(c.description)}</p>
+                <span class="post-link">${esc(c.link)}</span>
+              </div>
+            </a>` };
+  });
+  const cards = [...textCards, ...DECKS.map((p, i) => ({ date: p.date, html: deckCards[i] })), ...ARTICLES.map((a, i) => ({ date: a.date, html: articleCards[i] }))]
     .sort((a, b) => b.date.localeCompare(a.date))
     .map((card) => card.html)
     .join("\n");
@@ -423,6 +488,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const lang = process.argv[i + 1];
     process.stdout.write(JSON.stringify({ header: siteHeader(lang, "blog"), footer: footer(lang), script: LANGUAGE_SCRIPT, alternates: Object.fromEntries(ARTICLES.map((a) => [a.slug, alternates(`/blogs/${a.slug}`)])) }));
   } else {
+    for (const post of TEXTS) for (const lang of post.langs) write(`blogs/${lang}/${post.slug}.html`, textPost(post, lang));
     for (const { code } of LANGS) {
       write(`blogs/${code}/index.html`, blogIndex(code));
       for (const post of DECKS) write(`blogs/${code}/${post.slug}.html`, deckPost(post, code));
