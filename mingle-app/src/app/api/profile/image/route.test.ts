@@ -139,6 +139,7 @@ describe("/api/profile/image route", () => {
         imageFaceCheck: "unchecked",
         faceVerifiedAt: null,
         photoChangeRequestedAt: null,
+        photoChangeReason: null,
       },
       select: { id: true },
     });

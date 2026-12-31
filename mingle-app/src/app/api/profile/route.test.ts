@@ -157,6 +157,7 @@ describe("/api/profile route", () => {
       exploreHidden: false,
       dormant: false,
       photoChangeRequested: false,
+      photoChangeReason: null,
       followersCount: 2,
       followingCount: 3,
     });

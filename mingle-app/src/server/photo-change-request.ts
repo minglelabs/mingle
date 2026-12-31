@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import type { PhotoChangeReason } from '@/lib/photo-change-reason'
 import { writeAdminAudit } from '@/server/admin/audit'
 import type { AdminContext } from '@/server/admin/guard'
 import { isReviewAccount } from '@/server/app-access'
@@ -38,20 +39,21 @@ export async function setPhotoChangeByStaff(
   ctx: AdminContext | null,
   userId: string,
   requested: boolean,
-  options: { staffUserId?: string | null } = {},
+  options: { staffUserId?: string | null; reason?: PhotoChangeReason | null } = {},
 ): Promise<PhotoChangeState | null> {
   const state = await readPhotoChangeState(userId)
   if (!state) return null
-  if ((state === 'requested') === requested) return state
+  // Asked again with a reason: the screen says the new one.
+  if ((state === 'requested') === requested && !(requested && options.reason)) return state
   await prisma.user.updateMany({
     where: { id: userId, isOperator: false },
-    data: { photoChangeRequestedAt: requested ? new Date() : null },
+    data: { photoChangeRequestedAt: requested ? new Date() : null, photoChangeReason: requested ? options.reason ?? null : null },
   })
   await writeAdminAudit(ctx, {
     action: requested ? 'user.photo_change_requested' : 'user.photo_change_cancelled',
     targetType: 'user',
     targetId: userId,
-    metadata: options.staffUserId ? { staffUserId: options.staffUserId } : null,
+    metadata: options.staffUserId || options.reason ? { ...(options.staffUserId ? { staffUserId: options.staffUserId } : {}), ...(options.reason ? { reason: options.reason } : {}) } : null,
   })
   return readPhotoChangeState(userId)
 }
