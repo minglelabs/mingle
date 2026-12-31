@@ -7249,3 +7249,5 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - **A new profile photo no longer deletes the old file from R2.** Only the row changes. Operator photos were already kept.
 - `2026-12-31-voice-mic-timing` | Owner: "음성 메시지 보내려고 할 때 마이크를 켜는 중 … 어제랑 다르게 왜 이런지 원인 파악".
   - No change to the recorder or the native audio code since the day before. **Every mic start now writes `voice_mic_start`** (ui_diagnostic): milliseconds to the microphone and to recording, audio state, wireless earphone or not.
+- `2026-12-31-comments-over-next-post` | Owner: "다른 사람 프로필에서 그 사람의 포스팅 보면 … 댓글창이 떠 … 댓글창이 닫히고 새로운 포스팅만 보여야 돼".
+  - Cause: from the post viewer, the next post viewer is the same mounted screen with another list, so the sheet stayed. **Tapping a post on a profile now closes the comments, the post menu and the photo.** Back from the profile without opening a post keeps the comments.

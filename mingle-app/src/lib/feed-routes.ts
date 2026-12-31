@@ -75,6 +75,13 @@ export function composeHref(locale: string, options?: { draftId?: string | null 
   return withQuery(`/${locale}/compose`, { draftId: options?.draftId })
 }
 
+/**
+ * A post was tapped on a profile. A post viewer that stayed mounted under the
+ * profile closes what it had open (owner, 2026-12-31: the first post's comment
+ * sheet lay over the post just opened).
+ */
+export const PROFILE_POST_OPEN_EVENT = 'mingle:profile-post-open'
+
 /** Query key `userProfileHref` puts the source post id under. */
 export const PROFILE_FROM_POST_QUERY_KEY = 'fromPost'
 

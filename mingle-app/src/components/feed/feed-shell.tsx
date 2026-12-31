@@ -39,7 +39,7 @@ import { FeedGlyphToneContext } from "@/components/feed/feed-glyph-tone";
 import { myPostsCopy } from "@/components/compose/my-posts-copy";
 import { feedCopy } from "@/i18n/feed-copy";
 import type { FeedSource } from "@/lib/feed-routes";
-import { feedHref, notifiedPostHref, userProfileHref } from "@/lib/feed-routes";
+import { feedHref, notifiedPostHref, PROFILE_POST_OPEN_EVENT, userProfileHref } from "@/lib/feed-routes";
 import { openProfileOverCurrentScreen } from "@/lib/native-profile-link-overlay";
 import { useHistorySurface } from "@/lib/use-history-surface";
 import { buildNativeAwareTabHref, buildNativeAwareTabPath } from "@/lib/tab-navigation";
@@ -262,6 +262,18 @@ export default function FeedShell({ locale, source: sourceProp, startPostId = nu
   // Signed out with no free views left: the first post the viewer may not
   // see. The feed ends just before it.
   const [freeLockIndex, setFreeLockIndex] = useState<number | null>(null);
+
+  // The next post viewer is this same component with another list: what was open goes.
+  useEffect(() => {
+    const leave = () => {
+      setCommentPostId(null);
+      setInitialCommentId(null);
+      setActionPostId(null);
+      setZoomSrc(null);
+    };
+    window.addEventListener(PROFILE_POST_OPEN_EVENT, leave);
+    return () => window.removeEventListener(PROFILE_POST_OPEN_EVENT, leave);
+  }, []);
 
   const anyOverlayOpen = Boolean(
     commentPostId || actionPostId || zoomSrc || notificationsOpen || composeOpen || loginReturnTo,
