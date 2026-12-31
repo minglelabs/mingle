@@ -3792,17 +3792,24 @@ async function getConversationHydrationStateForRecord(args: {
     ? voiceTalkNoticesSinceJoining(allVoiceTalkNotices, args.viewerUserId)
     : allVoiceTalkNotices;
 
+  // A voice room invitation makes nobody a member, so the invited may be known
+  // from nothing above; without a name the screen drew no line at all.
+  const invitedOnlyProfileById = await listPendingInviteeProfilesByUserIds(
+    [...new Set(effectiveInviteRecords.map((invite) => invite.inviteeUserId))]
+      .filter((id) => !nameByUserId.has(id) && !pendingInviteeProfileById.has(id)),
+  );
   const inviteNotices: ConversationHydrationInviteNotice[] = effectiveInviteRecords.map((invite) => {
+    const invitee = pendingInviteeProfileById.get(invite.inviteeUserId) ?? invitedOnlyProfileById.get(invite.inviteeUserId);
     const inviteeBadge = badgeByUserId.get(invite.inviteeUserId)
-      ?? resolveAccountBadge(pendingInviteeProfileById.get(invite.inviteeUserId));
+      ?? resolveAccountBadge(invitee);
     const invitedByBadge = badgeByUserId.get(invite.invitedByUserId) ?? null;
     return {
       inviteeUserId: invite.inviteeUserId,
       inviteeName: nameByUserId.get(invite.inviteeUserId)
-        ?? pendingInviteeProfileById.get(invite.inviteeUserId)?.name
+        ?? invitee?.name
         ?? null,
       inviteeHandle: handleByUserId.get(invite.inviteeUserId)
-        ?? pendingInviteeProfileById.get(invite.inviteeUserId)?.handle
+        ?? invitee?.handle
         ?? null,
       invitedByUserId: invite.invitedByUserId,
       invitedByName: nameByUserId.get(invite.invitedByUserId) ?? null,
