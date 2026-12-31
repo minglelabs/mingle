@@ -4,6 +4,7 @@ import { readCallAudioReport } from "@/server/voice/call-audio-report";
 import { leaveVoiceRoomLater, leaveVoiceRoomNow, VOICE_ROOM_CLOSED_CALL_MS } from "@/server/voice/voice-room-leave";
 import { isInvitedToStage, stageInviteResult } from "@/server/voice/voice-stage-invites";
 import { noteStageInviteDeclined, watchStageInvite } from "@/server/voice/voice-stage-notices";
+import { startedVoiceCallJustBefore } from "@/server/voice/voice-call-push-repeat";
 import { markVoiceTalkLeftByChoice } from "@/server/voice/voice-talk-presence";
 import { endRoyceRing, royceRing, ringRoyce, type HostRingState } from "@/server/voice/royce-room-ring";
 import { canSpendCoins } from "@/server/coins/wallet";
@@ -267,6 +268,7 @@ export async function postVoiceCallTokenResponse(request: NextRequest, conversat
         console.error("[voice] start_message_failed", error instanceof Error ? error.name : "unknown");
       }
       try {
+        if (await startedVoiceCallJustBefore({ channelId: conversationId, starterUserId, callId: call.id })) return;
         const memberUserIds = await listChannelMemberUserIdsBySessionKey(sessionKey);
         await sendPushNotificationForVoiceCallStarted({ channelId: conversationId, callId: call.id, starterUserId, memberUserIds });
       } catch (error) {
