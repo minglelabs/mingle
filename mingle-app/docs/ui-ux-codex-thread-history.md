@@ -7268,3 +7268,6 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 
 - `2027-01-01-text-only-opens-the-keyboard` | Owner: "글만 쓰기 눌렀을 때 바로 포커스 가면서 … 키보드도 올라왔으면 좋겠어 … 키보드가 … 텍스트 에리어를 가리면 안 되고"
   - `글만 쓰기` in the app's gallery: the kinds fold to `자유` (tap it to change), the text box takes the focus and the keyboard.
+
+- `2027-01-01-voice-talk-one-push` | Owner: "그 일반 챗에 보이스 톡도 알림 3번 오는데?"
+  - One person started a voice talk in a public room three times within 70 seconds; each was a new call with a push of its own. The same person starting again in the same room within 5 minutes no longer pushes. The "started a voice talk" line in the chat stays.
