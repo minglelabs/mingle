@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ImageUp, Loader2, X } from "lucide-react";
+import { Check, ImageUp, Loader2, X } from "lucide-react";
 import { resolvePhotoChangeReasonText } from "@/i18n/photo-change-copy";
-import { PHOTO_CHANGE_REASONS, type PhotoChangeReason } from "@/lib/photo-change-reason";
+import { PHOTO_CHANGE_REASONS, toPhotoChangeReason, type PhotoChangeReason } from "@/lib/photo-change-reason";
 
 type State = "none" | "requested";
+type Answer = { state?: State | null; reason?: string | null; requestedAt?: string | null };
 
 /**
  * Staff-only 프로필 사진 교체 요청 / 요청 취소 on a member's profile (owner,
@@ -14,7 +15,8 @@ type State = "none" | "requested";
  * staff tools; nothing shows for anyone else, nor on operator accounts.
  */
 export default function StaffPhotoChangeToggle({ userId }: { userId: string }) {
-  const [state, setState] = useState<State | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const state = answer?.state ?? null;
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState(false);
@@ -24,7 +26,7 @@ export default function StaffPhotoChangeToggle({ userId }: { userId: string }) {
     const controller = new AbortController();
     fetch(`/admin/api/user-photo-change?userId=${encodeURIComponent(userId)}`, { cache: "no-store", signal: controller.signal })
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: { state?: State | null } | null) => setState(body?.state ?? null))
+      .then((body: Answer | null) => setAnswer(body))
       .catch(() => {});
     return () => controller.abort();
   }, [userId]);
@@ -40,9 +42,9 @@ export default function StaffPhotoChangeToggle({ userId }: { userId: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ userId, action, ...(action === "request" ? { reason } : {}) }),
       });
-      const body = (await response.json().catch(() => null)) as { state?: State | null } | null;
+      const body = (await response.json().catch(() => null)) as Answer | null;
       if (!response.ok || !body?.state) throw new Error();
-      setState(body.state);
+      setAnswer(body);
       setConfirming(false);
     } catch {
       setError(true);
@@ -51,33 +53,39 @@ export default function StaffPhotoChangeToggle({ userId }: { userId: string }) {
     }
   }
 
+  const requested = state === "requested";
+  const askedAt = answer?.requestedAt ? new Date(answer.requestedAt) : null;
+  const askedOn = askedAt ? `${askedAt.getMonth() + 1}월 ${askedAt.getDate()}일 요청` : null;
+
   return (
     <div data-testid="staff-photo-change-toggle" className="mt-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-2.5">
-      {state === "requested" ? (
-        <div>
-          <p className="text-center text-[12px] text-gray-500">프로필 사진 교체를 요청해 뒀어요 · 새 사진을 올리면 풀려요</p>
+      <button
+        type="button"
+        data-testid="staff-photo-change-open"
+        onClick={() => { setReason(toPhotoChangeReason(answer?.reason)); setError(false); setConfirming(true); }}
+        className={`flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${requested ? "border-amber-300 bg-amber-50 text-amber-900 active:bg-amber-100" : "border-gray-300 bg-white text-slate-700 active:bg-gray-100"}`}
+      >
+        {requested ? <Check size={16} strokeWidth={2.4} aria-hidden="true" /> : <ImageUp size={16} strokeWidth={2} aria-hidden="true" />}
+        {requested ? "사진 교체 요청함 · 다시 요청 (운영진)" : "프로필 사진 교체 요청 (운영진)"}
+      </button>
+      {requested ? (
+        <>
+          <p data-testid="staff-photo-change-status" className="mt-1.5 text-center text-[12px] leading-relaxed text-gray-500">
+            {[askedOn, resolvePhotoChangeReasonText("ko", answer?.reason) ?? "사유 없이 요청"].filter(Boolean).join(" · ")}
+            <br />새 사진을 올리면 풀려요
+          </p>
           <button
             type="button"
             disabled={busy}
             onClick={() => void send("cancel")}
-            className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-sky-200 bg-white text-[13px] font-semibold text-sky-700 disabled:opacity-60"
+            className="mt-1.5 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-sky-200 bg-white text-[13px] font-semibold text-sky-700 disabled:opacity-60"
           >
             {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <X size={16} strokeWidth={2} aria-hidden="true" />}
             요청 취소 (운영진)
           </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          data-testid="staff-photo-change-open"
-          onClick={() => { setReason(null); setError(false); setConfirming(true); }}
-          className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white text-[13px] font-semibold text-slate-700 active:bg-gray-100"
-        >
-          <ImageUp size={16} strokeWidth={2} aria-hidden="true" />
-          프로필 사진 교체 요청 (운영진)
-        </button>
-      )}
-      {confirming && state === "none" ? createPortal(
+        </>
+      ) : null}
+      {confirming ? createPortal(
         <div className="fixed inset-0 z-[260] flex items-end justify-center bg-black/45 sm:items-center" onClick={() => { if (!busy) setConfirming(false); }}>
           <div
             role="dialog"
@@ -88,7 +96,7 @@ export default function StaffPhotoChangeToggle({ userId }: { userId: string }) {
             style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}
             onClick={(event) => event.stopPropagation()}
           >
-            <p className="text-[16px] font-bold">왜 바꿔 달라고 할까요?</p>
+            <p className="text-[16px] font-bold">{requested ? "다시 요청할까요?" : "왜 바꿔 달라고 할까요?"}</p>
             <p className="mt-1 text-[12px] leading-relaxed text-gray-500">고른 사유가 회원의 언어로 보여요. 새 사진을 올려야 그 화면이 사라져요.</p>
             <div role="radiogroup" className="mt-3 flex flex-col gap-1.5">
               {PHOTO_CHANGE_REASONS.map((item) => (
@@ -117,7 +125,7 @@ export default function StaffPhotoChangeToggle({ userId }: { userId: string }) {
                 onClick={() => void send("request")}
                 className="flex h-11 items-center justify-center rounded-xl bg-slate-800 text-[14px] font-semibold text-white disabled:opacity-40"
               >
-                {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : "요청하기"}
+                {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : requested ? "다시 요청하기" : "요청하기"}
               </button>
             </div>
           </div>

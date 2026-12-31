@@ -35,6 +35,16 @@ export async function readPhotoChangeState(userId: string): Promise<PhotoChangeS
   return user.photoChangeRequestedAt ? 'requested' : 'none'
 }
 
+export type PhotoChangeRequest = { state: PhotoChangeState; reason: string | null; requestedAt: Date | null }
+
+/** What staff see on a profile: whether it was asked, why and when. */
+export async function readPhotoChangeRequest(userId: string): Promise<PhotoChangeRequest | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { ...SELECT, photoChangeReason: true } })
+  if (!user || user.isOperator || user.isOfficial || user.isDeleted || isReviewAccount(user)) return null
+  const requestedAt = user.photoChangeRequestedAt ?? null
+  return { state: requestedAt ? 'requested' : 'none', reason: requestedAt ? user.photoChangeReason ?? null : null, requestedAt }
+}
+
 export async function setPhotoChangeByStaff(
   ctx: AdminContext | null,
   userId: string,
