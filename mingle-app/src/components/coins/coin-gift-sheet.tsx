@@ -1,5 +1,6 @@
 "use client";
 
+import InviteRewardCard from "@/components/coins/invite-reward-card";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -191,6 +192,7 @@ function CoinGiftSheetBody({ onClose, recipientId, recipientName, locale }: Coin
                 {copy.close}
               </button>
             )}
+            <InviteRewardCard locale={locale} variant="row" className="mt-2" onOpen={onClose} />
           </>
         )}
       </div>

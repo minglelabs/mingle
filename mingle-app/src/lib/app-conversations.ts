@@ -882,12 +882,16 @@ function resolveOtherMemberAvatars(
     .map((member) => toMemberAvatar(member, member.userId === blockedCounterpartUserId));
 }
 
-/** The viewer's own photo, for a room with nobody else in it. */
+/**
+ * The viewer's own photo, for a room of their own. A room somebody left gets
+ * none, so the list shows the placeholder (owner, 2026-12-31).
+ */
 function resolveSoloViewerAvatar(
   members: ChannelMemberProfile[] | undefined,
   viewerUserId: string | null | undefined,
 ): ConversationChannelOtherMember | undefined {
-  const viewer = viewerUserId ? filterActiveMembers(members).find((member) => member.userId === viewerUserId) : undefined;
+  if (!viewerUserId || members?.some((member) => member.leftAt && member.userId !== viewerUserId)) return undefined;
+  const viewer = filterActiveMembers(members).find((member) => member.userId === viewerUserId);
   return viewer ? toMemberAvatar(viewer, false) : undefined;
 }
 

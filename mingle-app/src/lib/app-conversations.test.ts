@@ -2072,6 +2072,47 @@ describe("app-conversations", () => {
     expect(state?.conversation.viewerMember).toMatchObject({ userId: "user-1", image: "https://cdn/alice.jpg" });
   });
 
+  it("shows no photo of the viewer on a room the other person left", async () => {
+    mockFindConversationFirst.mockResolvedValue({
+      id: "conv-solo",
+      sequenceNumber: 1,
+      title: "Conversation (1)",
+      status: "active",
+      sessionKey: "session-solo",
+      selectedLanguages: ["en"],
+      speechLanguages: ["en"],
+      translationLanguagesLinked: true,
+      pendingInviteeUserIds: [],
+      createdAt: new Date("2026-04-12T08:00:00.000Z"),
+      updatedAt: new Date("2026-04-12T08:00:00.000Z"),
+      pausedAt: null,
+    });
+    mockAppEventLogFindFirst.mockResolvedValue(null);
+    mockAppMessageCount.mockResolvedValue(0);
+    mockAppMessageFindMany.mockResolvedValue([
+      {
+        id: "msg-1",
+        clientMessageId: "u-1",
+        sourceLanguage: "en",
+        createdAt: new Date("2026-04-12T09:00:00.000Z"),
+        userId: "user-1",
+        contents: [{ contentType: "SOURCE", language: "en", text: "hi" }],
+      },
+    ]);
+    mockChannelMemberFindMany.mockResolvedValue([
+      { channelId: "conv-solo", userId: "user-1", user: { name: "Alice", handle: "alice", image: "https://cdn/alice.jpg" } },
+      { channelId: "conv-solo", userId: "user-2", leftAt: new Date("2026-04-12T10:00:00.000Z"), user: { name: "Bob", handle: "bob", image: "https://cdn/bob.jpg" } },
+    ]);
+
+    const state = await getConversationHydrationStateForUser({
+      conversationId: "conv-solo",
+      userId: "user-1",
+    });
+
+    expect(state?.conversation.otherMembers).toEqual([]);
+    expect(state?.conversation.viewerMember).toBeUndefined();
+  });
+
   it("marks the room multi-member the moment someone is invited", async () => {
     mockFindConversationFirst.mockResolvedValue({
       id: "conv-solo",

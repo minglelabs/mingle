@@ -7255,3 +7255,9 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - Alysia (HK) is drawn as 앨리샤, but the searches read only the written name. **Explore people search, the chat list search and the follower / invite lists now also match the stored names in other scripts.** A name not yet written in a language (nobody has seen it there) still matches only as typed by its owner.
 - `2026-12-31-voice-invite-line` | Owner: "엘리샤 … 초대했을 때는 엘리샤를 초대했습니다 안 뜨던데 … 다 떠야 되는데".
   - Cause: a voice room invitation makes nobody a member, so the server sent no name for somebody who had never been in the room, and the screen drew no line. **The server now sends the name of everybody invited.**
+
+- `2026-12-31-invite-reward-everywhere` | Owner: "친구를 초대하면 1000해시 준다는 거를 확실하게 알려주면 어땠을까 바이럴되게"
+  - One shared card (`invite-reward-card.tsx`): "친구 초대하면 1,000해씨" in the Hash store, out-of-Hash sheet, My page, chat list (card with up to 3 rooms, one line after), new-chat Hash gate, gift sheet, low-Hash line in a room. Tapping opens the invite screen.
+  - The sentence says the friend signs up with Google or Apple: only such an account is paid for.
+- `2026-12-31-left-room-photo` | Owner: "상대방이 나간 채팅방에서 … 내 프로필 사진이 보이는데 … 그냥 기본 프로필 사진 올려줘"
+  - A room somebody left shows the placeholder in the chat list. A room nobody else was ever in still shows the viewer's photo.
