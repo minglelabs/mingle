@@ -32,10 +32,12 @@ export const TEAM_HANDLES = ["royce", "hknam", "awoob9", "jiyeon", "roycehyeongk
 /** Came back with app opens and views, and by interaction, out of `eligible` (those whose days have passed). */
 export type ReturnCounts = { eligible: number; back: number; interacted: number };
 export type NewMemberRetentionRow = { weekStart: string; signups: number; week1: ReturnCounts; week2: ReturnCounts };
+/** The newest seven sign-up days (KST) whose return days have all passed. `from` and `to` are the first and last of them. */
+export type LatestReturn = ReturnCounts & { from: string; to: string };
 export type NewConversationRow = { weekStart: string; rooms: number; answered: number; members: number; membersAnswered: number; memberRooms: number; memberRoomsAnswered: number };
 /** Signups of a week, and how many of them a push can reach now. */
 export type NewMemberPushRow = { weekStart: string; signups: number; reachable: number };
-export type GoalDashboard = { retention: NewMemberRetentionRow[]; conversations: NewConversationRow[]; push: NewMemberPushRow[] };
+export type GoalDashboard = { retention: NewMemberRetentionRow[]; latest: { week1: LatestReturn; week2: LatestReturn }; conversations: NewConversationRow[]; push: NewMemberPushRow[] };
 
 const TEAM_LIST = TEAM_HANDLES.map((handle) => `'${handle}'`).join(", ");
 
@@ -45,6 +47,10 @@ const REAL_MEMBERS = `select u."id", u."created_at" from "app"."app_users" as u
 
 /** The start of the oldest sign-up week shown: Monday 00:00 KST, in UTC. */
 const RETENTION_FROM = `(date_trunc('week', now() at time zone 'utc' + interval '9 hour') - interval '${GOAL_WEEKS - 1} week' - interval '9 hour')`;
+/** The seven sign-up days that ended `days` days before today began (KST): the last of them has had its `days` days in full. */
+const LATEST_DAYS = (days: number) => `day >= today - ${days + 7} and day < today - ${days}`;
+const LATEST_RETURN = (days: number, back: string, interacted: string) => `json_build_object('from', to_char(max(today) - ${days + 7}, 'YYYY-MM-DD'), 'to', to_char(max(today) - ${days + 1}, 'YYYY-MM-DD'),
+      'eligible', count(*) filter (where ${LATEST_DAYS(days)}), 'back', count(*) filter (where ${LATEST_DAYS(days)} and ${back}), 'interacted', count(*) filter (where ${LATEST_DAYS(days)} and ${interacted}))`;
 const PEER_POST = (author: string) => `join "app"."app_posts" as p on p."id" = x."post_id" and p."author_id" <> ${author}`;
 const RETURNED = (source: string, fromDay: number, toDay: number) => `exists (
       select 1 from ${source} as x where x.uid = s."id" and x.at >= s."created_at" + interval '${fromDay} day' and x.at < s."created_at" + interval '${toDay} day')`;
@@ -92,7 +98,8 @@ const NEW_MEMBER_RETENTION_SQL = `with s as materialized (
     ) as x
   ),
   flags as (
-    select s.week, s.age >= interval '7 day' as past1, s.age >= interval '14 day' as past2,
+    select s.week, (s."created_at" + interval '9 hour')::date as day, (now() at time zone 'utc' + interval '9 hour')::date as today,
+      s.age >= interval '7 day' as past1, s.age >= interval '14 day' as past2,
       ${RETURNED("visits", 1, 7)} as v1, ${RETURNED("interactions", 1, 7)} as i1,
       ${RETURNED("visits", 7, 14)} as v2, ${RETURNED("interactions", 7, 14)} as i2
     from s
@@ -100,7 +107,10 @@ const NEW_MEMBER_RETENTION_SQL = `with s as materialized (
   select to_char(week, 'YYYY-MM-DD') as "weekStart", count(*)::int as signups,
     json_build_object('eligible', count(*) filter (where past1), 'back', count(*) filter (where past1 and v1), 'interacted', count(*) filter (where past1 and i1)) as week1,
     json_build_object('eligible', count(*) filter (where past2), 'back', count(*) filter (where past2 and v2), 'interacted', count(*) filter (where past2 and i2)) as week2
-  from flags group by week order by week desc`;
+  from flags group by week
+  union all
+  select 'latest', count(*)::int, ${LATEST_RETURN(7, "v1", "i1")}, ${LATEST_RETURN(14, "v2", "i2")} from flags having count(*) > 0
+  order by 1 desc`;
 
 const NEW_CONVERSATIONS_SQL = `with members as materialized (
     select * from (${REAL_MEMBERS}) as r
@@ -145,17 +155,27 @@ const NEW_MEMBER_PUSH_SQL = `select to_char(date_trunc('week', r."created_at"), 
   group by 1 order by 1 desc`;
 
 export async function loadGoalDashboard(): Promise<GoalDashboard> {
-  const [retention, conversations, push] = await Promise.all([
+  const [rows, conversations, push] = await Promise.all([
     prisma.$queryRawUnsafe<NewMemberRetentionRow[]>(NEW_MEMBER_RETENTION_SQL),
     prisma.$queryRawUnsafe<NewConversationRow[]>(NEW_CONVERSATIONS_SQL),
     prisma.$queryRawUnsafe<NewMemberPushRow[]>(NEW_MEMBER_PUSH_SQL),
   ]);
-  return { retention, conversations, push };
+  return { ...splitLatestReturn(rows), conversations, push };
 }
 
-/** The latest sign-up week in which everyone's 14 days have passed: the one the goal is read from. */
-export function latestCompleteRetention(rows: readonly NewMemberRetentionRow[]): NewMemberRetentionRow | null {
-  return rows.find((row) => row.signups > 0 && row.week2.eligible === row.signups) ?? null;
+const NO_RETURN: LatestReturn = { eligible: 0, back: 0, interacted: 0, from: "", to: "" };
+
+/**
+ * The weeks for the table, and the newest seven sign-up days for the cards
+ * (owner, 2026-12-31: "왜 12/07주를 써놔? 최근 거를 써둬야지"): a whole week is
+ * complete only two weeks after its Sunday, so the card stood up to three weeks back.
+ */
+export function splitLatestReturn(rows: readonly NewMemberRetentionRow[]): Pick<GoalDashboard, "retention" | "latest"> {
+  const latest = rows.find((row) => row.weekStart === "latest");
+  return {
+    retention: rows.filter((row) => row !== latest),
+    latest: { week1: { ...NO_RETURN, ...latest?.week1 }, week2: { ...NO_RETURN, ...latest?.week2 } },
+  };
 }
 
 export function share(part: number, whole: number): number | null {
