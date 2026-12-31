@@ -7239,3 +7239,5 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 - `2026-12-31-photo-change-reason` | Owner: "프로필 사진 교체 요청할 떄 무슨 메시지로 교체요청할지 (요청 사유랄까) 그거 골라서 신청하게 모달띄워줘".
   - **Staff's 사진 교체 요청 opens a modal with six reasons** (face not visible, not their own photo, blurry or dark, several people, heavy filter, inappropriate); one has to be chosen.
   - **The member's screen says the reason** in their language, over the general text. Stored in `app_users.photo_change_reason`, cleared by a new photo or a cancel; a request from before shows no reason.
+- `2026-12-31-pinyin-size` | Owner: "대화방 글씨크기 키우면 중국어 병음도 크게 만들어줘".
+  - **Pinyin is the message's text size minus 6px** (8 / 9 / 10 / 12 / 14px over the five sizes). Before it was 0.58em, 8.1px to 11.6px, which barely looked bigger.
