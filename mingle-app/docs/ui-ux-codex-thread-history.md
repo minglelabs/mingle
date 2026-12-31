@@ -7243,3 +7243,5 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - **Pinyin is the message's text size minus 6px** (8 / 9 / 10 / 12 / 14px over the five sizes). Before it was 0.58em, 8.1px to 11.6px, which barely looked bigger.
 - `2026-12-31-photo-reason-no-person` | Owner: "사진 교체요청 사유에 얼굴말고 그냥 사람이 안나와요 <- 이거 있어야돼".
   - **A seventh reason, first in the list: 사람이 안 나와요** (no person at all), apart from 얼굴이 잘 안 보여요.
+- `2026-12-31-photo-rerequest` | Owner: "이미 요청한 사람이면 그게 요청하기 버튼에 떠있게 해줘 … 다시 누르면 또 재요청할 수 있게 해줘".
+  - **The staff button says 사진 교체 요청함 · 다시 요청** (amber, with the day and the reason under it); tapping it opens the reasons again with the last one picked. 요청 취소 stays.

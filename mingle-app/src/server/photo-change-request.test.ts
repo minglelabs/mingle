@@ -8,7 +8,7 @@ const writeAdminAudit = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique, updateMany } } }))
 vi.mock('@/server/admin/audit', () => ({ writeAdminAudit }))
 
-import { isPhotoChangeRequested, readPhotoChangeState, setPhotoChangeByStaff } from '@/server/photo-change-request'
+import { isPhotoChangeRequested, readPhotoChangeRequest, readPhotoChangeState, setPhotoChangeByStaff } from '@/server/photo-change-request'
 import { isTapFreeWhilePhotoChangeDue, PHOTO_CHANGE_FREE_ATTRIBUTE } from '@/lib/photo-change-gate'
 import { PHOTO_CHANGE_COPY_LOCALES, resolvePhotoChangeCopy, resolvePhotoChangeReasonText } from '@/i18n/photo-change-copy'
 import { PHOTO_CHANGE_REASONS, toPhotoChangeReason } from '@/lib/photo-change-reason'
@@ -48,6 +48,13 @@ describe('photo change request', () => {
     expect(toPhotoChangeReason('anything')).toBeNull()
     for (const locale of PHOTO_CHANGE_COPY_LOCALES) for (const reason of PHOTO_CHANGE_REASONS) expect(resolvePhotoChangeReasonText(locale, reason)).toBeTruthy()
     expect(resolvePhotoChangeReasonText('ko', null)).toBeNull()
+  })
+
+  it('tells staff when and why it was asked (owner, 2026-12-31)', async () => {
+    findUnique.mockResolvedValue({ ...member, photoChangeRequestedAt: at, photoChangeReason: 'group' })
+    expect(await readPhotoChangeRequest('u1')).toEqual({ state: 'requested', reason: 'group', requestedAt: at })
+    findUnique.mockResolvedValue({ ...member, photoChangeReason: 'group' })
+    expect(await readPhotoChangeRequest('u1')).toEqual({ state: 'none', reason: null, requestedAt: null })
   })
 
   it('ends with the next photo, unless the phone found no face in it', () => {
