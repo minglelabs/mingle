@@ -20,7 +20,8 @@ describe('an account in hundreds of rooms', () => {
   })
 
   it('has the others made only while something is searched for', () => {
-    expect(list).toContain('(isSearching ? conversations.map(toConversationItem) : [])')
+    expect(list).toContain('if (!wanted && countries.length === 0) return [];')
+    expect(list).toMatch(/\.slice\(0, MAX_SEARCH_ROWS\)\s*\.map\(toConversationItem\)/)
     expect(list.match(/\.map\(toConversationItem\)/g)).toHaveLength(2)
   })
 

@@ -9,6 +9,7 @@ import { voiceStageCopy } from '@/i18n/voice-stage-copy'
 import { useHeldRoomTopHeight, useStillRowsUnderRoomTop } from './use-still-room-top'
 import MessageSearchPanel from './MessageSearchPanel'
 import { messageSearchCopy } from '@/i18n/message-search-copy'
+import { clearMessageJump, MESSAGE_JUMP_EVENT, peekMessageJump } from '@/lib/message-jump'
 import type { MessageSearchHit } from '@/lib/message-search'
 import { readerRoomTitle, useReaderNames } from '@/lib/reader-names'
 import LeftPersonDialog, { type LeftPerson } from './LeftPersonDialog'
@@ -7594,13 +7595,12 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
   // older pages until it is there (100 messages each, so up to 5,000 back).
   const olderPagesRef = useRef({ load: loadOlderUtterances, more: hasOlderUtterances })
   useEffect(() => { olderPagesRef.current = { load: loadOlderUtterances, more: hasOlderUtterances } }, [hasOlderUtterances, loadOlderUtterances])
-  const handleMessageSearchPick = useCallback((hit: MessageSearchHit) => {
-    requestCloseMenuPanel()
-    const isThere = () => !!chatRef.current?.querySelector(`[data-utterance-id="${CSS.escape(hit.id)}"]`)
+  const goToMessage = useCallback((messageId: string) => {
+    const isThere = () => !!chatRef.current?.querySelector(`[data-utterance-id="${CSS.escape(messageId)}"]`)
     void (async () => {
       const started = Date.now()
       let toastId: string | number | null = null
-      for (let page = 0; page < 50 && !isThere() && olderPagesRef.current.more; page += 1) {
+      for (let page = 0; page < 50 && chatRef.current && !isThere() && olderPagesRef.current.more; page += 1) {
         if (toastId === null) toastId = toast.loading(messageSearchCopy(uiLocale).title)
         suppressAutoScrollRef.current = true
         await olderPagesRef.current.load()
@@ -7610,10 +7610,40 @@ const LivePhoneDemo = forwardRef<LivePhoneDemoRef, LivePhoneDemoProps>(function 
       // The menu has slid away by then: the row is seen lighting up.
       await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, 380 - (Date.now() - started))))
       if (toastId !== null) toast.dismiss(toastId)
-      if (isThere()) handleJumpToMessage(hit.id)
-      else toast.error(messageSearchCopy(uiLocale).tooFar)
+      if (isThere()) {
+        // A room that has just opened still follows its newest message.
+        userDetachedFromBottomRef.current = true
+        suppressAutoScrollRef.current = true
+        shouldAutoScroll.current = false
+        handleJumpToMessage(messageId)
+      } else if (chatRef.current) toast.error(messageSearchCopy(uiLocale).tooFar)
     })()
-  }, [handleJumpToMessage, requestCloseMenuPanel, uiLocale])
+  }, [handleJumpToMessage, uiLocale])
+  const handleMessageSearchPick = useCallback((hit: MessageSearchHit) => {
+    requestCloseMenuPanel()
+    goToMessage(hit.id)
+  }, [goToMessage, requestCloseMenuPanel])
+  // A message found from the chat list: this room was opened for it.
+  useEffect(() => {
+    let timer = 0
+    const look = () => {
+      window.clearTimeout(timer)
+      const messageId = peekMessageJump(conversationId)
+      if (!messageId) return
+      if (chatRef.current?.querySelector('[data-utterance-id]')) {
+        clearMessageJump()
+        goToMessage(messageId)
+        return
+      }
+      timer = window.setTimeout(look, 120)
+    }
+    look()
+    window.addEventListener(MESSAGE_JUMP_EVENT, look)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener(MESSAGE_JUMP_EVENT, look)
+    }
+  }, [conversationId, goToMessage])
 
   const recalledUtteranceIds = useMemo(
     () => new Set(utterances.filter((utterance) => utterance.recalled).map((utterance) => utterance.id)),

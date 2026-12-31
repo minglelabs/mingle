@@ -21,6 +21,15 @@ import { createSpacedRefresh } from "@/lib/spaced-refresh";
 import { RoomMemberFace, RoomMemberPhotoCluster } from "@/components/room-member-photos";
 import { NATIVE_CONVERSATION_SHARE_EVENT } from "@/lib/native-conversation-share-overlay";
 import { useRouter, useSearchParams } from "next/navigation";
+import FlagEmoji from "@/components/flag-emoji";
+import { conversationSearchCopy } from "@/i18n/conversation-search-copy";
+import { messageSearchCopy } from "@/i18n/message-search-copy";
+import {
+  CONVERSATION_SEARCH_MIN_LENGTH, countCountries, matchesRoom, parseConversationSearchAnswer, roomCountries, type ConversationSearchAnswer,
+} from "@/lib/conversation-search";
+import { askMessageJump } from "@/lib/message-jump";
+import { splitAroundHit } from "@/lib/message-search";
+import { countryFlagEmoji, getCountryDisplayName } from "@/lib/nationality";
 import {
   forwardRef,
   lazy,
@@ -1422,8 +1431,11 @@ function ConversationRow({
   onSelect,
   onOpenActions,
   className = "",
+  found = null,
 }: {
   item: ConversationItem;
+  /** A search result: the message that was found, in place of the newest one, its hit marked. */
+  found?: { before: string; hit: string; after: string } | null;
   disabled?: boolean;
   onSelect?: (item: ConversationItem) => void;
   onOpenActions?: (item: ConversationItem, position: TooltipPos) => void;
@@ -1535,7 +1547,7 @@ function ConversationRow({
             className={`truncate text-[13px] ${item.isInterimPreview ? "italic text-gray-400" : "text-gray-500"}`}
             title={item.previewFullText || undefined}
           >
-            {item.preview || "\u00A0"}
+            {found ? <>{found.before}<mark className="rounded-[3px] bg-amber-200 text-gray-950">{found.hit}</mark>{found.after}</> : item.preview || "\u00A0"}
             {item.isInterimPreview && item.preview ? "…" : null}
           </p>
           {item.voiceCallCount > 0 ? (
@@ -1636,6 +1648,10 @@ function ConversationRow({
   );
 }
 
+const SEARCH_AFTER_TYPING_MS = 450;
+/** More rows than this are no answer: another letter or flag narrows them down. */
+const MAX_SEARCH_ROWS = 100;
+
 type SearchOverlayHandle = {
   focusInput: () => void;
 };
@@ -1647,6 +1663,7 @@ type SearchOverlayProps = {
   conversations: ConversationChannelSummary[];
   toConversationItem: (conversation: ConversationChannelSummary) => ConversationItem;
   copy: ReturnType<typeof getConversationDictionary>;
+  locale: AppLocale;
   clearSearchLabel: string;
   onSelectConversation: (item: ConversationItem) => void;
   actionDisabled?: boolean;
@@ -1659,11 +1676,17 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
   conversations,
   toConversationItem,
   copy,
+  locale,
   clearSearchLabel,
   onSelectConversation,
   actionDisabled = false,
 }, ref) {
   const [query, setQuery] = useState("");
+  const [countries, setCountries] = useState<readonly string[]>([]);
+  const [answer, setAnswer] = useState<(ConversationSearchAnswer & { query: string }) | null>(null);
+  const [failedQuery, setFailedQuery] = useState<string | null>(null);
+  const searchCopy = conversationSearchCopy(locale);
+  const readerNameOf = useReaderNames(locale);
   // The panel this input lives in slides in from the right via a CSS
   // transform (see SlideSurface's SURFACE_TRANSITION, 0.32s) — the
   // browser-drawn text caret tracks that transform in real time, so
@@ -1765,24 +1788,70 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
     persistRecentSearch(query);
     blurInput();
     setQuery("");
+    setCountries([]);
     onClose();
   }, [blurInput, onClose, persistRecentSearch, query]);
 
-  const isSearching = normalizeSearchTerm(query) !== "";
-  const searchable = useMemo(
-    () => (isSearching ? conversations.map(toConversationItem) : []),
-    [conversations, isSearching, toConversationItem],
+  const wanted = normalizeSearchTerm(query);
+  const countryChoices = useMemo(() => (open ? countCountries(conversations) : []), [conversations, open]);
+  const inCountries = useMemo(
+    () => (countries.length === 0 ? conversations : conversations.filter((room) => roomCountries(room).some((code) => countries.includes(code)))),
+    [conversations, countries],
   );
-  const filtered = useMemo(() => {
-    const normalizedQuery = normalizeSearchTerm(query).toLocaleLowerCase();
-    if (!normalizedQuery) return [];
 
-    return searchable.filter(
-      (conversation) =>
-        conversation.title.toLocaleLowerCase().includes(normalizedQuery)
-        || conversation.preview.toLocaleLowerCase().includes(normalizedQuery),
-    );
-  }, [query, searchable]);
+  // Names and countries are on the phone; the words of all messages are asked for once the typing stops.
+  const askServer = open && Array.from(wanted).length >= CONVERSATION_SEARCH_MIN_LENGTH;
+  useEffect(() => {
+    if (!askServer) return;
+    const aborter = new AbortController();
+    const timer = window.setTimeout(() => {
+      void fetch(`${buildClientApiPath("/conversations/search")}?q=${encodeURIComponent(wanted)}`, { cache: "no-store", signal: aborter.signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("search_failed");
+          const next = parseConversationSearchAnswer(await response.json());
+          if (aborter.signal.aborted) return;
+          setFailedQuery(null);
+          setAnswer({ ...next, query: wanted });
+        })
+        .catch(() => {
+          if (!aborter.signal.aborted) setFailedQuery(wanted);
+        });
+    }, SEARCH_AFTER_TYPING_MS);
+    return () => {
+      window.clearTimeout(timer);
+      aborter.abort();
+    };
+  }, [askServer, wanted]);
+  const found = askServer && answer?.query === wanted ? answer : null;
+  const searching = askServer && !found && failedQuery !== wanted;
+
+  const roomResults = useMemo(() => {
+    if (!wanted && countries.length === 0) return [];
+    const people = new Set(found?.people);
+    return inCountries
+      .filter((room) => matchesRoom(room, withReaderTitle(room, readerNameOf).title, wanted, locale) || (!room.isBlockedCounterpart && people.has(room.id)))
+      .slice(0, MAX_SEARCH_ROWS)
+      .map(toConversationItem);
+  }, [countries.length, found, inCountries, locale, readerNameOf, toConversationItem, wanted]);
+  const messageResults = useMemo(() => {
+    if (!found) return [];
+    const rooms = new Map(inCountries.map((room) => [room.id, room]));
+    return found.hits.flatMap((hit) => {
+      const room = rooms.get(hit.conversationId);
+      return room ? [{ hit, room }] : [];
+    }).slice(0, MAX_SEARCH_ROWS).map(({ hit, room }) => ({
+      hit,
+      parts: splitAroundHit(hit.text, wanted, 10),
+      item: {
+        ...toConversationItem(room),
+        preview: hit.text,
+        previewFullText: hit.text,
+        isInterimPreview: false,
+        unreadMessageCount: 0,
+        timeLabel: formatConversationTime(new Date(hit.sentAtMs).toISOString(), locale),
+      },
+    }));
+  }, [found, inCountries, locale, toConversationItem, wanted]);
 
   const handleSubmit = useCallback((event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1797,7 +1866,7 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
   }, [focusInput, persistRecentSearch]);
 
   const handleResultSelect = useCallback((item: ConversationItem) => {
-    persistRecentSearch(query || item.title);
+    persistRecentSearch(query);
     onSelectConversation(item);
   }, [onSelectConversation, persistRecentSearch, query]);
 
@@ -1806,7 +1875,11 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
     focusInput();
   }, [focusInput]);
 
-  const hasQuery = normalizeSearchTerm(query).length > 0;
+  const toggleCountry = useCallback((code: string) => {
+    setCountries((current) => (current.includes(code) ? current.filter((item) => item !== code) : [...current, code]));
+  }, []);
+
+  const hasQuery = wanted.length > 0 || countries.length > 0;
 
   return (
     <SlideSurface
@@ -1834,7 +1907,7 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
               type="text"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={copy.searchPlaceholder}
+              placeholder={searchCopy.placeholder}
               className={`min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-gray-400 ${
                 caretHidden ? "caret-transparent" : ""
               }`}
@@ -1855,28 +1928,72 @@ const SearchOverlay = forwardRef<SearchOverlayHandle, SearchOverlayProps>(functi
           </button>
         </form>
 
-        <div className="min-h-0 flex-1 overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+        {countryChoices.length > 0 ? (
+          <div
+            role="group"
+            aria-label={searchCopy.countries}
+            data-qa="conversation-search-countries"
+            className="flex shrink-0 gap-2 overflow-x-auto border-b border-gray-100 px-4 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            style={{ touchAction: "pan-x" }}
+          >
+            {countryChoices.map(({ code, rooms }) => {
+              const chosen = countries.includes(code);
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={chosen}
+                  data-qa={`conversation-search-country-${code}`}
+                  onClick={() => toggleCountry(code)}
+                  className={`flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium ring-1 ring-inset transition-colors ${
+                    chosen ? "bg-violet-50 text-violet-700 ring-violet-400" : "bg-white text-gray-700 ring-gray-200 active:bg-gray-100"
+                  }`}
+                >
+                  <FlagEmoji emoji={countryFlagEmoji(code)} className="text-[16px] leading-none" />
+                  <span>{getCountryDisplayName(code, locale)}</span>
+                  <span className={`tabular-nums ${chosen ? "text-violet-500" : "text-gray-400"}`}>{rooms}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        <div className="min-h-0 flex-1 overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom,0px))]" data-qa="conversation-search-results">
           {hasQuery ? (
-            filtered.length === 0 ? (
-              <div className="flex flex-col items-center py-16 text-gray-400">
-                <p className="text-[14px]">{copy.noSearchResults}</p>
-              </div>
-            ) : (
-              <div className="pt-2">
-                {filtered.map((item, index) => (
-                  <div key={item.id}>
+            <>
+              {roomResults.length > 0 ? (
+                <section data-qa="conversation-search-rooms" className="pt-2">
+                  {wanted ? <h2 className="px-4 pb-1 pt-2 text-[13px] font-semibold text-slate-500">{searchCopy.rooms}</h2> : null}
+                  {roomResults.map((item) => (
+                    <ConversationRow key={item.id} item={item} disabled={actionDisabled} onSelect={handleResultSelect} />
+                  ))}
+                </section>
+              ) : null}
+              {messageResults.length > 0 ? (
+                <section data-qa="conversation-search-messages" className="pt-2">
+                  <h2 className="px-4 pb-1 pt-2 text-[13px] font-semibold text-slate-500">{searchCopy.messages}</h2>
+                  {messageResults.map(({ item, hit, parts }) => (
                     <ConversationRow
+                      key={hit.conversationId}
                       item={item}
+                      found={parts}
                       disabled={actionDisabled}
-                      onSelect={handleResultSelect}
+                      onSelect={(selected) => {
+                        askMessageJump(hit.conversationId, hit.id);
+                        handleResultSelect(selected);
+                      }}
                     />
-                    {index < filtered.length - 1 && (
-                      <div className="mx-4 h-px bg-gray-100" />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )
+                  ))}
+                </section>
+              ) : null}
+              {searching ? (
+                <p className="flex justify-center py-8 text-gray-400"><Loader2 size={22} className="animate-spin" aria-hidden="true" /></p>
+              ) : askServer && !found ? (
+                <p role="alert" className="px-8 py-8 text-center text-[14px] text-red-500">{messageSearchCopy(locale).failed}</p>
+              ) : roomResults.length === 0 && messageResults.length === 0 ? (
+                <p data-qa="conversation-search-empty" className="py-16 text-center text-[14px] text-gray-400">{copy.noSearchResults}</p>
+              ) : null}
+            </>
           ) : (
             <section className="px-4 pb-4 pt-4">
               <div className="mb-3 flex items-center justify-between gap-3">
@@ -6191,6 +6308,7 @@ export default function ConversationList({
           conversations={listedConversations}
           toConversationItem={toConversationItem}
           copy={copy}
+          locale={locale}
           clearSearchLabel={dictionary.connect.clearSearchLabel}
           onSelectConversation={handleOpenConversation}
           actionDisabled={conversationSelectionDisabled}
