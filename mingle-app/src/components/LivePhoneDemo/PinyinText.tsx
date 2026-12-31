@@ -49,7 +49,7 @@ function PinyinText({ text, language }: { text: string; language: string }) {
   return parts.map((part, index) => part.pinyin ? (
     <ruby key={index} data-pinyin>
       {part.text}
-      <rt className="select-none px-px text-[0.58em] font-normal leading-[1.25] tracking-tight text-gray-500">{part.pinyin}</rt>
+      <rt className="select-none px-px [font-size:calc(1em-6px)] font-normal leading-[1.25] tracking-tight text-gray-500">{part.pinyin}</rt>
     </ruby>
   ) : <span key={index}>{part.text}</span>)
 }
