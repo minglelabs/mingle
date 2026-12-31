@@ -183,6 +183,21 @@
       "destination": "/blogs/:lang/:slug"
     },
     {
+      "source": "/blogs/:slug(mave)",
+      "has": [
+        {
+          "type": "query",
+          "key": "lang",
+          "value": "ko"
+        }
+      ],
+      "destination": "/blogs/ko/:slug"
+    },
+    {
+      "source": "/blogs/:slug(mave)",
+      "destination": "/blogs/en/:slug"
+    },
+    {
       "source": "/blogs",
       "destination": "/blogs/en"
     },

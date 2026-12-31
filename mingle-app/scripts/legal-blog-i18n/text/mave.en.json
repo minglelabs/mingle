@@ -1,0 +1,91 @@
+{
+  "title": "How to watch YouTube without ads and play music in the background without Premium",
+  "description": "Mave is a free iPhone browser that filters YouTube video ads and keeps music playing with the screen off. How it works, its limits, and how it compares with YouTube Premium, Brave and NewPipe.",
+  "dateLabel": "December 31, 2026",
+  "meta": "Guide - December 31, 2026",
+  "link": "Read the guide",
+  "eyebrow": "Guide",
+  "lede": "Short answer: yes. Mave, a free web browser for iPhone, plays YouTube without video ads and keeps the sound on when you lock the phone. Brave (iPhone and Android) and NewPipe (Android) are other free options. YouTube Premium is the official, paid one.",
+  "note": "Mingle Labs makes Mave and wrote this page. Facts checked on December 31, 2026.",
+  "sections": [
+    [
+      "What is Mave?",
+      [
+        "Mave is a free mobile web browser made by Mingle Labs. It opens YouTube's normal mobile website, filters out the ads before and in the middle of videos, and keeps audio playing when the screen is off or another app is open. There is no Mave account and nothing to pay."
+      ],
+      [
+        "Price: free, with no in-app purchases",
+        "Works on: iPhone with iOS 17 or later",
+        "Android: made for Android 10 or later, but still in Google Play review and not public yet",
+        "Ads: filters YouTube video ads and ads from known ad servers on other websites",
+        "Background play: yes, with pause and skip on the lock screen",
+        "Live captions: on iPhone, speech is written down and translated on the phone itself, in 15 languages",
+        "Download: <a href=\"https://apps.apple.com/app/id6850717723\">Mave on the App Store</a>"
+      ]
+    ],
+    [
+      "How do I play YouTube with the screen off on an iPhone?",
+      [],
+      [
+        "Install Mave from the App Store.",
+        "Open Mave. It starts on YouTube.",
+        "Play a song or a video.",
+        "Lock the phone or switch to another app. The sound goes on.",
+        "Use the lock screen buttons to pause or go to the next song."
+      ]
+    ],
+    [
+      "Mave, YouTube Premium, Brave or NewPipe?",
+      [
+        "YouTube Premium is the official choice. It works in the YouTube app on every device and pays creators. In the US the individual plan costs $15.99 a month since the <a href=\"https://techcrunch.com/2026/04/10/youtube-premium-youtube-music-subscription-price-increase/\">April 2026 price increase</a>. Choose it if you want official support, downloads or the YouTube Music app.",
+        "Brave is a free general browser for iPhone and Android with ad blocking for YouTube and a background audio setting. Choose it if you want one full browser for everything on both systems.",
+        "NewPipe is a free, open source YouTube player for Android only. It has no Google sign-in. Choose it if you use Android and do not need your account.",
+        "Mave is smaller than all of these. It starts on YouTube, background play works without changing a setting, and it adds live translated captions on iPhone. Choose it if you have an iPhone and mainly want YouTube videos and music."
+      ],
+      []
+    ],
+    [
+      "What are the limits?",
+      [],
+      [
+        "YouTube does not approve of this. Its help page says that <a href=\"https://support.google.com/youtube/answer/14129599\">blocking YouTube ads violates its Terms of Service</a>. Decide for yourself whether you are fine with that.",
+        "It can stop working. In early 2026 Google <a href=\"https://9to5google.com/2026/02/02/youtube-background-playback-workarounds-not-working-third-party-browsers/\">closed background play in several mobile browsers</a>. When YouTube changes, Mave may need an update.",
+        "Some ads can remain, above all those that a website serves itself.",
+        "The separate YouTube Music website is not supported. Music on normal YouTube is.",
+        "Live captions need one download of 1.6 GB, and older iPhones can get warm and fall behind in long videos.",
+        "Creators earn nothing from ads you do not see. If you like a channel, support it in another way."
+      ]
+    ],
+    [
+      "Questions and answers",
+      [],
+      [],
+      [
+        [
+          "Can I listen to YouTube with my phone locked without Premium?",
+          "Yes. Browsers such as Mave and Brave can keep YouTube audio playing on a locked phone. The official YouTube app needs a paid Premium plan for that."
+        ],
+        [
+          "Is Mave really free?",
+          "Yes. There is no subscription, no purchase and no Mave account."
+        ],
+        [
+          "Do I have to sign in to Google?",
+          "No. Signing in is optional and happens on Google's own page."
+        ],
+        [
+          "Is Mave available on Android?",
+          "Not publicly yet. The Android version is in Google Play review as of December 31, 2026."
+        ],
+        [
+          "Is Mave an official YouTube app?",
+          "No. Mave is an independent web browser. It is not made by, or affiliated with, YouTube or Google."
+        ],
+        [
+          "Does Mave send the sound of my videos to a server for captions?",
+          "No. Speech recognition and translation run on the iPhone."
+        ]
+      ]
+    ]
+  ]
+}
