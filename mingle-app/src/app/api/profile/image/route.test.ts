@@ -103,7 +103,7 @@ describe("/api/profile/image route", () => {
     expect(mockPutProfileImage).not.toHaveBeenCalled();
   });
 
-  it("uploads the original file, persists its crop, and cleans up the previous object", async () => {
+  it("uploads the original file, persists its crop, and keeps the previous object in storage", async () => {
     mockUserFindUnique.mockResolvedValue({ imageObjectKey: "profiles/user_123/old.jpg" });
     mockUserUpdate.mockResolvedValue({
       id: "user_123",
@@ -143,7 +143,7 @@ describe("/api/profile/image route", () => {
       },
       select: { id: true },
     });
-    expect(mockDeleteProfileImage).toHaveBeenCalledWith("profiles/user_123/old.jpg");
+    expect(mockDeleteProfileImage).not.toHaveBeenCalled();
   });
 
   it("reports a missing R2 configuration without changing the profile", async () => {

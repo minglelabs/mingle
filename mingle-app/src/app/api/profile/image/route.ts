@@ -106,14 +106,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "image_upload_failed" }, { status: 502 });
   }
 
-  let previousObjectKey: string | null = null;
   try {
-    const existing = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { imageObjectKey: true },
-    });
-    previousObjectKey = existing?.imageObjectKey ?? null;
-
+    // The previous photo stays in storage (owner, 2026-12-31: "DB에서만 링크 바꾸고"); only the row moves.
     const updated = await prisma.user.update({
       where: { id: userId },
       data: {
@@ -133,14 +127,6 @@ export async function POST(request: NextRequest) {
 
     // A dormant woman wakes up with the photo alone; a man after the selfie check.
     await releaseDormancyIfReady(userId).catch(() => false);
-
-    if (previousObjectKey && previousObjectKey !== objectKey) {
-      try {
-        await deleteProfileImage(previousObjectKey);
-      } catch (error) {
-        console.warn("[profile/image] previous_object_delete_failed", error);
-      }
-    }
 
     return profileResponse(serializeUserProfile(updated));
   } catch (error) {

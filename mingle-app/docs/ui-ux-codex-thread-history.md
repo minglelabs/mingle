@@ -7245,3 +7245,5 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - **A seventh reason, first in the list: 사람이 안 나와요** (no person at all), apart from 얼굴이 잘 안 보여요.
 - `2026-12-31-photo-rerequest` | Owner: "이미 요청한 사람이면 그게 요청하기 버튼에 떠있게 해줘 … 다시 누르면 또 재요청할 수 있게 해줘".
   - **The staff button says 사진 교체 요청함 · 다시 요청** (amber, with the day and the reason under it); tapping it opens the reasons again with the last one picked. 요청 취소 stays.
+- `2026-12-31-keep-old-profile-photos` | Owner: "유저가 프사 바꾸면 이전 프사 클라우드 플레이어에선 지우지 말자. DB에서만 링크 바꾸고".
+  - **A new profile photo no longer deletes the old file from R2.** Only the row changes. Operator photos were already kept.
