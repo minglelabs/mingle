@@ -7241,3 +7241,5 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - **The member's screen says the reason** in their language, over the general text. Stored in `app_users.photo_change_reason`, cleared by a new photo or a cancel; a request from before shows no reason.
 - `2026-12-31-pinyin-size` | Owner: "대화방 글씨크기 키우면 중국어 병음도 크게 만들어줘".
   - **Pinyin is the message's text size minus 6px** (8 / 9 / 10 / 12 / 14px over the five sizes). Before it was 0.58em, 8.1px to 11.6px, which barely looked bigger.
+- `2026-12-31-photo-reason-no-person` | Owner: "사진 교체요청 사유에 얼굴말고 그냥 사람이 안나와요 <- 이거 있어야돼".
+  - **A seventh reason, first in the list: 사람이 안 나와요** (no person at all), apart from 얼굴이 잘 안 보여요.
