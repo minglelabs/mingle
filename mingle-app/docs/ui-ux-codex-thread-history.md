@@ -7247,3 +7247,5 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - **The staff button says 사진 교체 요청함 · 다시 요청** (amber, with the day and the reason under it); tapping it opens the reasons again with the last one picked. 요청 취소 stays.
 - `2026-12-31-keep-old-profile-photos` | Owner: "유저가 프사 바꾸면 이전 프사 클라우드 플레이어에선 지우지 말자. DB에서만 링크 바꾸고".
   - **A new profile photo no longer deletes the old file from R2.** Only the row changes. Operator photos were already kept.
+- `2026-12-31-voice-mic-timing` | Owner: "음성 메시지 보내려고 할 때 마이크를 켜는 중 … 어제랑 다르게 왜 이런지 원인 파악".
+  - No change to the recorder or the native audio code since the day before. **Every mic start now writes `voice_mic_start`** (ui_diagnostic): milliseconds to the microphone and to recording, audio state, wireless earphone or not.
