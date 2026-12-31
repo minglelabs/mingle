@@ -3,7 +3,6 @@ import {
   GOAL_NEW_CONVERSATION_SUCCESS,
   GOAL_WEEKLY_RETENTION,
   type GoalDashboard,
-  latestCompleteRetention,
   loadGoalDashboard,
   share,
 } from "@/lib/admin-dashboard-goals";
@@ -42,10 +41,12 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
       </p>
     );
   }
-  const retention = latestCompleteRetention(dashboard.retention);
+  const { week1, week2 } = dashboard.latest;
+  const days = (part: { from: string; to: string }) => `${formatShortDay(part.from)}~${formatShortDay(part.to)}`;
+  const firstWeek = (count: number) => week1.eligible ? ` 더 최근인 ${days(week1)} 가입자의 1~7일째는 ${percent(share(count, week1.eligible))} (${count}/${week1.eligible}명)` : "";
   const latestConversation = dashboard.conversations[0] ?? null;
   const push = dashboard.push[0] ?? null;
-  const retentionShare = retention ? share(retention.week2.back, retention.week2.eligible) : null;
+  const retentionShare = share(week2.back, week2.eligible);
   const roomShare = latestConversation ? share(latestConversation.answered, latestConversation.rooms) : null;
   const memberShare = latestConversation ? share(latestConversation.membersAnswered, latestConversation.members) : null;
   const mark = (value: number | null, goal: number) => (value === null ? "" : value >= goal ? " ✓" : "");
@@ -55,12 +56,12 @@ export async function GoalsSection({ dashboardPromise }: { dashboardPromise: Pro
         <StatTile
           label={RETENTION_LABEL}
           value={`${percent(retentionShare)}${mark(retentionShare, GOAL_WEEKLY_RETENTION)}`}
-          note={retention ? `${formatShortDay(retention.weekStart)} 주 가입 ${retention.signups}명 중 ${retention.week2.back}명이 가입 7~14일째에 다시 옴` : "14일이 지난 가입 주가 없습니다"}
+          note={week2.eligible ? `${days(week2)} 가입 ${week2.eligible}명 중 ${week2.back}명이 가입 7~14일째에 다시 옴.${firstWeek(week1.back)}` : "14일이 지난 가입자가 없습니다"}
         />
         <StatTile
           label={INTERACTION_LABEL}
-          value={percent(retention ? share(retention.week2.interacted, retention.week2.eligible) : null)}
-          note={retention ? `${formatShortDay(retention.weekStart)} 주 가입 ${retention.signups}명 중 ${retention.week2.interacted}명이 가입 7~14일째에 메시지·통화·댓글·좋아요·글·팔로우를 함 (운영 계정 상대 포함)` : ""}
+          value={percent(share(week2.interacted, week2.eligible))}
+          note={week2.eligible ? `${days(week2)} 가입 ${week2.eligible}명 중 ${week2.interacted}명이 가입 7~14일째에 상호작용을 함.${firstWeek(week1.interacted)}` : ""}
         />
         <StatTile
           label={CONVERSATION_MEMBER_LABEL}

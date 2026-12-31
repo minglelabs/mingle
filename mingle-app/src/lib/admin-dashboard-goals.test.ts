@@ -2,18 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/prisma', () => ({ prisma: {} }))
 
-import { __GOAL_SQL_FOR_CHECKS, latestCompleteRetention, share } from './admin-dashboard-goals'
+import { __GOAL_SQL_FOR_CHECKS, share, splitLatestReturn } from './admin-dashboard-goals'
 
 describe('December goals on the dashboard (owner, 2026-12-16)', () => {
-  it('reads the goal from the latest sign-up week whose 14 days have passed for everyone', () => {
+  it('reads the goal from the newest seven sign-up days whose 14 days have passed (owner, 2026-12-31)', () => {
     const counts = (eligible: number, back = 0, interacted = 0) => ({ eligible, back, interacted })
-    const rows = [
-      { weekStart: '2026-12-14', signups: 118, week1: counts(79, 28, 25), week2: counts(0) },
-      { weekStart: '2026-12-07', signups: 60, week1: counts(60, 14, 11), week2: counts(41, 7, 5) },
-      { weekStart: '2026-11-30', signups: 46, week1: counts(46, 19, 15), week2: counts(46, 10, 8) },
-    ]
-    expect(latestCompleteRetention(rows)?.weekStart).toBe('2026-11-30')
-    expect(latestCompleteRetention([])).toBeNull()
+    const week = { weekStart: '2026-12-14', signups: 118, week1: counts(79, 28, 25), week2: counts(0) }
+    const newest = { weekStart: 'latest', signups: 300, week1: { ...counts(120, 40, 30), from: '2026-12-17', to: '2026-12-23' }, week2: { ...counts(70, 15, 11), from: '2026-12-10', to: '2026-12-16' } }
+    expect(splitLatestReturn([newest, week])).toEqual({ retention: [week], latest: { week1: newest.week1, week2: newest.week2 } })
+    expect(splitLatestReturn([]).latest.week2.eligible).toBe(0)
+    expect(__GOAL_SQL_FOR_CHECKS.NEW_MEMBER_RETENTION_SQL).toContain('day >= today - 21 and day < today - 14')
     expect(share(20, 65)).toBeCloseTo(0.3077, 3)
     expect(share(1, 0)).toBeNull()
   })
