@@ -1,8 +1,9 @@
 import type { Prisma } from '@prisma/client/index'
 import { prisma } from '@/lib/prisma'
 
-// Free Hash (the sign-up bonus and invite rewards) is paid only to accounts
-// signed in with Apple or Google. An email-and-password account needs no
+// Free Hash (the sign-up bonus and attendance) is paid only to accounts signed
+// in with Apple or Google. Invite rewards are paid to every kind of sign-up
+// (owner, 2026-12-31). An email-and-password account needs no
 // verification, so one person could make any number of them and collect the
 // bonus, or invite themselves, without limit.
 const FREE_GRANT_PROVIDERS = ['apple', 'google']
