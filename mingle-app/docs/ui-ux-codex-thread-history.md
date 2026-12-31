@@ -7251,3 +7251,7 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - No change to the recorder or the native audio code since the day before. **Every mic start now writes `voice_mic_start`** (ui_diagnostic): milliseconds to the microphone and to recording, audio state, wireless earphone or not.
 - `2026-12-31-comments-over-next-post` | Owner: "다른 사람 프로필에서 그 사람의 포스팅 보면 … 댓글창이 떠 … 댓글창이 닫히고 새로운 포스팅만 보여야 돼".
   - Cause: from the post viewer, the next post viewer is the same mounted screen with another list, so the sheet stayed. **Tapping a post on a profile now closes the comments, the post menu and the photo.** Back from the profile without opening a post keeps the comments.
+- `2026-12-31-search-written-names` | Owner: "앨리샤라고 … 검색했는데 안 뜨네 … 번역본으로 검색하면 안 돼?".
+  - Alysia (HK) is drawn as 앨리샤, but the searches read only the written name. **Explore people search, the chat list search and the follower / invite lists now also match the stored names in other scripts.** A name not yet written in a language (nobody has seen it there) still matches only as typed by its owner.
+- `2026-12-31-voice-invite-line` | Owner: "엘리샤 … 초대했을 때는 엘리샤를 초대했습니다 안 뜨던데 … 다 떠야 되는데".
+  - Cause: a voice room invitation makes nobody a member, so the server sent no name for somebody who had never been in the room, and the screen drew no line. **The server now sends the name of everybody invited.**

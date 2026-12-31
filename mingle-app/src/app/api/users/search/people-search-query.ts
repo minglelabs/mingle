@@ -109,6 +109,9 @@ export function buildPeopleSearchSql({
     END`;
   const nameField = Prisma.sql`lower(btrim(coalesce(u.name, '')))`;
   const handleField = Prisma.sql`lower(btrim(u.handle))`;
+  // The name as written in a reader's language (앨리샤 for Alysia), while it is still of the current name.
+  const writtenName = Prisma.sql`app.app_user_name_transliterations t WHERE t.user_id = u.id AND t.source_name = btrim(u.name)`;
+  const writtenTier = Prisma.sql`coalesce((SELECT min(${fieldTier(Prisma.sql`lower(t.text)`)}) FROM ${writtenName}), 3)`;
 
   const cursorClause = cursor
     ? Prisma.sql`WHERE (
@@ -129,7 +132,7 @@ export function buildPeopleSearchSql({
       SELECT
         u.id,
         u.updated_at,
-        LEAST(${fieldTier(nameField)}, ${fieldTier(handleField)})::int AS tier
+        LEAST(${fieldTier(nameField)}, ${fieldTier(handleField)}, ${writtenTier})::int AS tier
       FROM app.app_users u
       WHERE u.is_active = true
         AND u.moderation_hidden_at IS NULL
@@ -146,6 +149,7 @@ export function buildPeopleSearchSql({
         AND (
           u.handle ILIKE ${handlePattern} ESCAPE '\\'
           OR u.name ILIKE ${namePattern} ESCAPE '\\'
+          OR EXISTS (SELECT 1 FROM ${writtenName} AND t.text ILIKE ${namePattern} ESCAPE '\\')
         )
     ) ranked
     ${cursorClause}

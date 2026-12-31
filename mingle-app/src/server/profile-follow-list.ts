@@ -47,6 +47,8 @@ function buildUserWhere(viewerId: string, query: string) {
             OR: [
               { handle: { contains: normalizedQuery.startsWith("@") ? normalizedQuery.slice(1) : normalizedQuery, mode: "insensitive" as const } },
               { name: { contains: normalizedQuery, mode: "insensitive" as const } },
+              // The name as written in a reader's language (앨리샤 for Alysia).
+              { nameTransliterations: { some: { text: { contains: normalizedQuery, mode: "insensitive" as const } } } },
             ],
           }]
         : []),

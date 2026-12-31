@@ -60,7 +60,9 @@ async function read({ userId, query }: { userId: string; query: string }): Promi
       FROM others
       JOIN app.app_users person ON person.id = others.user_id
       WHERE others.user_id <> ${userId}
-        AND (position(lower(${query}::text) in lower(coalesce(person.name, ''))) > 0 OR position(lower(${query}::text) in lower(coalesce(person.handle, ''))) > 0)`,
+        AND (position(lower(${query}::text) in lower(coalesce(person.name, ''))) > 0 OR position(lower(${query}::text) in lower(coalesce(person.handle, ''))) > 0
+          -- The name as written in a reader's language (앨리샤 for Alysia).
+          OR EXISTS (SELECT 1 FROM app.app_user_name_transliterations t WHERE t.user_id = person.id AND t.source_name = btrim(person.name) AND position(lower(${query}::text) in lower(t.text)) > 0))`,
     prisma.$queryRaw<HitRow[]>`
       WITH rooms AS MATERIALIZED (
         SELECT c.id, c.session_key
