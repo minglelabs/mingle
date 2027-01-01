@@ -37,13 +37,13 @@ export function compareTopPostResults(a: TopPostResult, b: TopPostResult): numbe
 
 type Row = { postId: string; ko: boolean; views: number; likes: number; commenters: number; profileVisits: number; follows: number }
 
-/** Results by post id and reader segment. `since`: when each post was chosen. */
-export async function loadTopPostResults(since: ReadonlyMap<string, Date>): Promise<Map<string, Record<StarterSegment, TopPostResult>>> {
+/** Results by post id and reader segment. `since`: when each post was chosen. `exits: false` leaves those at 0 and saves their reading. */
+export async function loadTopPostResults(since: ReadonlyMap<string, Date>, options: { exits?: boolean } = {}): Promise<Map<string, Record<StarterSegment, TopPostResult>>> {
   const results = new Map<string, Record<StarterSegment, TopPostResult>>()
   for (const id of since.keys()) results.set(id, { ko: EMPTY_TOP_POST_RESULT, foreign: EMPTY_TOP_POST_RESULT })
   if (since.size === 0) return results
   const target = [...since].map(([id, at]) => Prisma.sql`(${id}::text, ${at}::timestamp)`)
-  const exitsLoad = loadDirectExits()
+  const exitsLoad = options.exits === false ? Promise.resolve([]) : loadDirectExits()
   exitsLoad.catch(() => undefined)
   const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`
     WITH target("id", "since") AS (VALUES ${Prisma.join(target)}),

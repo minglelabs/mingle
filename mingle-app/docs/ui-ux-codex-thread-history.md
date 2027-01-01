@@ -7275,3 +7275,8 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 - `2027-01-01-invite-link-short-domain` | Owner: "너가 생각하는 맞는 방향대로 진행해줘" (invite links on `hashchat.minglelabs.app`)
   - Invite links go out as `hashchat.minglelabs.app/i/{code}` and pass on to the app server.
   - **Next app version (after 2.6.6):** the iPhone and Android apps claim the new domain, so a tap opens the app at once. Until then someone with the app lands on the invite page and taps "open app". New people notice no difference.
+
+- `2027-01-01-top-posts-by-score` | Owner: "지금 사진들 그 점수도 매겼었잖아. 상위 노출 글들. 그 점수 높은 것들 위주로 이제 보여주지."
+  - The chosen posts ("상위 노출") were shuffled evenly whatever their score. Now a better score ("상위 노출 성과", Korean and foreign readers apart) comes first more often: twice the average score, about four times as often.
+  - Still a draw on each refresh, so poor posts are seen now and then. Few views move a post little; a newly chosen one counts as average. Scores are read again every hour.
+  - Unchanged: authors away 3+ days come after the others ("차상위"), and a new Korean's feed leads with the people they want to meet, now in this order.

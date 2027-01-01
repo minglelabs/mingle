@@ -5,10 +5,9 @@ import { avoidConsecutiveAuthors, shuffleKey } from './feed-ranking'
 /**
  * The posts staff chose to be seen first ("상위 노출"): one pool for Korean
  * readers and one for everyone else. The posts of a pool a reader has not seen
- * open their feed, in another random order on every refresh, so each gets its
- * share of first places and the ones people react to can be told from the rest
- * (owner, 2026-12-29; before that the lists had a fixed order). A post the
- * reader has seen goes back to its ordinary place. Stored as one row of
+ * open their feed, in another random order on every refresh (owner, 2026-12-29;
+ * before that the lists had a fixed order), those with the better score more
+ * often first (owner, 2027-01-01, see top-post-weights.ts). A post the reader has seen goes back to its ordinary place. Stored as one row of
  * `app_admin_settings`; no row, no change.
  */
 export const STARTER_FEED_SETTING_KEY = 'feed_starter'
@@ -125,7 +124,8 @@ export function spaceAuthors(ids: readonly string[], authorOf: (id: string) => s
 
 /**
  * Moves the chosen posts the reader has not seen to the front, shuffled by
- * `seed` (the snapshot, so paging inside it stays stable) and without one
+ * `seed` (the snapshot, so paging inside it stays stable), a post of weight 4
+ * coming first four times as often as one of weight 1 (the default), and without one
  * author twice in a row where another post can go between. The posts of
  * `secondTierAuthors` come after all the others. Posts the reader may
  * not see (missing from `ranked`) are skipped; everything else keeps its order.
@@ -134,12 +134,13 @@ export function applyTopPosts(
   ranked: readonly string[],
   chosen: readonly string[],
   viewed: ReadonlySet<string>,
-  options: { seed: string; authorById: ReadonlyMap<string, string>; avoidFirstAuthorId?: string | null; secondTierAuthors?: ReadonlySet<string> },
+  options: { seed: string; authorById: ReadonlyMap<string, string>; avoidFirstAuthorId?: string | null; secondTierAuthors?: ReadonlySet<string>; weights?: ReadonlyMap<string, number> },
 ): string[] {
   const present = new Set(ranked)
   const front = [...new Set(chosen)]
     .filter((id) => present.has(id) && !viewed.has(id))
-    .map((id) => ({ id, key: shuffleKey(options.seed, id) }))
+    // The smallest of these keys belongs to each post in proportion to its weight.
+    .map((id) => ({ id, key: -Math.log(1 - shuffleKey(options.seed, id) / 2 ** 32) / (options.weights?.get(id) ?? 1) }))
     .sort((a, b) => a.key - b.key || (a.id < b.id ? -1 : 1))
   if (front.length === 0) return [...ranked]
   const authorOf = (id: string) => options.authorById.get(id) ?? id

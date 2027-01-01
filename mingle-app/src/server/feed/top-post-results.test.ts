@@ -32,5 +32,10 @@ describe('results of the posts shown first', () => {
     ])
     const results = await loadTopPostResults(new Map([['a', at(10)]]))
     expect(results.get('a')).toMatchObject({ ko: { views: 3, exits: 1 }, foreign: { views: 0, exits: 2 } })
+
+    mocks.exits.mockClear()
+    const withoutExits = await loadTopPostResults(new Map([['a', at(10)]]), { exits: false })
+    expect(withoutExits.get('a')).toMatchObject({ ko: { views: 3, exits: 0 } })
+    expect(mocks.exits).not.toHaveBeenCalled()
   })
 })

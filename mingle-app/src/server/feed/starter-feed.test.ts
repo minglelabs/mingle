@@ -37,6 +37,18 @@ describe('posts staff chose to be seen first', () => {
     }
   })
 
+  it('with a greater weight come first in proportion to it', () => {
+    const chosen = ['rs-good', 'rs-plain', 'rs-poor']
+    const weights = new Map([['rs-good', 4], ['rs-poor', 0.25]])
+    const first = { 'rs-good': 0, 'rs-plain': 0, 'rs-poor': 0 } as Record<string, number>
+    for (let i = 0; i < 5_000; i += 1) {
+      first[applyTopPosts(chosen, chosen, new Set(), { seed: `|${new Date(1_800_000_000_000 + i * 977).toISOString()}`, authorById: authors(), weights })[0]] += 1
+    }
+    expect(first['rs-good'] / 5_000).toBeCloseTo(4 / 5.25, 1)
+    expect(first['rs-plain'] / 5_000).toBeCloseTo(1 / 5.25, 1)
+    expect(first['rs-poor']).toBeGreaterThan(0)
+  })
+
   it('do not show one author twice in a row when another can go between', () => {
     const authorById = authors({ a: 'x', b: 'x', c: 'y' })
     for (let i = 0; i < 50; i += 1) {
