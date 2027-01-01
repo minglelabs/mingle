@@ -9,18 +9,28 @@ export const INVITE_APP_SCHEME_HOST = 'invite'
 /** Key of the invite code inside the Play Store install referrer string. */
 export const INVITE_INSTALL_REFERRER_KEY = 'invite'
 
+/**
+ * The production app's own address is long and reads like spam in a message, so
+ * its invite links go out on HashChat's domain, which sends /i/{code} on to the
+ * app (public/legal/vercel.json). Any other server keeps its own address.
+ */
+const INVITE_SHARE_ORIGINS: Readonly<Record<string, string>> = {
+  'https://mingle-2-0-0-production.up.railway.app': 'https://hashchat.minglelabs.app',
+}
+
 export type InviteSource = 'link' | 'install_referrer' | 'code'
 
 export function normalizeInviteSource(raw: unknown): InviteSource {
   return raw === 'link' || raw === 'install_referrer' ? raw : 'code'
 }
 
-/** https://host/i/{code}: the invite ticket link. */
+/** https://host/i/{code}: the invite ticket link, as it is sent to someone. */
 export function buildInviteLinkUrl(baseUrl: string, code: string): string | null {
   const normalized = normalizeReferralCode(code)
   if (!normalized) return null
   try {
-    return new URL(`${INVITE_LINK_PATH_PREFIX}${normalized}`, baseUrl).toString()
+    const { origin } = new URL(baseUrl)
+    return new URL(`${INVITE_LINK_PATH_PREFIX}${normalized}`, INVITE_SHARE_ORIGINS[origin] ?? origin).toString()
   } catch {
     return null
   }

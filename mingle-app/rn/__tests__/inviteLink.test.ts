@@ -10,6 +10,8 @@ describe('inviteLink', () => {
   it('reads the invite code from the https invite link of the web host only', () => {
     expect(parseNativeInviteLink('https://app.example.com/i/ab3de', ORIGIN)).toEqual({ code: 'ab3de', source: 'link' });
     expect(parseNativeInviteLink('https://app.example.com/i/AB3DE/?x=1', ORIGIN)).toEqual({ code: 'ab3de', source: 'link' });
+    expect(parseNativeInviteLink('https://hashchat.minglelabs.app/i/ab3de', ORIGIN)).toEqual({ code: 'ab3de', source: 'link' });
+    expect(parseNativeInviteLink('https://hashchat.minglelabs.app/get', ORIGIN)).toBeNull();
     expect(parseNativeInviteLink('https://evil.example.com/i/ab3de', ORIGIN)).toBeNull();
     expect(parseNativeInviteLink('https://app.example.com/p/ab3de', ORIGIN)).toBeNull();
     expect(parseNativeInviteLink('https://app.example.com/i/toolongcode', ORIGIN)).toBeNull();

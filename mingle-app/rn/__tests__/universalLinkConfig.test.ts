@@ -45,8 +45,10 @@ function readAttributeValues(chunk: string, attribute: string): string[] {
 }
 
 describe('android https app-link filter', () => {
-  it('keeps exactly one autoVerify https filter', () => {
-    expect(readAutoVerifyHttpsFilters(readManifest())).toHaveLength(1);
+  // The app server's links, and invite links as they are sent (HashChat's own domain).
+  it('keeps one autoVerify https filter per domain', () => {
+    const hosts = readAutoVerifyHttpsFilters(readManifest()).map((filter) => [...new Set(readAttributeValues(filter, 'android:host'))]);
+    expect(hosts).toEqual([['mingle-2-0-0-production.up.railway.app'], ['hashchat.minglelabs.app']]);
   });
 
   it('declares both /p/ and /s/ on that filter', () => {
@@ -76,14 +78,13 @@ describe('android https app-link filter', () => {
 });
 
 describe('ios associated domains', () => {
-  it('matches the host the android app-link filter verifies', () => {
-    const [filter] = readAutoVerifyHttpsFilters(readManifest());
-    const [androidHost] = readAttributeValues(filter, 'android:host');
+  it('matches the hosts the android app-link filters verify', () => {
+    const androidHosts = readAutoVerifyHttpsFilters(readManifest()).map((filter) => readAttributeValues(filter, 'android:host')[0]);
     const entitlements = fs.readFileSync(ENTITLEMENTS_PATH, 'utf8');
     const applinkHosts = (entitlements.match(/applinks:([^<]+)</g) || []).map((value) =>
       value.replace('applinks:', '').replace('<', '').trim(),
     );
 
-    expect(applinkHosts).toContain(androidHost);
+    expect(applinkHosts).toEqual(androidHosts);
   });
 });

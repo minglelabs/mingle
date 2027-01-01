@@ -30,6 +30,11 @@
   ],
   "redirects": [
     {
+      "source": "/i/:code([A-Za-z0-9]{5})",
+      "destination": "https://mingle-2-0-0-production.up.railway.app/i/:code",
+      "permanent": false
+    },
+    {
       "source": "/:path((?!app-ads\\.txt$).*)",
       "has": [
         {
@@ -140,6 +145,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/.well-known/:file(apple-app-site-association|assetlinks.json)",
+      "destination": "https://mingle-2-0-0-production.up.railway.app/.well-known/:file"
+    },
     {
       "source": "/landing/:version(normal|social|gaming)",
       "destination": "https://mingle-landing.vercel.app/landing/:version"
