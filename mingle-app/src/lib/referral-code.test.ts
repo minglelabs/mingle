@@ -37,6 +37,8 @@ describe('referral-code', () => {
 
   it('builds the invite ticket link, the app link and the Play Store link that carries the code', () => {
     expect(buildInviteLinkUrl('https://app.example.com', 'AB3DE')).toBe('https://app.example.com/i/ab3de')
+    expect(buildInviteLinkUrl('https://mingle-2-0-0-production.up.railway.app', 'ab3de'))
+      .toBe('https://hashchat.minglelabs.app/i/ab3de')
     expect(buildInviteLinkUrl('https://app.example.com', 'bad')).toBeNull()
     expect(buildInviteAppUrl('ab3de')).toBe('mingle://invite/ab3de')
     expect(buildPlayStoreInviteUrl('https://play.google.com/store/apps/details?id=com.x', 'ab3de'))

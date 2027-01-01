@@ -30,6 +30,11 @@
   ],
   "redirects": [
     {
+      "source": "/i/:code([A-Za-z0-9]{5})",
+      "destination": "https://mingle-2-0-0-production.up.railway.app/i/:code",
+      "permanent": false
+    },
+    {
       "source": "/:path((?!app-ads\\.txt$).*)",
       "has": [
         {
