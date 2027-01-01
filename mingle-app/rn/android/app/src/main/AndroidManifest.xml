@@ -110,6 +110,16 @@
                 android:host="mingle-2-0-0-production.up.railway.app"
                 android:pathPrefix="/i/" />
         </intent-filter>
+        <!-- The same invite links as they are sent: HashChat's own domain. -->
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data
+                android:scheme="https"
+                android:host="hashchat.minglelabs.app"
+                android:pathPrefix="/i/" />
+        </intent-filter>
         <intent-filter>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.DEFAULT" />

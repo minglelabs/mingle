@@ -11,6 +11,7 @@
   <key>com.apple.developer.associated-domains</key>
   <array>
     <string>applinks:mingle-2-0-0-production.up.railway.app</string>
+    <string>applinks:hashchat.minglelabs.app</string>
   </array>
   <key>com.apple.developer.usernotifications.communication</key>
   <true/>

@@ -7271,3 +7271,7 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 
 - `2027-01-01-voice-talk-one-push` | Owner: "그 일반 챗에 보이스 톡도 알림 3번 오는데?"
   - One person started a voice talk in a public room three times within 70 seconds; each was a new call with a push of its own. The same person starting again in the same room within 5 minutes no longer pushes. The "started a voice talk" line in the chat stays.
+
+- `2027-01-01-invite-link-short-domain` | Owner: "너가 생각하는 맞는 방향대로 진행해줘" (invite links on `hashchat.minglelabs.app`)
+  - Invite links go out as `hashchat.minglelabs.app/i/{code}` and pass on to the app server.
+  - **Next app version (after 2.6.6):** the iPhone and Android apps claim the new domain, so a tap opens the app at once. Until then someone with the app lands on the invite page and taps "open app". New people notice no difference.

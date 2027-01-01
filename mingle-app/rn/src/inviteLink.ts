@@ -9,6 +9,8 @@ const INVITE_CODE_PATTERN = /^[a-z0-9]{5}$/;
 const INVITE_APP_SCHEME = 'mingle:';
 const INVITE_APP_SCHEME_HOST = 'invite';
 const INVITE_INSTALL_REFERRER_KEY = 'invite';
+// Invite links are sent on HashChat's own domain (src/lib/referral-code.ts).
+const INVITE_SHARE_ORIGIN = 'https://hashchat.minglelabs.app';
 
 export const NATIVE_INVITE_EVENT = 'mingle:native-invite';
 export const NATIVE_INVITE_WINDOW_KEY = '__MINGLE_PENDING_NATIVE_INVITE';
@@ -48,7 +50,7 @@ export function parseNativeInviteLink(rawValue: string, allowedHttpsOrigin: stri
     return null;
   }
   const match = /^(https?:\/\/[^/?#]+)\/i\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(value);
-  if (!match || match[1].toLowerCase() !== allowedOrigin.toLowerCase()) return null;
+  if (!match || ![allowedOrigin.toLowerCase(), INVITE_SHARE_ORIGIN].includes(match[1].toLowerCase())) return null;
   const code = normalizeInviteCode(match[2]);
   return code ? { code, source: 'link' } : null;
 }
