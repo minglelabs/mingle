@@ -34,6 +34,7 @@ import { visiblePostWhere } from '@/server/posts/post-visibility'
 import { USER_IDENTITY_SELECT } from '@/server/identity/user-identity-select'
 import { AUTHOR_LANGUAGE_SELECT } from '@/server/posts/feed-post-serializer'
 import { applyTopPosts, isSecondTierAuthor, loadStarterFeed, starterSegmentFor, feedReaderOf, spaceAuthors, type StarterSegment } from './starter-feed'
+import { currentTopPostWeights } from './top-post-weights'
 import {
   type FeedCursor,
   decodeCursor,
@@ -160,7 +161,7 @@ async function rankSnapshot(
   )
   const segment = wantedSegment ?? reader?.segment ?? starterSegmentFor(null)
   const secondTierAuthors = new Set(posts.filter((p) => isSecondTierAuthor(p.author, snapshotAt)).map((p) => p.authorId))
-  const ids = starter ? applyTopPosts(ranked, starter[segment], viewed, { seed, authorById, avoidFirstAuthorId, secondTierAuthors }) : ranked
+  const ids = starter ? applyTopPosts(ranked, starter[segment], viewed, { seed, authorById, avoidFirstAuthorId, secondTierAuthors, weights: currentTopPostWeights(starter)?.[segment] }) : ranked
   // A Korean in their first week: the people of the country they want to meet lead.
   const wanted = reader?.wanted
   if (!wanted) return { ids, authorById, viewed }
