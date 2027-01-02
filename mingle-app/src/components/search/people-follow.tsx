@@ -13,6 +13,7 @@ import { buildProfileImageTransform } from "@/lib/profile-image-crop";
 import type { ConnectSearchResult } from "@/components/connect-search-cache";
 import AccountBadge from "@/components/posts/account-badge";
 import IdentityRow from "@/components/posts/identity-row";
+import ProfileNationalityBadge from "@/components/profile-nationality-badge";
 import { resolveAccountBadge, withAccountBadgeLabel, type AccountBadgeFlags } from "@/lib/account-badge";
 
 /** Request headers the legacy connect search sent, for PostHog attribution. */
@@ -167,7 +168,8 @@ export function PersonRow({
           actionClassName="rounded-xl transition active:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
           contentClassName="flex min-w-0 items-center gap-3"
         >
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
+          <span className="relative shrink-0" aria-hidden="true">
+          <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-gray-100">
             {person.image ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -183,6 +185,8 @@ export function PersonRow({
             ) : (
               <UserRound size={24} className="text-gray-400" aria-hidden="true" />
             )}
+          </span>
+          <ProfileNationalityBadge country={person.nationalityCountry} size={44} badgeSize={19} />
           </span>
           <span className="min-w-0">
             <span className="flex min-w-0 items-center gap-1">

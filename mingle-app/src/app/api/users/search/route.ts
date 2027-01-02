@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth-options";
 import { prisma } from "@/lib/prisma";
+import { countriesNamed } from "@/lib/country-search";
 import {
   buildPeopleSearchSql,
   decodePeopleSearchCursor,
@@ -58,6 +59,7 @@ export async function GET(request: NextRequest) {
     query,
     handleQuery,
     cursor,
+    countries: countriesNamed(query),
     take: SEARCH_PAGE_SIZE + 1,
   }));
 
@@ -75,6 +77,7 @@ export async function GET(request: NextRequest) {
       select: {
         // Identity (with avatar crop) + badge flags (official / operator).
         ...USER_IDENTITY_SELECT,
+        nationalityCountry: true,
         followerRelations: {
           where: { followerId: userId },
           select: { followerId: true },
@@ -123,6 +126,7 @@ export async function GET(request: NextRequest) {
       imageCropScale: user.imageCropScale,
       imageCropX: user.imageCropX,
       imageCropY: user.imageCropY,
+      nationalityCountry: user.nationalityCountry,
       isFollowing: user.followerRelations.length > 0,
       // Badge flags (official / operator) only when true; absent means false.
       ...identityBadgeFlags(user),

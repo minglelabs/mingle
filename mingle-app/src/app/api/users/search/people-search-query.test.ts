@@ -22,5 +22,12 @@ describe("people-search-query", () => {
     const sql = buildPeopleSearchSql({ viewerId: "v", query: "@Mina", handleQuery: "Mina", cursor: null, take: 21 });
     expect(sql.values).toEqual(expect.arrayContaining(["@mina", "mina", "%Mina%", "%@Mina%", 21]));
     expect(sql.sql).not.toContain("ranked.tier >");
+    expect(sql.sql).not.toContain("nationality_country");
+  });
+
+  it("adds the people of a country the query names", () => {
+    const sql = buildPeopleSearchSql({ viewerId: "v", query: "일본", handleQuery: "일본", cursor: null, countries: ["JP"], take: 21 });
+    expect(sql.sql).toContain("OR u.nationality_country = ANY(");
+    expect(sql.values).toContainEqual(["JP"]);
   });
 });

@@ -4,7 +4,8 @@ import { ANONYMOUS_HANDLE_PREFIX, RESERVED_SEARCH_HANDLE } from "@/lib/handles";
 /**
  * People search, ranked in SQL across the WHOLE match set (not per page):
  * exact match on name/handle (tier 0) → prefix (tier 1) → contains (tier 2),
- * then the people list's own order (updatedAt desc, id desc) inside a tier.
+ * then people of a country with exactly this name (tier 3, "일본"), then the
+ * people list's own order (updatedAt desc, id desc) inside a tier.
  * The tier mirrors `personMatchTier` in `@/lib/people-search-ranking`.
  *
  * Pagination is keyset on (tier asc, updatedAt desc, id desc), so page 2
@@ -73,6 +74,8 @@ export type PeopleSearchSqlInput = {
   /** Query without a leading `@` (non-empty). */
   handleQuery: string;
   cursor: PeopleSearchCursor | null;
+  /** ISO codes of the country the query names, if it names one. */
+  countries?: readonly string[];
   /** Rows to fetch (page size + 1 to detect another page). */
   take: number;
 };
@@ -88,6 +91,7 @@ export function buildPeopleSearchSql({
   query,
   handleQuery,
   cursor,
+  countries = [],
   take,
 }: PeopleSearchSqlInput): Prisma.Sql {
   // Needles for tiering, lower-cased like personMatchTier (both the raw query
@@ -150,6 +154,7 @@ export function buildPeopleSearchSql({
           u.handle ILIKE ${handlePattern} ESCAPE '\\'
           OR u.name ILIKE ${namePattern} ESCAPE '\\'
           OR EXISTS (SELECT 1 FROM ${writtenName} AND t.text ILIKE ${namePattern} ESCAPE '\\')
+          ${countries.length > 0 ? Prisma.sql`OR u.nationality_country = ANY(${[...countries]}::text[])` : Prisma.empty}
         )
     ) ranked
     ${cursorClause}

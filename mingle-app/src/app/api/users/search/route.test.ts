@@ -96,6 +96,7 @@ describe("/api/users/search route", () => {
         imageCropY: true,
         isOfficial: true,
         isOperator: true,
+        nationalityCountry: true,
         followerRelations: { where: { followerId: "user_123" }, select: { followerId: true }, take: 1 },
       },
     });

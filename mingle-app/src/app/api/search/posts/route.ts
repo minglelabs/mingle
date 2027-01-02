@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { getAuthOptions } from '@/lib/auth-options'
 import { prisma } from '@/lib/prisma'
+import { countriesNamed } from '@/lib/country-search'
 import { visiblePostWhere } from '@/server/posts/post-visibility'
 import { buildPostSearchSql, type PostSearchRow } from './post-search-query'
 import { feedPostRowSelect, serializePostsPage } from '@/server/feed/feed-post-loader'
@@ -33,7 +34,8 @@ function encodeOffset(offset: number): string {
 
 /**
  * Post search. Matches the source text OR an already-generated (ready,
- * current body version) translation, case-insensitively, one row per post.
+ * current body version) translation, case-insensitively, one row per post, and
+ * the posts of people from a country when `q` is its name.
  * Sorted by reaction score (likes ×1 + unique non-author commenters ×2)
  * descending, newest-first only as a tie-break. No unseen/follow priority, no
  * new translation is generated. Visibility rules apply. `q` matches from one
@@ -54,7 +56,7 @@ export async function GET(request: NextRequest) {
   // Filter + reaction-score order + paging run in SQL: one page of ids per
   // request instead of every match (and every match's comments) in memory.
   const rankedRows = await prisma.$queryRaw<PostSearchRow[]>(
-    buildPostSearchSql({ viewerId, query: q, offset, take: limit + 1 }),
+    buildPostSearchSql({ viewerId, query: q, countries: countriesNamed(q), offset, take: limit + 1 }),
   )
   if (rankedRows.length === 0) return json({ posts: [], nextCursor: null })
 

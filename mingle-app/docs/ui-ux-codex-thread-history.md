@@ -7280,3 +7280,8 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - The chosen posts ("상위 노출") were shuffled evenly whatever their score. Now a better score ("상위 노출 성과", Korean and foreign readers apart) comes first more often: twice the average score, about four times as often.
   - Still a draw on each refresh, so poor posts are seen now and then. Few views move a post little; a newly chosen one counts as average. Scores are read again every hour.
   - Unchanged: authors away 3+ days come after the others ("차상위"), and a new Korean's feed leads with the people they want to meet, now in this order.
+
+- `2027-01-02-search-by-country` | Owner: "그 대화 목록 검색에서 국가로도 검색 가능하게 해줄래? … 그 유저의 편한 언어로 검색할 것 같긴 한데", "탐색 탭에서도 그랬으면 좋겠어".
+  - **Chat list search:** the country was matched only by its formal name in the app's language ("대한민국" but not "한국"). Now any of 33 languages, everyday names (한국, 호주, USA, UK), a flag emoji, and "일본인" find it. In the app's language and English it follows the typing ("인도네"). The flags to tap under the box are unchanged.
+  - **Explore search:** the whole name of a country also brings its people (after people with that name) and their posts. Only the whole name, so "Ind" or "Chi" does not fill a name search with countries. People in the list now carry their flag.
+  - Code: `src/lib/country-search.ts`.
