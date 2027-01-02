@@ -7299,3 +7299,7 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 
 - `2027-01-02-crop-in-chat` | Owner, asked whether chat photos should get the same crop: yes.
   - The preview of a photo about to be sent in a chat has a crop button before turn and mirror; it opens the same crop screen. Turning or mirroring afterwards keeps the cropped part. Only a chosen photo before it is sent, not one already in the chat.
+- `2027-01-03-royce-room-daily-reset` | Owner: "약 24시간에 한 번씩 로이스의 보이스룸 대화내역 리셋하자. 지금 한번 하고 내일부터는 자정" / "리셋 안 하면 나중에 들어온 사람도 다 볼 수 있잖아. 누가 들락날락 했는지도."
+  - Royce's always-open voice room is emptied at midnight in Korea, every day, and once right at the first deploy: words, captions, photos, "deleted message" placeholders, invitations and the lines of who came and went (`src/server/voice/royce-room-reset.ts`, a 60 s tick).
+  - Hidden, not erased: messages are marked deleted and the history is read from `royce_voice_room_cleared_at` on. Phones also drop the copy they keep (`clearedAtMs` in the hydration, `src/lib/room-history-cleared.ts`).
+  - Other voice rooms keep their history. `MINGLE_ROYCE_ROOM_RESET=off` stops it.

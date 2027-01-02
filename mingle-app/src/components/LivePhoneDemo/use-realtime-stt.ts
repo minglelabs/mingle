@@ -27,7 +27,8 @@ import { MESSAGE_RETRANSLATED_EVENT, applyRetranslationToUtterance, type Message
 import { parseSttServerError } from '@/lib/stt-server-error'
 import { isMicrophoneRefusedSttEvent, showMicrophoneRefused } from '@/lib/microphone-refused'
 
-import { compareUtteranceOrder } from './utterance-order'
+import { compareUtteranceOrder, utteranceOrderTime } from './utterance-order'
+import { keepSinceCleared, readHistoryClearedAtMs } from '@/lib/room-history-cleared'
 import { reserveVoiceOrder, rememberLiveVoiceOrder, getVoiceOrderReceipt } from './voice-order-reservation'
 import { nativeStopIntent } from './native-stop-intent'
 import { createSttAutoReconnect } from './stt-auto-reconnect'
@@ -1029,6 +1030,7 @@ type ConversationHydrationPayload = {
   }
   leaveNotices?: ConversationHydrationLeaveNoticePayload[]
   recalledMessageIds?: string[]
+  clearedAtMs?: unknown
   inviteNotices?: ConversationHydrationInviteNoticePayload[]
   voiceTalkNotices?: unknown
   operatorDisclosure?: boolean
@@ -3855,6 +3857,26 @@ export default function useRealtimeSTT({
     setMessageCount((current) => Math.max(0, normalizePersistedMessageCount(current) - newlyRecalledIds.size))
   }, [])
 
+  // The room was emptied: what this phone kept from before goes too.
+  const applyHistoryCleared = useCallback((value: unknown) => {
+    const clearedAtMs = readHistoryClearedAtMs(value)
+    if (clearedAtMs === null) return
+    const stored = storedUtterancesRef.current
+    const keptStored = keepSinceCleared(stored, clearedAtMs, utteranceOrderTime)
+    const shown = utterancesRef.current
+    const keptShown = keepSinceCleared(shown, clearedAtMs, utteranceOrderTime)
+    setVoiceTalkNotices((current) => keepSinceCleared(current, clearedAtMs, (notice) => notice.atMs))
+    if (keptStored === stored && keptShown === shown) return
+    storedUtterancesRef.current = keptStored
+    storageLoadedCountRef.current = Math.min(storageLoadedCountRef.current, keptStored.length)
+    setUtteranceStore((current) => {
+      const kept = keepSinceCleared(current.utterances, clearedAtMs, utteranceOrderTime)
+      return kept === current.utterances ? current : { ...current, utterances: kept }
+    })
+    setMessageCount(countPersistedUtterances(keptStored))
+    persistLocalUtterancesSnapshot(keptStored)
+  }, [persistLocalUtterancesSnapshot])
+
   // The sender's own screen blanks the bubble as soon as the recall succeeds.
   useEffect(() => {
     if (typeof window === 'undefined' || !conversationId) return
@@ -4044,6 +4066,7 @@ export default function useRealtimeSTT({
     setVoiceTalkNotices((current) => mergeVoiceTalkNotices(current, normalizeVoiceTalkNotices(payload.voiceTalkNotices)))
     setOperatorDisclosure(payload.operatorDisclosure === true)
     applyRecalledMessageIds(payload.recalledMessageIds)
+    applyHistoryCleared(payload.clearedAtMs)
     const nextMessageCount = normalizePersistedMessageCount(
       typeof payload.messageCount === 'number' ? payload.messageCount : Number(payload.messageCount),
     )
@@ -4070,6 +4093,7 @@ export default function useRealtimeSTT({
     queueHasOlderUtterancesRefresh()
     return hasNewUtterance ? 'loaded' : 'nothing_new'
   }, [
+    applyHistoryCleared,
     applyRecalledMessageIds,
     buildConversationHydrationHeaders,
     getCurrentTargetLanguages,
@@ -4224,6 +4248,7 @@ export default function useRealtimeSTT({
         setVoiceTalkNotices((current) => mergeVoiceTalkNotices(current, normalizeVoiceTalkNotices(payload.voiceTalkNotices)))
     setOperatorDisclosure(payload.operatorDisclosure === true)
         applyRecalledMessageIds(payload.recalledMessageIds)
+        applyHistoryCleared(payload.clearedAtMs)
 
         const nextUsageSec = (
           typeof payload.usageSec === 'number'
@@ -4271,6 +4296,7 @@ export default function useRealtimeSTT({
         return false
       })
   }, [
+    applyHistoryCleared,
     applyRecalledMessageIds,
     buildConversationHydrationHeaders,
     getCurrentTargetLanguages,
