@@ -113,6 +113,8 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
           where: { followerId: viewerId },
           ...userProfileSelect.followerRelations,
         },
+        // Whether they follow the reader.
+        followingRelations: { where: { followingId: viewerId }, select: { followingId: true }, take: 1 },
       },
     }),
     // The name written for the reader (owner, 2026-11-25): 李伟 → 리웨이 for a Korean reader.
@@ -140,6 +142,8 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
             where: { followerId: viewerId },
             ...userProfileSelect.followerRelations,
           },
+          // Whether they follow the reader.
+          followingRelations: { where: { followingId: viewerId }, select: { followingId: true }, take: 1 },
         },
       })
     : null);
@@ -231,6 +235,7 @@ export async function GET(request: NextRequest, { params }: UserProfileRouteProp
     followersCount: user._count.followerRelations,
     followingCount: user._count.followingRelations,
     isFollowing: user.followerRelations.length > 0,
+    followsViewer: user.followingRelations.length > 0,
     isBlocked: Boolean(viewerId) && block?.blockerId === viewerId,
     // Badge flags (official / operator) only when true; absent means false.
     ...identityBadgeFlags(user),

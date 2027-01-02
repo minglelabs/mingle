@@ -1,5 +1,6 @@
 "use client";
 
+import FollowButton from "@/components/follow-button";
 import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, Gift, Loader2, Search, ShieldCheck, Ticket, UserRound } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -501,16 +502,14 @@ export default function ContactSyncScreen({ open, onClose, locale, prompt = fals
                               {hiddenIds.has(user.userId) ? avoidCopy.hidden : avoidCopy.shown}
                             </button>
                           ) : null}
-                          <button
-                            type="button"
-                            disabled={isPending || isFollowing}
-                            onClick={() => void handleFollow(user.userId)}
-                            className={isFollowing
-                              ? "h-9 shrink-0 rounded-full border border-gray-200 px-4 text-[13.5px] font-semibold text-gray-500"
-                              : "flex h-9 min-w-[72px] shrink-0 items-center justify-center rounded-full bg-slate-950 px-4 text-[13.5px] font-semibold text-white transition active:opacity-80 disabled:opacity-60"}
-                          >
-                            {isPending ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : isFollowing ? phoneCopy.following : phoneCopy.follow}
-                          </button>
+                          <FollowButton
+                            size="row"
+                            locale={locale}
+                            following={isFollowing}
+                            pending={isPending}
+                            disabled={isFollowing}
+                            onPress={() => void handleFollow(user.userId)}
+                          />
                         </li>
                       );
                     })}

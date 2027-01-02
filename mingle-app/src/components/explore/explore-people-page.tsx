@@ -1,13 +1,13 @@
 "use client";
 
+import FollowButton from "@/components/follow-button";
 import { canSwapExplorePage, isExplorePageStale } from "@/components/explore/explore-refresh";
-import { fitLabelFontPx } from "@/components/explore/fit-label";
 import { resolvePeopleSafetyCopy } from "@/i18n/people-safety-copy";
-import { Check, EyeOff, Loader2, MessageCircle, Search, SlidersHorizontal, Sparkles, UserPlus, UserRound } from "lucide-react";
+import { EyeOff, Loader2, MessageCircle, Search, SlidersHorizontal, Sparkles, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BottomTabBar from "@/components/bottom-tab-bar";
 import { onExploreVisibilityChanged, useSaveExploreHidden } from "@/components/explore/explore-visibility";
 import FlagEmoji from "@/components/flag-emoji";
@@ -222,8 +222,6 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
   }, [locale, router]);
 
   const actionLabels = useMemo(() => ({
-    follow: dictionary.connect.followAction,
-    following: dictionary.connect.followingAction,
     message: dictionary.profile.messageAction,
     failed: dictionary.profile.messageError,
   }), [dictionary]);
@@ -419,35 +417,6 @@ export default function ExplorePeoplePage({ dictionary, locale }: ExplorePeopleP
   );
 }
 
-/**
- * The follow label on one line, whole, in every language (see @/components/explore/fit-label).
- * One that does not fit next to its icon gives up the icon first, then is drawn
- * smaller. Most languages fit as they are and are only measured.
- */
-function FollowButtonLabel({ following, text }: { following: boolean; text: string }) {
-  const iconRef = useRef<SVGSVGElement | null>(null);
-  const labelRef = useRef<HTMLSpanElement | null>(null);
-  useLayoutEffect(() => {
-    const icon = iconRef.current;
-    const label = labelRef.current;
-    if (!icon || !label) return;
-    if (icon.style.display) icon.style.display = "";
-    if (label.style.fontSize) label.style.fontSize = "";
-    if (label.scrollWidth <= label.clientWidth) return;
-    icon.style.display = "none";
-    if (label.scrollWidth <= label.clientWidth) return;
-    const fontPx = Number.parseFloat(window.getComputedStyle(label).fontSize);
-    label.style.fontSize = `${fitLabelFontPx({ fontPx, boxWidth: label.clientWidth, textWidth: label.scrollWidth })}px`;
-  }, [following, text]);
-  const Icon = following ? Check : UserPlus;
-  return (
-    <>
-      <Icon ref={iconRef} size={14} strokeWidth={following ? 3 : 2.4} className="shrink-0" aria-hidden="true" />
-      <span ref={labelRef} data-qa="home-card-follow-label" className="truncate">{text}</span>
-    </>
-  );
-}
-
 function PersonCard({
   person,
   locale,
@@ -464,7 +433,7 @@ function PersonCard({
   locale: AppLocale;
   copy: HomeCopy;
   peopleCopy: PeopleDiscoveryCopy;
-  labels: { follow: string; following: string; message: string };
+  labels: { message: string };
   isOwn: boolean;
   messagePending: boolean;
   onOpen: (userId: string) => void;
@@ -567,18 +536,13 @@ function PersonCard({
       {isOwn ? null : (
         // Follow and Message right on the card (no trip to the profile).
         <div className="flex items-center gap-1.5 px-2.5 pb-2.5">
-          <button
-            type="button"
-            data-qa="home-card-follow"
-            data-following={person.isFollowing ? "true" : "false"}
-            onClick={() => onToggleFollow(person)}
-            aria-pressed={person.isFollowing === true}
-            className={`flex h-9 min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-2 text-[13px] font-bold transition active:scale-[0.97] ${
-              person.isFollowing ? "bg-gray-100 text-gray-600" : "bg-slate-900 text-white"
-            }`}
-          >
-            <FollowButtonLabel following={person.isFollowing === true} text={person.isFollowing ? labels.following : labels.follow} />
-          </button>
+          <FollowButton
+            size="card"
+            dataQa="home-card-follow"
+            locale={locale}
+            following={person.isFollowing === true}
+            onPress={() => onToggleFollow(person)}
+          />
           <button
             type="button"
             data-qa="home-card-message"

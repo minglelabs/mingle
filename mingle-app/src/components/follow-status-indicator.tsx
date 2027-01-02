@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 
 /**
- * A finished follow state ("팔로잉" / "맞팔"), shown as a check plus plain text
+ * A finished follow state ("팔로우 중" / "맞팔"), shown as a check plus plain text
  * rather than a pill so it doesn't read as a button that still needs a tap.
  */
 export default function FollowStatusIndicator({

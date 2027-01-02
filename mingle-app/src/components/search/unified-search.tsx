@@ -488,7 +488,7 @@ export default function UnifiedSearch({
                       key={person.id}
                       person={person}
                       locale={locale}
-                      labels={{ userFallback: copy.userFallback, follow: copy.follow, following: copy.following }}
+                      labels={{ userFallback: copy.userFallback }}
                       onOpen={openPerson}
                       canFollow={Boolean(currentUserId) && person.id !== currentUserId}
                       isFollowPending={followInFlightIds.has(person.id)}

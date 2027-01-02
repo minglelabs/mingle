@@ -14,6 +14,8 @@ import { resolveAccountBadge, withAccountBadgeLabel } from "@/lib/account-badge"
 import { ChevronLeft, Contact, Loader2, Search, UserRound } from "lucide-react";
 import { resolveContactSyncCopy } from "@/i18n/contact-sync-copy";
 import { openContactSync } from "@/lib/native-contacts";
+import { followCopy } from "@/i18n/follow-copy";
+import FollowButton from "@/components/follow-button";
 import FollowStatusIndicator from "@/components/follow-status-indicator";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEvent } from "react";
@@ -101,9 +103,8 @@ export default function FollowListScreen({
     error: dictionary.connect.searchError,
     userFallback: dictionary.connect.userFallbackLabel,
     clearSearch: dictionary.connect.clearSearchLabel,
-    follow: dictionary.connect.followAction,
     followError: dictionary.connect.followError,
-    followingStatus: dictionary.connect.followingAction,
+    followingStatus: followCopy(locale).following,
     mutual: dictionary.profile.mutualFollowLabel,
     empty: activeTab === "followers"
       ? dictionary.profile.noFollowersLabel
@@ -428,15 +429,15 @@ export default function FollowListScreen({
                       </IdentityRow>
 
                       {activeTab === "followers" && !user.isFollowing ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleFollow(user)}
-                          disabled={isPending}
-                          className="shrink-0 rounded-full bg-amber-500 px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-amber-600 disabled:cursor-wait disabled:opacity-60"
-                          aria-label={`${name} ${labels.follow}`}
-                        >
-                          {isPending ? "…" : labels.follow}
-                        </button>
+                        <FollowButton
+                          size="row"
+                          locale={locale}
+                          name={name}
+                          following={false}
+                          followsYou
+                          pending={isPending}
+                          onPress={() => void handleFollow(user)}
+                        />
                       ) : isMutual ? (
                         <FollowStatusIndicator label={labels.mutual} mutual />
                       ) : activeTab === "following" ? (

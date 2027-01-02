@@ -29,14 +29,9 @@ describe("a card's follow label that is wider than its button", () => {
     expect(fitLabelFontPx({ fontPx: 13, boxWidth: 0, textWidth: 0 })).toBe(13);
   });
 
-  it("is what the people cards use: the icon goes first, then the size (QA 12-12, ru)", () => {
-    const page = read("src/components/explore/explore-people-page.tsx");
-    expect(page).toContain("<FollowButtonLabel following={person.isFollowing === true} text={person.isFollowing ? labels.following : labels.follow} />");
-    const label = page.slice(page.indexOf("function FollowButtonLabel("), page.indexOf("function PersonCard("));
-    // Measured as it is, measured again without the icon, and only then made smaller.
-    expect(label.split("if (label.scrollWidth <= label.clientWidth) return;")).toHaveLength(3);
-    expect(label.indexOf('icon.style.display = "none";')).toBeGreaterThan(-1);
-    expect(label.indexOf('icon.style.display = "none";')).toBeLessThan(label.indexOf("fitLabelFontPx({"));
-    expect(label).toContain('data-qa="home-card-follow-label"');
+  it("is what every follow button uses: smaller letters first, the check goes only if that is not enough", () => {
+    const button = read("src/components/follow-button.tsx");
+    expect(button.indexOf("if (fit() || !icon) return;")).toBeGreaterThan(-1);
+    expect(button.indexOf("if (fit() || !icon) return;")).toBeLessThan(button.indexOf('icon.style.display = "none";'));
   });
 });
