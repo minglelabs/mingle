@@ -1,5 +1,6 @@
 import type { ConversationChannelSummary } from "@/lib/app-conversations";
-import { getCountryDisplayName, normalizeNationalityCountry } from "@/lib/nationality";
+import { isCountryBeingTyped } from "@/lib/country-search";
+import { normalizeNationalityCountry } from "@/lib/nationality";
 
 /**
  * The search over the chat list (owner, 2026-12-31: "국기로 필터링 할 수 있게
@@ -44,7 +45,7 @@ export function countCountries(rooms: readonly Pick<ConversationChannelSummary, 
   return [...counts].map(([code, count]) => ({ code, rooms: count })).sort((a, b) => b.rooms - a.rooms || a.code.localeCompare(b.code));
 }
 
-/** A room's name, the people in it, or the country they are from ("일본", from its first two letters). */
+/** A room's name, the people in it, or the country they are from, in whatever language it is typed. */
 export function matchesRoom(
   room: Pick<ConversationChannelSummary, "otherMembers" | "isPublic" | "isBlockedCounterpart">,
   title: string,
@@ -56,6 +57,5 @@ export function matchesRoom(
   if (title.toLocaleLowerCase().includes(wanted)) return true;
   if (room.isBlockedCounterpart) return false;
   if (room.otherMembers.some((member) => member.name?.toLocaleLowerCase().includes(wanted))) return true;
-  return Array.from(wanted).length >= 2
-    && roomCountries(room).some((code) => getCountryDisplayName(code, locale).toLocaleLowerCase().startsWith(wanted));
+  return roomCountries(room).some((code) => isCountryBeingTyped(code, query, locale));
 }

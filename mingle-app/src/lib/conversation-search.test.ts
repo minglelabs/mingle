@@ -18,6 +18,8 @@ describe("chat list search", () => {
     expect(matchesRoom(yuki, "유키", "유키", "ko")).toBe(true);
     expect(matchesRoom(yuki, "유키", "yuk", "ko")).toBe(true);
     expect(matchesRoom(yuki, "유키", "일본", "ko")).toBe(true);
+    expect(matchesRoom(yuki, "유키", "Japan", "ko")).toBe(true);
+    expect(matchesRoom(yuki, "Yuki", "일본", "en")).toBe(true);
     expect(matchesRoom(yuki, "유키", "일", "ko")).toBe(false);
     expect(matchesRoom(yuki, "유키", "대만", "ko")).toBe(false);
   });

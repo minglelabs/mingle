@@ -6,7 +6,8 @@ import { Prisma } from '@prisma/client'
  *
  * Semantics are those of the in-memory version this replaces:
  * - match: source text OR a `ready` translation of the CURRENT body version,
- *   case-insensitive substring (a stale-version translation does not match);
+ *   case-insensitive substring (a stale-version translation does not match),
+ *   OR the author is from the country the query names ("일본");
  * - visibility: the same rules as `visiblePostWhere` (public, not deleted, not
  *   moderation-hidden, author not hidden, no block either way, not hidden by
  *   the viewer). The route re-applies `visiblePostWhere` to the page rows, so
@@ -22,6 +23,8 @@ export function escapeLikePattern(value: string): string {
 export type PostSearchSqlInput = {
   viewerId: string | null
   query: string
+  /** ISO codes of the country the query names, if it names one. */
+  countries?: readonly string[]
   offset: number
   /** Rows to fetch (page size + 1 to detect another page). */
   take: number
@@ -29,7 +32,7 @@ export type PostSearchSqlInput = {
 
 export type PostSearchRow = { id: string }
 
-export function buildPostSearchSql({ viewerId, query, offset, take }: PostSearchSqlInput): Prisma.Sql {
+export function buildPostSearchSql({ viewerId, query, countries = [], offset, take }: PostSearchSqlInput): Prisma.Sql {
   const pattern = `%${escapeLikePattern(query)}%`
   const viewerClause = viewerId
     ? Prisma.sql`
@@ -64,6 +67,7 @@ export function buildPostSearchSql({ viewerId, query, offset, take }: PostSearch
             AND t.status = 'ready'
             AND t.text ILIKE ${pattern} ESCAPE '\\'
         )
+        ${countries.length > 0 ? Prisma.sql`OR a.nationality_country = ANY(${[...countries]}::text[])` : Prisma.empty}
       )
     ORDER BY
       (

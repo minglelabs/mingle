@@ -14,6 +14,8 @@ export type ConnectSearchResult = {
   imageCropX?: number | null;
   imageCropY?: number | null;
   isFollowing: boolean;
+  /** ISO country code, shown as a flag on the picture. */
+  nationalityCountry?: string | null;
 };
 
 export type ConnectSearchCacheIdentity = {
