@@ -1,4 +1,4 @@
-import type { ImageTransform } from "@/components/LivePhoneDemo/conversation-image-transform";
+import { flipHorizontal, IDENTITY_IMAGE_TRANSFORM, rotateLeft, type ImageTransform } from "@/components/LivePhoneDemo/conversation-image-transform";
 
 /**
  * The crop frame of a photo about to be posted, in parts of the photo's width
@@ -13,6 +13,7 @@ export type PhotoEdit = { transform: ImageTransform; rect: CropRect; ratio: numb
 export type CropHandle = { h: -1 | 0 | 1; v: -1 | 0 | 1 };
 
 export const FULL_CROP: CropRect = { x: 0, y: 0, width: 1, height: 1 };
+export const UNEDITED: PhotoEdit = { transform: IDENTITY_IMAGE_TRANSFORM, rect: FULL_CROP, ratio: null };
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
@@ -68,6 +69,15 @@ export function turnCropLeft(rect: CropRect): CropRect {
 
 export function mirrorCrop(rect: CropRect): CropRect {
   return { ...rect, x: 1 - rect.x - rect.width };
+}
+
+/** A quarter turn to the left with the part inside the frame kept; a frame that is no longer the chosen shape is free. */
+export function turnEditLeft(edit: PhotoEdit): PhotoEdit {
+  return { transform: rotateLeft(edit.transform), rect: turnCropLeft(edit.rect), ratio: edit.ratio === 1 ? 1 : null };
+}
+
+export function mirrorEdit(edit: PhotoEdit): PhotoEdit {
+  return { ...edit, transform: flipHorizontal(edit.transform), rect: mirrorCrop(edit.rect) };
 }
 
 /** The frame in whole pixels of a photo this big, never empty and never past its edge. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { photoCropCopy } from "@/i18n/photo-crop-copy";
-import { cropPixels, FULL_CROP, isFullCrop, mirrorCrop, moveCrop, ratioCrop, resizeCrop, turnCropLeft, type CropRect } from "./photo-crop";
+import { cropPixels, FULL_CROP, isFullCrop, mirrorCrop, mirrorEdit, moveCrop, ratioCrop, resizeCrop, turnCropLeft, turnEditLeft, UNEDITED, type CropRect } from "./photo-crop";
+import { editedPhotoSize, isUneditedPhoto } from "./photo-edit-file";
 
 const limits = { minWidth: 0.1, minHeight: 0.1, shape: null };
 const near = (rect: CropRect, x: number, y: number, width: number, height: number) => {
@@ -47,6 +48,18 @@ describe("photo crop frame", () => {
     expect(cropPixels(ratioCrop(1, 801, 601), 801, 601)).toEqual({ x: 100, y: 0, width: 601, height: 601 });
     expect(cropPixels({ x: 0.9999, y: 0, width: 0.0001, height: 1 }, 100, 50)).toEqual({ x: 99, y: 0, width: 1, height: 50 });
     expect(isFullCrop(FULL_CROP)).toBe(true);
+  });
+
+  it("saves the framed part of the turned photo, at most 2048 px long (iOS canvas limit)", () => {
+    const turned = turnEditLeft(UNEDITED);
+    expect(editedPhotoSize(400, 300, turned)).toMatchObject({ width: 300, height: 400, scale: 1 });
+    expect(editedPhotoSize(8064, 6048, turned)).toMatchObject({ width: 1536, height: 2048 });
+    const square = { ...UNEDITED, rect: ratioCrop(1, 8064, 6048), ratio: 1 };
+    expect(editedPhotoSize(8064, 6048, square)).toMatchObject({ cut: { x: 1008, y: 0, width: 6048, height: 6048 }, width: 2048, height: 2048 });
+    expect(turnEditLeft(square).ratio).toBe(1);
+    expect(turnEditLeft({ ...square, ratio: 4 / 5 }).ratio).toBeNull();
+    expect(isUneditedPhoto(mirrorEdit(mirrorEdit(UNEDITED)))).toBe(true);
+    expect(isUneditedPhoto(square)).toBe(false);
   });
 
   it("has words in every language", () => {

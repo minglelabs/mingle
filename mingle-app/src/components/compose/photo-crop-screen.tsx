@@ -3,31 +3,24 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { FlipHorizontal2, Loader2, RotateCcw } from 'lucide-react'
-import {
-  flipHorizontal,
-  IDENTITY_IMAGE_TRANSFORM,
-  isIdentityTransform,
-  rotateLeft,
-} from '@/components/LivePhoneDemo/conversation-image-transform'
+import { rotateLeft } from '@/components/LivePhoneDemo/conversation-image-transform'
 import { registerNativeEdgeSwipeSuppression } from '@/components/slide-surface'
 import { resolveConversationImageCopy } from '@/i18n/conversation-image-copy'
 import { photoCropCopy } from '@/i18n/photo-crop-copy'
 import { holdNativeAndroidBackCapability, registerNativeBackHandler } from '@/lib/native-back-handler'
 import {
-  cropPixels,
-  FULL_CROP,
-  isFullCrop,
-  mirrorCrop,
+  mirrorEdit,
   moveCrop,
   ratioCrop,
   resizeCrop,
-  turnCropLeft,
+  turnEditLeft,
+  UNEDITED,
   type CropHandle,
   type CropRect,
   type PhotoEdit,
 } from '@/lib/photo-crop'
+import { applyPhotoEdit, isUneditedPhoto } from '@/lib/photo-edit-file'
 import { useNativeBannerSuppression } from '@/lib/use-native-banner-suppression'
-import { ComposeImageError, preparedSizeError, type PreparedImage } from './compose-image'
 
 const RATIOS = [
   { label: null, value: null },
@@ -42,43 +35,8 @@ const SIDES: CropHandle[] = [{ h: 0, v: -1 }, { h: 0, v: 1 }, { h: -1, v: 0 }, {
 /** The smallest the frame gets on screen, so its handles stay apart. */
 const MIN_FRAME_PX = 64
 
-const WHOLE: PhotoEdit = { transform: IDENTITY_IMAGE_TRANSFORM, rect: FULL_CROP, ratio: null }
-
-/** Cuts the framed part out of the photo as shown, into a new JPEG. */
-async function cutPhoto(image: HTMLImageElement, source: File, edit: PhotoEdit): Promise<PreparedImage> {
-  const { naturalWidth, naturalHeight } = image
-  if (isIdentityTransform(edit.transform) && isFullCrop(edit.rect)) {
-    return { file: source, originalWidth: naturalWidth, originalHeight: naturalHeight }
-  }
-  const sideways = edit.transform.quarterTurns % 2 === 1
-  const width = sideways ? naturalHeight : naturalWidth
-  const height = sideways ? naturalWidth : naturalHeight
-  const cut = cropPixels(edit.rect, width, height)
-  const canvas = document.createElement('canvas')
-  canvas.width = cut.width
-  canvas.height = cut.height
-  const context = canvas.getContext('2d')
-  if (!context) throw new ComposeImageError('encode_failed')
-  context.fillStyle = '#ffffff'
-  context.fillRect(0, 0, cut.width, cut.height)
-  context.translate(width / 2 - cut.x, height / 2 - cut.y)
-  // Mirrored on screen axes, after the turn, as the preview shows it.
-  if (edit.transform.flipped) context.scale(-1, 1)
-  context.rotate((edit.transform.quarterTurns * Math.PI) / 2)
-  context.drawImage(image, -naturalWidth / 2, -naturalHeight / 2)
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92))
-  if (!blob?.size) throw new ComposeImageError('encode_failed')
-  const sizeError = preparedSizeError(blob.size)
-  if (sizeError) throw new ComposeImageError(sizeError)
-  return {
-    file: new File([blob], source.name, { type: 'image/jpeg', lastModified: Date.now() }),
-    originalWidth: cut.width,
-    originalHeight: cut.height,
-  }
-}
-
 /**
- * Crops a photo about to be posted (owner, 2027-01-02): a frame with handles
+ * Crops a photo about to be posted or sent in a chat (owner, 2027-01-02): a frame with handles
  * over the whole photo, common shapes, and the turn and mirror of the chat
  * room's photo screen.
  */
@@ -93,11 +51,11 @@ export default function PhotoCropScreen({
   initial: PhotoEdit | null
   locale: string
   onCancel: () => void
-  onDone: (prepared: PreparedImage, edit: PhotoEdit) => void
+  onDone: (photo: { file: File; width: number; height: number }, edit: PhotoEdit) => void
 }) {
   const copy = photoCropCopy(locale)
   const imageCopy = resolveConversationImageCopy(locale)
-  const [edit, setEdit] = useState<PhotoEdit>(initial ?? WHOLE)
+  const [edit, setEdit] = useState<PhotoEdit>(initial ?? UNEDITED)
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null)
   const [stage, setStage] = useState({ width: 0, height: 0 })
   const [saving, setSaving] = useState(false)
@@ -141,7 +99,7 @@ export default function PhotoCropScreen({
   const scale = natural && stage.width ? Math.min(stage.width / photoWidth, stage.height / photoHeight) : 0
   const width = photoWidth * scale
   const height = photoHeight * scale
-  const changed = !isIdentityTransform(edit.transform) || !isFullCrop(edit.rect)
+  const changed = !isUneditedPhoto(edit)
 
   const startDrag = (handle: CropHandle | null) => (event: ReactPointerEvent<HTMLElement>) => {
     event.stopPropagation()
@@ -177,13 +135,11 @@ export default function PhotoCropScreen({
     onPointerCancel: endDrag,
   })
 
-  const turn = () => setEdit((current) => ({
-    ...current,
-    transform: rotateLeft(current.transform),
-    // A chosen shape stays upright as chosen; a free frame turns with the photo.
-    rect: current.ratio ? ratioCrop(current.ratio, photoHeight, photoWidth) : turnCropLeft(current.rect),
-  }))
-  const mirror = () => setEdit((current) => ({ ...current, transform: flipHorizontal(current.transform), rect: mirrorCrop(current.rect) }))
+  // A chosen shape stays upright as chosen; a free frame turns with the photo.
+  const turn = () => setEdit((current) => current.ratio
+    ? { ...current, transform: rotateLeft(current.transform), rect: ratioCrop(current.ratio, photoHeight, photoWidth) }
+    : turnEditLeft(current))
+  const mirror = () => setEdit(mirrorEdit)
 
   async function finish() {
     const image = imageRef.current
@@ -191,7 +147,7 @@ export default function PhotoCropScreen({
     setSaving(true)
     setFailed(false)
     try {
-      onDone(await cutPhoto(image, source, edit), edit)
+      onDone(await applyPhotoEdit(source, image, edit), edit)
     } catch {
       setFailed(true)
       setSaving(false)
@@ -207,7 +163,7 @@ export default function PhotoCropScreen({
       aria-modal="true"
       aria-label={copy.crop}
       data-qa="photo-crop"
-      className="fixed inset-0 z-[200] flex touch-none select-none flex-col bg-black text-white"
+      className="fixed inset-0 z-[10020] flex touch-none select-none flex-col bg-black text-white"
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 10px)' }}
       onPointerDown={keep}
       onPointerMove={keep}
@@ -307,7 +263,7 @@ export default function PhotoCropScreen({
         <button
           type="button"
           data-qa="photo-crop-reset"
-          onClick={() => setEdit(WHOLE)}
+          onClick={() => setEdit(UNEDITED)}
           disabled={saving}
           className={`h-11 justify-self-end rounded-full px-3 text-[14px] text-white/80 active:bg-white/10 ${changed || edit.ratio ? '' : 'invisible'}`}
         >

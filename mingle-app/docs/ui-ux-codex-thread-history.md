@@ -7295,4 +7295,7 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
 - `2027-01-02-crop-before-posting` | Owner: "우리 사진 해시챗 앱에서 올릴 때 포스팅할 때 그 포스팅하는 시점에 크롭 기능 만들어줄래? 지금 이미 대화방 안에서 사진 만들 때는 사진 올릴 때는 크롭 기능 있지 않나?"
   - **Each photo of a post can be cropped** before it goes up (`components/compose/photo-crop-screen.tsx`): from its thumbnail on the choice of kind, from the write form, and when editing a post (its first photo). A frame with handles, free or 1:1, 4:5, 9:16, 16:9, plus turn left and mirror.
   - Cropping again opens the whole photo with the frame where it was left, and "원래대로" undoes it, until the post is up. A reopened draft keeps only the cropped picture.
-  - The chat room had turn and mirror only, no crop; it is unchanged.
+  - The chat room had turn and mirror only, no crop.
+
+- `2027-01-02-crop-in-chat` | Owner, asked whether chat photos should get the same crop: yes.
+  - The preview of a photo about to be sent in a chat has a crop button before turn and mirror; it opens the same crop screen. Turning or mirroring afterwards keeps the cropped part. Only a chosen photo before it is sent, not one already in the chat.

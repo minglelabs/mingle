@@ -50,8 +50,8 @@ export function usePhotoCrop(locale: string, onCropped: (index: number, prepared
         initial={target.edit}
         locale={locale}
         onCancel={() => setTarget(null)}
-        onDone={(prepared, edit) => {
-          const url = onCropped(target.index, prepared)
+        onDone={({ file, width, height }, edit) => {
+          const url = onCropped(target.index, { file, originalWidth: width, originalHeight: height })
           if (url) edits.current.set(url, { source: target.source, edit })
           setTarget(null)
         }}
