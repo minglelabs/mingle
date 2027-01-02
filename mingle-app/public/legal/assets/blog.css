@@ -635,3 +635,43 @@ h1 {
   font-size: 1rem;
   line-height: 1.7;
 }
+
+.text-post-icon {
+  display: block;
+  width: 88px;
+  height: 88px;
+  margin-bottom: 22px;
+  border-radius: 20px;
+}
+
+.text-post-gallery {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(200px, 1fr);
+  gap: 16px;
+  overflow-x: auto;
+  padding-bottom: 10px;
+}
+
+.text-post-gallery figure {
+  margin: 0;
+}
+
+.text-post-gallery img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 18px;
+}
+
+.text-post-gallery figcaption {
+  margin-top: 10px;
+  color: rgba(29, 33, 29, 0.7);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.deck-post-body .text-post-credit {
+  font-size: 0.84rem;
+  color: rgba(29, 33, 29, 0.6);
+}
