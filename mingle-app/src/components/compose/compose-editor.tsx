@@ -1,13 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { Eye, ImagePlus, Loader2, Palette, Plus, RefreshCw, X } from 'lucide-react'
+import { Crop, Eye, ImagePlus, Loader2, Palette, Plus, RefreshCw, X } from 'lucide-react'
 import type { FeedPostImageDto } from '@/lib/feed-post-dto'
 import type { FeedCardAuthor } from '@/components/feed/feed-card-parts'
 import FeedPostPreview from '@/components/feed/feed-post-preview'
 import { resolveBackgroundPreset } from '@/lib/post-backgrounds'
 import { composeCopy, formatComposeCopy, type ComposeCopy } from '@/i18n/compose-copy'
 import { resolveComposePhotoCopy } from '@/i18n/compose-photo-copy'
+import { photoCropCopy } from '@/i18n/photo-crop-copy'
 import { captureRestorableFocus, scheduleFocusRestore } from '@/components/LivePhoneDemo/picker-focus-restore'
 import { ComposeImageError, PICKER_IMAGE_TYPES, prepareComposeImage, type PreparedImage } from './compose-image'
 import { composeGapCopy, type ComposeGapCopy } from './compose-gap-copy'
@@ -54,6 +55,8 @@ export type ComposeEditorProps = {
   photos?: ReadonlyArray<{ id: string; url: string; width: number | null; height: number | null }>
   onAddPhotos?: (prepared: PreparedImage[]) => void
   onRemovePhoto?: (index: number) => void
+  /** Opens the crop screen for the photo at this place, now shown at `url`. */
+  onCropPhoto?: (index: number, url: string) => void
   /**
    * The new-post screen, photo first (owner, 2026-11-27): a big photo area on
    * top (a large "choose photos" tile until one is picked, then the photos
@@ -557,7 +560,12 @@ export default function ComposeEditor(props: ComposeEditorProps) {
                   style={{ background: preset.background, aspectRatio: photo.width && photo.height ? `${photo.width} / ${photo.height}` : '3 / 4' }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photo.url} alt="" className="h-full w-full object-cover" draggable={false} />
+                  <img src={photo.url} alt="" className="h-full w-full object-cover" draggable={false} onClick={() => props.onCropPhoto?.(index, photo.url)} />
+                  <div className="absolute bottom-0.5 end-0.5" data-qa="compose-photo-crop">
+                    <PhotoOverlayButton label={photoCropCopy(props.locale).crop} onClick={() => props.onCropPhoto?.(index, photo.url)} disabled={props.disabled}>
+                      <Crop size={15} strokeWidth={2.4} aria-hidden="true" />
+                    </PhotoOverlayButton>
+                  </div>
                   <div className="absolute end-0.5 top-0.5">
                     <PhotoOverlayButton
                       label={copy.removePhoto}
@@ -598,6 +606,13 @@ export default function ComposeEditor(props: ComposeEditorProps) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={props.imagePreviewUrl} alt="" className="max-h-[44vh] w-full object-contain" />
               <div className="absolute end-0.5 top-0.5 flex">
+                <PhotoOverlayButton
+                  label={photoCropCopy(props.locale).crop}
+                  onClick={() => props.onCropPhoto?.(0, props.imagePreviewUrl!)}
+                  disabled={props.disabled || preparing}
+                >
+                  <Crop size={15} strokeWidth={2.4} aria-hidden="true" />
+                </PhotoOverlayButton>
                 <PhotoOverlayButton
                   label={copy.replacePhoto}
                   onClick={() => fileInputRef.current?.click()}

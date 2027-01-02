@@ -15,6 +15,7 @@ import { composeGapCopy } from './compose-gap-copy'
 import { nextBackgroundKey } from './compose-background'
 import { canPublish, editSaveError, MAX_POST_LENGTH, type EditSaveError } from './compose-state'
 import type { PreparedImage } from './compose-image'
+import { usePhotoCrop } from './use-photo-crop'
 
 type EditImage =
   | { kind: 'unchanged'; url: string | null; width: number | null; height: number | null }
@@ -107,19 +108,21 @@ export default function EditPostScreen({ locale, postId }: { locale: string; pos
     setBackgroundKey((current) => nextBackgroundKey(current ?? 'warm-cream'))
   }
 
-  function handlePickImage(prepared: PreparedImage | null) {
+  function handlePickImage(prepared: PreparedImage | null): string | null {
     if (objectUrl.current) {
       URL.revokeObjectURL(objectUrl.current)
       objectUrl.current = null
     }
     if (!prepared) {
       setImage({ kind: 'removed' })
-      return
+      return null
     }
     const url = URL.createObjectURL(prepared.file)
     objectUrl.current = url
     setImage({ kind: 'local', prepared, url })
+    return url
   }
+  const { openCrop, cropScreen } = usePhotoCrop(locale, (_index, prepared) => handlePickImage(prepared))
 
   const previewUrl =
     image.kind === 'local' ? image.url : image.kind === 'unchanged' ? image.url : null
@@ -239,6 +242,7 @@ export default function EditPostScreen({ locale, postId }: { locale: string; pos
           imagePreviewUrl={previewUrl}
           imageDimensions={dimensions}
           onPickImage={handlePickImage}
+          onCropPhoto={openCrop}
           onChangeBackground={handleChangeBackground}
           author={author}
           publishedAt={publishedAt}
@@ -270,6 +274,7 @@ export default function EditPostScreen({ locale, postId }: { locale: string; pos
           </p>
         ) : null}
       </div>
+      {cropScreen}
     </div>
   )
 }

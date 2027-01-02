@@ -10,7 +10,7 @@ import { requestProfileBasics } from '@/lib/profile-basics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession, signIn } from 'next-auth/react'
-import { ChevronLeft, FileText, ImageIcon, Plus, Trash2 } from 'lucide-react'
+import { ChevronLeft, Crop, FileText, ImageIcon, Plus, Trash2 } from 'lucide-react'
 import { buildClientApiPath } from '@/lib/api-contract'
 import { isAccountRestrictedResponse } from '@/lib/account-restriction'
 import { composeHref } from '@/lib/feed-routes'
@@ -43,6 +43,8 @@ import { blurActiveField, leaveAfterKeyboard } from './keyboard-leave'
 import { isPublishRunning, startPublish } from './publish-store'
 import { feedEvents, trackFeedEvent } from '@/lib/feed-analytics'
 import { prepareComposeImage, type PreparedImage } from './compose-image'
+import { usePhotoCrop } from './use-photo-crop'
+import { photoCropCopy } from '@/i18n/photo-crop-copy'
 import { isNativePhotoGalleryAvailable, openNativePhotoGallery } from '@/lib/native-photo-gallery'
 import { resolveComposePhotoCopy } from '@/i18n/compose-photo-copy'
 import { formatIntroNeedText, resolvePostCategoryCopy } from '@/i18n/post-category-copy'
@@ -451,7 +453,7 @@ export default function ComposeScreen({
     scheduleAutosave(next, backgroundKey)
   }
 
-  function handlePickImage(prepared: PreparedImage | null) {
+  function handlePickImage(prepared: PreparedImage | null): string | null {
     if (objectUrl.current) {
       URL.revokeObjectURL(objectUrl.current)
       objectUrl.current = null
@@ -460,12 +462,13 @@ export default function ComposeScreen({
     if (!prepared) {
       setImage({ kind: 'none' })
       scheduleAutosave(latest.current.text, latest.current.backgroundKey)
-      return
+      return null
     }
     const url = URL.createObjectURL(prepared.file)
     objectUrl.current = url
     setImage({ kind: 'local', prepared, url })
     if (isSignedIn) void uploadPickedImage(prepared, url, seq)
+    return url
   }
 
   // Upload the picked photo right away so the draft can keep it by its
@@ -598,6 +601,21 @@ export default function ComposeScreen({
     setCategoryChosen(true)
     window.setTimeout(() => document.getElementById('compose-body')?.focus({ preventScroll: true }), TEXT_ONLY_FOCUS_DELAY_MS)
   }
+
+  /** A cropped photo takes the place of the one it was cut from, and uploads like a new one. */
+  function handleCroppedPhoto(index: number, prepared: PreparedImage): string | null {
+    if (index === 0) return handlePickImage(prepared)
+    const old = extras[index - 1]
+    if (!old) return null
+    const url = URL.createObjectURL(prepared.file)
+    // A new id: the old photo's upload may still be on its way.
+    const id = `extra-${++extraSeq.current}`
+    URL.revokeObjectURL(old.image.url)
+    setExtras((prev) => prev.map((extra) => (extra.id === old.id ? { id, image: { kind: 'local', prepared, url } } : extra)))
+    if (isSignedIn) void uploadExtra(id, prepared, url)
+    return url
+  }
+  const { openCrop, cropScreen } = usePhotoCrop(locale, handleCroppedPhoto)
 
   function handleRemovePhoto(index: number) {
     if (index > 0) {
@@ -915,9 +933,21 @@ export default function ComposeScreen({
         {!writeFormOpen && photos.length > 0 ? (
           // The photos picked in the gallery, so the button below plainly posts them.
           <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2 pt-1" data-qa="compose-step-photos">
-            {photos.map((photo) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={photo.id} src={photo.url} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" draggable={false} />
+            {photos.map((photo, index) => (
+              <button
+                key={photo.id}
+                type="button"
+                data-qa="compose-step-photo-crop"
+                aria-label={photoCropCopy(locale).crop}
+                onClick={() => openCrop(index, photo.url)}
+                className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl transition active:scale-95"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo.url} alt="" className="h-full w-full object-cover" draggable={false} />
+                <span className="absolute bottom-1 end-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white">
+                  <Crop size={13} strokeWidth={2.4} aria-hidden="true" />
+                </span>
+              </button>
             ))}
           </div>
         ) : null}
@@ -952,6 +982,7 @@ export default function ComposeScreen({
           photos={photos}
           onAddPhotos={handleAddPhotos}
           onRemovePhoto={handleRemovePhoto}
+          onCropPhoto={openCrop}
           author={author}
           autoFocus={false}
           // The preview shows the kind as viewers will: a call post's title and its call button.
@@ -978,6 +1009,7 @@ export default function ComposeScreen({
         ) : null}
       </div>
 
+      {cropScreen}
       {/* Always here, in the easiest place to tap: above the keyboard, else at the bottom. */}
       <div
         className="shrink-0 border-t border-foreground/10 px-4 pt-2"
