@@ -7,8 +7,6 @@ import { resolvePrimaryUiLocaleTag, type PrimaryUiLocale } from "@/i18n/mingle-l
  */
 export type PhoneFriendsCopy = {
   friendsOnHashChat: string;
-  follow: string;
-  following: string;
   findTitle: string;
   findBody: string;
   verifyButton: string;
@@ -39,7 +37,7 @@ export type PhoneFriendsCopy = {
 
 const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = {
   ko: {
-    friendsOnHashChat: "HashChat에 있는 친구 {count}명", follow: "팔로우", following: "팔로잉",
+    friendsOnHashChat: "HashChat에 있는 친구 {count}명",
     findTitle: "HashChat에 있는 친구 찾기",
     findBody: "내 번호를 인증하면 연락처에서 HashChat을 쓰는 친구에게 ✓ 표시가 떠요. 연락처 번호는 알아볼 수 없는 값으로 바꿔 확인만 하고 저장하지 않아요.",
     verifyButton: "번호 인증하기", verifiedAs: "{phone} 인증됨",
@@ -54,7 +52,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "잠시 후 다시 시도해 주세요.",
   },
   en: {
-    friendsOnHashChat: "{count} friends on HashChat", follow: "Follow", following: "Following",
+    friendsOnHashChat: "{count} friends on HashChat",
     findTitle: "Find friends on HashChat",
     findBody: "Verify your number and friends in your contacts who use HashChat get a ✓. Contact numbers are turned into unreadable codes, checked, and never saved.",
     verifyButton: "Verify my number", verifiedAs: "{phone} verified",
@@ -69,7 +67,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "Please try again in a moment.",
   },
   ja: {
-    friendsOnHashChat: "HashChatにいる友だち {count}人", follow: "フォロー", following: "フォロー中",
+    friendsOnHashChat: "HashChatにいる友だち {count}人",
     findTitle: "HashChatにいる友だちを探す",
     findBody: "電話番号を認証すると、連絡先でHashChatを使っている友だちに✓が付きます。連絡先の番号は読めない値に変えて確認するだけで、保存しません。",
     verifyButton: "番号を認証する", verifiedAs: "{phone} 認証済み",
@@ -84,7 +82,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "しばらくしてからもう一度お試しください。",
   },
   "zh-CN": {
-    friendsOnHashChat: "HashChat 上的好友 {count} 人", follow: "关注", following: "已关注",
+    friendsOnHashChat: "HashChat 上的好友 {count} 人",
     findTitle: "查找 HashChat 上的好友",
     findBody: "验证手机号后，通讯录里使用 HashChat 的好友会显示 ✓。通讯录号码只会转换成无法辨认的值进行比对，不会保存。",
     verifyButton: "验证手机号", verifiedAs: "{phone} 已验证",
@@ -99,7 +97,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "请稍后再试。",
   },
   "zh-TW": {
-    friendsOnHashChat: "HashChat 上的好友 {count} 人", follow: "追蹤", following: "追蹤中",
+    friendsOnHashChat: "HashChat 上的好友 {count} 人",
     findTitle: "尋找 HashChat 上的好友",
     findBody: "驗證手機號碼後，通訊錄裡使用 HashChat 的好友會顯示 ✓。通訊錄號碼只會轉換成無法辨識的值進行比對，不會儲存。",
     verifyButton: "驗證手機號碼", verifiedAs: "{phone} 已驗證",
@@ -114,7 +112,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "請稍後再試。",
   },
   fr: {
-    friendsOnHashChat: "{count} amis sur HashChat", follow: "Suivre", following: "Abonné",
+    friendsOnHashChat: "{count} amis sur HashChat",
     findTitle: "Trouver des amis sur HashChat",
     findBody: "Vérifiez votre numéro et vos contacts qui utilisent HashChat auront un ✓. Leurs numéros sont transformés en codes illisibles, comparés, puis jamais enregistrés.",
     verifyButton: "Vérifier mon numéro", verifiedAs: "{phone} vérifié",
@@ -129,7 +127,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "Réessayez dans un instant.",
   },
   de: {
-    friendsOnHashChat: "{count} Freunde auf HashChat", follow: "Folgen", following: "Folge ich",
+    friendsOnHashChat: "{count} Freunde auf HashChat",
     findTitle: "Freunde auf HashChat finden",
     findBody: "Bestätige deine Nummer, und Kontakte, die HashChat nutzen, bekommen ein ✓. Ihre Nummern werden in unlesbare Werte umgewandelt, nur abgeglichen und nie gespeichert.",
     verifyButton: "Nummer bestätigen", verifiedAs: "{phone} bestätigt",
@@ -144,7 +142,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "Bitte versuche es gleich noch einmal.",
   },
   es: {
-    friendsOnHashChat: "{count} amigos en HashChat", follow: "Seguir", following: "Siguiendo",
+    friendsOnHashChat: "{count} amigos en HashChat",
     findTitle: "Encuentra amigos en HashChat",
     findBody: "Verifica tu número y tus contactos que usan HashChat tendrán un ✓. Sus números se convierten en códigos ilegibles, se comparan y nunca se guardan.",
     verifyButton: "Verificar mi número", verifiedAs: "{phone} verificado",
@@ -159,7 +157,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "Inténtalo de nuevo en un momento.",
   },
   pt: {
-    friendsOnHashChat: "{count} amigos no HashChat", follow: "Seguir", following: "Seguindo",
+    friendsOnHashChat: "{count} amigos no HashChat",
     findTitle: "Encontre amigos no HashChat",
     findBody: "Verifique seu número e os contatos que usam o HashChat ganham um ✓. Os números viram códigos ilegíveis, são comparados e nunca são salvos.",
     verifyButton: "Verificar meu número", verifiedAs: "{phone} verificado",
@@ -174,7 +172,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "Tente de novo em instantes.",
   },
   it: {
-    friendsOnHashChat: "{count} amici su HashChat", follow: "Segui", following: "Segui già",
+    friendsOnHashChat: "{count} amici su HashChat",
     findTitle: "Trova amici su HashChat",
     findBody: "Verifica il tuo numero e i contatti che usano HashChat avranno una ✓. I loro numeri diventano codici illeggibili, vengono confrontati e mai salvati.",
     verifyButton: "Verifica il mio numero", verifiedAs: "{phone} verificato",
@@ -189,7 +187,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "Riprova tra un momento.",
   },
   ru: {
-    friendsOnHashChat: "Друзья в HashChat: {count}", follow: "Подписаться", following: "Вы подписаны",
+    friendsOnHashChat: "Друзья в HashChat: {count}",
     findTitle: "Найти друзей в HashChat",
     findBody: "Подтвердите свой номер, и у контактов, которые пользуются HashChat, появится ✓. Их номера превращаются в нечитаемые коды, только сверяются и не сохраняются.",
     verifyButton: "Подтвердить номер", verifiedAs: "{phone} подтверждён",
@@ -204,7 +202,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "Попробуйте ещё раз чуть позже.",
   },
   ar: {
-    friendsOnHashChat: "{count} من الأصدقاء على HashChat", follow: "متابعة", following: "تتابعه",
+    friendsOnHashChat: "{count} من الأصدقاء على HashChat",
     findTitle: "ابحث عن أصدقائك على HashChat",
     findBody: "وثّق رقمك وستظهر ✓ بجانب جهات الاتصال التي تستخدم HashChat. تُحوَّل أرقامهم إلى رموز غير مقروءة وتُطابَق فقط ولا تُحفَظ أبدًا.",
     verifyButton: "توثيق رقمي", verifiedAs: "تم توثيق {phone}",
@@ -219,7 +217,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "حاول مرة أخرى بعد قليل.",
   },
   hi: {
-    friendsOnHashChat: "HashChat पर {count} दोस्त", follow: "फ़ॉलो करें", following: "फ़ॉलो कर रहे हैं",
+    friendsOnHashChat: "HashChat पर {count} दोस्त",
     findTitle: "HashChat पर दोस्त खोजें",
     findBody: "अपना नंबर सत्यापित करें, फिर आपके संपर्कों में जो HashChat इस्तेमाल करते हैं उन पर ✓ दिखेगा। उनके नंबर ऐसे कोड में बदले जाते हैं जिन्हें पढ़ा नहीं जा सकता, सिर्फ़ मिलाए जाते हैं और कभी सेव नहीं होते।",
     verifyButton: "मेरा नंबर सत्यापित करें", verifiedAs: "{phone} सत्यापित",
@@ -234,7 +232,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "थोड़ी देर बाद फिर कोशिश करें।",
   },
   th: {
-    friendsOnHashChat: "เพื่อนใน HashChat {count} คน", follow: "ติดตาม", following: "กำลังติดตาม",
+    friendsOnHashChat: "เพื่อนใน HashChat {count} คน",
     findTitle: "ค้นหาเพื่อนใน HashChat",
     findBody: "ยืนยันเบอร์ของคุณ แล้วรายชื่อติดต่อที่ใช้ HashChat จะมีเครื่องหมาย ✓ เบอร์ของพวกเขาจะถูกแปลงเป็นค่าที่อ่านไม่ออก ใช้เทียบเท่านั้นและไม่ถูกบันทึก",
     verifyButton: "ยืนยันเบอร์ของฉัน", verifiedAs: "ยืนยัน {phone} แล้ว",
@@ -249,7 +247,7 @@ const PHONE_FRIENDS_COPY_BY_LOCALE: Record<PrimaryUiLocale, PhoneFriendsCopy> = 
     errorGeneric: "โปรดลองอีกครั้งในอีกสักครู่",
   },
   vi: {
-    friendsOnHashChat: "{count} bạn bè trên HashChat", follow: "Theo dõi", following: "Đang theo dõi",
+    friendsOnHashChat: "{count} bạn bè trên HashChat",
     findTitle: "Tìm bạn bè trên HashChat",
     findBody: "Xác minh số của bạn, danh bạ nào dùng HashChat sẽ có dấu ✓. Số của họ được đổi thành mã không đọc được, chỉ dùng để đối chiếu và không bao giờ được lưu.",
     verifyButton: "Xác minh số của tôi", verifiedAs: "Đã xác minh {phone}",

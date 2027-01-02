@@ -12,6 +12,7 @@ import { formatHandle } from "@/lib/handles";
 import { buildProfileImageTransform } from "@/lib/profile-image-crop";
 import type { ConnectSearchResult } from "@/components/connect-search-cache";
 import AccountBadge from "@/components/posts/account-badge";
+import FollowButton from "@/components/follow-button";
 import IdentityRow from "@/components/posts/identity-row";
 import ProfileNationalityBadge from "@/components/profile-nationality-badge";
 import { resolveAccountBadge, withAccountBadgeLabel, type AccountBadgeFlags } from "@/lib/account-badge";
@@ -119,8 +120,6 @@ export function usePeopleFollow(
 
 export type PersonRowLabels = {
   userFallback: string;
-  follow: string;
-  following: string;
 };
 
 export function PersonRow({
@@ -197,20 +196,14 @@ export function PersonRow({
           </span>
         </IdentityRow>
         {trailing ?? (canFollow ? (
-          <button
-            type="button"
-            onClick={onToggleFollow}
-            disabled={isFollowPending}
-            aria-busy={isFollowPending}
-            aria-pressed={person.isFollowing}
-            className={`ms-auto flex h-10 min-w-[4.5rem] shrink-0 items-center justify-center rounded-lg border px-3 text-center text-[13px] font-semibold transition-colors active:opacity-70 disabled:cursor-wait disabled:opacity-50 ${
-              person.isFollowing
-                ? "border-amber-200 bg-amber-50 text-amber-700"
-                : "border-gray-200 bg-white text-slate-800"
-            }`}
-          >
-            {isFollowPending ? "…" : person.isFollowing ? labels.following : labels.follow}
-          </button>
+          <FollowButton
+            size="row"
+            className="ms-auto"
+            locale={locale}
+            following={person.isFollowing}
+            pending={isFollowPending}
+            onPress={onToggleFollow}
+          />
         ) : null)}
       </div>
     </li>

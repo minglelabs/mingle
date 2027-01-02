@@ -64,6 +64,7 @@ describe("/api/users/[userId] route", () => {
       primaryLanguages: ["ko"],
       _count: { followerRelations: 4, followingRelations: 2 },
       followerRelations: [{ followerId: "viewer_123" }],
+      followingRelations: [{ followingId: "viewer_123" }],
     });
   });
 
@@ -82,6 +83,7 @@ describe("/api/users/[userId] route", () => {
         primaryLanguages: ["ko"],
         _count: { followerRelations: 4, followingRelations: 2 },
         followerRelations: [{ followerId: "viewer_123" }],
+        followingRelations: [{ followingId: "viewer_123" }],
       });
 
     const response = await GET(new NextRequest("https://example.com/ko/users/@Mina.Song"), {
@@ -103,6 +105,7 @@ describe("/api/users/[userId] route", () => {
       followersCount: 4,
       followingCount: 2,
       isFollowing: true,
+      followsViewer: true,
       isBlocked: false,
     });
     expect(mockUserFindUnique).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { id: "@Mina.Song" } }));
@@ -167,7 +170,7 @@ describe("/api/users/[userId] route", () => {
       primaryLanguages: [],
       isOfficial: true,
       _count: { followerRelations: 0, followingRelations: 0 },
-      followerRelations: [],
+      followerRelations: [], followingRelations: [],
     });
 
     const response = await GET(new NextRequest("https://example.com/ko/users/user_456"), {
@@ -191,7 +194,7 @@ describe("/api/users/[userId] route", () => {
       isOfficial: false,
       isOperator: true,
       _count: { followerRelations: 0, followingRelations: 0 },
-      followerRelations: [],
+      followerRelations: [], followingRelations: [],
     });
 
     const operatorProfile = await (await GET(new NextRequest("https://example.com/ko/users/op"), {
@@ -215,7 +218,7 @@ describe("/api/users/[userId] route", () => {
       isOfficial: false,
       isOperator: false,
       _count: { followerRelations: 0, followingRelations: 0 },
-      followerRelations: [],
+      followerRelations: [], followingRelations: [],
     });
     const memberProfile = await (await GET(new NextRequest("https://example.com/ko/users/user_456"), {
       params: Promise.resolve({ userId: "user_456" }),
@@ -238,7 +241,7 @@ describe("/api/users/[userId] route", () => {
       isOfficial: false,
       isOperator: false,
       _count: { followerRelations: 0, followingRelations: 0 },
-      followerRelations: [],
+      followerRelations: [], followingRelations: [],
     });
 
     const response = await GET(new NextRequest("https://example.com/ko/users/user_456"), {
@@ -281,7 +284,7 @@ describe("/api/users/[userId] route", () => {
     deletedAt: null,
     dormantAt: null,
     _count: { followerRelations: 0, followingRelations: 0 },
-    followerRelations: [],
+    followerRelations: [], followingRelations: [],
   };
 
   it("keeps a withdrawn account's profile closed to an ordinary user", async () => {
@@ -335,7 +338,7 @@ describe("/api/users/[userId] route", () => {
     mockIsStaffViewer.mockResolvedValue(true);
     mockUserFindUnique.mockResolvedValue({
       id: "user_456", handle: "mina.song", image: null, name: "미나", bio: "Hello", nationality: "ko", primaryLanguages: ["ko"],
-      _count: { followerRelations: 4, followingRelations: 2 }, followerRelations: [],
+      _count: { followerRelations: 4, followingRelations: 2 }, followerRelations: [], followingRelations: [],
     });
     const staff = await GET(new NextRequest("http://localhost/api/users/user_456"), { params: Promise.resolve({ userId: "user_456" }) });
     expect(staff.status).toBe(200);

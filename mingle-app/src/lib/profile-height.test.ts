@@ -55,7 +55,7 @@ describe('profile height', () => {
 
   it('explore cards follow and message without opening the profile', () => {
     const home = read('../components/explore/explore-people-page.tsx')
-    expect(home).toContain('data-qa="home-card-follow"')
+    expect(home).toContain('dataQa="home-card-follow"')
     expect(home).toContain('data-qa="home-card-message"')
     expect(home).toContain('pageCache.set(cacheKey, next)')
     expect(read('../app/api/users/discover/route.ts')).toContain('isFollowing: user.followerRelations.length > 0')

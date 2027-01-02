@@ -7285,3 +7285,9 @@ Owner: "그냥 공짜로 하고 많이 쓰시면 넣어드립니다" / "해시 �
   - **Chat list search:** the country was matched only by its formal name in the app's language ("대한민국" but not "한국"). Now any of 33 languages, everyday names (한국, 호주, USA, UK), a flag emoji, and "일본인" find it. In the app's language and English it follows the typing ("인도네"). The flags to tap under the box are unchanged.
   - **Explore search:** the whole name of a country also brings its people (after people with that name) and their posts. Only the whole name, so "Ind" or "Chi" does not fill a name search with countries. People in the list now carry their flag.
   - Code: `src/lib/country-search.ts`.
+
+- `2027-01-02-one-follow-button` | Owner: "팔로우 했을 때 팔로잉이라고 하는 게 좀 헷갈리거든. 그리고 체크 표시가 있어야 되는데 상세 페이지에서는 체크 표시가 안 나와. 그냥 인스타그램이랑 똑같이 만들어주면 안 돼? … 팔로우 중이라고 해도 되고 명확하게."
+  - **One follow button on every screen** (profile, home card, search, contacts, followers, notifications; `components/follow-button.tsx`): dark and full "팔로우" before, light grey with a check "팔로우 중" after. Each screen had its own colours, and only the home card had the check.
+  - As on Instagram: somebody who follows you gets "맞팔로우", and on a profile a tap on "팔로우 중" asks once ("팔로우 취소") before it ends. Lists and cards still switch at once.
+  - The follower count of an open profile now moves at once with the button.
+  - The words of all 15 languages are in `i18n/follow-copy.ts`. The count and the tab of the list stay "팔로잉", and "맞팔" in lists is unchanged.

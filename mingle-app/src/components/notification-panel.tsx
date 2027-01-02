@@ -4,6 +4,8 @@ import { useReaderNames } from "@/lib/reader-names";
 import { requestProfileBasics } from "@/lib/profile-basics";
 import type { AppDictionary, AppLocale } from "@/i18n";
 import { resolveLegalDocumentLocale } from "@/i18n/config";
+import { followCopy } from "@/i18n/follow-copy";
+import FollowButton from "@/components/follow-button";
 import FollowStatusIndicator from "@/components/follow-status-indicator";
 import { resolveNotificationCopy, type NotificationCopy } from "@/i18n/notification-copy";
 import { resolveTeamNotificationCopy, resolveTeamNotificationText } from "@/i18n/team-notification-copy";
@@ -612,7 +614,6 @@ export default function NotificationPanel({
     const message = resolveMessage(notification);
     const isContactJoined = notification.type === "contact_joined";
     const isFollow = notification.type === "follow" || isContactJoined;
-    const followLabel = isContactJoined ? contactJoinedCopy.followAction : copy.followBackAction;
     const isReportResolved = notification.type === "report_resolved";
     // Grouped likes: "A and N others liked …". others = distinct actors - 1.
     const groupedSuffix = notification.actorCount > 1
@@ -671,20 +672,19 @@ export default function NotificationPanel({
 
           {isFollow && primaryActor && notification.isFollowing ? (
             <FollowStatusIndicator
-              label={isContactJoined ? copy.followingAction : dictionary.profile.mutualFollowLabel ?? copy.followingAction}
+              label={isContactJoined ? followCopy(locale).following : dictionary.profile.mutualFollowLabel ?? followCopy(locale).following}
               mutual={!isContactJoined}
             />
           ) : isFollow && primaryActor ? (
-            <button
-              type="button"
-              onClick={() => void handleFollowBack(notification)}
-              disabled={isPending}
-              className="min-h-9 shrink-0 rounded-full bg-slate-900 px-3 text-[12px] font-semibold text-white transition active:bg-slate-700 disabled:opacity-60"
-              aria-label={followLabel}
-            >
-              {isPending ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
-              {isPending ? <span className="sr-only">{followLabel}</span> : followLabel}
-            </button>
+            <FollowButton
+              size="row"
+              locale={locale}
+              name={actorName}
+              following={false}
+              followsYou={!isContactJoined}
+              pending={isPending}
+              onPress={() => void handleFollowBack(notification)}
+            />
           ) : notification.type === "voice_room_invite" ? (
             <button
               type="button"

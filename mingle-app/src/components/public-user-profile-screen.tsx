@@ -1,5 +1,7 @@
 "use client";
 
+import FollowButton from "@/components/follow-button";
+import { followCopy } from "@/i18n/follow-copy";
 import NamePronunciationButton from "@/components/name-pronunciation-button";
 import { resolveNamePronunciationLabel } from "@/i18n/name-pronunciation-copy";
 import { resolvePeopleSafetyCopy } from "@/i18n/people-safety-copy";
@@ -122,6 +124,8 @@ type PublicUserProfile = {
   followersCount: number;
   followingCount: number;
   isFollowing: boolean;
+  /** They follow the reader: the button says "follow back". */
+  followsViewer: boolean;
   isBlocked: boolean;
   /** The HashChat team's official account; absent means false. */
   isOfficial?: boolean;
@@ -159,8 +163,6 @@ function getCopy(dictionary: AppDictionary) {
     back: dictionary.profile.profileShareBackLabel,
     userFallback: dictionary.connect.userFallbackLabel,
     profileLoadError: dictionary.profile.profileLoadError,
-    follow: dictionary.connect.followAction,
-    following: dictionary.connect.followingAction,
     block: dictionary.profile.blockAction,
     unblock: dictionary.profile.unblockAction,
     message: dictionary.profile.messageAction,
@@ -309,6 +311,8 @@ export default function PublicUserProfileScreen({
   const [messageError, setMessageError] = useState(false);
   const [recipientBlocksMen, setRecipientBlocksMen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  /** Ending a follow is asked once more, as on Instagram. */
+  const [unfollowOpen, setUnfollowOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState<ReportReason>("spam");
   const [reportMessage, setReportMessage] = useState("");
@@ -355,6 +359,7 @@ export default function PublicUserProfileScreen({
           ...data,
           location: normalizeProfileLocation(data.location),
           isFollowing: data.isFollowing === true,
+          followsViewer: data.followsViewer === true,
           isBlocked: data.isBlocked === true,
         } as PublicUserProfile;
       })
@@ -453,12 +458,16 @@ export default function PublicUserProfileScreen({
 
   useEffect(() => registerNativeBackHandler(() => {
     if (!open) return false;
+    if (unfollowOpen) {
+      setUnfollowOpen(false);
+      return true;
+    }
     if (reportOpen) {
       setReportOpen(false);
       return true;
     }
     return false;
-  }, 70), [open, reportOpen]);
+  }, 70), [open, reportOpen, unfollowOpen]);
 
   const handleToggleFollow = useCallback(async () => {
     if (isOwnProfile || !profile || isActionPending || profile.isBlocked || profile.staffBlockedByUser) return;
@@ -474,7 +483,7 @@ export default function PublicUserProfileScreen({
           : { method: nextIsFollowing ? "POST" : "DELETE" },
       );
       if (!response.ok) throw new Error("follow_failed");
-      setProfile((current) => current ? { ...current, isFollowing: nextIsFollowing } : current);
+      setProfile((current) => current ? { ...current, isFollowing: nextIsFollowing, followersCount: Math.max(0, current.followersCount + (nextIsFollowing ? 1 : -1)) } : current);
       announceFollowChange({ userId: profile.id, isFollowing: nextIsFollowing });
       if (nextIsFollowing) requestPushPromptAfterFollow();
     } catch {
@@ -820,16 +829,16 @@ export default function PublicUserProfileScreen({
               {/* Row 1: follow and share. Row 2: message (the main action) and gift. Block and report sit behind "…". */}
               <div className="mt-4 flex gap-2">
                 {!isOwnProfile ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleFollow()}
-                    disabled={isActionPending || profile.isBlocked || Boolean(profile.staffBlockedByUser)}
-                    className={`flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg border px-2 text-[13px] font-semibold transition disabled:opacity-50 ${
-                      profile.isFollowing ? "border-amber-200 bg-amber-50 text-amber-700" : "border-gray-200 bg-white text-slate-900 active:bg-gray-100"
-                    }`}
-                  >
-                    {isActionPending ? "…" : profile.isFollowing ? copy.following : copy.follow}
-                  </button>
+                  <FollowButton
+                    size="profile"
+                    dataQa="profile-follow"
+                    locale={locale}
+                    following={profile.isFollowing}
+                    followsYou={profile.followsViewer}
+                    pending={isActionPending}
+                    disabled={profile.isBlocked || Boolean(profile.staffBlockedByUser)}
+                    onPress={() => (profile.isFollowing ? setUnfollowOpen(true) : void handleToggleFollow())}
+                  />
                 ) : null}
                 <button
                   type="button"
@@ -931,6 +940,39 @@ export default function PublicUserProfileScreen({
           </>
         )}
       </div>
+
+      {unfollowOpen && profile?.isFollowing ? (
+        <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/35" onClick={() => setUnfollowOpen(false)}>
+          <section
+            className="w-full rounded-t-[24px] bg-white px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-5 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label={name}
+            data-qa="unfollow-sheet"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 className="truncate pb-3 text-center text-[16px] font-bold">{name}</h2>
+            <button
+              type="button"
+              data-qa="unfollow-confirm"
+              onClick={() => {
+                setUnfollowOpen(false);
+                void handleToggleFollow();
+              }}
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-gray-100 text-[15px] font-bold text-rose-600 transition active:bg-gray-200"
+            >
+              {followCopy(locale).unfollow}
+            </button>
+            <button
+              type="button"
+              onClick={() => setUnfollowOpen(false)}
+              className="mt-2 flex h-12 w-full items-center justify-center rounded-xl text-[15px] font-semibold text-slate-700 transition active:bg-gray-100"
+            >
+              {followCopy(locale).cancel}
+            </button>
+          </section>
+        </div>
+      ) : null}
 
       {reportOpen ? (
         <div className="keyboard-safe fixed inset-0 z-[120] flex items-end justify-center bg-black/35" onClick={() => setReportOpen(false)}>
