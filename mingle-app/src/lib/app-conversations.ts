@@ -5,6 +5,8 @@ import type { DeletedMessageContent } from '@/lib/deleted-message-content';
 import { normalizeVoiceCallMessage, type VoiceCallMessage } from '@/lib/voice-call-message';
 import { voiceTalkNoticesSinceJoining, type VoiceTalkNotice } from '@/lib/voice-talk-notice';
 import { readVoiceTalkNotices } from '@/server/voice/voice-talk-presence';
+import { readRoomClearedAtMs } from '@/server/voice/royce-room-id';
+import { keepSinceCleared } from '@/lib/room-history-cleared';
 import { readVoiceTalkUserIds, wasInvitedToRoom } from '@/server/voice/voice-room-invite';
 import { readOperatorsInRoyceRoom, type OperatorInRoom } from '@/server/voice/royce-room-operator';
 import { normalizeVoiceMessage, type VoiceMessage } from '@/lib/voice-message';
@@ -246,6 +248,8 @@ export type ConversationHydrationState = {
   // current page's placeholders only cover its own window, so this is what
   // lets an open room or a warm cache blank an older bubble too.
   recalledMessageIds: string[];
+  /** The room was emptied then (Royce's voice room, every midnight): a phone drops what it kept from before. */
+  clearedAtMs?: number;
 };
 
 type ConversationChannelRecord = {
@@ -3497,6 +3501,8 @@ async function getConversationHydrationStateForRecord(args: {
   // Call captions: a member reads the ones addressed to them; a public
   // snapshot has none.
   const captionVisibleWhere = buildVoiceCaptionVisibleWhere(args.upperBoundCreatedAt ? null : args.viewerUserId);
+  const clearedAtMs = conversationRecord.isVoiceRoom ? await readRoomClearedAtMs(conversationRecord.id).catch(() => null) : null;
+  const sinceClearedWhere: Prisma.AppMessageWhereInput = clearedAtMs !== null ? { createdAt: { gte: new Date(clearedAtMs) } } : {};
   const messageWhere: Prisma.AppMessageWhereInput = {
     sessionKey: conversationRecord.sessionKey,
     // A public share snapshot shows no trace of an unsent message.
@@ -3538,11 +3544,11 @@ async function getConversationHydrationStateForRecord(args: {
         sessionKey: conversationRecord.sessionKey,
         ...buildVisibleMessageWhere(),
         ...upperBoundWhere,
-        AND: [captionVisibleWhere],
+        AND: [captionVisibleWhere, ...(clearedAtMs !== null ? [sinceClearedWhere] : [])],
       },
     }),
     prisma.appMessage.findMany({
-      where: { AND: [messageWhere, captionVisibleWhere] },
+      where: { AND: [messageWhere, captionVisibleWhere, ...(clearedAtMs !== null ? [sinceClearedWhere] : [])] },
       orderBy: [
         { createdAt: "desc" },
         { id: "desc" },
@@ -3779,7 +3785,7 @@ async function getConversationHydrationStateForRecord(args: {
   const isVoiceRoomGuest = conversationRecord.isVoiceRoom && conversationRecord.ownerUserId !== args.viewerUserId;
   const effectiveInviteRecords = cutoffMs !== null || isVoiceRoomGuest
     ? []
-    : inviteRecords;
+    : keepSinceCleared(inviteRecords, clearedAtMs, (invite) => invite.createdAt.getTime());
 
   // Never on a public share page. Best-effort: they must not fail the room's history.
   const allVoiceTalkNotices = cutoffMs !== null ? [] : await readVoiceTalkNotices({
@@ -3792,9 +3798,12 @@ async function getConversationHydrationStateForRecord(args: {
       country: userId === blockedCounterpartUserId ? null : countryByUserId.get(userId) ?? null,
     }),
   }).catch(() => []);
-  const voiceTalkNotices = isVoiceRoomGuest
-    ? voiceTalkNoticesSinceJoining(allVoiceTalkNotices, args.viewerUserId)
-    : allVoiceTalkNotices;
+  // Cut last: a guest who was in the talk at midnight still reads who comes and goes after it.
+  const voiceTalkNotices = keepSinceCleared(
+    isVoiceRoomGuest ? voiceTalkNoticesSinceJoining(allVoiceTalkNotices, args.viewerUserId) : allVoiceTalkNotices,
+    clearedAtMs,
+    (notice) => notice.atMs,
+  );
 
   // A voice room invitation makes nobody a member, so the invited may be known
   // from nothing above; without a name the screen drew no line at all.
@@ -3850,7 +3859,7 @@ async function getConversationHydrationStateForRecord(args: {
       )
     // An absent preview means "unchanged" to the list (see above), which would
     // leave an unsent message's text there once nothing else is left to show.
-    : utterances.some((utterance) => utterance.recalled) ? "" : undefined;
+    : clearedAtMs !== null || utterances.some((utterance) => utterance.recalled) ? "" : undefined;
 
   return {
     conversation: serializeConversationChannel(
@@ -3936,6 +3945,7 @@ async function getConversationHydrationStateForRecord(args: {
       })),
     inviteNotices,
     operatorDisclosure,
+    ...(clearedAtMs !== null ? { clearedAtMs } : {}),
     recalledMessageIds: recalledMessages.map((message) => (message.clientMessageId || "").trim() || `db-${message.id}`),
   };
 }

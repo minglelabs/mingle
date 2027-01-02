@@ -82,6 +82,16 @@ export function replyReminderWorkerEnabled(env: NodeJS.ProcessEnv = process.env,
   return env.MINGLE_REPLY_REMINDER_WORKER !== 'off'
 }
 
+/**
+ * Whether this process may empty Royce's voice room every midnight in Korea.
+ * `MINGLE_ROYCE_ROOM_RESET=off` keeps it from starting.
+ */
+export function royceRoomResetEnabled(env: NodeJS.ProcessEnv = process.env, runtime: string | undefined = process.env.NEXT_RUNTIME): boolean {
+  if (runtime !== 'nodejs') return false
+  if (env.VITEST || env.NODE_ENV === 'test') return false
+  return env.MINGLE_ROYCE_ROOM_RESET !== 'off'
+}
+
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     // Review photos drawn in the background by the previous process will never finish.
@@ -90,6 +100,10 @@ export async function register(): Promise<void> {
     setTimeout(() => {
       void import('./server/voice/voice-room-leave').then(({ clearLeftBehindVoiceRoomMembers }) => clearLeftBehindVoiceRoomMembers()).catch(() => {})
     }, 90_000).unref?.()
+    if (royceRoomResetEnabled()) {
+      const { startRoyceRoomReset } = await import('./server/voice/royce-room-reset')
+      startRoyceRoomReset()
+    }
     if (operatorPostWorkerEnabled()) {
       const { startOperatorPostWorker } = await import('./server/operator-posts/scheduler')
       startOperatorPostWorker()
