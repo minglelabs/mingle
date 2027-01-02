@@ -87,5 +87,40 @@
         ]
       ]
     ]
-  ]
+  ],
+  "icon": {
+    "src": "/assets/mave/icon.png",
+    "alt": "메이브 앱 로고"
+  },
+  "gallery": {
+    "label": "메이브 앱 화면",
+    "pictures": [
+      {
+        "src": "/assets/mave/ko-1.jpg",
+        "alt": "메이브로 유튜브 영상을 보는 아이폰 화면. 문구: 영상 플랫폼 프리미엄 당장 해지하세요",
+        "caption": "메이브에서 연 영상 목록"
+      },
+      {
+        "src": "/assets/mave/ko-2.jpg",
+        "alt": "메이브에서 광고 없이 재생되는 영상. 문구: 광고 없이 영상 플랫폼 마음껏",
+        "caption": "광고 없이 재생되는 영상"
+      },
+      {
+        "src": "/assets/mave/ko-3.jpg",
+        "alt": "아이폰 잠금 화면에서 음악이 이어지는 모습과 재생 버튼. 문구: 잠금 화면에서도 뮤직 마음껏 재생",
+        "caption": "잠금 화면에서 이어지는 음악"
+      },
+      {
+        "src": "/assets/mave/ko-4.jpg",
+        "alt": "외국어 영상에 한국어 실시간 자막이 뜬 모습. 문구: 언어 장벽 없애는 실시간 무료 자막",
+        "caption": "아이폰의 실시간 번역 자막"
+      },
+      {
+        "src": "/assets/mave/ko-5.jpg",
+        "alt": "메이브 화면 두 개. 문구: 이 모든 게 무료",
+        "caption": "가입도 결제도 없이 무료"
+      }
+    ],
+    "credit": "그림 속 영상: Blender Foundation (CC BY), 음악: Holizna (CC0)"
+  }
 }

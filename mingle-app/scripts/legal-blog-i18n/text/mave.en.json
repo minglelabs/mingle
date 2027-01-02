@@ -87,5 +87,40 @@
         ]
       ]
     ]
-  ]
+  ],
+  "icon": {
+    "src": "/assets/mave/icon.png",
+    "alt": "Mave app logo"
+  },
+  "gallery": {
+    "label": "Screens of Mave",
+    "pictures": [
+      {
+        "src": "/assets/mave/en-1.jpg",
+        "alt": "A YouTube page in Mave on an iPhone, with the words: Video Premium? Cancel it now",
+        "caption": "A video list open in Mave"
+      },
+      {
+        "src": "/assets/mave/en-2.jpg",
+        "alt": "A video playing in Mave without ads, with the words: Video platforms without ads",
+        "caption": "A video playing without ads"
+      },
+      {
+        "src": "/assets/mave/en-3.jpg",
+        "alt": "Music playing on the iPhone lock screen with playback buttons, with the words: Lock your phone, music plays on",
+        "caption": "Music goes on with the phone locked"
+      },
+      {
+        "src": "/assets/mave/en-4.jpg",
+        "alt": "A Spanish voice shown with live English captions in Mave, with the words: No language barrier, free live captions",
+        "caption": "Live translated captions on iPhone"
+      },
+      {
+        "src": "/assets/mave/en-5.jpg",
+        "alt": "Two Mave screens, with the words: All of it free",
+        "caption": "Free, with no sign-up or payment"
+      }
+    ],
+    "credit": "Films in the pictures: Blender Foundation (CC BY), Spanish dub: Chriss Chats (CC BY), music: Holizna (CC0)"
+  }
 }

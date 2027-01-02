@@ -347,6 +347,11 @@ function textPost(post, lang) {
     { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: c.sections.flatMap((s) => s[3] ?? []).map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
   ];
   const extra = ld.map((x) => `    <script type="application/ld+json">${JSON.stringify(x)}</script>\n`).join("");
+  const gallery = c.gallery ? `            <div class="text-post-gallery" role="group" aria-label="${esc(c.gallery.label)}" tabindex="0">
+${c.gallery.pictures.map((p) => `              <figure><img src="${esc(p.src)}" alt="${esc(p.alt)}" width="720" height="1564" /><figcaption>${esc(p.caption)}</figcaption></figure>`).join("\n")}
+            </div>
+            <p class="text-post-credit">${esc(c.gallery.credit)}</p>
+` : "";
   const section = ([title, paragraphs, list, faq = []]) => [
     `<h2>${esc(title)}</h2>`,
     ...paragraphs.map((p) => `<p>${p}</p>`),
@@ -361,7 +366,7 @@ ${siteHeader(lang, "blog", post.langs)}
       <article>
         <section class="deck-post-hero">
           <div class="section-inner">
-            <p class="eyebrow">${esc(c.eyebrow)}</p>
+${c.icon ? `            <img class="text-post-icon" src="${esc(c.icon.src)}" alt="${esc(c.icon.alt)}" width="88" height="88" />\n` : ""}            <p class="eyebrow">${esc(c.eyebrow)}</p>
             <h1>${esc(c.title)}</h1>
             <p class="deck-post-meta">Mingle Labs · <time datetime="${post.date}">${esc(c.dateLabel)}</time></p>
             <p class="deck-post-lede">${esc(c.lede)}</p>
@@ -370,7 +375,7 @@ ${siteHeader(lang, "blog", post.langs)}
         <section class="deck-post-body">
           <div class="section-inner">
             <p>${esc(c.note)}</p>
-${c.sections.map(section).join("\n")}
+${gallery}${c.sections.map(section).join("\n")}
             <p><a href="${esc(withLang("/blogs", lang))}">← ${esc(T[lang].ui.backToBlog)}</a></p>
           </div>
         </section>
